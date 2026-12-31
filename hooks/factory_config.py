@@ -15,6 +15,7 @@ Where the file is: $FACTORY_TOML if set, else `factory.toml` beside the kit (the
 parent's parent). Paths inside it are relative to `project.root` unless absolute; `~` expands.
 """
 import os
+import json
 import re
 import tomllib
 
@@ -47,7 +48,7 @@ SPACE_DEFAULTS = {
 SPACE_RE = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 NO_SPACE = ("vault", "owner")    # a task's component may be these too: the vault's own work, the owner's
 # v19.1 (K3): the `factory board` commands that write; reading (jobs, show) is anyone's
-BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "set", "edit", "priority", "pick", "done",
+BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "add version", "set", "edit", "priority", "pick", "done",
                   "rename",                # v2.0.0 (K2): a goal's name, its phase in it
                   "stuck", "ask", "run", "wait", "rule", "answer", "result", "sign", "free", "gap", "idle",
                   "withdraw", "met",       # v19.3 (K4): the planner's
@@ -125,7 +126,6 @@ DEFAULTS = {
         "claude_args": "",
         "plugin_dirs": [],
         "agent_env_var": "FACTORY_AGENT",
-        "env_stamp": ".factory-env-complete",
         # v20.3 (K1): the one sender, bin/typist.py
         "enter_pause_seconds": 1.0,
         "enter_tries": 3,
@@ -138,13 +138,18 @@ DEFAULTS = {
     },
     "ops": {
         "system_python": "/usr/bin/python3",
-        "rebuild_python": "/usr/bin/python3",
         "conda_envs_dir": "~/miniconda3/envs",
         "installer_path": "tools/install_crontab.py",
-        "rebuild_script": None,
         "managed_settings": "/etc/claude-code/managed-settings.json",
         "dispatch_dir": "/usr/local/lib/code-factory",
         "update_window_hours": 2,
+    },
+    # v2.0.0 (part 2, K2): one set of versions for the project, each room's environment built from it (bin/versions.py)
+    "versions": {
+        "file": "versions.toml",         # the list, relative to project.root; the kit writes it
+        "free_gb": 5,                    # what a change leaves free on the environments' disk, beside what it builds
+        "test_minutes": 60,              # how long one space's suite may take on a new environment
+        "retry_minutes": 10,             # how often a change that waits (no room on the disk) is tried again
     },
     # v18.7 (K1): the factory's MCP server, which the mailroom became. Its address is the mailroom's, so a connector keeps
     # it; the secret stays in a file outside git (secret_file), never in factory.toml
@@ -276,6 +281,7 @@ DEFAULTS = {
         # v22.2 (K1, K3, K4): the words an order-inspector's answer may run to; and what still denies on a second look in a part
         # that did not change (any other new fault there is filed as a task)
         "answer_words": 500,
+        "page_words": 600,           # v2.0.0 (part 2, K3): the words a space's page, its repository's CLAUDE.md, may run to
         "vault_strict": [],          # v2.0.0 (part 2, K1): the paths in the vault that count so; a repository's are its space's
         "second_look_denies": ["loses data", "records something false", "stops for good", "security hole"],
         # v21.5 (K3): places a trade could fill, standing unfilled this long, are a red item on Health; so is a trade told
@@ -302,14 +308,15 @@ DEFAULTS = {
                       "agree"],              # v22.3 (K3): the drop of a task that holds a requirement of the spec
             # v19.3 (K10, K2): the planner writes the board's goals, tasks, their requirements (each with its spec ID)
             # and orders, and keeps the gaps; the vault writes the spec
-            "planner": ["add goal", "rename", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
+            "planner": ["add goal", "rename", "add task", "add requirement", "edit", "add order", "add version", "gap", "set", "withdraw", "met",
                         "answer",            # v21.11 (K3): the questions put to it, as every agent asked one
                         "idle", "fault",
                         "list", "merge", "drop", "move", "carry"],      # v22.3 (K1, K3, K7)
             "inspector": ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer",
                           "fault",           # v22.2 (K5): a fault found later in confirmed work, whoever finds it
                           "check"],          # v22.3 (K6): the phase check
-            "trade": ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer", "fault"],
+            "trade": ["add version",         # v2.0.0 (part 2, K2): a library for its own room
+                      "pick", "done", "stuck", "ask", "run", "wait", "idle", "answer", "fault"],
             "millwright": ["pick", "stuck", "ask", "run", "idle", "answer"],
         },
     },
@@ -390,7 +397,7 @@ DEFAULTS = {
 # kind: a number for a number, true or false, a string, a list or a table); and the settings that take one more
 WHEN_SET = {
     ("fence", "bash_scan_sha256_prefix"): str, ("caps", "letter_cutoff"): str, ("caps", "spec_tier"): str,
-    ("ops", "rebuild_script"): str, ("monitor", "status_cmd"): str, ("monitor", "public_host"): str,
+    ("monitor", "status_cmd"): str, ("monitor", "public_host"): str,
     ("fresh", "agents"): list, ("watch", "alarm_cmd"): list, ("board", "order_budget"): dict,
     ("board", "extra_places_max"): int, ("board", "inspector_rulings"): int,
     ("board", "phase_check_where"): str,
@@ -647,12 +654,22 @@ class Config:
         self.naming = self.section(data, "naming")
         self.naming.setdefault("env_prefix", self.slug + "_")
         self.launcher = self.section(data, "launcher")
-        self.launcher.setdefault("env_log_dir", "$TMPDIR/%s-env-logs" % self.slug)
         # every agent's tmux session and `claude -n` name is <session_prefix><stem>, so two factories never share one
         self.launcher.setdefault("session_prefix", re.sub(r"[^A-Za-z0-9_-]", "-", self.slug) + "-")
         if not isinstance(self.launcher["session_prefix"], str) or not re.match(r"^[A-Za-z0-9_-]*$", self.launcher["session_prefix"]):
             raise ConfigError("%s: launcher.session_prefix may hold only letters, digits, _ and -" % self.path)
         self.ops = self.section(data, "ops")
+        for key in ("rebuild_script", "rebuild_python"):      # v2.0.0 (part 2, K2)
+            if key in self.ops:
+                raise ConfigError("%s: ops.%s: nobody rebuilds an environment by hand now: a change of version is an order, `factory "
+                                  "board add version`: take the line out" % (path, key))
+        self.versions = self.section(data, "versions")
+        for key in ("free_gb", "test_minutes", "retry_minutes"):
+            if type(self.versions[key]) not in (int, float) or self.versions[key] < (0 if key == "free_gb" else 1):
+                raise ConfigError("%s: versions.%s is a number, %s or more, not %r" % (path, key, 0 if key == "free_gb" else 1,
+                                                                                       self.versions[key]))
+        if not isinstance(self.versions["file"], str) or not self.versions["file"].strip():
+            raise ConfigError("%s: versions.file is a path, relative to project.root" % path)
         self.ops.setdefault("registry", self.layout["tools_dir"] + "/fleet/registry.json")
         self.ops.setdefault("run_log", self.data_dir + "/primary/fleet-ops/fleet-ops.log")
         self.ops.setdefault("seal_root", self.data_dir + "/primary")
@@ -852,6 +869,9 @@ class Config:
                                   "window only there and ignores any other in silence" % (
                                       self.path, stem, context, CONTEXT_MIN, CONTEXT_MAX))
             env = entry.get("env", "auto" if kind == "trade" else "-")
+            if env == "auto" and kind != "trade":         # v2.0.0 (part 2, K2): an environment of the kit's is built for a room
+                raise ConfigError("%s: agents.%s.env: \"auto\" is a trade's, whose environment the kit builds from the list of versions; "
+                                  "name one, or \"-\" for none" % (self.path, stem))
             if "branch" in entry:                        # v2.0.0 (part 2, K1)
                 raise ConfigError("%s: agents.%s.branch: a branch is a space's now: write it in [spaces.<name>]" % (self.path, stem))
             aliases = entry.get("aliases", [])
@@ -1249,6 +1269,10 @@ class Config:
         if type(v) is not int or v < 50:
             raise ConfigError("%s: board.answer_words is a whole number, 50 or more: the words an order-inspector's "
                               "answer may run to, not %r" % (self.path, v))
+        v = self.board.get("page_words")
+        if type(v) is not int or v < 100:
+            raise ConfigError("%s: board.page_words is a whole number, 100 or more: the words a space's page may run to, not %r" % (
+                self.path, v))
         if "strict_paths" in self.board:                  # v2.0.0 (part 2, K1)
             raise ConfigError("%s: board.strict_paths: the paths that always count as strict are a space's now: write `strict` in "
                               "[spaces.<name>], and the vault's in board.vault_strict" % self.path)
@@ -1504,10 +1528,17 @@ class Config:
         return out
 
     def env_name(self, stem):
-        """The conda environment an agent runs in, or None: `auto` is <naming.env_prefix><stem>, `-` is none."""
+        """The conda environment an agent runs in, or None: `auto` is the one in use for its room (bin/versions.py), <naming.env_prefix>
+        <stem> until it has one; `-` is none."""
         spec = self.agents[stem]["env"]
         if spec in ("", "-"):
             return None
+        if spec == "auto":
+            try:
+                with open(self.at_root(os.path.join(self.layout["tools_dir"], "versions", "state.json")), encoding="utf-8") as h:
+                    return json.load(h)["now"]["rooms"][stem]
+            except (FileNotFoundError, KeyError):
+                pass
         return self.naming["env_prefix"] + stem if spec == "auto" else spec
 
     @property

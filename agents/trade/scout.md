@@ -14,6 +14,8 @@ commit, no test, no fix. You have no mailbox, and you end when you report.
 
 ## What the brief gives you
 
+- **Run `factory board brief <wo>` first:** the order, its requirements with where each one's section is, and the
+  repository's own page, its `CLAUDE.md`: what it does, what others rely on, what is forbidden, its known traps.
 - The repository and its path.
 - The work order's requirements and the spec sections they cite, or the suite to run.
 

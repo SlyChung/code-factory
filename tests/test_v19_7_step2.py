@@ -326,6 +326,21 @@ for _f, _n in {
 # v2.0.0 (part 2, K1): a task names its space, and the space's room says who gets it
 for page, more in (("inspection", 2), ("naming", 53), ("planning", 15), ("spec-system", -1)):
     LATER_WORDS["method/%s.md" % page].append(("v2.0.0 part 2", more))
+# v2.0.0 (part 2, K2): a change of version is an order the kit works, and no agent installs into an environment
+for page, more in (("agents/planner/charter", 2), ("method/board", 1), ("method/may-do-without-asking", 32),
+                   ("method/naming", 62), ("method/planning", 63)):
+    LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 2, K2", more))
+# v2.0.0 (part 2, K3): a space's page, read by every subagent sent there and kept true by the order that changes what it says
+for page, more in (("agents/component/CLAUDE", -49), ("agents/trade/implementation", 59), ("agents/trade/review", 7), ("agents/trade/scout", 37),
+                   ("agents/trade/test-maker", 37), ("method/how-the-factory-works", 35), ("method/inspection", 33), ("method/the-loop", 18)):
+    LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 2, K3", more))
+# v2.0.0 (part 2, K2): an environment is no setup of a goal's
+for page, more in (("spec-system", -1), ("working-with-the-owner", 22)):
+    LATER_WORDS.setdefault("method/%s.md" % page, []).append(("v2.0.0 part 2, K2", more))
+for page, more in (("how-the-factory-works", 28), ("the-loop", 27)):          # a library is no run request
+    LATER_WORDS.setdefault("method/%s.md" % page, []).append(("v2.0.0 part 2, K2", more))
+LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 2, K2", 8))
+LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 2, K3", 18))
 # v2.0.0 (part 5, K1): the owner's keys and records are never opened, where the read hook cannot see it either
 LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 39))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under

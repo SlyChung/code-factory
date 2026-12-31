@@ -1287,7 +1287,7 @@ def _resolved(rec, kind, nid, seen=None):
                 return False
             seen.add(nid)
             return _resolved(rec, "order", o["replaced_by"], seen)
-        return o.get("status") == "done"
+        return o.get("status") == "done" or o.get("kind") == "version" and o.get("status") == "withdrawn"    # v2.0.0: given up
     if kind == "question":
         return bool((rec.questions.get(nid) or {}).get("answer"))
     if kind == "run":
@@ -1333,7 +1333,7 @@ def _check_orders(rec, names, what):
             raise Refused("%s: %s ended with no replacement (%s): an order after it would wait for ever" % (what, n, o["ended"]))
 
 
-LIST_KINDS = ("mail", "issue", "question", "gap", "merge", "phase")  # v19.2 (K7, K9): orders the kit makes and closes; never
+LIST_KINDS = ("mail", "issue", "question", "gap", "merge", "phase", "version")  # v19.2 (K7, K9): orders the kit makes and closes; never
                                         # reported done. v19.3 (K8): a gap the vault has, done when it closes. v19.4
                                         # (K4): a merge the inspector has not checked, done when it records the commit
                                         # v22.3 (K6): a phase's one check, done by `check end` (bin/closing.py)
@@ -1347,6 +1347,9 @@ def subject(o):
         return "merge of %s at %s" % (o.get("repo"), str(o.get("commit") or "")[:12])
     if o.get("kind") == "phase":
         return "check of phase %s" % o.get("of_phase")
+    if o.get("kind") == "version":
+        import versions
+        return "change of version: %s" % versions.subject(o)
     return o.get("task") or o.get("letter") or o.get("question") or o.get("gap")
 
 
@@ -1442,9 +1445,13 @@ def add_order(vault, task, agent, now, who="orchestrator", after=(), covers=(), 
         return oid
 
 
-def pick(vault, oid, who, now):
+def pick(vault, oid, who, now, env=None):
+    """env (v2.0.0, part 2): the environment the agent's session runs on, which the order ends on."""
     def apply(rec, o):
         _move(o, "picked", "pick", now)
+        o.pop("env", None)                      # an earlier pick's: what it stands for may be gone
+        if env:
+            o["env"] = env
         before = o.get("picked_at")
         o.setdefault("picked_at", now)          # v19.3 (K1): picked once, so the task after it nears opening
         if o.get("task") and not before and "list" not in o:   # v22.3 (K8): the list its task is on, kept from its first pick
@@ -2355,13 +2362,14 @@ def derived(rec, hold=None):
 
 
 def for_owner(rec, now, limit_hours=HELD_LIMIT_HOURS, config=None):
-    """Every order held longer than the limit, and every stuck order. -> [{"order", "agent", "why"}]. config (the
+    """Every order held longer than the limit, and every stuck order but a change of version. -> [{"order", "agent", "why"}]. config (the
     factory's, or its halt folder): V20, the halt (H4): the limit counts no time the factory was halted."""
     import halt                     # inside the function, as board's other kit imports: its top stays standard library
     out = []
     for oid, o in sorted(rec.orders.items(), key=naming.first_filed):
         if o["status"] == "stuck":
-            out.append({"order": oid, "agent": o.get("agent"), "why": "stuck"})
+            if o.get("kind") != "version":                  # v2.0.0 (part 2, K2): the planner's to ask again or give up
+                out.append({"order": oid, "agent": o.get("agent"), "why": "stuck"})
         elif o["status"] == "held" and (
                 halt.elapsed(config, o.get("since") or now, now) if config is not None else now - (o.get("since") or now)
         ) > limit_hours * 3600:
@@ -2742,7 +2750,9 @@ USAGE = """usage: factory board <command> ...      (method/board.md). A name is 
             (method/closing-a-phase.md)
   orders    add order <task> <what-it-does, 2 to 5 words> [--agent <stem>] [--after <wo>,...] [--covers <requirement>,...] [--risk data,access,contract|none]
             [--text "<the order's text>"] |
-            withdraw <wo> --replaced-by <wo> | met <requirement> [--task <task>] --where "<where the code meets it>"
+            withdraw <wo> --replaced-by <wo> | withdraw <wo> --why "<why>" (a change of version) |
+            add version <library>==<version> ... --why "<why>" [--room <room>,...] [--space <space>] [--after <wo>,...] |
+            met <requirement> [--task <task>] --where "<where the code meets it>"
   status    pick <wo> | done <wo> --commit <commit> [--test <requirement>=<test> ...] |
             stuck <wo> --where "<where it stopped>" --why "<what was tried>" |
             ask <wo> --to <agent> --question "<question>" --where "<where it stopped>" [--default "<answer>"] |
@@ -2801,7 +2811,7 @@ def _summary(argv):
     another command's positional words as one, after its options; a form's text fields in place)."""
     argv = list(argv)
     name = command_name(argv)
-    if name in FORM_COMMANDS or name == "add order":
+    if name in FORM_COMMANDS or name in ("add order", "add version", "withdraw"):
         out, i = [], 0
         while i < len(argv):
             if argv[i] in TEXT_FIELDS and i + 1 < len(argv):
@@ -2961,8 +2971,11 @@ def show(rec, nid, config=None):
         return " · ".join(parts)
     if kind == "orders":
         left = unresolved(rec, item)
+        import versions
         return " · ".join(p for p in [
+            "%s · change of version: %s" % (nid, versions.subject(item)) if item.get("kind") == "version" else
             "%s · order of %s for %s" % (nid, item.get("task"), item.get("agent")), item["status"],
+            (item["stuck"] if item["status"] == "stuck" and item.get("stuck") else ""),
             ("after " + ", ".join(item["after"])) if item.get("after") else "free",
             ("waits on " + ", ".join(i for _, i in left)) if left else "",
             ("covers " + ", ".join(item["covers"])) if item.get("covers") else "",
@@ -3144,7 +3157,8 @@ def run(argv, config, who, now, out=print):
                     j["moved"]) if j["moved"] else ""),
                 "phase": lambda: ("phase %s, not yet open, has no goals: plan it" % j["phase"]) if not j.get("goals")
                 else "phase %s: %s with no task: plan them" % (j["phase"], ", ".join(j["goals"])),  # the review of #45
-                "stuck": lambda: "%s of %s stuck by denials%s: write its replacement" % (
+                "stuck": lambda: ("%s, a %s, was not made: put right what it names (`factory board show`) and ask again, or give it up" % (
+                    j["order"], j["version"])) if j.get("version") else "%s of %s stuck by denials%s: write its replacement" % (
                     j["order"], j["task"], " (failed %s)" % ", ".join(j["failed"]) if j.get("failed") else ""),
                 "list": lambda: j["what"],                        # v22.3: what the two lists ask of it
                 "question": lambda: "%s, asked by %s, holds %s: answer it" % (j["question"], j["by"], j["orders"]),
@@ -3228,6 +3242,15 @@ def run(argv, config, who, now, out=print):
         out("%s added by %s" % (issue_order(config, a[2], takes_orders(config, rec, a[2], agent), now, who, _names(after),
                                             _names(covers), text=text, risk=None if risk is None else _risk(risk),
                                             what=order_label(config, a[3])), who))
+    elif name == "add version" and len(a) >= 3:       # v2.0.0 (part 2, K2): the kit works it
+        import versions
+        a, after = _option(a, "--after")
+        a, why = _option(a, "--why")
+        a, room = _option(a, "--room")
+        a, space = _option(a, "--space")
+        oid, replaced = versions.ask(config, who, a[2:], why, now, room=room, space=space, after=_names(after))
+        out("%s added by %s%s: the kit makes the change; wait for it with `factory board wait <wo> --on %s`" % (
+            oid, who, ", in place of " + ", ".join(replaced) if replaced else "", oid))
     elif name == "add phase" and len(a) == 3:
         out("%s added by %s" % (add_phase(vault, a[2], who, now), who))
     elif name == "pick" and len(a) == 2:
@@ -3237,7 +3260,8 @@ def run(argv, config, who, now, out=print):
             why = theloop.pick_refused(config, who, a[1])
             if why:
                 raise Refused(why)
-        pick(vault, a[1], who, now)
+        import versions
+        pick(vault, a[1], who, now, env=versions.session_env(config, who) if who != "owner" else None)
         out("%s picked by %s" % (a[1], who))
     elif name == "done" and len(a) >= 2:
         f = form(a, "done", ("--commit",), repeat=("--test",))
@@ -3366,7 +3390,13 @@ def run(argv, config, who, now, out=print):
             out(line)
     elif name == "withdraw" and len(a) >= 2:
         a, by = _option(a, "--replaced-by")
-        if len(a) != 2 or not by:
+        a, why = _option(a, "--why")
+        if why is not None and len(a) == 2 and not by:       # v2.0.0 (part 2, K2)
+            import versions
+            versions.give_up(config, a[1], why, who, now)
+            out("%s withdrawn (%s)" % (a[1], who))
+            return
+        if len(a) != 2 or not by or why is not None:
             raise Refused("usage: factory board withdraw <wo> --replaced-by <wo>")
         for w in withdraw(vault, a[1], by, who, now):
             out("warning: " + w)
@@ -3807,7 +3837,7 @@ STAGE_STATUS = {                    # each floor stage maps to exactly one statu
 FLOOR_ONLY = ("number", "trade")    # the floor's names for the record's id and agent
 RECORD_ONLY = ("id", "agent", "status", "since", "after", "links", "covers", "report", "notes", "rulings", "stuck",
                "moves", "denials_from", "risk", "raised", "found_later", "stuck_from", "freed",
-               "list", "ended", "asked")   # the record's own fields of an order; the rest are the floor's
+               "list", "ended", "asked", "env")   # the record's own fields of an order; the rest are the floor's
 
 
 def order_ids(vault):

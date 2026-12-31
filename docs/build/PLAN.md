@@ -1294,8 +1294,9 @@ file under `docs/build/v2.0.0/`.
 
 - [x] K1, a space's settings (`hooks/factory_config.py` `spaces_table`, `bin/spaces.py`, `bin/fleet-repo-new`,
   `bin/tests/test_v2_0_0_spaces.py`).
-- [ ] K2, one set of versions, one environment for each room.
-- [ ] K3, a space's page.
+- [x] K2, one set of versions, one environment for each room (`bin/versions.py`, `bin/tests/test_v2_0_0_versions_change.py`).
+- [x] K3, a space's page (`bin/spaces.py` `page`, `check_page`; `bin/inspections.py` `work_brief`, `page_lines`;
+  `agents/component/CLAUDE.md`).
 
 ### Part 5, the front desk ([V2.0.0-5-FRONT-DESK.md](v2.0.0/V2.0.0-5-FRONT-DESK.md))
 

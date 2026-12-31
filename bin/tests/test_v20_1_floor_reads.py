@@ -308,6 +308,8 @@ class TheSameAnswers(unittest.TestCase):
                 if k != "_cleanups" and not isinstance(v, types.ModuleType)}
         cls.got = {}
         for how in ("as v20.0", "as shipped"):
+            for top, _, _ in os.walk(day.tmp):       # v2.0.0: an environment in use is closed to writing, its folders too
+                os.chmod(top, 0o755)
             shutil.rmtree(day.tmp)
             shutil.copytree(snap, day.tmp, symlinks=True)
             day.__dict__.update(copy.deepcopy(kept))

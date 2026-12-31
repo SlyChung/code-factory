@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for fleet-apply, fleet-repo-new, fleet-env-promote, fleet-seal and fleetlib.
+"""Tests for fleet-apply, fleet-repo-new, fleet-seal and fleetlib.
 
 Nothing live is touched: every script runs against a throwaway factory tree under a temp directory, read
 through a sandbox factory.toml ($FACTORY_TOML), with a fake `crontab`, `conda` and `systemctl` first on PATH
@@ -100,45 +100,11 @@ FAKE_CONDA = """#!/bin/sh
 echo "conda $*" >> "$FAKE_CALLS"
 case "$1" in
   info) echo "$FAKE_CONDA_BASE" ;;
-  rename) # rename -y -n OLD NEW
-    old="$FAKE_CONDA_BASE/envs/$4"; new="$FAKE_CONDA_BASE/envs/$5"
-    [ -e "$new" ] && { echo "destination exists" >&2; exit 1; }
-    mv "$old" "$new" ;;
-  env) # env remove -y -n NAME
-    rm -rf "$FAKE_CONDA_BASE/envs/$5" ;;
 esac
 """
 
 FAKE_SYSTEMCTL = """#!/bin/sh
 echo "systemctl $*" >> "$FAKE_CALLS"
-"""
-
-FAKE_ENV_PYTHON = """#!/bin/sh
-here="$(cd "$(dirname "$0")/.." && pwd)"
-case "$*" in
-  --version) cat "$here/version" 2>/dev/null || echo "Python 3.10.14" ;;
-  *"pip list"*) cat "$here/editables.json" 2>/dev/null || echo "[]" ;;
-esac
-"""
-
-FAKE_REBUILD = """#!/usr/bin/python3
-import os, sys
-base = os.environ["FAKE_CONDA_BASE"] + "/envs/"
-open(os.environ["FAKE_CALLS"], "a").write("rebuild " + " ".join(sys.argv[1:]) + "\\n")
-env = sys.argv[sys.argv.index("--only") + 1]
-rc = int(open(os.environ["FAKE_REBUILD_RC"]).read()) if os.path.exists(os.environ["FAKE_REBUILD_RC"]) else 0
-if rc == 0:
-    new = base + env + "__rebuild"
-    os.makedirs(new + "/bin", exist_ok=True)
-    open(new + "/bin/python", "w").write(open(os.environ["FAKE_ENV_PYTHON_SRC"]).read())
-    os.chmod(new + "/bin/python", 0o755)
-    open(new + "/marker", "w").write("rebuilt")
-    if os.path.exists(os.environ["FAKE_REBUILT_VERSION"]):
-        open(new + "/version", "w").write(open(os.environ["FAKE_REBUILT_VERSION"]).read())
-    if os.path.exists(os.environ["FAKE_REBUILT_EDITABLES"]):
-        open(new + "/editables.json", "w").write(open(os.environ["FAKE_REBUILT_EDITABLES"]).read())
-print("every env rebuilds green" if rc == 0 else "1 env(s) did not rebuild green")
-sys.exit(rc)
 """
 
 # A stand-in for a repo's crontab installer: dry run by default, --apply writes through `crontab -`.
@@ -208,21 +174,17 @@ class Sandbox(unittest.TestCase):
         self.env = {
             "PATH": "%s:/usr/bin:/bin" % self.bin, "HOME": self.home, "FACTORY_TOML": self.toml,
             "FAKE_CRONTAB": self.crontab, "FAKE_CALLS": self.calls, "FAKE_CONDA_BASE": self.conda_base,
-            "FAKE_REBUILD_RC": os.path.join(self.tmp, "rebuild_rc"), "FAKE_ENV_PYTHON_SRC": os.path.join(self.tmp, "envpython"),
-            "FAKE_REBUILT_VERSION": os.path.join(self.tmp, "rebuilt_version"),
-            "FAKE_REBUILT_EDITABLES": os.path.join(self.tmp, "rebuilt_editables"),
             "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C.UTF-8",
         }
         self.assertNotIn("CLAUDECODE", self.env)  # cleared on purpose; test_claudecode sets it
-        write(self.env["FAKE_ENV_PYTHON_SRC"], FAKE_ENV_PYTHON)
         self.assertEqual(shutil.which("crontab", path=self.env["PATH"]), os.path.join(self.bin, "crontab"))
         self.config = {
             "project": {"name": "Toyshop", "slug": "toy", "root": self.root},
             "owner": {"name": "Owner"},
             "layout": {"vault": "vault"},
-            "ops": {"rebuild_script": "_tools/env-rebuild/rebuild_envs.py"},
+            "ops": {},
             "agents.x": {"type": "trade", "dir": "daemons"},
             "agents.y": {"type": "trade", "dir": "jobs"},
             "agents.z": {"type": "trade", "dir": "feeds"},
@@ -697,10 +659,19 @@ class TestRepoNew(Sandbox):
         for name in ("alpha", "beta_2"):
             repo = os.path.join(self.root, "daemons", name)
             self.assertEqual(self.git(repo, "symbolic-ref", "--short", "HEAD"), "main")
-            self.assertEqual(self.git(repo, "log", "--format=%s"), "%s: empty first commit" % name)
-            self.assertEqual(self.git(repo, "rev-list", "--count", "HEAD"), "1")
+            self.assertEqual(self.git(repo, "log", "--format=%s"), "%s: its page\n%s: empty first commit" % (name, name))
+            self.assertIn("# %s\n" % name, self.git(repo, "show", "HEAD:CLAUDE.md"))
             self.assertEqual(self.git(repo, "status", "--porcelain"), "")
         self.assertEqual(self.last_status(), "ok")
+
+    def test_an_owner_whose_git_ignores_every_claude_md(self):
+        ignored = os.path.join(self.tmp, "ignored")
+        with open(ignored, "w") as h:
+            h.write("CLAUDE.md\n")
+        result = self.run_script("fleet-repo-new", "x", "alpha", env_extra={
+            "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.excludesFile", "GIT_CONFIG_VALUE_0": ignored})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("# alpha\n", self.git(os.path.join(self.root, "daemons", "alpha"), "show", "HEAD:CLAUDE.md"))
 
     def test_review_focus_5_bad_name_creates_nothing_even_for_the_good_names(self):
         for bad in ("Upper", "has space", "trail-", "the vault", "t2", "vault", "1lead", "", "a/b", "..", ".hidden", "x" * 65, "ünï"):
@@ -767,134 +738,6 @@ class TestRepoNew(Sandbox):
             h.write('\n[spaces.al_pha]\nroom = "y"\n')
         self.refused("x", "al-pha")
         self.assertFalse(os.path.exists(os.path.join(self.root, "daemons", "al-pha")))
-
-
-# ---------------------------------------------------------------------------------------------- fleet-env-promote
-
-class TestEnvPromote(Sandbox):
-    def setUp(self):
-        super().setUp()
-        self.envs = os.path.join(self.conda_base, "envs")
-        self.live = os.path.join(self.envs, "toy_x")
-        os.makedirs(os.path.join(self.live, "bin"))
-        shutil.copy(self.env["FAKE_ENV_PYTHON_SRC"], os.path.join(self.live, "bin", "python"))
-        os.chmod(os.path.join(self.live, "bin", "python"), 0o755)
-        write(os.path.join(self.live, "marker"), "old")
-        write(os.path.join(self.root, "_tools", "env-rebuild", "rebuild_envs.py"), FAKE_REBUILD, 0o755)
-        self.procs = []
-        self.addCleanup(self.stop_procs)
-
-    def stop_procs(self):
-        for proc in self.procs:
-            proc.kill()
-            proc.wait()
-
-    def start_from(self, env_dir):
-        runner = os.path.join(env_dir, "bin", "runner")
-        shutil.copy("/usr/bin/sleep", runner)
-        proc = subprocess.Popen([runner, "60"])
-        self.procs.append(proc)
-        return proc
-
-    def marker(self, name):
-        return open(os.path.join(self.envs, name, "marker")).read()
-
-    def test_success_keeps_old_as_prev_and_rollback_restores_it(self):
-        result = self.run_script("fleet-env-promote", "toy_x")
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        self.assertEqual(self.marker("toy_x"), "rebuilt")
-        self.assertEqual(self.marker("toy_x__prev"), "old")
-        self.assertFalse(os.path.exists(os.path.join(self.envs, "toy_x__rebuild")))
-        self.assertIn("build --only toy_x --keep", self.calls_text())
-        self.assertEqual(self.last_status(), "ok")
-        back = self.run_script("fleet-env-promote", "toy_x", "--rollback")
-        self.assertEqual(back.returncode, 0, back.stderr)
-        self.assertEqual(self.marker("toy_x"), "old")
-        self.assertEqual(self.marker("toy_x__rolledback"), "rebuilt")
-        self.assertFalse(os.path.exists(os.path.join(self.envs, "toy_x__prev")))
-
-    def test_review_focus_4_running_process_is_refused_and_named(self):
-        proc = self.start_from(self.live)
-        result = self.run_script("fleet-env-promote", "toy_x")
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn("PID %d" % proc.pid, result.stderr)
-        self.assertEqual(self.marker("toy_x"), "old")
-        self.assertNotIn("rebuild", self.calls_text(), "refused before the rehearsal")
-        self.assertIn("PID %d" % proc.pid, self.last_status())
-        self.assertTrue(self.last_status().startswith("refused:"))
-
-    def test_rollback_also_refuses_while_a_process_runs(self):
-        os.makedirs(os.path.join(self.envs, "toy_x__prev", "bin"))
-        proc = self.start_from(self.live)
-        result = self.run_script("fleet-env-promote", "toy_x", "--rollback")
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("PID %d" % proc.pid, result.stderr)
-        self.assertEqual(self.marker("toy_x"), "old")
-
-    def test_a_process_in_the_prev_or_another_env_does_not_block(self):
-        other = os.path.join(self.envs, "toy_y")
-        os.makedirs(os.path.join(other, "bin"))
-        self.start_from(other)
-        self.assertEqual(self.run_script("fleet-env-promote", "toy_x").returncode, 0)
-
-    def test_rehearsal_not_green_is_refused_and_the_live_env_is_untouched(self):
-        write(self.env["FAKE_REBUILD_RC"], "1")
-        result = self.run_script("fleet-env-promote", "toy_x")
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn("not green", result.stderr)
-        self.assertEqual(self.marker("toy_x"), "old")
-        self.assertNotIn("rename", self.calls_text())
-
-    def test_rebuilt_env_must_be_python_3_10(self):
-        write(self.env["FAKE_REBUILT_VERSION"], "Python 3.12.3\n")
-        result = self.run_script("fleet-env-promote", "toy_x")
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("not Python 3.10", result.stderr)
-        self.assertEqual(self.marker("toy_x"), "old")
-
-    def test_editable_installs_the_rebuilt_env_lacks_are_refused_unless_allowed(self):
-        write(os.path.join(self.live, "editables.json"), json.dumps([{"name": "widget_feed"}]))
-        result = self.run_script("fleet-env-promote", "toy_x")
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("widget-feed", result.stderr)
-        self.assertEqual(self.marker("toy_x"), "old")
-        self.assertEqual(self.run_script("fleet-env-promote", "toy_x", "--allow-missing-editables").returncode, 0)
-
-    def test_bad_names_and_missing_prev(self):
-        for name in ("widget_feed", "toy_x__prev", "TOY_x", "toy_", "toy_keeper"):
-            self.assertEqual(self.run_script("fleet-env-promote", name).returncode, 2, name)
-        self.assertEqual(self.run_script("fleet-env-promote", "toy_x", "--rollback").returncode, 2)  # no __prev
-        self.assertEqual(self.run_script("fleet-env-promote", "toy_nolive").returncode, 2)
-
-    def test_a_second_promote_replaces_the_older_prev(self):
-        self.assertEqual(self.run_script("fleet-env-promote", "toy_x").returncode, 0)
-        self.assertEqual(self.run_script("fleet-env-promote", "toy_x").returncode, 0)
-        self.assertEqual(self.marker("toy_x__prev"), "rebuilt")
-
-    def test_env_names_and_python_come_from_the_config(self):
-        self.config["naming"] = {"env_prefix": "shop_", "python": "3.12"}
-        self.config["agents.y"]["env"] = "-"
-        self.config["agents.z"]["env"] = "toy_x"     # an agent may name its env outright
-        self.save_config()
-        refused = self.run_script("fleet-env-promote", "shop_y")
-        self.assertEqual(refused.returncode, 2)
-        self.assertIn("shop_<stem>", refused.stderr)
-        write(self.env["FAKE_REBUILT_VERSION"], "Python 3.12.3\n")
-        result = self.run_script("fleet-env-promote", "toy_x")
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        write(self.env["FAKE_REBUILT_VERSION"], "Python 3.10.14\n")
-        again = self.run_script("fleet-env-promote", "toy_x")
-        self.assertEqual(again.returncode, 2)
-        self.assertIn("not Python 3.12", again.stderr)
-
-    def test_no_rebuild_script_in_the_config_is_refused_before_anything_runs(self):
-        del self.config["ops"]["rebuild_script"]
-        self.save_config()
-        result = self.run_script("fleet-env-promote", "toy_x")
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("ops.rebuild_script", result.stderr)
-        self.assertNotIn("rebuild", self.calls_text())
-        self.assertEqual(self.marker("toy_x"), "old")
 
 
 # ---------------------------------------------------------------------------------------------- fleet-seal
@@ -1058,7 +901,6 @@ class TestRenderSeal(unittest.TestCase):
 SCRIPTS = {
     "fleet-apply": ["jobs/pipe_a"],
     "fleet-repo-new": ["x", "zzz"],
-    "fleet-env-promote": ["toy_x"],
     "fleet-seal": ["/nonexistent"],
 }
 
@@ -1078,7 +920,7 @@ class TestClaudeCode(Sandbox):
             self.assertEqual(before, after, name)
             self.assertEqual(self.calls_text(), "", name)
         refused = [line for line in self.log_lines() if line[4].startswith("refused: CLAUDECODE")]
-        self.assertEqual([line[1] for line in refused], ["fleet-apply", "fleet-repo-new", "fleet-env-promote"])  # seal has no user to log under
+        self.assertEqual([line[1] for line in refused], ["fleet-apply", "fleet-repo-new"])  # seal has no user to log under
 
 
 class TestConfig(Sandbox):
@@ -1130,10 +972,9 @@ class TestRunLog(Sandbox):
         self.assertEqual(self.run_script("fleet-repo-new", "x", "ok_one").returncode, 0)
         self.assertEqual(self.run_script("fleet-repo-new", "x", "Bad").returncode, 2)
         self.assertEqual(self.run_script("fleet-apply", "nope").returncode, 2)
-        self.assertEqual(self.run_script("fleet-env-promote", "bad").returncode, 2)
         self.assertEqual(self.run_script("fleet-repo-new", "x", "x", env_extra={"CLAUDECODE": "1"}).returncode, 2)
         lines = self.log_lines()
-        self.assertEqual([line[1] for line in lines], ["fleet-repo-new", "fleet-repo-new", "fleet-apply", "fleet-env-promote", "fleet-repo-new"])
+        self.assertEqual([line[1] for line in lines], ["fleet-repo-new", "fleet-repo-new", "fleet-apply", "fleet-repo-new"])
         self.assertEqual(lines[0][4], "ok")
         for line in lines[1:]:
             self.assertTrue(line[4].startswith("refused: "), line)

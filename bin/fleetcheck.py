@@ -1195,7 +1195,8 @@ def check_spaces(config):
     not go together. -> [(rule, line)]"""
     import board
     import spaces
-    out = spaces.check(config)
+    import versions
+    out = spaces.check(config) + versions.check(config)
     try:
         if board.exists(config.vault_dir):
             out += spaces.tasks_astray(config, board.load(config.vault_dir))

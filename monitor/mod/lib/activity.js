@@ -24,7 +24,7 @@ const AT = '(?:^|[;&|(]\\s*)';
 const TEST_CMD = new RegExp(AT + '(?:pytest|python[0-9.]*\\s+-m\\s+(?:pytest|unittest)|node\\s+--test|npm\\s+(?:run\\s+)?test|' +
   'npx\\s+(?:jest|vitest)|make\\s+(?:test|check)|go\\s+test|cargo\\s+test|tox)(?:\\s|$)');
 const SETUP_CMD = new RegExp(AT + '(?:conda|mamba|micromamba|pip[0-9.]*\\s+install|python[0-9.]*\\s+-m\\s+(?:pip|venv)|' +
-  'uv\\s+(?:venv|pip|sync)|npm\\s+(?:ci|install)|factory\\s+(?:check|verify|envs)|fleet-env-promote)(?:\\s|$)');
+  'uv\\s+(?:venv|pip|sync)|npm\\s+(?:ci|install)|factory\\s+(?:check|verify|envs|versions))(?:\\s|$)');
 const TEST_DIRS = new Set(['tests', 'test', '__tests__']);
 const TEST_FILE = /^(?:test_.*\.py|.*_test\.(?:py|go)|.*\.(?:test|spec)\.[cm]?[jt]sx?)$/;
 const MAX_PATHS = 200;

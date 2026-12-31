@@ -63,7 +63,9 @@ KIT = os.environ[CHECKOUT] if os.environ.get(HANDOVER) and os.environ.get(CHECKO
 RELEASE = re.compile(r"^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\Z")
 CHECKS = ("first_line", "contains", "settings_hook", "exists", "same_as", "settings_value")
 FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-seal")
-# the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names
+# the same commands under `factory` (factorycli.py): the owner's alone, refused like their old names. Both lists are in the
+# machine's one settings file, which each factory on it reads back against its own release's text: they stay as v21.11
+# wrote them, a command that is gone included, and a new command of the owner's is refused by the fence (OWNER_ONLY)
 FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny", "floor",   # v18.2: floor
                        "rehearsal",              # the owner's rulings of 2026-12-05 on #48 (3)
                        "halt", "resume")         # V20, the halt addendum (H1)

@@ -443,6 +443,30 @@ K1, a space's settings:
 - **A space's folder may be the room's own folder,** for a room that is one repository. Part 4 may end that.
 - **No upgrade writes the entries:** v2.0.0 is a fresh install.
 
+K2, one set of versions:
+
+- **A trade may ask for a library too, for its own room only.** The brief says "who asked"; a change to a library another room has is
+  still tested there.
+- **A room waits for the new environment with nothing new in hand:** once the versions change it takes no new order until what it
+  began is done. The other way, two environments in one session, would let an order change its own under way.
+- **"Work under way" is an order picked and not yet done with.** One put down to wait, or sent back to its list, goes on on the versions
+  of the day it is picked again. Holding the old ones for it stopped its agent for as long as it waited, and two that waited on each
+  other for good.
+- **What only conda has** (a database, a video tool) is no part of the list, which holds what pip installs: `factory check` names it,
+  the owner installs it on the machine, and it stops no change.
+- **A space with files and no `test` makes a change red:** nothing would show that it still works. An empty one is passed over.
+- **A declaration names a library and leaves its version to the list.** A pinned version makes each change need two steps.
+- **One Python for the product,** `naming.python`. A repository still declares the one it needs, and `factory check` names it where
+  that is another.
+- **The day's news has no place in the kit yet.** `factory versions` shows what is new today, from a record the front desk (part 5) can
+  carry.
+- **Until the first environments are built the list may be written by hand,** for a project that starts with libraries.
+
+K3, a space's page:
+
+- **The page is the repository's `CLAUDE.md`,** and a missing or long one stops nothing: `factory check` names it.
+- **A trade changes its own repositories' pages itself,** in the commit that makes the change; the millwright's upkeep of references stays.
+
 Until decided: as built.
 
 ## Closed

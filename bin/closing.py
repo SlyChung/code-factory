@@ -176,8 +176,13 @@ class Standing:
         for o in self.rec.orders.values():
             if o.get("task") not in self.rec.tasks or o.get("status") == "withdrawn":
                 continue
-            for kind, nid in board._waits(o):
+            todo, seen = list(board._waits(o)), set()
+            while todo:
+                kind, nid = todo.pop()
                 on = self.rec.orders.get(board._stands_for(self.rec, nid)) or {} if kind == "order" else {}
+                if on.get("kind") == "version" and on.get("status") not in ("done", "withdrawn") and on["id"] not in seen:
+                    seen.add(on["id"])                   # of no task: what it waits on in turn
+                    todo += board._waits(on)
                 if on.get("task") and on["task"] != o["task"] and on.get("status") != "withdrawn" and (
                         on.get("status") != "done" or self.done(on["task"])):        # one done holds up nothing its task has left
                     out[o["task"]].add(on["task"])
@@ -382,6 +387,10 @@ def waits(config, rec, o, now=None):
     import spaces                                   # v2.0.0 (part 2, K1): its space gone, or another's now. The vault's order for a
     held = places.is_work(o) and spaces.holds(      # built task, a verdict or an answer is no work in it
         config, (rec.tasks.get(o["task"]) or {}).get("front"), naming.owner(o["task"]), o["id"])
+    if held:
+        return held
+    import versions                                 # ... (K2): its agent's session still on the versions before the last change
+    held = versions.holds(config, rec, o.get("agent"), o)
     if held:
         return held
     asked = drop_asked(rec, o["task"])
@@ -679,6 +688,21 @@ def _leaves(rec, tid, how, why, who, now, to=None):
             x = _copy(x)
             x.update(status="withdrawn", since=now, ended="its task was " + how)
             out.append(("orders", x))
+    return out + _versions_after(rec, {x["id"] for kind, x in out if kind == "orders"}, now)
+
+
+def _versions_after(rec, ended, now):
+    """v2.0.0 (part 2, K2): each change of version that comes after an order ended with no replacement would wait for good: it is stuck,
+    which is the planner's to ask again or give up, and what waits on it goes on with that. -> [("orders", item)]"""
+    out = []
+    for i in sorted(rec.orders, key=naming.sort_key):
+        x = rec.orders[i]
+        on = sorted(ended & {board._stands_for(rec, w) for k, w in board._waits(x) if k == "order"})
+        if on and x.get("kind") == "version" and x.get("status") in ("new", "held", "open"):
+            x = _copy(x)
+            x.update(status="stuck", since=now, stuck="it comes after %s, which ended: ask for it again without that, or give it up" % on[0],
+                     stuck_by="version")
+            out.append(("orders", x))
     return out
 
 
@@ -964,7 +988,7 @@ def end_denied(rec, o, now, words):
             item["front"]["state"] = "open"
         _said(item, now, "set aside: %s ended (%s)" % (i, "denied" if i == o["id"] else "after %s" % o["id"]))
         out.append(("tasks", item))
-    return out
+    return out + _versions_after(rec, ended, now)
 
 
 def replaced(rec, o):

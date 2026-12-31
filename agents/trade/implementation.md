@@ -14,6 +14,8 @@ it.
 
 ## What the brief gives you
 
+- **Run `factory board brief <wo>` first:** the order, its requirements with where each one's section is, and the
+  repository's own page, its `CLAUDE.md`: what it does, what others rely on, what is forbidden, its known traps.
 - The repository and its path.
 - The expected branch, and whether the tree should be clean. Git status is in your context. **If it
   disagrees with the brief, stop and report the disagreement.** Do not reconcile it, do not work around it.
@@ -43,6 +45,7 @@ store, or a commit that describes a person, cannot be undone by a later commit.
 Beyond them:
 
 - **You edit only the repository the brief names.**
+- **What you change that the page states, change on the page too,** in the same edit; add nothing else to it.
 - **You do not write to the vault or the mail folder.** If a contract is wrong, say so in your report.
 - **You do not change a schedule, a crontab entry or a credential** unless the brief says so in those words.
   **A change to a live schedule or service is a script, tested with a dry run, that the request calls.**

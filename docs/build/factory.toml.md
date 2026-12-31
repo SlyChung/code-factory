@@ -95,7 +95,7 @@ nothing and writes nothing for it, and its folder and mailbox stay.
 | `type` | required, except in a table named `vault`, `planner` or `inspector` | `vault`, `planner`, `inspector`, `trade`, `millwright`. `specialist` is refused since v10: write `trade` (a crew of one repository); `orchestrator` is read as retired since v19.3 |
 | `dir` | `"<stem>"`; the core three: as above | working directory and fence lane |
 | `also_dirs` | `[]` | further lanes the agent owns |
-| `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`; `-` = none; else that env |
+| `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`, a trade's alone (v2.0.0): the kit builds it from the list of versions; `-` = none; else that env |
 | `model` | by type (BRIEF) | `opus` for the vault and the planner, `sonnet` otherwise; the planner's model by job is `[planner]`'s |
 | `context` | by type (BRIEF) | 400000 for the vault, the planner (v19.3) and the millwright; 200000 for the inspector (v17.8: the two on Sonnet re-read less each request); 150000 for a trade (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
 | `subagent_models` | none (v15): a subagent's model, `{ review = "haiku" }`, for one of its type's subagents: a trade's, the vault's (`reader`, `scribe`, `mail-clerk`), the planner's or the inspector's, each listed with its default in the table below (v19.4); refused for a type with none; `opus`, `sonnet`, `haiku`, `fable` or `inherit`. `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
@@ -183,6 +183,20 @@ and `a_b` are one name).
 folder is missing or no repository (`space.missing`), each without a `test`, and each open task whose space is gone or
 in another agent's room now (`space.unknown`, `space.moved`). None of the first two, nor a task of the last, takes an order.
 
+## `[versions]` (one set of versions, v2.0.0)
+
+One file has every library of the project at one version, and each room's environment is built from it (`bin/versions.py`,
+`docs/fleet-ops.md`). A change is an order, `factory board add version`.
+
+| Key | Default | |
+| --- | --- | --- |
+| `file` | `"versions.toml"` | the list, relative to `project.root`. The kit writes it; `factory check` names one changed by hand |
+| `free_gb` | 5 | what a change leaves free on the environments' disk, beside what it builds; less, and the change waits |
+| `test_minutes` | 60 | how long one space's suite may take on a new environment before it counts as red |
+| `retry_minutes` | 10 | how often a change that waits is tried again |
+
+`ops.rebuild_script` and `ops.rebuild_python` are refused now, and `launcher.env_stamp` and `launcher.env_log_dir` are read by nothing.
+
 ## `[naming]`
 
 | Key | Default | ELIOT |
@@ -201,8 +215,6 @@ in another agent's room now (`space.unknown`, `space.moved`). None of the first 
 | `claude_args` | `""` | `""` |
 | `plugin_dirs` | `["<kit>/monitor/mod"]` when the monitor is on | the mod |
 | `agent_env_var` | `"FACTORY_AGENT"` | `ELIOT_AGENT` today; ELIOT's live mod reads it until C. The kit's mod reads `FACTORY_AGENT` only (a literal: the mod cannot read a setting), so keep the default |
-| `env_log_dir` | `"$TMPDIR/<slug>-env-logs"` | `/tmp/eliot-env-logs` |
-| `env_stamp` | `".factory-env-complete"` | `.eliot-env-complete` today |
 | `enter_pause_seconds` | 1.0 | default. v20.3 (K1): the kit's one sender (`bin/typist.py`) waits this long between a line's text and its Enter, and between an Enter and reading the box back |
 | `enter_tries` | 3 | default. Enters sent for one line at most, each after reading the box back; the text is never typed twice |
 | `clear_seen_seconds` | 30 | default. After `/clear`, the start line is typed only once the new session is seen (its SessionStart hook) within this; until then it is owed to the next pass |
@@ -533,6 +545,7 @@ into it, with the factory down.
 | `inspector_rulings` | none | v21.2 (K2): the most reports the inspector rules at once in a factory with extra places, one to a repository, the longest waiting first; past it a report queues. v22.2 (K2): unset, every place holding a report is ruled on at once, as many as the subagents Claude Code runs at once allow (`[subagents]` `concurrent` and one more for each); the screens say which of the two a report waits on. A written 4, v22.1's default, stays 4 until the line is removed. Unset ceiling: one at a time, as v20.6. A whole number, 1 or more. |
 | `vault_strict` | `[]` | v2.0.0 (part 2, K1): the paths in the vault that make a change to it strict, as `spaces.<name>.strict` does for a repository. |
 | `answer_words` | 500 | v22.2 (K1): an order-inspector's answer past this many words is refused, and nothing is ruled. A whole number, 50 or more. |
+| `page_words` | 600 | v2.0.0 (part 2, K3): `factory check` names a space's page, its repository's `CLAUDE.md`, past this many words. A whole number, 100 or more. |
 | `second_look_denies` | all four | v22.2 (K4): what a new fault, in a part that did not change since the last ruling, must do to deny on a second look: `["loses data", "records something false", "stops for good", "security hole"]`. Take one out and that fault becomes a task instead; `[]`: none denies. |
 | `punch_limit` | 10 | v22.3 (K3): the open tasks a phase's punch list may hold; past it the phase does not close. The watcher takes a change up without a restart, and keeps its day, the old value and the new. A whole number, 0 or more. |
 | `punch_stall_hours` | 24 | v22.3 (K5): where the list alone holds a phase and has not shrunk in this many hours, halts and usage holds not counted, the owner is told once. |
@@ -671,11 +684,9 @@ v22.2: the `order-inspector` takes the inspector's own level where no line of it
 | `registry` | `"<tools_dir>/fleet/registry.json"` | `orchestrator/work/fleet-ops/registry.json` today |
 | `run_log` | `"<data_dir>/primary/fleet-ops/fleet-ops.log"` | same |
 | `system_python` | `"/usr/bin/python3"` | same |
-| `rebuild_python` | `"/usr/bin/python3.12"` | same |
 | `conda_envs_dir` | `"~/miniconda3/envs"` | same |
 | `installer_path` | `"tools/install_crontab.py"` | same |
 | `seal_root` | `"<data_dir>/primary"` | same |
-| `rebuild_script` | none: `fleet-env-promote` refuses until set | ELIOT's rebuild rehearsal script |
 | `managed_settings` | `"/etc/claude-code/managed-settings.json"` | same; generated by `factory apply kit`, the same text for every factory on the machine |
 | `dispatch_dir` | `"/usr/local/lib/code-factory"` | default. Root-owned: the dispatcher (`dispatch.py`) and the registry of factories (`factories.json`); every factory on a machine names the same one |
 | `seal_bin` | `"/usr/local/sbin/fleet-seal-<slug>"` (M7c; was `fleet-seal`) | `"/usr/local/sbin/fleet-seal"`: ELIOT's file says so at C1. Its name must start with `fleet-seal`, which the managed settings refuse to every agent; one per factory, rendered and installed by `factory apply kit` |
