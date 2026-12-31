@@ -230,6 +230,33 @@ class TheSuites(K.Base):
         got = takein.read(config.vault_dir)
         self.assertEqual((got["requirements"]["clock-store-r1"]["state"], got["pile"]), ("proven", []))
 
+    def test_what_ran_while_the_room_changed_its_folder_proves_nothing(self):
+        import together
+        own = "def test_a():\n    open('made.txt', 'w').write('x')\n"
+        moves = "import subprocess\ndef test_a():\n    subprocess.run(['git', '-c', 'user.name=x', '-c', 'user.email=x@example.invalid', 'commit', '-qam', 'y', '--allow-empty'], check=True)\n"
+        for n, (body, alone, held) in enumerate(((own, True, None), (own, False, "changes in no commit: made.txt"), (moves, True, "it went from "))):
+            with self.subTest(n), mock.patch.object(together, "alone", lambda config: alone):
+                at = self.repo(os.path.join(self.root, "shop", "store%d" % n), {"test_x.py": body, "made.txt": ""})
+                got = takein.run_suite(self.config(""), "store", {"dir": at, "room": "shop", "branch": "main", "test": "%s -m pytest -q" % sys.executable})
+                if held:
+                    self.assertIn("its folder changed while its suite ran: ", got["held"])
+                    self.assertIn(held, got["held"])
+                    self.assertFalse(takein.told(got))
+                else:
+                    self.assertTrue(takein.told(got), got)
+
+    def test_a_task_closed_as_built_holds_nothing_when_the_suites_are_judged_again(self):
+        import sorting
+        config, _, got = self.ran(tasks=[task("clock-t3", "clock-g1", state="ready", reqs=[("One commit.", ["clock-store-r1"])])])
+        self.assertEqual((got["requirements"]["clock-store-r1"]["state"], got["requirements"]["clock-store-r1"]["here"] != []), ("not proven", True))
+        sorting.settle(config.vault_dir, ["clock-t3"], "planner", 5.0, close="built and proven")
+        self.assertEqual(takein.read(config.vault_dir)["requirements"]["clock-store-r1"]["state"], "proven")
+        done = takein.read(config.vault_dir)
+        done["judged"] = None
+        put(config.vault_dir, takein.BEFORE, done)
+        takein.suites(config)
+        self.assertEqual(takein.read(config.vault_dir)["requirements"]["clock-store-r1"]["state"], "proven")
+
     def test_a_folder_that_is_not_its_branch_as_committed(self):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "touch ran"\n')

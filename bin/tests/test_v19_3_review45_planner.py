@@ -199,6 +199,16 @@ class APhaseJobThatFiledNothing(Review):
             self.turn(NOW + 6 * MIN)
         self.assertEqual([c.args[1] for c in told.call_args_list], ["1"])
 
+    def test_the_end_of_another_job_says_no_phase(self):
+        import sorting
+        self.spec_commit("page-a", NOW)
+        self.turn(NOW + 10 * MIN)
+        self.up.add("planner")
+        self.idle(NOW + 15 * MIN)
+        with mock.patch.object(sorting, "planned") as told:
+            self.turn(NOW + 16 * MIN)
+        self.assertEqual([c.args[1] for c in told.call_args_list], [None])
+
 
 class NoGoalOpensMidPlan(Review):
     def test_a_goal_does_not_open_while_the_planner_writes_its_phase(self):

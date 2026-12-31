@@ -1032,8 +1032,9 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
     """One space's whole suite. -> {"commit", "exit" (None: stopped at the limit), "tests": {node: {"tags", "how"}}, "said": its last lines}"""
     import board
     import restarts
-    held = not_its_branch(s)
-    commit = board.git(s["dir"], "rev-parse", "--short=12", "HEAD").stdout.strip() or None
+    import together
+    at = lambda: board.git(s["dir"], "rev-parse", "--short=12", "HEAD").stdout.strip() or None        # noqa: E731
+    held, commit = not_its_branch(s), at()
     if held:                                      # what would pass there is in no commit of its branch
         return {"commit": commit, "exit": None, "tests": {}, "said": "", "held": held}
     folder = tempfile.mkdtemp(prefix="factory-suite-")
@@ -1059,6 +1060,10 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(p.pid, signal.SIGKILL)
                 p.wait()
+        now = at()                                # the room may work there meanwhile: what passed is then no commit's. Before the factory's
+        why = "it went from %s to %s" % (commit, now) if now != commit else None if together.alone(config) else not_its_branch(s)       # first start, a file changed is the suite's own doing
+        if why:
+            return {"commit": commit, "exit": None, "tests": {}, "said": "", "held": "its folder changed while its suite ran: %s" % why}
         tests, ends = {}, []
         for n in sorted(os.listdir(folder)):
             if n.startswith("outcomes."):
@@ -1240,6 +1245,25 @@ def judge(config, done):
                 x["requirements"].append(rid)
         elif was == "proven":
             pile.append(requirement_item(rid, why))
+    import sorting
+    set_aside(done, sorting.closed_tasks(sorting.read(new)))
+
+
+def set_aside(done, closed):
+    """A requirement that only older tasks held not proven, each closed since by the planner, is what its tests here say; once the owner
+    puts one of those back, it is held again. -> whether anything changed."""
+    changed = False
+    for r in done["requirements"].values():
+        free = bool(r.get("open")) and set(r["open"]) <= closed
+        if free and r.get("here") and not r.get("waits") and r["state"] != "proven":
+            r["held"] = {k: r[k] for k in ("state", "why", "tests") if k in r}
+            r.update(state="proven", tests=sorted(t.split(": ", 1)[1] for t in r["here"]))
+            r.pop("why", None)
+            changed = True
+        elif not free and r.get("held"):
+            r.update(r.pop("held"))
+            changed = True
+    return changed
 
 
 def suite_lines(done):

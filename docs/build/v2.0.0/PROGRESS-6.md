@@ -453,3 +453,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   (`sorted.json` keeps those goals), also where that job had nothing to file; nothing goes into a goal signed off or a phase closed; a task merged, moved, renamed or dropped takes what it took up with it, and
   Board/Sorted.md says so; that page's rows are outside the cap; `factory board sort` alone is anyone's to read; `factory step suites` runs after the list is done; requirements of goals signed off there with
   no test are counted apart; the tracker's "ready to start" is sent from the list's last step and comes down once the watcher runs.
+- 2026-12-31 part 6, K3 and K4 together, review 2: 6 findings, all fixed, 8 new tests failing on the code before. A goal that a spec job, or a session cut short, planned stays planned when something is sorted
+  into its task, and a task carried in from a closed phase counts for the phase it is in; nothing goes into a task the vault is asked to drop; once every older task that held a requirement is closed, its tests
+  here say whether it is proven (put back, it is held again); `Board/Sorted.md` holds no links of older titles; a suite whose folder went to another commit, or was changed while the factory runs, proves nothing.

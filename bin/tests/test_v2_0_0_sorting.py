@@ -71,6 +71,25 @@ class TheSorting(Sorted):
         self.assertEqual(git(self.vault, "status", "--porcelain"), "")
         self.assertIsNone(sorting.job(self.vault))
 
+    def test_a_link_in_a_title_or_a_reason_is_words_there(self):
+        self.run_("sort", "clock-t5", "--close", "overtaken by [[clock-t9|that one]]")
+        with open(os.path.join(self.vault, sorting.PAGE), encoding="utf-8") as h:
+            self.assertIn("| overtaken by clock-t9\\|that one |", h.read())
+
+    def test_a_requirement_its_tests_prove_is_held_no_more_by_a_task_that_was_closed(self):
+        done, rid = takein.read(self.vault), "clock-store-r1"
+        done["requirements"][rid].update(state="not proven", why="clock-t3, clock-t4 says otherwise", open=["clock-t3", "clock-t4"], here=["store: test_store.py::test_one"], tests=[])
+        put(self.vault, takein.BEFORE, done)
+        git(self.vault, "commit", "-qam", "x")
+        state = lambda: takein.read(self.vault)["requirements"][rid]          # noqa: E731
+        self.run_("sort", "clock-t3", "--close", "built and proven")
+        self.assertEqual(state()["state"], "not proven")
+        self.run_("sort", "clock-t4", "--close", "built and proven")
+        self.assertEqual((state()["state"], state()["tests"], state().get("why")), ("proven", ["test_store.py::test_one"], None))
+        self.assertEqual(git(self.vault, "status", "--porcelain"), "")
+        self.run_("sort", "back", "clock-t4", "--why", "it is not", who="owner")
+        self.assertEqual((state()["state"], state()["why"]), ("not proven", "clock-t3, clock-t4 says otherwise"))
+
     def test_what_is_refused_writes_nothing(self):
         was = git(self.vault, "rev-parse", "HEAD")
         for argv, why in ((("clock-t9", "--close", "x"), "clock-t9 is nothing"), (("clock-t3",), "sort"), (("clock-t3", "--close", " "), "say why"),
@@ -212,6 +231,28 @@ class ThePlannersJob(Sorted):
         was = git(self.vault, "rev-parse", "HEAD")
         sorting.planned(self.vault, "2", 7000.0)
         self.assertEqual(git(self.vault, "rev-parse", "HEAD"), was, "nothing new, nothing written")
+
+    def test_a_goal_another_job_planned_is_planned_still_when_something_is_sorted_into_its_task(self):
+        t = self.a_task()
+        sorting.planned(self.vault, None, 6000.0)             # a spec job's end, or one of a session cut short
+        self.run_("sort", "clock-t3", "--into", t)
+        self.assertNotIn("sorted", board.load(self.vault).tasks[t])
+        self.assertIn("p2-ledger", closing.planned_goals(board.load(self.vault)))
+
+    def test_a_task_carried_into_the_phase_is_part_of_its_plan(self):
+        t = self.a_task()
+        self.run_("sort", "clock-t3", "--into", t)
+        real = closing.homes
+        with mock.patch.object(closing, "homes", lambda rec, on=(): dict(real(rec), **{t: "p2-ledger"})), \
+                mock.patch.object(board, "_goal_of", lambda item: "p1-clock"):
+            sorting.planned(self.vault, "2", 6000.0)
+        self.assertEqual(board.load(self.vault).tasks[t]["sorted"], "planned")
+        self.assertEqual(sorting.read(self.vault)["planned"], ["p2-ledger"])
+
+    def test_nothing_goes_into_a_task_that_may_be_dropped(self):
+        t = self.a_task()
+        with mock.patch.object(closing, "drop_asked", lambda rec, tid: "q7"), self.assertRaisesRegex(board.Refused, "sort: the vault is being asked whether %s" % t):
+            self.run_("sort", "clock-t3", "--into", t)
 
     def in_the_record(self, rel, **change):
         path = os.path.join(self.vault, "Board", "record", rel)
