@@ -209,3 +209,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   and the variables that a path of `factory.toml` begins with are kept for the start after the machine's.
 - 2026-12-31 part 6, K1: the merge's twenty-seventh review, 3 findings, all fixed, each with its test: an owner's down met at any step of a restart ends it with no letter, and the
   timer has the kept variables before it reads the settings, one that is a path by itself (`$VAULT`) too.
+- 2026-12-31 part 6, K1: the merge's twenty-eighth review, 3 findings, all fixed, each with its test: a restart of the whole factory that waited is done once the machine's start
+  brought it all back, every table of paths has its variables kept, and a monitor that fails to start is told as that whatever the owner stops meanwhile.

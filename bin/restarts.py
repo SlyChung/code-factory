@@ -62,13 +62,16 @@ ENV_KEPT = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMUX_TMPDIR", "CLAUDE_CONFIG_
             "XDG_RUNTIME_DIR", "TMPDIR")
 
 
+PATHS = ("layout", "agents", "spaces", "ops", "versions", "fence", "gate", "file_roots")      # tables of factory.toml whose texts are paths
+
+
 def env_kept(config):
     """The names of what the timer's own shell lacks: ENV_KEPT, and what the paths of factory.toml begin with ($WORK/tools), or are ($VAULT, in a
     table of paths). None that stands elsewhere in a text, as in a command: it may be a password, and is kept nowhere."""
     def begun(value, paths=False):
         if isinstance(value, dict):
             return [name for key, one in value.items() for name in begun(
-                one, paths or key in ("layout", "agents", "spaces") or key.endswith(("_dir", "_dirs", "_file", "_root")))]
+                one, paths or key in PATHS or key.endswith(("_dir", "_dirs", "_file", "_root", "_bin", "_db", "python")))]
         if isinstance(value, list):
             return [name for one in value for name in begun(one, paths)]
         return re.findall(r"^\$(?:\{(\w+)\}|(\w+))%s" % ("(?:/|$)" if paths else "/"), value) if isinstance(value, str) else []
@@ -912,7 +915,7 @@ def do(config, r, now=None):
         r["state"] = "asked"
         save(config, r)
         return ["%s waits for the resume" % r["id"]]
-    down = wrong and (stopped(config) or down_since(config, marks, EVERYONE, *([target] if target in config.agents else [])))
+    down = wrong and target != "monitor" and (stopped(config) or down_since(config, marks, EVERYONE, *([target] if target in config.agents else [])))
     if wrong and (down or wrong == CLOSED):       # whichever step met it
         return finish(config, r, "ended", CLOSED, time.time())
     return finish(config, r, "failed" if wrong else "done", wrong or "it is up again", time.time())
@@ -949,6 +952,11 @@ def whole(config):
                 lines = finish(config, mine[0], got[0], got[1], now)
         except Exception as problem:              # off the record all the same: while it is on it, nobody works
             failed = problem
+    if (j or {}).get("phase") == "start" and got[0] in ("done", "failed"):       # one that waited for an environment is done with it
+        for r in requests(config):
+            if r["target"] == "factory" and r["state"] == "asked" and r["at"] <= j["at"]:
+                with contextlib.suppress(OSError):
+                    lines += finish(config, r, "done", "the whole factory was started again meanwhile", time.time())
     with contextlib.suppress(FileNotFoundError):
         os.remove(restart_path(config))
     if failed:

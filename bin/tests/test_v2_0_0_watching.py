@@ -98,9 +98,9 @@ class TheWhole(R.Base):
         import lookout
         import restarts
         config = self.config()
-        config.raw = dict(config.raw, ops={"conda_envs_dir": "$QUILL_CONDA/envs", "x": ["${QUILL_WORK}/a"]}, layout={"vault": "$QUILL_VAULT"},
+        config.raw = dict(config.raw, ops={"conda_envs_dir": "$QUILL_CONDA/envs", "x": ["${QUILL_WORK}/a"]}, layout={"vault": "$QUILL_VAULT"}, mcp={"file_roots": {"books": "$QUILL_BOOKS"}, "python": "$QUILL_PY"},
                           watch={"alarm_cmd": "curl -H $QUILL_KEY /x", "token": "$QUILL_KEY"})
-        self.assertEqual(set(restarts.env_kept(config)) - set(restarts.ENV_KEPT), {"QUILL_CONDA", "QUILL_WORK", "QUILL_VAULT"})
+        self.assertEqual(set(restarts.env_kept(config)) - set(restarts.ENV_KEPT), {"QUILL_CONDA", "QUILL_WORK", "QUILL_VAULT", "QUILL_BOOKS", "QUILL_PY"})
         with open(self.toml) as h:
             text = h.read()
         key = '\n[monitor]\nfront_door_secret_file = "$QUILL_WORK/_tools/monitor/front-door.key"\n'
@@ -140,6 +140,22 @@ class TheWhole(R.Base):
                 w.up.clear(), close(*a))[1]), mock.patch.object(repair, "tell_owner") as told:
             self.assertIn("ended: ", restarts.do(config, r)[0])
         self.assertEqual(told.call_count, 0, "their own stop")
+        with open(self.P("_tools/launch/+all.owner"), "w") as h:    # which closes no monitor
+            h.write("1-2-3")
+        with mock.patch.object(restarts, "judge", lambda *a: None), mock.patch.object(restarts, "restart_monitor", lambda c: "the collector exited 1"), \
+                mock.patch.object(repair, "tell_millwright"):
+            self.assertIn("failed: the collector exited 1", restarts.do(config, dict(r, target="monitor", by="wright"))[0])
+
+    def test_a_request_that_waited_is_done_with_the_machine_s_start(self):
+        import restarts
+        config = self.config()
+        restarts.save(config, {"id": "r1", "target": "factory", "why": "it hangs", "by": "wright", "at": 1, "state": "asked", "looks": 1, "next": 2})
+        with World(self) as w, mock.patch.object(restarts, "factory_up", w.run), mock.patch.object(restarts, "wait_for", lambda check, **k: check()):
+            w.up.clear()
+            restarts.begin(config, "start", ["builders"])
+            restarts.work(config, "restarts")
+            self.assertEqual((restarts.requests(config)[0]["state"], "restarts" in restarts.pending(config)), ("done", False))
+            self.assertNotIn("close --everything", w.said())
 
     def test_a_stop_before_it_is_on_record_leaves_no_old_reason(self):
         import restarts
