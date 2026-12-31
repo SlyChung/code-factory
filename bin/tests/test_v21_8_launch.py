@@ -1151,14 +1151,14 @@ class ToldOnlyWhenStarted(Wd.Watched):
         self.board.settle(self.vault, NOW)
         self.launched.clear()
         self.turn(NOW + 5 * MIN)
-        self.assertNotIn("readers", theloop.read_state(self.config()).get("absent") or [])
+        self.assertNotIn("readers", theloop.read_state(self.config()).get("aside") or [])
         r = self.add_order()
         self.board.settle(self.vault, NOW)
         floor.start_result(self.config(), "readers", 1, "", "readers: claude did not start", NOW + 5 * MIN)
         self.launched.clear()
         self.turn(NOW + 6 * MIN)
         self.assertEqual(self.launched, [])
-        self.assertIn("readers", theloop.read_state(self.config()).get("absent") or [])
+        self.assertIn("readers", theloop.read_state(self.config()).get("aside") or [])
 
 
     def test_a_long_start_keeps_the_watchers_beat(self):

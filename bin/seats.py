@@ -9,8 +9,9 @@ import sys
 import time
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "place_count"),) if p not in sys.path]
+sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "place_count"), os.path.join(KIT, "hooks")) if p not in sys.path]
 import count  # noqa: E402
+import names as naming  # noqa: E402
 
 FREE_LINE = "A place is free for %s: start its subagent now. It is kept for you for %d minutes."
 
@@ -31,12 +32,27 @@ def waiting(config):
         return []
 
 
-def turn(config, now):
-    """The watcher's look at the count: what has ended is freed. -> why it cannot be read, or None."""
+def by_number(rec):
+    """{wo27: the order}: the count knows an order by its number alone, as a description names it."""
+    return {naming.short(i): o for i, o in rec.orders.items()}
+
+
+def answered(c, orders):
+    """Whether a claim's order needs its agent's subagent no more: its own is neither open nor picked, one it rules is ruled."""
+    o = orders.get(c.get("order"))
+    return o is not None and o.get("status") not in (("open", "picked") if o.get("agent") == c["stem"] else ("reported",))
+
+
+def turn(config, now, rec=None):
+    """The watcher's look at the count: what has ended is freed, and a claim nobody needs dropped. -> why it cannot be read, or None."""
     try:
         with count.locked(config):
             state = count.read(config)
             events = count.sweep(config, state, now)
+            orders = by_number(rec) if rec is not None and state["waiting"] else {}
+            for c in [c for c in state["waiting"] if answered(c, orders)]:
+                state["waiting"].remove(c)
+                events.append({"event": "dropped", "stem": c["stem"], "order": c.get("order"), "why": "its order needs none now"})
             if events or state.get("read_back"):
                 count.write(config, state, events, now)
         return None
@@ -45,12 +61,12 @@ def turn(config, now):
 
 
 def ranks(config, rec):
-    """{order: [0 goal work or 1 punch list, less its score]}: how the hook orders those that wait for a place."""
+    """{order, by its number: [0 goal work or 1 punch list, less its score]}: how the hook orders those that wait for a place."""
     import closing
     import places
     import score
     table = score.table(config, rec) if score.on(config) else {}
-    return {o["id"]: [closing.tier(rec, o), -((table.get(o["id"]) or {}).get("total") or 0)] for o in rec.orders.values()
+    return {naming.short(o["id"]): [closing.tier(rec, o), -((table.get(o["id"]) or {}).get("total") or 0)] for o in rec.orders.values()
             if places.is_work(o) and o.get("status") in ("open", "picked", "reported")}
 
 
@@ -65,36 +81,71 @@ def in_front(config, now=None):
     except (count.Unreadable, OSError):
         return []
     free = st["places"] - count.load(state["running"])
-    return sorted(state["waiting"], key=lambda c: count.rank(c, state["running"], config))[:max(0, free)]
+    return [c for _, c in count.in_line(state["waiting"], state["running"], config) if count.keeps(c, config, now)][:max(0, free)]
 
 
-def said(config, claim, now):
-    """The agent was told of this claim's place: it is kept places.claim_minutes from now."""
+def said(config, claim, now, told=True):
+    """The agent is told of this claim's place, which is kept places.claim_minutes from now; or the line did not go in, and it was not."""
     with count.locked(config):
         state = count.read(config)
         for c in state["waiting"]:
             if (c["stem"], c.get("order"), c["since"]) == (claim["stem"], claim.get("order"), claim["since"]):
-                c["told"] = now
-                count.write(config, state, [{"event": "told", "stem": c["stem"], "order": c.get("order")}], now)
+                if told:
+                    c["told"] = now
+                else:
+                    c.pop("told", None)
+                count.write(config, state, [{"event": "told", "stem": c["stem"], "order": c.get("order")}] if told else [], now)
+
+
+def reachable(config, now, may):
+    """Since when each agent in line cannot be told of a place (`busy`), on its claims. -> {stem: why it cannot}."""
+    with count.locked(config):
+        state = count.read(config)
+        why = {s: may(s) for s in sorted({c["stem"] for c in state["waiting"]}) if s in config.agents}
+        changed = False
+        for c in state["waiting"]:
+            if bool(why.get(c["stem"])) != bool(c.get("busy")):
+                changed = True
+                if why.get(c["stem"]):
+                    c["busy"] = now
+                else:
+                    c.pop("busy", None)
+        if changed:
+            count.write(config, state, [], now)
+    return why
 
 
 def tells(config, now, send, may):
     """Each agent whose place is free is told once, when its turn is over (may). -> [(stem, what)]."""
     out, done = [], set()
+    if not waiting(config):
+        return out
+    try:
+        cannot = reachable(config, now, may)
+    except (count.Unreadable, OSError) as problem:
+        return [("*", "nobody told of a free place, the count cannot be written: %s" % problem)]
     for c in in_front(config, now):
         stem = c["stem"]
         if c.get("told") or stem in done or stem not in config.agents:
             continue
-        why = may(stem)
+        why = cannot.get(stem)
         if why:
             out.append((stem, "not told of its free place, %s" % why))
             continue
         done.add(stem)
+        try:
+            said(config, c, now)                  # on record first: a line typed and not kept would be typed again each turn
+        except (count.Unreadable, OSError) as problem:
+            out.append((stem, "not told of its free place, the count cannot be written: %s" % problem))
+            continue
         got = send(stem, FREE_LINE % (c.get("order") or "what you asked for", config.places["claim_minutes"]))
         import theloop
         if theloop.went_in(got):
-            said(config, c, now)
             out.append((stem, "told a place is free for %s" % (c.get("order") or "a subagent")))
         else:
+            try:
+                said(config, c, now, told=False)
+            except (count.Unreadable, OSError):
+                pass                              # it is kept as told, and its claim ends in places.claim_minutes
             out.append((stem, "not told of its free place, the line did not go in (%s)" % theloop.not_in(got)))
     return out

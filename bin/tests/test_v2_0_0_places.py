@@ -13,6 +13,7 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE)]
@@ -43,15 +44,19 @@ class Seats(V.Several):
         if rec is not None:
             rec._seats = None
 
+    def short(self, order):
+        """As the hook knows an order: by its number, which is all a subagent's description says."""
+        return order and self.places.naming.short(order)
+
     def run_(self, stem, order, agent, parent=None, **more):
-        self.change(lambda s: s["running"].append(dict({"id": "i" + agent, "stem": stem, "agent": agent, "parent": parent, "order": order,
+        self.change(lambda s: s["running"].append(dict({"id": "i" + agent, "stem": stem, "agent": agent, "parent": parent, "order": self.short(order),
                                                           "type": "builder", "since": NOW}, **more)))
 
     def end(self, agent):
         self.change(lambda s: s.update(running=[r for r in s["running"] if r["agent"] != agent]))
 
     def line(self, stem, order, since, **more):
-        self.change(lambda s: s["waiting"].append(dict({"stem": stem, "order": order, "since": since, "tier": 0, "score": 0}, **more)))
+        self.change(lambda s: s["waiting"].append(dict({"stem": stem, "order": self.short(order), "since": since, "tier": 0, "score": 0}, **more)))
 
     def waits(self):
         return self.count.read(self.config())["waiting"]
@@ -82,7 +87,7 @@ class TheTell(Seats):
         self.assertEqual(self.said("smiths"), [], "its own turn runs")
         self.lane("smiths", state="working", own="idle", subs=2, ctx=20000)
         self.turn(NOW + 2 * MIN)
-        self.assertEqual(self.said("smiths"), ["A place is free for %s: start its subagent now. It is kept for you for 5 minutes." % one])
+        self.assertEqual(self.said("smiths"), ["A place is free for %s: start its subagent now. It is kept for you for 5 minutes." % self.short(one)])
         self.turn(NOW + 3 * MIN)
         self.assertEqual((len(self.said("smiths")), self.said("masons")), (1, []))
         self.assertEqual(self.waits()[0]["told"], NOW + 2 * MIN)
@@ -96,6 +101,47 @@ class TheTell(Seats):
         self.assertNotIn("told", self.waits()[0])
         got = self.seats.tells(self.config(), NOW, lambda s, t: sent.append(s) or ("submitted", ""), lambda s: None)
         self.assertEqual((sent, self.waits()[0]["told"]), (["smiths", "smiths"], NOW))
+
+    def test_a_count_that_cannot_be_written_tells_nobody_and_stops_nothing(self):
+        """The first review of K3 and K4: the line was typed, then the write raised out of the watcher's pass, each turn again."""
+        self.places_now(1)
+        self.line("smiths", None, NOW - 5 * MIN)
+        sent = []
+        with mock.patch.object(self.count, "write", side_effect=OSError("read-only")):
+            got = self.seats.tells(self.config(), NOW, lambda s, t: sent.append(s) or ("submitted", ""), lambda s: None)
+        self.assertEqual(sent, [])
+        self.assertIn("the count cannot be written: read-only", got[0][1])
+
+    def test_an_agent_that_cannot_be_told_keeps_no_place_empty(self):
+        """... : a room in line behind a turn of 40 minutes kept the free place from everybody."""
+        self.places_now(1)
+        self.line("smiths", None, NOW - 9 * MIN)
+        self.line("masons", None, NOW - 3 * MIN)
+        told, may = [], lambda s: "its turn is not over" if s == "smiths" else None
+        tells = lambda t: self.seats.tells(self.config(), t, lambda s, l: told.append(s) or ("submitted", ""), may)      # noqa: E731
+        self.assertIn("its turn is not over", tells(NOW)[0][1])
+        self.places_now(1)
+        tells(NOW + 5 * MIN)
+        self.assertEqual(told, [], "it may still end its turn")
+        tells(NOW + 5 * MIN + 1)
+        self.assertEqual(told, ["masons"])
+        self.change(lambda s: s.update(waiting=[c for c in s["waiting"] if c["stem"] == "smiths"]))
+        may = lambda s: None                                                                                              # noqa: E731
+        tells(NOW + 6 * MIN)
+        self.assertEqual((told, "busy" in self.waits()[0]), (["masons", "smiths"], False), "its turn in line stands")
+
+    def test_a_claim_whose_order_needs_no_subagent_is_dropped(self):
+        self.places_now(1)
+        self.run_("builders", self.wo, "a1")
+        self.line("builders", self.wo, NOW - MIN)
+        self.line("inspector", self.wo, NOW - MIN)
+        rec = self.board.load(self.vault)
+        rec.orders[self.wo]["status"] = "reported"
+        self.seats.turn(self.config(), NOW, rec)
+        self.assertEqual([c["stem"] for c in self.waits()], ["inspector"], "a report waits for its ruling")
+        rec.orders[self.wo]["status"] = "done"
+        self.seats.turn(self.config(), NOW, rec)
+        self.assertEqual(self.waits(), [])
 
     def test_nobody_is_told_in_a_hold_or_while_the_watcher_s_figure_is_old(self):
         self.line("smiths", None, NOW - 5 * MIN)
@@ -152,8 +198,9 @@ class TheWatcher(Seats):
         self.step()
         st = self.count.watched(self.config(), NOW)
         self.assertIs(st["holding"], False)
-        self.assertEqual(sorted(st["ranks"]), sorted([low, self.wo] + [i for i in st["ranks"] if i not in (low, self.wo)]))
-        self.assertEqual(st["ranks"][low], [0, -5], "goal work, a single order")
+        self.assertEqual(sorted(st["ranks"]), sorted(self.short(i) for i, o in self.board.load(self.vault).orders.items()
+                                                    if o["status"] in ("open", "picked", "reported")))
+        self.assertEqual(st["ranks"][self.short(low)], [0, -5], "goal work, a single order")
 
 
 class ThePick(Seats):
@@ -200,6 +247,40 @@ class ThePick(Seats):
         self.assertIn("no place is lent while the watcher does not turn", self.refusal(mine, None))
         self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         self.assertIsNone(self.refusal(mine, None))
+
+    def test_the_places_begin_at_the_baselines(self):
+        """The first review of K3 and K4: turned on, or a room's own raised, the factory stood under them for half an hour."""
+        self.places_now(0)
+        self.shipped(self.config(), NOW)
+        self.assertEqual(self.places.read_state(self.config())["places"], self.places.baselines(self.config()))
+
+    def test_a_must_finish_subagent_refused_counts_as_work_a_place_could_do(self):
+        import closing
+        rec = self.board.load(self.vault)
+        live = mock.patch.multiple(closing, is_live=lambda p: True, waits=lambda *_: False, of=lambda rec: mock.Mock(
+            on=["1"], phases={"1": {}}, left_over=lambda t: False))
+        need = lambda: closing.demand(self.config(), rec)                                                                  # noqa: E731
+        with live, mock.patch.object(self.places, "pickable", return_value=[]):
+            self.run_("builders", self.wo, "a1")
+            before = need()
+            self.line("builders", self.wo, NOW)
+            self.assertEqual(need(), before + 1)
+            self.line("masons", self.wo, NOW, tier=1)
+            self.assertEqual(need(), before + 1, "punch-list work opens none")
+            for n in range(3):
+                self.line("inspector", self.wo, NOW + n)
+            self.assertEqual(need(), before + 2, "the inspection has two of its own")
+
+    def test_the_screen_names_the_order_and_its_task_by_the_number_the_count_has(self):
+        import placelog
+        two = self.order("alpha", "builders")
+        self.run_("builders", self.wo, "a1")
+        self.line("builders", two, NOW)
+        rec = self.board.load(self.vault)
+        got = next(a for a in placelog.view(self.config(), rec, NOW)["agents"] if a["agent"] == "builders")
+        self.assertEqual([(r["order"], r["task"]) for r in got["rows"] + got["waiting"]],
+                         [(i, rec.orders[i]["task"]) for i in (self.wo, two)])
+        self.assertEqual(got["picked"], [], "one that runs is no order with nothing running")
 
     def test_an_agent_s_own_number_of_places(self):
         self.write_config(V.Wd.CONFIG + V.EXTRA.replace('dir = "smiths"', 'dir = "smiths"\nplaces = 3') + "\n[places]\nmost = 24\n")

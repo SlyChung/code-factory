@@ -179,25 +179,25 @@ def view(config, rec, now):
     holding = bool(st["holding"] if "holding" in st else fleetwatch.pace_holds(config, now))      # the watcher's word, as its figures
     runs, waiting = (seats.running(config), seats.waiting(config)) if mx else ([], [])
     s, base = standing(config, runs, waiting, allowed), places.baselines(config)
-    agents, fold = [], []
+    agents, fold, by_number = [], [], seats.by_number(rec)
     for stem in sorted(s["own"], key=lambda t: (config.agents[t]["type"] == "inspector", t)):
         mine = [r for r in runs if r["stem"] == stem]
         ids = {r["agent"] for r in mine if r.get("agent")}
         helped = {r.get("parent") for r in mine if r.get("parent")}
         rows = []
         for r in sorted(mine, key=lambda r: r.get("since") or 0):
-            o = rec.orders.get(r.get("order") or "") or {}
-            rows.append({"order": r.get("order"), "task": o.get("task"), "repo": places.repo_of(rec, o) if o else None, "type": r.get("type"),
+            o = by_number.get(r.get("order")) or {}
+            rows.append({"order": o.get("id") or r.get("order"), "task": o.get("task"), "repo": places.repo_of(rec, o) if o else None, "type": r.get("type"),
                          "since": r.get("since"), "helper": r.get("parent") in ids, "waits": r.get("agent") in helped})
-        task = lambda i: (rec.orders.get(i or "") or {}).get("task")                                              # noqa: E731
-        line = [{"order": c.get("order"), "task": task(c.get("order")), "since": c["since"], "told": c.get("told")} for c in waiting if c["stem"] == stem]
+        of = lambda i: by_number.get(i) or {}                                                                     # noqa: E731
+        line = [{"order": of(c.get("order")).get("id") or c.get("order"), "task": of(c.get("order")).get("task"), "since": c["since"], "told": c.get("told")} for c in waiting if c["stem"] == stem]
         picked = [o["id"] for o in places.busy(rec, stem) if o["status"] == "picked" and o["id"] not in {r["order"] for r in rows}]
         held = s["held"].get(stem) or {"own": 0, "borrowed": 0}
         if not rows and not line and not picked:
             fold.append(stem)
             continue
         agents.append(dict(held, agent=stem, inspection=config.agents[stem]["type"] == "inspector", baseline=s["own"][stem], rows=rows,
-                           waiting=sorted(line, key=lambda c: c["since"]), picked=[{"order": i, "task": task(i)} for i in sorted(picked, key=naming.sort_key)]))
+                           waiting=sorted(line, key=lambda c: c["since"]), picked=[{"order": i, "task": rec.orders[i].get("task")} for i in sorted(picked, key=naming.sort_key)]))
     ruling, queued, rest = places.to_rule_now(config, rec, now=now)
     waits = [o["since"] for o in ruling + rest if o.get("since")]
     land = st.get("landing") or {}

@@ -18,7 +18,8 @@ Who may start one. The factory has so many places (`places` in <tools_dir>/floor
 a baseline (config.baseline). Under its baseline an agent is an owner: its place may be lent, and then it has the very next one that frees.
 Past it, it borrows what nobody waits for. Who waits stands in line (`waiting`): owners first, then goal work before the punch list, then
 the higher score, then the longest wait; a place is kept for the one in front. The watcher tells it (bin/seats.py), and a claim not taken up in
-places.claim_minutes after that is dropped. With no figure of the watcher's (it stopped), an agent has its baseline and no more.
+places.claim_minutes after that is dropped. One whose agent cannot be told for as long (its turn runs) keeps its turn in line, and no place
+empty. With no figure of the watcher's (it stopped), an agent has its baseline and no more.
 
 No place is lost to a crash: at each question a place is freed whose session's process is gone, whose subagent Claude Code has marked
 finished, whose transcript has said nothing for places.silent_minutes, or that was taken and never started.
@@ -146,8 +147,8 @@ def replay(config, now=None):
                     r["agent"] = e.get("agent")
         elif e.get("event") == "ended":
             running = [r for r in running if r.get("id") != e.get("id")]
-            ended.append(e.get("agent"))
-    return {"running": running, "waiting": [], "ended": [a for a in ended if a][-ENDED_KEPT:]}
+            ended.append({k: e.get(k) for k in ("agent", "order", "type")})
+    return {"running": running, "waiting": [], "ended": [e for e in ended if e["agent"]][-ENDED_KEPT:]}
 
 
 def write(config, state, events=(), now=None):
@@ -243,8 +244,8 @@ def _end(state, e, why=None):
         if e.get("agent") and r.get("parent") == e["agent"]:
             r["parent"] = e.get("parent")
     if e.get("agent"):
-        state["ended"] = (state["ended"] + [e["agent"]])[-ENDED_KEPT:]
-    return dict({"event": "ended", "id": e.get("id"), "agent": e.get("agent"), "stem": e["stem"], "order": e.get("order")}, **({"why": why} if why else {}))
+        state["ended"] = (state["ended"] + [{k: e.get(k) for k in ("agent", "order", "type")}])[-ENDED_KEPT:]
+    return dict({"event": "ended", "id": e.get("id"), "agent": e.get("agent"), "stem": e["stem"], "order": e.get("order"), "type": e.get("type")}, **({"why": why} if why else {}))
 
 
 # ---------------------------------------------------------------- the count
@@ -275,10 +276,25 @@ def watched(config, now):
         return None
 
 
-def rank(claim, running, config):
-    """Where a claim stands in line, the lowest first: an owner, goal work, the higher score, the longest wait."""
-    under = load(running, claim["stem"]) < config.baseline(claim["stem"])
-    return (0 if under else 1, claim.get("tier") or 0, claim.get("score") or 0, claim.get("since") or 0)
+def worth(claim):
+    """Goal work first, then the higher score, then the longest wait: the lowest is the first."""
+    return (claim.get("tier") or 0, claim.get("score") or 0, claim.get("since") or 0)
+
+
+def in_line(waiting, running, config):
+    """The claims as they stand in line: [((0 an owner's or 1 a borrower's, *worth), claim)], the first one first. An agent is an owner for as
+    many of its claims as its baseline has room for, and a borrower for the rest."""
+    out = []
+    for stem in sorted({c["stem"] for c in waiting}):
+        left = config.baseline(stem) - load(running, stem)
+        mine = sorted((c for c in waiting if c["stem"] == stem), key=worth)
+        out += [((0 if i < left else 1,) + worth(c), c) for i, c in enumerate(mine)]
+    return sorted(out, key=lambda x: x[0])
+
+
+def keeps(claim, config, now):
+    """Whether a free place is kept for it: not once its agent could not be told of one for places.claim_minutes (seats.tells)."""
+    return bool(claim.get("told")) or not claim.get("busy") or now - claim["busy"] <= config.places["claim_minutes"] * 60
 
 
 def may_start(config, state, stem, new, st):
@@ -288,19 +304,18 @@ def may_start(config, state, stem, new, st):
     more = load(running + [new], stem) - mine
     base = config.baseline(stem)
     if st is not None and st.get("holding"):
-        return "the factory holds: the week is at its pace line, and no subagent starts until it is back under it", False
+        return "the factory holds: the week is at its pace line, and no subagent starts until it is back under it", True
     if more <= 0:
         return None                               # its parent waits, and lends it the place
     if st is None:
-        return None if mine + more <= base else ("%d of its own %d run, and with the watcher silent none is lent" % (mine, base)), False
+        return None if mine + more <= base else ("%d of its own %d run, and with the watcher silent none is lent" % (mine, base), True)
     free = st["places"] - all_
     if free < more:
         return "%d run and the factory has %d" % (all_, st["places"]), True
-    me = rank({"stem": stem, "tier": new.get("tier"), "score": new.get("score"), "since": claimed(state, stem, new)}, running, config)
-    ahead = [c for c in state["waiting"] if c["stem"] != stem and rank(c, running, config) < me]
+    me = (0 if mine < base else 1,) + worth(dict(new, since=claimed(state, stem, new)))
+    ahead = [c for k, c in in_line(state["waiting"], running, config) if c["stem"] != stem and k < me and keeps(c, config, new["since"])]
     if free - len(ahead) < more:
-        first = min(ahead, key=lambda c: rank(c, running, config))
-        return "the one free is kept for %s, which waited first" % (first.get("order") or first["stem"]), True
+        return "the one free is kept for %s, which waited first" % (ahead[0].get("order") or ahead[0]["stem"]), True
     return None
 
 
@@ -334,17 +349,17 @@ def from_folder(where):
 
 # ---------------------------------------------------------------- the hook
 
-def entry(payload, stem, now, st, running):
-    """The place this start would take."""
+def entry(payload, stem, now, st, running, before=None):
+    """The place this start would take. before: what it was, for one that ended and is started again."""
     said = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
     parent = payload.get("agent_id") or None
-    order = next(iter(ORDER.findall(str(said.get("description") or "")[:200])), None)
+    order = (before or {}).get("order") or next(iter(ORDER.findall(str(said.get("description") or "")[:200])), None)
     if order is None and parent:
         order = next((r.get("order") for r in running if r.get("agent") == parent), None)
     ranks = ((st or {}).get("ranks") or {}).get(order) or [1, 0]
     path = str(payload.get("transcript_path") or "")
     return {"id": str(payload.get("tool_use_id") or "at-%f" % now), "stem": stem, "session": payload.get("session_id"), "parent": parent, "agent": None,
-            "type": str(said.get("subagent_type") or "general-purpose"), "order": order, "since": now, "process": session_process(),
+            "type": str((before or said).get("type" if before else "subagent_type") or "general-purpose"), "order": order, "since": now, "process": session_process(),
             "folder": os.path.join(path[:-len(".jsonl")], "subagents") if path.endswith(".jsonl") else None, "tier": ranks[0], "score": ranks[1]}
 
 
@@ -366,16 +381,17 @@ def ask(config, stem, payload, now):
         with locked(config):
             state = read(config)
             events = sweep(config, state, now)
-            new = entry(payload, stem, now, st, state["running"])
             again = str((payload.get("tool_input") or {}).get("to") or "") if payload.get("tool_name") == "SendMessage" else None
+            before = next((e for e in reversed(state["ended"]) if again is not None and e["agent"] == again), None)
+            if again is not None and (before is None or any(r.get("agent") == again for r in state["running"])):
+                return None                       # a letter to a session, or to a subagent that runs: no start
+            new = entry(payload, stem, now, st, state["running"], before)
             if again is not None:
-                new.update(id="again-%s-%f" % (again, now), type="again")
-                if again not in state["ended"] or any(r.get("agent") == again for r in state["running"]):
-                    return None                   # a letter to a session, or to a subagent that runs: no start
+                new["id"] = "again-%s-%f" % (again, now)
             why, waits = may_start(config, state, stem, new, st) or (None, False)
             same = [c for c in state["waiting"] if c["stem"] == stem and c.get("order") == new["order"]]
-            if why is None:
-                own = same or sorted((c for c in state["waiting"] if c["stem"] == stem), key=lambda c: c["since"])
+            if why is None:                       # it was told of a place, or waited for this one; a helper answers no claim
+                own = [] if new["parent"] else same or [c for c in state["waiting"] if c["stem"] == stem and c.get("told")]
                 state["waiting"] = [c for c in state["waiting"] if not own or c is not own[0]]
                 state["running"].append(new)
                 write(config, state, events + [{"event": "taken", "id": new["id"], "stem": stem, "order": new["order"], "entry": new}], now)
@@ -383,6 +399,8 @@ def ask(config, stem, payload, now):
             if waits and not new["parent"] and not same:
                 state["waiting"].append({"stem": stem, "order": new["order"], "since": now, "tier": new["tier"], "score": new["score"], "session": new["session"],
                                          "process": new["process"]})
+            for c in same if waits and not new["parent"] else ():
+                c.pop("told", None)               # another has the place it was told of: it is told again
             write(config, state, events + [{"event": "refused", "stem": stem, "order": new["order"], "type": new["type"], "why": why}], now)
             return refusal(stem, new, why, waits)
     except (Unreadable, OSError) as problem:
@@ -418,7 +436,8 @@ def follow(config, stem, payload, now):
                 return
             mine = [r for r in state["running"] if r["stem"] == stem and r.get("session") == session and not r.get("agent")]
             kind = str(payload.get("agent_type") or "")
-            taken = next((r for r in mine if r["id"].startswith("again-%s-" % agent)), None) or next((r for r in mine if r["type"] == kind), None)
+            taken = next((r for r in mine if r["id"].startswith("again-%s-" % agent)), None) or next(
+                (r for r in mine if r["type"] == kind and not r["id"].startswith("again-")), None)
             if taken is None:                     # nobody asked: it runs all the same, and is counted
                 taken = dict(entry(payload, stem, now, None, state["running"]), id="start-%s" % agent, type=kind, parent=None)
                 state["running"].append(taken)

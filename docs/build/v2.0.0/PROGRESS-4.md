@@ -16,3 +16,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K3 and K4, places: `hooks/place_count/` counts each subagent and refuses one past the limit; `bin/places.py` lends, keeps and frees;
   `[places]` in factory.toml; the Places screen shows the running subagents. Tried under the real Claude Code with two places and three starts: the
   third was refused, a helper ran on its parent's, and none was held at the end.
+- 2026-12-31, the first review of K3 and K4: ten findings, all right, all fixed. A refused subagent always stands in line, a pace hold and a silent
+  watcher included; a helper's start answers no claim; an agent that cannot be told for 5 minutes keeps no place empty; the places begin at the
+  baselines. Found beside them: the count knows an order by its number and the board by its whole name, so no order ranked and Places named no
+  task; the kit's side now looks it up by number, and the tests give it as the hook does.

@@ -71,6 +71,75 @@ class Factory(unittest.TestCase):
         return count.load(count.read(self.config)["running"], stem)
 
 
+class TheLine(Factory):
+    """The first review of K3 and K4: a claim in line is told, kept and answered as it was promised."""
+
+    def waits(self):
+        return [(c["stem"], c["order"]) for c in count.read(self.config)["waiting"]]
+
+    def tell(self, stem, order):
+        state = count.read(self.config)
+        next(c for c in state["waiting"] if (c["stem"], c["order"]) == (stem, order))["told"] = time.time()
+        count.write(self.config, state)
+
+    def test_one_refused_in_a_hold_or_while_the_watcher_is_silent_is_in_line(self):
+        self.watcher(4, holding=True)
+        self.assertIn("are told when one frees", self.ask("builders", "wo1"))
+        os.remove(os.path.join(self.floor, "places.json"))
+        self.start("weavers", "a1", "wo2")
+        self.assertIn("are told when one frees", self.ask("weavers", "wo3"))
+        self.assertEqual(self.waits(), [("builders", "wo1"), ("weavers", "wo3")])
+
+    def test_a_helper_or_another_order_s_start_answers_no_claim(self):
+        self.watcher(1)
+        self.start("builders", "a1", "wo1")
+        self.ask("builders", "wo2")
+        self.start("builders", "h1", "wo1", parent="a1")
+        self.assertEqual(self.waits(), [("builders", "wo2")])
+        self.watcher(4)
+        self.start("builders", "a2", "wo1")
+        self.assertEqual(self.waits(), [("builders", "wo2")])
+        self.tell("builders", "wo2")
+        self.start("builders", "a3", "wo4")
+        self.assertEqual(self.waits(), [], "it used the place it was told of")
+
+    def test_one_told_whose_place_another_took_is_told_again(self):
+        self.watcher(1)
+        self.start("builders", "a1", "wo1")
+        self.ask("builders", "wo2")
+        self.stop("builders", "a1")
+        self.tell("builders", "wo2")
+        self.start("builders", "a4", "wo1")
+        self.ask("builders", "wo2")
+        self.assertNotIn("told", count.read(self.config)["waiting"][0])
+
+    def test_an_agent_is_an_owner_for_as_many_as_its_baseline_has_room(self):
+        self.watcher(4)
+        for n in range(4):
+            self.start("builders", "a%d" % n, "wo1")
+        for order in ("wo3", "wo4", "wo5"):
+            self.assertIn("in line", self.ask("weavers", order))
+        self.stop("builders", "a0")
+        self.assertIn("kept for wo3", self.ask("builders", "wo9"))
+        self.stop("builders", "a1")
+        state = count.read(self.config)
+        order = [(k[0], c["order"]) for k, c in count.in_line(state["waiting"], state["running"], self.config)]
+        self.assertEqual(order, [(0, "wo3"), (1, "wo4"), (1, "wo5"), (1, "wo9")])
+        self.watcher(4, ranks={"wo9": [0, 0]})
+        self.assertIsNone(self.ask("builders", "wo9"), "its goal work goes before the weavers' punch list")
+
+    def test_one_started_again_keeps_its_order(self):
+        self.watcher(2, ranks={"wo1": [0, -7]})
+        self.start("builders", "a1", "wo1")
+        self.stop("builders", "a1")
+        self.assertIsNone(self.hook("builders", "PreToolUse", tool_name="SendMessage", tool_use_id="m1", tool_input={"to": "a1", "message": "go on"}))
+        e = count.read(self.config)["running"][0]
+        self.assertEqual((e["order"], e["type"], e["tier"], e["score"]), ("wo1", "general-purpose", 0, -7))
+        os.remove(count.state_path(self.config))
+        self.hook("builders", "SubagentStart", agent_id="a1", agent_type="general-purpose")
+        self.assertEqual([(r["agent"], r["order"]) for r in count.read(self.config)["running"]], [("a1", "wo1")])
+
+
 class TheLimit(Factory):
     def test_a_start_takes_a_place_and_its_end_frees_it(self):
         self.watcher(1)
@@ -114,7 +183,7 @@ class TheLimit(Factory):
         self.watcher(5, holding=True)
         self.assertIn("holds", self.ask("weavers"))
         self.assertEqual(self.running(), 1)
-        self.assertEqual(count.read(self.config)["waiting"], [], "nobody is told of a place: the kit says when the hold lifts")
+        self.assertEqual([c["stem"] for c in count.read(self.config)["waiting"]], ["weavers"], "told when the hold lifts")
 
 
 class ParentsAndHelpers(Factory):
@@ -322,7 +391,7 @@ class WhenItCannotBeRead(Factory):
         self.assertIsNone(self.ask("builders"))
         why = self.ask("builders")
         self.assertIn("the watcher silent", why)
-        self.assertNotIn("in line", why)
+        self.assertIn("in line", why)
         self.assertIsNone(self.ask("weavers"), "each its baseline")
         self.assertIsNone(self.ask("inspector"))
         self.assertIsNone(self.ask("inspector"))

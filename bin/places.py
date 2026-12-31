@@ -370,7 +370,7 @@ def step(config, now=None, rec=None):
 
     def kept(name):
         try:
-            return max(0, min(int(st[name]), mx))
+            return max(min(baselines(config), mx), min(int(st[name]), mx))       # never under them: they are nobody's to climb to
         except (KeyError, TypeError, ValueError):
             return baselines(config)                  # none kept: the first turn
     held_to, before, cap = want, kept("places"), None
@@ -405,7 +405,7 @@ def step(config, now=None, rec=None):
     import fleetwatch
     st["holding"] = bool(fleetwatch.pace_holds(config, now))      # ... and the pace it goes by
     import seats
-    st["uncounted"] = seats.turn(config, now) if mx else None     # v2.0.0 (part 4, K3): why the count cannot be read
+    st["uncounted"] = seats.turn(config, now, rec) if mx else None     # v2.0.0 (part 4, K3): why the count cannot be read
     if rec is not None or mx:
         rec = _ranked(config, st, rec, new, now)
     rec = _fillable(config, st, new, now, rec)                    # v21.5 (K3)
@@ -542,7 +542,7 @@ def load(config, rec, stem, runs=None):
     orders = [o["id"] for o in in_work(rec, stem) if o["status"] == "picked"]
     if not enabled(config):
         return len(in_work(rec, stem))
-    by = {i: seats.count.load([r for r in mine if r.get("order") == i]) for i in orders}
+    by = {i: seats.count.load([r for r in mine if r.get("order") == i]) for i in map(naming.short, orders)}
     return sum(max(1, n) for n in by.values()) + seats.count.load([r for r in mine if r.get("order") not in by])
 
 

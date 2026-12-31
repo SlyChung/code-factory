@@ -425,24 +425,34 @@ def refusal(config, rec, stem, o, now=None):
 
 def demand(config, rec):
     """K2: the places past the baselines that must-finish work could fill now, or None when no open phase has lists (nothing caps them): for
-    each room its goal work ready, one to a repository, beside all it has in hand (a punch-list order in work keeps its place),
-    less its baseline; and the items of a phase check still to run."""
+    each room its goal work ready, one to a repository, beside all it has in hand (a punch-list order in work keeps its place) and the
+    subagents refused for want of a place, less its baseline; and the items of a phase check still to run."""
     st = of(rec)
     if not any(is_live(st.phases[n]) for n in st.on) and not any(st.left_over(t) and not st.done(t) for t in rec.tasks):
         return None
     import places
+    import seats
     total = 0
+    counted = places.enabled(config)
+    runs, line = (seats.running(config), seats.waiting(config)) if counted else ([], [])
+    busy = {r.get("order") for r in runs}         # an order picked with no subagent has a place in its room's load already
+
+    def refused(stem):
+        return sum(1 for c in line if c["stem"] == stem and not c.get("tier")
+                   and (c.get("order") in busy or c["order"] is None or stem in places.inspectors(config)))
     for t in places.rooms(config):
         ready, left = [], [o for o in places.pickable(rec, t) if not tier(rec, o) and not waits(config, rec, o)]
         for o in left:
             if places.clash(rec, o, places.in_work(rec, t) + ready) is None:
                 ready.append(places.begun(config, rec, o))
-        total += max(0, places.load(config, rec, t) + len(ready) - (config.baseline(t) if places.enabled(config) else 1))
+        total += max(0, places.load(config, rec, t) + refused(t) + len(ready) - (config.baseline(t) if places.enabled(config) else 1))
+    checks, eyes = 0, places.inspectors(config)
+    own = sum(config.baseline(s) for s in eyes) if counted else 1
     for n in st.on:
         c = st.phases[n].get("check") or {}
         if is_live(st.phases[n]) and c.get("state") == "open":
-            total += max(0, len(next_items(c)) - (sum(config.baseline(s) for s in places.inspectors(config)) if places.enabled(config) else 1))
-    return total
+            checks += max(0, len(next_items(c)) - own)
+    return total + max([checks] + [sum(seats.count.load(runs, s) + refused(s) for s in eyes) - own] * counted)
 
 
 # ---------------------------------------------------------------- setting the lists (K1)
