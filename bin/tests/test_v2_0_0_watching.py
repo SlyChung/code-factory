@@ -716,20 +716,22 @@ class WhoWatchesIt(R.Base):
             self.assertIsNone(restarts.after_repair(self.config(), files))
         return got
 
-    def test_no_desk_is_started_while_the_whole_factory_is_started_again(self):
+    def test_while_the_whole_factory_is_started_again_the_desk_is_ended_and_none_is_started(self):
         import desk
         import restarts
-        with mock.patch.object(desk, "desk_pass", side_effect=lambda c, now: [("desk", "started")]):
-            with mock.patch.object(restarts, "quiet", return_value=True):
-                self.assertEqual(fleetwatch.desk_pass(self.config(), time.time()), [])
-            self.assertEqual(fleetwatch.desk_pass(self.config(), time.time()), [("desk", "started")])
+        got = []
+        with mock.patch.object(desk, "desk_pass", side_effect=lambda c, now, starts=True: got.append(starts) or []):
+            for quiet in (True, False):
+                with mock.patch.object(restarts, "quiet", return_value=quiet):
+                    fleetwatch.desk_pass(self.config(), time.time())
+        self.assertEqual(got, [False, True])
 
     def test_what_runs_a_repair_s_files_is_what_is_started_again(self):
         with World(self) as w:
             w.up.add(self.config().monitor["tmux_session"])
             self.assertEqual(self.after(w, ["monitor/collector/letters_source.py"]), ["monitor", "watcher"])
             self.assertEqual(self.after(w, ["monitor/collector/x.py"], down=True), ["monitor"], "a down leaves it running")
-            self.assertEqual(self.after(w, ["bin/letterfile.py"]), ["monitor", "watcher"], "the monitor writes its replies by it")
+            self.assertEqual(self.after(w, ["bin/presence.py"]), ["monitor", "watcher"], "both read it")
             self.assertEqual(self.after(w, ["factory_mcp/design_tools.py"]), [], "the MCP server's alone, and it is not up")
             w.up.discard(w.watch)
             self.after(w, ["bin/theloop.py"], by_hand=True)

@@ -75,6 +75,7 @@ NEVER = (
     ("bin/desk.py", "what goes out to the owner's tracker, and what comes in from it"),
     ("bin/owneranswers.py", "what gives the owner's answers"),
     ("bin/rulings.py", "what writes a ruling in the owner's name"),
+    ("bin/letterfile.py", "what writes a letter, and who it is from"),
     ("bin/spaces.py", "what says which repositories are the project's, by which a report is kept free of their names"),
     ("bin/spacecode.py", "what keeps a space's own code from passing for the owner"),
     ("bin/trackermcp.py", "the way out to the owner's tracker"),
@@ -126,8 +127,8 @@ NEVER = (
 SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace_\w+|goes_on|winding_down|finishing_since|holding|owner_shell_refusal|owner_only|"
                        r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
-                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|\b(?:may_sign|resolve_static|SECRET_RE|reads_as_secret|LONG_RE|ADDRESS_RE)\b|\bclosing\.[A-Z_]+\s*=|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
-                       r"\bconfig\.(?:gate|halt|repair|tracker|versions)\b|\bspaces\.\w+\s*=(?!=)|\bsetattr\(\s*spaces\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|desk|owneranswers|rulings|outgoing|spacecode|kitreport)\s+import\b|"
+                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor|_mod|Settled|answered_by|settled_by|gap_section_limit|_settle)\b|\b(?:may_sign|resolve_static|SECRET_RE|reads_as_secret|LONG_RE|ADDRESS_RE)\b|\bclosing\.[A-Z_]+\s*=|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
+                       r"\banswers\.give\b|\bconfig\.(?:gate|halt|repair|tracker|versions)\b|\bspaces\.\w+\s*=(?!=)|\bsetattr\(\s*spaces\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|desk|owneranswers|rulings|outgoing|spacecode|kitreport)\s+import\b|"
                        r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|desk|owneranswers|rulings|outgoing|spacecode|kitreport)\b|"
                        r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|desk|owneranswers|rulings|outgoing|spacecode|kitreport)\b|"
                        r"\b(?:halt|repair|restarts|lookout|projectversion)\.\w|(?<![\w.])(?:versions|tracker|trackermcp|desk|owneranswers|rulings|outgoing|spacecode|kitreport)\.\w")

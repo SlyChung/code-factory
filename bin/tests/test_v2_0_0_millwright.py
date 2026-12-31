@@ -67,7 +67,7 @@ class TheList(R.Base):
 
     def test_every_file_the_list_names_is_in_the_kit_or_a_later_part_s(self):
         later = {"upgrades/", "skills/", ".git/"}          # no release has a manifest yet; the git folder may be a file
-        for rel in ("bin/versions.py", "bin/desk.py", "bin/owneranswers.py", "bin/rulings.py", "bin/spaces.py", "bin/spacecode.py", "bin/trackermcp.py", "bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
+        for rel in ("bin/versions.py", "bin/desk.py", "bin/owneranswers.py", "bin/rulings.py", "bin/letterfile.py", "bin/spaces.py", "bin/spacecode.py", "bin/trackermcp.py", "bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
             self.assertIsNotNone(repair.never(rel, KIT), "%s: the owner's own word goes through it" % rel)
         for rel, _ in repair.NEVER:
             if rel not in later:
@@ -87,6 +87,18 @@ class TheList(R.Base):
                 with self.assertRaises(repair.Refused) as got:
                     self.proposal()
                 self.assertIn("no repair may touch that", str(got.exception))
+
+    def test_every_function_that_keeps_the_owner_s_answer_is_off_limits(self):
+        for rel, names in (("bin/board.py", ("answer",)), ("bin/unplanned.py", ("gap", "_settle")), ("bin/changeorder.py", ("gap_check", "close_gaps")),
+                           ("monitor/collector/collector.py", ("App.answer", "Answers.give"))):
+            with open(os.path.join(KIT, rel), encoding="utf-8") as h:
+                bodies = {name: body for _, _, name, body in repair.functions(h.read())}
+            for name in names:
+                with self.subTest(function="%s:%s" % (rel, name)):
+                    self.assertRegex(bodies[name], repair.SENSITIVE)
+        with open(os.path.join(KIT, "bin", "board.py"), encoding="utf-8") as h:
+            [asks] = [body for _, _, name, body in repair.functions(h.read()) if "gap answer is the owner's" in body and "\ndef " not in body]
+        self.assertRegex(asks, repair.SENSITIVE)
 
     def test_a_line_that_names_nothing_inside_a_function_that_asks(self):
         with open(os.path.join(self.kit, "bin", "toy.py"), "w") as h:

@@ -1410,14 +1410,12 @@ def tracker_pass(config, now):
 def desk_pass(config, now):
     """v2.0.0 (part 5, K2): what waits on the owner, and the line of progress, brought up to the board as it is; the desk
     started for what is to be worded. Gated or not: the gate holds the desk's session, never a notice. Not in a halt.
-    Nor while the kit starts the whole factory again: no session is started into that (settling).
+    While the kit starts the whole factory again the desk is ended as ever, which that waits for, and none is started (settling).
     -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
     try:
-        if settling(config):
-            return []
         import desk
         import tracker
-        out = desk.desk_pass(config, now)
+        out = desk.desk_pass(config, now, starts=not settling(config))
         own_failure("desk")
         with contextlib.suppress(OSError, ValueError):
             tracker.desk_fault(config, None, now)

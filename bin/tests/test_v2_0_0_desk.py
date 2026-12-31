@@ -46,13 +46,13 @@ class Desk(A.Answers):
         if self.tables:
             self.T.put_key(self.config(), trackers.KEY)
 
-    def turn(self, now=NOW, shut=False, post=True):
+    def turn(self, now=NOW, shut=False, post=True, starts=True):
         def start(stem, first):
             self.started.append((stem, first))
             self.running.add(stem)
         got = self.D.desk_pass(self.config(), now, running=lambda s: s in self.running, start=start,
                                stop=lambda s: (self.stopped.append(s), self.running.discard(s)), gate_shut=lambda: shut,
-                               holds=lambda s: self.holds)
+                               holds=lambda s: self.holds, starts=starts)
         if post:
             self.T.flush(self.config(), now)
         return got
@@ -446,6 +446,17 @@ class WhatMayGoOut(Desk):
 
 
 class TheSession(Desk):
+    def test_while_none_may_start_the_one_up_is_ended_all_the_same(self):
+        self.ask()
+        self.turn()
+        self.turn(NOW + 2 * MIN, starts=False)
+        self.assertEqual(self.started, [])
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual(self.running, {"desk"})
+        self.says("idle", now=NOW + 4 * MIN)
+        self.turn(NOW + 5 * MIN, starts=False)
+        self.assertEqual((self.running, self.stopped), (set(), ["desk"]))
+
     def test_started_for_the_job_and_stopped_at_its_idle(self):
         q = self.ask()
         self.turn()

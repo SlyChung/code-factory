@@ -217,3 +217,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   answers and the rulings (bin/desk.py, bin/owneranswers.py, bin/rulings.py) are off limits to a repair; a repair in factory_mcp/ starts the MCP server alone again, as the
   monitor reads nothing there now; a notice's uncut text is read beside a report's own, stricter reading. The full run on the commit before (277312ef): 11,738 run, 1 error
   (a start of an agent the settings do not name), 5 skipped; the error is mended.
+- 2026-12-31 part 6, K1: the first review of that merge, 2 findings, both fixed, each with its test: while the whole factory is started again a desk that has said it is idle is
+  still ended (none is started), so the wait for the turns under way ends; and the functions that write down the owner's answers (the board's, a gap's, a change order's, the
+  dashboard's) and the letters' writer are off limits to a repair.
