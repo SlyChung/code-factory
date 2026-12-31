@@ -1004,9 +1004,10 @@ def _renaming(vault, rec, old, new, changed, who, now, fields):
         files[rel] = None
         files[naming.renamed(rel, moves)] = naming.renamed(text, moves)
     import sorting
+    follow = sorting.followed(vault, rec, changed) if any(i.get("takes_up") for _, i in changed) else {}          # its state may change with its name
     for rel in (specreqs.OLD_TAGS, sorting.takein.BEFORE, sorting.SORTED, sorting.PAGE):       # part 6, K3 and K4: they name goals, tasks and requirements too
-        text = _read_text(os.path.join(vault, rel))
-        if text is not None and naming.renamed(text, moves) != text:
+        text = follow.get(rel) or _read_text(os.path.join(vault, rel))
+        if text is not None and (rel in follow or naming.renamed(text, moves) != text):
             files[rel] = naming.renamed(text, moves)
     rel, text = _log_line(vault, now, {"what": "rename", "kind": rec.find(old)[0][:-1], "id": new, "who": who,
                                        "fields": dict(fields, former=old)})

@@ -419,8 +419,12 @@ class Intake:
         return bool(got) and all(o.get("status") == "done" for o in got)
 
     def over(self, tid):
-        """Whether an older task's work was done: a merged one's by the task it went into."""
-        return self.finished(self._merged_to(tid) or tid)
+        """Whether an older task's work was done: a merged one's by the task it went into. A dropped one reads done, and nobody did it."""
+        return self.finished(self._merged_to(tid) or tid) and not self.dropped(tid)
+
+    def dropped(self, tid):
+        """Whether nobody is to do an older task's work: it left its list for no other task, or was merged into one that did."""
+        return bool(self.older.record["tasks"][self._merged_to(tid) or tid].get("left"))
 
     def begun(self, o):
         """Whether an older order was ever taken up: one goes back to open with its question answered, and ends withdrawn once replaced. A board
@@ -459,7 +463,7 @@ class Intake:
         for tid in sorted(rec["tasks"], key=naming_key):
             for b in (rec["tasks"][tid].get("front") or {}).get("builds") or []:
                 if self.sections.get(linked(b)) == "planned" and self.over(tid) and not rec["tasks"][tid].get("left") and all(
-                        self.over(t) or rec["tasks"][t].get("left") for t in self.named[linked(b)] if t in rec["tasks"]):
+                        self.over(t) or self.dropped(t) or rec["tasks"][t].get("left") for t in self.named[linked(b)] if t in rec["tasks"]):
                     self.unmarked.setdefault(linked(b), tid)
                     self.sections[linked(b)] = "built"
         self.folded = {}                          # {(page, block): the finished tasks that built the change its callouts still keep apart}
@@ -878,7 +882,7 @@ def take(config, vault, phases=None, now=None):
             files[board.item_rel(kind, item)] = board._dump(item)
             files.update(board._notes_of(kind, item))
         told = dict(got.told(), t=now, day=time.strftime("%Y-%m-%d", time.localtime(now)),
-                    done=sorted(t for t, x in older.record["tasks"].items() if got.over(t) or x.get("left") and not got._merged_to(t)),       # dropped too: nobody is to do it
+                    done=sorted(t for t in older.record["tasks"] if got.over(t) or got.dropped(t)),
                     titles=sorted(os.path.basename(p)[:-3] for (kind, p), fate in got.fate.items() if kind == "pages" and fate == "stays" and p.endswith(".md")),
                     files=sorted({os.path.basename(p) for (kind, p), fate in got.fate.items() if kind == "pages" and fate == "stays" and not p.endswith(".md")}),
                     blocks=sorted({b for p in set(older.pages) | set(older.by_hand) for b in BLOCK_RE.findall(older.text(p))} | {

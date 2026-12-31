@@ -739,11 +739,11 @@ class WhatIsSorted(Base):
 
     def test_a_task_merged_into_a_finished_one_or_dropped_is_done_for_the_page_that_names_it(self):
         self.older(tasks=self.BUILT["tasks"] + [
-            task("clock-t3", "clock-g1", "planned", log=["02-05 merged into [[clock-t2]]"]), dict(task("clock-t4", "clock-g1", "planned"), left={"how": "dropped", "why": "x"}),
-            task("clock-t5", "clock-g1", "planned"), dict(task("clock-t6", "clock-g1", "planned"), left={"how": "merged", "to": "clock-t5"})], more=self.BUILT["more"])
+            task("clock-t3", "clock-g1", "planned", log=["02-05 merged into [[clock-t2]]"]), dict(task("clock-t4", "clock-g1"), left={"how": "dropped", "why": "x"}),
+            task("clock-t7", "clock-g1", "planned", log=["02-05 merged into [[clock-t4]]"]), task("clock-t5", "clock-g1", "planned"), dict(task("clock-t6", "clock-g1", "planned"), left={"how": "merged", "to": "clock-t5"})], more=self.BUILT["more"])
         config = self.config()
         takein.take(config, self.old)
-        self.assertEqual(takein.older_tasks(config.vault_dir), ({"clock-t2", "clock-t3", "clock-t4"}, {"clock-t5", "clock-t6"}))
+        self.assertEqual(takein.older_tasks(config.vault_dir), ({"clock-t2", "clock-t3", "clock-t4", "clock-t7"}, {"clock-t5", "clock-t6"}))
 
     def test_a_task_merged_into_one_still_to_do_built_nothing_and_one_merged_into_a_finished_one_did(self):
         plan = ["[[The Clock#^clock-ledger]]"]
@@ -752,6 +752,17 @@ class WhatIsSorted(Base):
                 got, _ = self.pile(tasks=[task("ledger-t1", "ledger-g1", state, [], plan, log=["02-04 merged into [[ledger-t2]]"]),
                                           task("ledger-t2", "ledger-g1", other, [], plan if other == "planned" else ())])
                 self.assertEqual(["still reads planned" in v["why"] for v in got.vault], [] if other == "planned" else [True])
+
+    def test_a_dropped_task_reads_done_and_built_nothing(self):
+        plan, left = ["[[The Clock#^clock-ledger]]"], {"how": "dropped", "why": "x"}
+        got, _ = self.pile(tasks=[task("ledger-t1", "ledger-g1", "planned", [], plan, log=["02-04 merged into [[ledger-t2]]"]), dict(task("ledger-t2", "ledger-g1"), left=left)])
+        self.assertEqual([v["why"] for v in got.vault if "still reads planned" in v["why"]], [])
+
+    def test_a_dropped_task_changed_no_page(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
+            "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Removed: clock-store-r2"))
+        got, _ = self.pile(tasks=self.BUILT["tasks"] + [dict(task("clock-t3", "clock-g1"), left={"how": "dropped", "why": "x"})], more=self.BUILT["more"])
+        self.assertEqual([v["why"] for v in got.vault if "in a callout" in v["why"]], [])
 
     def test_a_change_that_is_built_and_not_folded_in_yet(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(

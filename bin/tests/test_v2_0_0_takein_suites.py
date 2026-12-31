@@ -490,6 +490,13 @@ class TheSuites(K.Base):
         got = takein.run_suite(config, "store", config.spaces["store"])
         self.assertEqual((got["tests"], got["exit"], got["blind"]), ({}, 0, True))
 
+    def test_a_detached_process_that_a_test_stops_is_gone(self):
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)
+        self.repo(os.path.join(self.root, "shop", "store"), {"test_x.py": (
+            "import os, signal, subprocess, time\ndef test_a():\n    pid = int(subprocess.run('setsid sleep 600 >/dev/null 2>&1 & echo $!', shell=True, capture_output=True, text=True).stdout)\n"
+            "    os.kill(pid, signal.SIGKILL)\n    end = time.monotonic() + 10\n    while os.path.exists('/proc/%d' % pid):\n        assert time.monotonic() < end\n        time.sleep(0.05)\n")})
+        self.assertEqual([t["how"] for t in takein.run_suite(config, "store", config.spaces["store"])["tests"].values()], ["passed"])
+
     def test_a_suite_is_nobody_in_the_factory_and_nothing_it_detached_outlives_it(self):
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)
         at = self.repo(os.path.join(self.root, "shop", "store"), {".gitignore": "pid\nsaid\n", "test_x.py": (

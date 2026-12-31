@@ -14,6 +14,7 @@ import subprocess
 import sys
 
 PR_SET_CHILD_SUBREAPER = 36
+LOOK = 0.1                       # seconds
 
 
 def adopt():
@@ -55,6 +56,17 @@ def main(argv):
         clear()
 
 
+def reap(own):
+    """Let go of each adopted process that has ended, as a system's first process does: who waits for one it stopped to be gone would wait
+    for ever. own: the command's own, whose end is run's."""
+    with contextlib.suppress(OSError, AttributeError):           # none; or a system that adopts none
+        while True:
+            ended = os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+            if ended is None or ended.si_pid == own:
+                return
+            os.waitpid(ended.si_pid, 0)
+
+
 def run(argv):
     kit = os.getppid()
     env = {k: v for k, v in os.environ.items() if not k.startswith("FACTORY_")}
@@ -66,8 +78,9 @@ def run(argv):
     code = None
     while code is None:
         try:
-            code = p.wait(0.5)
+            code = p.wait(LOOK)
         except subprocess.TimeoutExpired:
+            reap(p.pid)
             if os.getppid() != kit:                        # the kit was stopped: nobody waits for this, and another may begin it anew
                 return 143
     return code if code >= 0 else 128 - code

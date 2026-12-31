@@ -483,3 +483,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K3 and K4 together, review 12: 3 findings, all fixed, 3 tests failing on the code before. The starting line's suites run as a space's own code (`bin/spacecode.py`): nobody in the factory, and nothing they detach outlives them; a
   section is built by the task a merged one went into; an order the planner adds to a task closed with no order says on the page of what was sorted that it is worked again.
 - 2026-12-31 part 6, K4: the watcher's turn at rest opened `before.json` in a factory that took no project in (`test_v20_1_floor_reads` failed on this branch); it looks whether the file is there first.
+- 2026-12-31 part 6, K3 and K4 together, review 13: 3 findings, all fixed, tests failing on the code before. `bin/spacecode.py` lets go of what a suite detached as soon as it ends, so a test that waits for it to be gone sees it go; a dropped older
+  task, or one merged into it, built nothing, though its record reads done; a task closed in the command that gives it to another agent changes the page of what was sorted, and what it held, as any other does.

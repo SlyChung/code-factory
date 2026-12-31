@@ -275,6 +275,15 @@ class WhatBecomesOfTheTask(Sorted):
         board.put_floor_orders(self.vault, {board.naming.order(board.next_number(rec, "orders"), "code", self.t): {"task": self.t, "trade": "shop", "stage": "issued"}}, 5800.0)
         self.assertEqual(state(), ("not proven", True))
 
+    def test_one_closed_as_it_is_given_to_another_agent_holds_nothing_either(self):
+        done, rid = takein.read(self.vault), "clock-store-r1"
+        done["requirements"][rid].update(state="not proven", why="x", open=["clock-t3"], tests=[], free={"state": "proven", "tests": ["t.py::a"], "item": None})
+        put(self.vault, takein.BEFORE, done)
+        git(self.vault, "commit", "-qam", "x")
+        self.run_("set", self.t, "owner=vault", "component=vault", "state=done", "why=no fault", who="owner")
+        self.assertEqual(takein.read(self.vault)["requirements"][rid]["state"], "proven")
+        self.assertIn("%s was closed with no order: no fault" % self.t.replace("-shop", "-vault"), self.text())
+
     def test_an_older_task_says_nothing_more_once_what_took_it_up_is_done(self):
         import specreqs
         done, rid, spec = takein.read(self.vault), "clock-store-r1", specreqs.read(self.vault)
