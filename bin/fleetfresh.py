@@ -244,6 +244,17 @@ def say(config, stem, line):
 START_TRIES, START_TRY_SECONDS = 2, 5.0    # v21.8: a restart that met another start of the agent
 
 
+BUILDS = "its environment is being built"
+
+
+def no_environment(config, stem, dry_run=False):
+    """v2.0.0 (part 2, K2): why a session is not closed to be started again: there is nothing to start it on. None: there is."""
+    import versions
+    if config.agents[stem]["env"] != "auto" or versions.has_its_own(config, stem):
+        return None
+    return not dry_run and versions.begin(config) or BUILDS
+
+
 def restart(config, stem):
     """-> None, or why it did not come up again (v21.8), which Health names too when the start failed."""
     if halt.door(config):                     # V20, the halt (H2)
@@ -312,7 +323,7 @@ def pass_once(config, now, lanes=None, dry_run=False, say=None, restart=None, wa
             continue
         lane = lanes.get(stem)
         why = ("silent, waiting for it to answer a probe" if stem in (silent or ()) else None) or \
-            blocker(config, stem, lane, now) or (None if running(stem) else "its session is not running")
+            blocker(config, stem, lane, now) or (None if running(stem) else "its session is not running") or no_environment(config, stem, dry_run)
         if why:
             out.append((stem, "not: " + why))
             continue

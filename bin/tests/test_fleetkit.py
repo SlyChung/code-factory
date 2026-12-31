@@ -963,11 +963,15 @@ class MachineTests(Kit):
 class VerifyTests(Kit):
     # ------------------------------------------------------------ the merge trigger (V7)
 
-    def repo(self, rel, hook=None):
+    def repo(self, rel, hook=None, branch=None):
         path = self.P(rel)
         os.makedirs(path, exist_ok=True)
         r = subprocess.run(["git", "init", "-q", "-b", "main", path], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
+        if not rel.startswith("vault"):              # v2.0.0 (part 2, K1): the space it is
+            with open(self.toml, "a") as h:
+                h.write('\n[spaces.%s]\nroom = "%s"\ndir = "%s"\n%s' % (
+                    os.path.basename(rel).replace(" ", "-"), rel.split("/")[0], rel, 'branch = "%s"\n' % branch if branch else ""))
         if hook:
             with open(os.path.join(path, ".git", "hooks", hook), "w") as h:
                 h.write("#!/bin/sh\nexit 0\n")
@@ -1004,13 +1008,8 @@ class VerifyTests(Kit):
         self.assertTrue(os.path.isdir(self.P("_tools/merges")), "the install makes the merges folder")
         self.assertIn("sudo install -o root -g root -m 0755", self.calls_text())
 
-    def test_a_trade_s_branch_is_the_one_its_hook_watches(self):
-        with open(self.toml) as h:
-            text = h.read()
-        with open(self.toml, "w") as h:
-            h.write(text.replace('[agents.readers]\ntype = "trade"\ndir = "readers"\n',
-                                 '[agents.readers]\ntype = "trade"\ndir = "readers"\nbranch = "develop"\n'))
-        self.repo("readers")
+    def test_a_space_s_branch_is_the_one_its_hook_watches(self):
+        self.repo("readers", branch="develop")
         self.assertEqual(self.kit_cmd("v2.1.0", "--yes")[0], 0)
         with open(self.P("lib/code-factory/githooks/toyworks/post-commit")) as h:
             self.assertIn("%s) want=develop" % self.P("readers"), h.read())

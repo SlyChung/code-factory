@@ -53,6 +53,7 @@ QUESTIONS = {
     "passes": ((CODE,), False, "a test that fails, or that did not run"),
     "matches": ((CODE,), False, "code that does not do what the requirement says"),
     "generated file": ((TESTS, CODE), False, "a generated file `factory table check` refuses"),
+    "page false": ((TESTS, CODE), False, "the space's page says what this commit made untrue; one that could say more is no fault, nor is a change that waits on a filed `a rules edit`"),
     "met": ((MET,), False, "the place named does not meet the requirement"),
     "failed write": ((TESTS, CODE), True, "a write that fails half way"),
     "two at once": ((TESTS, CODE), True, "two of them at once"),
@@ -146,25 +147,23 @@ def look(o):
 
 def repository(config, rec, o):
     """-> (the repository's name, its path or None)."""
-    import fleetkit
     import places
+    import spaces
     name = places.repo_of(rec, o)
     if name == "vault":
         return name, config.vault_dir
-    crews = [p for p, _ in fleetkit.crew_repositories(config)]
-    paths = [p for p in crews if name is None or os.path.basename(p) == name]
+    got = [(n, s["dir"]) for n, s in spaces.found(config) if name is None or n == name]
     sha = (o.get("report") or {}).get("commit")
-    by_name = bool(paths) and name is not None
-    if sha and (not by_name or len(paths) > 1):           # its task names none of them, or two share its name: the commit tells
-        paths = [p for p in paths or crews if _holds(p, sha)]
-    return (os.path.basename(paths[0]), paths[0]) if len(paths) == 1 else (name, None)
+    if sha and (name is None or not got):                 # its task names none of them: the commit tells
+        got = [(n, s["dir"]) for n, s in spaces.found(config) if _holds(s["dir"], sha)]
+    return got[0] if len(got) == 1 else (name, None)
 
 
 def _no_repository(config, rec, o):
     """[why nothing of an order can be accepted]: what it did to the tests is read in a repository, and none is known (v2.0.0, K4). []
-    for a check, which has no commit, and in a factory whose crews have no repository yet."""
-    import fleetkit
-    if kind_of(o) == MET or not fleetkit.crew_repositories(config):
+    for a check, which has no commit, and in a factory that names no space and has no repository in any room."""
+    import spaces
+    if kind_of(o) == MET or not config.spaces and not spaces.unlisted(config):
         return []
     return ["the kit finds no one repository of the crews' that holds that commit: the order is reported again at the commit its work is in"]
 
@@ -310,25 +309,20 @@ def strict_why(config, rec, o):
     out = [(r, "the planner marked %s" % RISKS.get(r, r)) for r in o.get("risk") or []]
     out += [(r, "an earlier inspection found it touches %s" % RISKS.get(r, r)) for r in o.get("raised") or []]
     name, _ = repository(config, rec, o)
-    given = config.board.get("strict_paths") or {}
-    paths = given.get(name or "") or []
-    if given and kind_of(o) != MET:                  # a setting that cannot be gone by counts, never passes in silence
-        import fleetkit
-        known = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"} | {
-            (t.get("front") or {}).get("component") for t in rec.tasks.values()}
-        lost = sorted(set(given) - known)
-        if lost:
-            out.append((None, "board.strict_paths names %s, which is no repository of the factory's" % ", ".join(lost)))
-        if not name:
-            out.append((None, "board.strict_paths is set, and the order's repository is not known"))
+    known = name == "vault" or name in config.spaces
+    paths = config.board["vault_strict"] if name == "vault" else config.spaces[name]["strict"] if known else []
+    where = "board.vault_strict" if name == "vault" else "spaces.%s.strict" % name
+    if not known and kind_of(o) != MET and (name or config.board["vault_strict"] or any(s["strict"] for s in config.spaces.values())):       # never in silence
+        out.append((None, "%s is no space of this factory, so its `strict` cannot be told" % name if name else
+                    "a `strict` or `board.vault_strict` is set, and the order's space is not known"))
     if paths and kind_of(o) != MET:
         changed = touched(config, rec, o)
         if changed is None:
-            out.append((None, "board.strict_paths names paths of %s, and what the order changed cannot be told" % name))
+            out.append((None, "%s names paths, and what the order changed cannot be told" % where))
         else:
             hit = [p for p in changed if any(_under(p, s) for s in paths)]
             if hit:
-                out.append((None, "it changes %s, which board.strict_paths always counts" % ", ".join(hit[:3])))
+                out.append((None, "it changes %s, which %s always counts" % (", ".join(hit[:3]), where)))
     return out
 
 
@@ -616,11 +610,10 @@ def _never_taken(rec, here, path, was, of):
 
 def tests_wrong(config, rec, o, asked, commit, path):
     """v2.0.0 (K4): what the kit reads itself of the tests a report changed. -> ([what the brief says], [what no confirm passes])."""
-    import fleetkit
     import testtags
     spec = specreqs.read(config.vault_dir)
     may, name = may_change(rec, spec, o, asked), repository(config, rec, o)[0]
-    crews = {os.path.basename(p) for p, _ in fleetkit.crew_repositories(config)} | {"vault"}
+    crews = set(config.spaces) | {"vault"}
     said = may_lines(rec, spec, o, asked)
     stand, here = accepted_at(rec, o, name, crews), _here(rec, name, crews)
     # its first tests or code order: a task that names no repository counts (_here), another's chore of the owner's does not
@@ -926,8 +919,10 @@ def brief(config, oid, now=None, start=False):
     o = rec.orders.get(oid)
     if o is None:
         raise board.Refused("%s is no work order of the board" % oid)
+    if o.get("status") == "picked" and _is_work(o):
+        return work_brief(config, rec, o)
     if o.get("status") != "reported":
-        raise board.Refused("brief: %s is %s: only a reported order is inspected" % (oid, o.get("status")))
+        raise board.Refused("brief: %s is %s: only an order in work, or a reported one, has a brief" % (oid, o.get("status")))
     if start:
         began(config, oid, o, time.time() if now is None else now)
     asked, n, why = kind_of(o), look(o), strict_why(config, rec, o)
@@ -937,6 +932,9 @@ def brief(config, oid, now=None, start=False):
     out = ["%s: %s order of %s, reported by %s, look %d" % (
         oid, {MET: "a check", TESTS: "a tests", CODE: "a code"}[asked], o.get("task") or "no task", o.get("agent"), n),
         "repository: %s%s" % (name or "not named", " at %s" % path if path else _where_to_look(config, o))]
+    if o.get("env"):                                      # v2.0.0 (part 2, K2): the versions it was built and tested on
+        import versions
+        out.append("environment: %s (run its tests with PYTHONNOUSERSITE=1 %s)" % (o["env"], versions.python(config, o["env"])))
     if report.get("commit"):
         out.append("commit: %s" % report["commit"])
     else:                                                 # a check order's: the kit made it, and reported no commit
@@ -965,6 +963,7 @@ def brief(config, oid, now=None, start=False):
     if not may:
         out.append("- none: a chore; its text is what it is judged by")
         out += _said(task or {})
+    out += page_lines(config, rec, o, report.get("commit"))
     if report.get("commit") and path and asked != MET:
         out += tests_wrong(config, rec, o, asked, report["commit"], path)[0]
     else:
@@ -990,6 +989,71 @@ def brief(config, oid, now=None, start=False):
             "answer: write this JSON to %s, at most %d words, then run `factory board brief %s --check <that file>` and "
             "put right what it refuses:" % (answer_path(config, oid, n), config.board["answer_words"], oid),
             FORM % {"risks": ", ".join('"%s"' % r for r in RISKS), "results": " or ".join('"%s"' % r for r in RESULTS)}]
+    return out
+
+
+def _is_work(o):
+    import places
+    return places.is_work(o)
+
+
+def page_lines(config, rec, o, commit=None):
+    """v2.0.0 (part 2, K3): the page of the order's space, whole, as the commit has it: [lines]; [] for work in no space."""
+    import spaces
+    name, _ = repository(config, rec, o)
+    if name not in config.spaces:
+        return []
+    text = spaces.page(config, name, commit)
+    if text is None:
+        return ["its page: none: say so in your report"]
+    return ["its page, %s%s, between the two lines:" % (spaces.PAGE, " at %s" % commit if commit else ""), "-" * 20] + text.split("\n") + [
+        "-" * 20]
+
+
+def work_brief(config, rec, o):
+    """v2.0.0 (part 2, K3): what a subagent sent to work an order is given, [lines]: the order, its requirements with where each
+    one's section is, and its space's page. It needs nothing from the agent that sends it."""
+    task = rec.tasks.get(o.get("task") or "")
+    name, path = repository(config, rec, o)
+    space = config.spaces.get(name) or {}
+    frozen = o.get("frozen") or {}
+    asked = kind_of(o)
+    out = ["%s: %s order of %s, in work by %s" % (o["id"], {MET: "a check", TESTS: "a tests", CODE: "a code"}[asked],
+                                                  o.get("task") or "no task", o.get("agent")),
+           "repository: %s%s" % (name or "not named", " at %s" % path if path else "")]
+    if space:
+        out.append("branch: %s. Its tests: %s" % (space["branch"], space["test"] or "as its page says"))
+    if o.get("env"):
+        import versions
+        out.append("environment: %s (run its tests with PYTHONNOUSERSITE=1 %s); install nothing" % (o["env"], versions.python(config, o["env"])))
+    may, tests, spec = set(board.coverable(rec, o)), frozen.get("tests") or {}, specreqs.read(config.vault_dir)
+    out.append("requirements:")
+    for r in board.requirements(task) if task else []:
+        if r["id"] in may:
+            if specreqs.is_removed(r) and asked != TESTS and not specreqs.settled(r):
+                out.append("- ^%s %s" % (r["id"], specreqs.NO_ROW))
+                continue
+            out.append("- ^%s %s%s" % (r["id"], specreqs.said(r, spec), " [test: %s]" % tests[r["id"]] if tests.get(r["id"]) else ""))
+            if specreqs.is_removed(r):
+                continue
+            if asked == CODE and specreqs.judged_by_its_tests(rec, o, r["id"], spec):
+                out.append("  the spec changed it since its tests were accepted: build to those tests; its task owes an order for the rest")
+            out += ["  " + l for l in specreqs.under(r, spec)] + _section(config, r, spec)
+            for line in _marks(r, TESTS):
+                out.append(line.replace("nobody here runs its test", "its test is marked `run=\"owner\"`, and nobody here runs it"))
+    if not may:
+        out.append("- none: a chore; its text is what it is judged by")
+        out += _said(task or {})
+    if frozen.get("commit"):
+        out.append("tests accepted at: %s. They are frozen: nobody edits them" % frozen["commit"])
+    out += may_lines(rec, spec, o, asked)
+    if o.get("text"):
+        out.append("the order's text: %s" % o["text"])
+    for n in o.get("notes") or []:
+        out.append("denied before: %s" % n)
+    out += page_lines(config, rec, o)
+    if space:
+        out.append("What you change that the page states, change on the page in the same commit; add nothing else to it.")
     return out
 
 

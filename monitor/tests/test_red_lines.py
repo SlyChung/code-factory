@@ -38,6 +38,7 @@ EVERY = {
                     {"agent": "readers", "sub": "tester", "calls": 3, "last_usage": "2027-01-14T08:01"},
                     {"agent": "keeper", "sub": None, "calls": 3, "last_usage": None}],
     "usage_check": {"since": AT, "text": "the usage check got no answer at 2027-01-15 09:10 (no reading came)"},
+    "tracker": {"tone": "red", "since": AT, "text": "the tracker: no answer since 2027-01-15 09:10 (the tracker cannot be reached)"},
     "meter_dropped": [{"agent": "readers", "n": 2}],
     "permissions": [{"agent": "readers", "tone": "red", "text": "readers: waiting at a permission prompt since 09:10"},
                     {"agent": "keeper", "tone": "amber", "text": "keeper: 1 permission refusal today"}],
@@ -70,6 +71,7 @@ class SameAsThePage(unittest.TestCase):
         for mine, theirs in zip(got, page(docs)):
             self.assertEqual(mine, theirs)
         self.assertGreater(len(got[0]), 20)
+        self.assertIn("tracker", [kind for kind, _ in got[0]])           # v2.0.0 (part 5, K1)
         self.assertEqual(got[1], [])
 
     def test_each_says_when_it_began_where_the_document_does(self):

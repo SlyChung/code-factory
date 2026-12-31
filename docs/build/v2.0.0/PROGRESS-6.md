@@ -145,3 +145,10 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   Four reviews after it: 7 more, all fixed, each test failing first. A report is refused for any joined word that holds a phase or an identity
   and a word beside it (`names.labelled`), and every start of a tmux session of the kit's is asked for up to three times.
   The last of them is clear but for a nit, taken as a limit (OPEN Q45).
+- 2026-12-31 part 6, K1: `v2-dev` taken in with parts 1 (whole), 2 (spaces, versions) and 5's K1 (the tracker). The watcher's tracker pass stands in the turn a restart waits for.
+  `bin/versions.py` and `bin/trackermcp.py` are on the list no repair may touch, in the place of the promote command, which is gone. A report to kit development now meets
+  the real scan of what leaves the factory: as code, where a slice is no address and arguments no rows of data; and the tracker reads it as the report's own reading does, so that
+  the kit's own public lines in a diff do not hold it back.
+- 2026-12-31 part 6, K1: the merge's first review, 6 findings where the parts meet, all fixed, each with its test: `bin/spacecode.py` is on the list no repair may touch; a
+  repair's tests are not the owner to the tracker's commands; a report's own reading alone judges addresses and paths, so 127.0.0.1 in a repair's line passes; a space's name
+  leaves in no report; an agent whose room has no environment is started once it is built, its session left open until then; the worker is not told of the session tmux's server began in.

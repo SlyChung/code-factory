@@ -240,6 +240,28 @@ class HalfWay(R.Base):
                 self.assertEqual((one, two), (True, False))
             self.assertFalse(restarts.spawn(self.config(), "repairs"))
 
+    def test_the_worker_is_not_told_of_the_session_tmux_was_first_started_in(self):
+        import restarts
+        with mock.patch.dict(os.environ, CLAUDECODE="1"), mock.patch.object(restarts.subprocess, "Popen") as began:
+            self.assertTrue(restarts.spawn(self.config(), "repairs"))
+        self.assertNotIn("CLAUDECODE", began.call_args.kwargs["env"])
+
+    def test_an_agent_with_no_environment_waits_for_it_with_its_session_open(self):
+        import fleetfresh
+        import restarts
+        config, ran = self.config(), []
+        restarts.ask(config, "builders", "it hangs", by="wright")
+        r = restarts.requests(config)[0]
+        with mock.patch.object(restarts, "factory_up", lambda *a, **k: ran.append(a) or (0, "")), mock.patch.object(
+                fleetfresh, "no_environment", lambda *a: fleetfresh.BUILDS):
+            self.assertIn("waits: its environment is being built", restarts.do(config, r)[0])
+            self.assertEqual((restarts.requests(config)[0]["state"], ran), ("asked", []))
+            self.assertEqual(restarts.start_agent(config, "builders", ""), fleetfresh.BUILDS)
+        with mock.patch.object(restarts, "factory_up", lambda *a, **k: ran.append(a) or (0, "")), mock.patch.object(
+                fleetfresh, "no_environment", lambda *a: "the change waits: no such version"):
+            restarts.do(config, r)
+        self.assertEqual((restarts.requests(config)[0]["state"], ran), ("failed", []))
+
 
 if __name__ == "__main__":
     unittest.main()

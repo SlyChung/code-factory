@@ -45,7 +45,7 @@ import names as naming  # noqa: E402
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-NOT_WORK = ("mail", "issue", "question", "gap", "merge", "met", "built")   # orders outside the count
+NOT_WORK = ("mail", "issue", "question", "gap", "merge", "met", "built", "version")   # orders outside the count
 BURN_MIN_SPAN = 3600          # the readings must span this long before a burn is read from them
 STATE_STALE = 600             # review 1 of #57: places older than this (five watcher turns) are none
 MEASURE_EVERY = 600           # K5: the capacity record's line at least this often
@@ -377,6 +377,7 @@ def step(config, now=None, rec=None):
     st["board"] = {k: v for k, v in config.board.items()          # v21.7: and the board's other settings, but board.may
                    if v is None or isinstance(v, (bool, int, float, str))}      # (a table) and any JSON cannot write
     st["agents"] = {s: a["type"] for s, a in config.agents.items() if a.get("type") in ("trade", "inspector")}
+    st["spaces"] = config.spaces                                  # v2.0.0 (part 2, K1): an order's space, by them too
     import fleetwatch
     st["holding"] = bool(fleetwatch.pace_holds(config, now))      # ... and the pace it goes by
     rec = _fillable(config, st, new, now, rec)                    # v21.5 (K3)
@@ -989,6 +990,8 @@ def as_watched(config, st, now=None, still=None):
     if isinstance(st.get("agents"), dict):        # v21.7: a trade added or retired since the monitor's start
         config.agents = dict({s: a for s, a in config.agents.items() if a.get("type") not in ("trade", "inspector")},
                              **{s: dict(config.agents.get(s) or {}, type=t) for s, t in st["agents"].items()})
+    if isinstance(st.get("spaces"), dict):        # v2.0.0 (part 2, K1): one added since then
+        config.spaces = st["spaces"]
     return config
 
 

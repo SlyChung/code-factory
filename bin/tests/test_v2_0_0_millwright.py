@@ -66,8 +66,8 @@ class TheList(R.Base):
         self.assertEqual((repair.filed(self.config()), self.toy()), ([], TOY))
 
     def test_every_file_the_list_names_is_in_the_kit_or_a_later_part_s(self):
-        later = {"upgrades/", "skills/", "bin/tracker.py", "bin/outgoing.py", ".git/"}          # no release has a manifest yet; part 5's two; the git folder may be a file
-        for rel in ("bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
+        later = {"upgrades/", "skills/", ".git/"}          # no release has a manifest yet; the git folder may be a file
+        for rel in ("bin/versions.py", "bin/spacecode.py", "bin/trackermcp.py", "bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
             self.assertIsNotNone(repair.never(rel, KIT), "%s: the owner's own word goes through it" % rel)
         for rel, _ in repair.NEVER:
             if rel not in later:
@@ -384,7 +384,8 @@ class World:
         self.patches = [mock.patch.object(fleetagent, "tmux_sessions", lambda: set(self.up)),
                         mock.patch.object(fleetagent, "agents_up", lambda sessions=None: set(self.up)),
                         mock.patch.object(agentup, "states", lambda **k: {s: agentup.CLAUDE for s in self.up}),
-                        mock.patch("fleetwatch.silent_agents", lambda config, now: set())]
+                        mock.patch("fleetwatch.silent_agents", lambda config, now: set()),
+                        mock.patch("fleetfresh.no_environment", lambda *a: None)]              # each room has its own
         for p in self.patches:
             p.start()
         return self
@@ -734,8 +735,20 @@ class TheReport(R.Base):
                      "a turn of 3/4 and self.config.local(x), a / b"):
             with self.subTest(said=said):
                 self.assertIsNone(self.refusal(said))
+        diff = "\n".join("+    call(%d, a, b, c, [\"x\"])" % n for n in range(4)) + '\n+    {"a": 1}\n+    {"b": 2}'
+        self.assertIsNone(self.refusal(diff), "arguments are no rows of data")
+        for said in ('+    host = "127.0.0.1"', "+    path = '~/.claude/settings.json'"):
+            self.assertIsNone(self.refusal(said), said)
+        self.assertIsNotNone(self.refusal("at C:\\Users\\someone"))
+        import outgoing
+        with mock.patch.object(outgoing, "refusal", lambda *a, **k: outgoing.Unread("a secret file cannot be read")), self.assertRaises(__import__("kitreport").CannotTell):
+            self.refusal("bin/toy.py answers 41")
         with self.assertRaises(repair.Refused):
             self.proposal(fault="the Pelican list is empty")
+        with open(self.toml, "a") as h:
+            h.write('\n[spaces.quillwort-inks]\nroom = "builders"\ndir = "builders/marshlands"\n')
+        for said in ("the merge fails on quillwort-inks", "in marshlands"):
+            self.assertIn("a space's name", self.refusal(said) or "")
 
     def test_no_key_and_nothing_while_the_factory_s_own_scan_cannot_be_loaded(self):
         for said in ("it says gh" + "p_" + "a1B2" * 8, "password = " + "hunter" + "2222 is wrong"):

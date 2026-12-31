@@ -76,7 +76,7 @@ tags: [goal]
 reviewed:: 2026-11-02
 
 setup::
-  - environment: store
+  - unit: store-sync · store
   - unit: clock-bell.service · store
   - crontab: bell-check · store
   - promotion: BELL_HOST · store

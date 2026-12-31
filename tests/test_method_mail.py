@@ -450,7 +450,7 @@ class TestSetup(unittest.TestCase):
 
     def test_spec_system_describes_the_setup_block(self):
         text = " ".join((METHOD / "spec-system.md").read_text().split())
-        for needle in ("`setup::`", "`setup:: none`", "environment", "unit", "crontab", "promotion",
+        for needle in ("`setup::`", "`setup:: none`", "factory board add version", "unit", "crontab", "promotion",
                        "method/working-with-the-owner.md"):              # v19.3 (K9): `reviewed::` retired
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)

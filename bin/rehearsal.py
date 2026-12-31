@@ -438,8 +438,7 @@ def outside(config, marker, home):
     out = []
     for path, what in ((config.drain["state_dir"], "the drain's state"),
                        (os.path.dirname(config.monitor["history_db"]), "the monitor's history"),
-                       (os.path.dirname(config.monitor["socket"]), "the monitor's socket"),
-                       (config.launcher["env_log_dir"], "the environments' logs")):
+                       (os.path.dirname(config.monitor["socket"]), "the monitor's socket")):
         path = config.at_root(path)
         if os.path.basename(path).startswith(slug + "-") and os.path.exists(path):
             out.append((path, what))
@@ -450,6 +449,11 @@ def outside(config, marker, home):
         p = os.path.join(projects, factory_config.slug_of(d))
         if os.path.isdir(p):
             out.append((p, "Claude Code's sessions in %s" % d))
+    import versions                               # v2.0.0: each room's environments, and the link to the one in use
+    top = versions.envs_dir(config)
+    own = re.compile(re.escape(config.naming["env_prefix"]) + r"(%s)(__\d+)?" % "|".join(map(re.escape, config.agents)))
+    out += [(os.path.join(top, n), "an environment") for n in sorted(os.listdir(top) if os.path.isdir(top) else [])
+            if config.naming["env_prefix"].startswith((slug, slug.replace("-", "_"))) and own.fullmatch(n)]
     return out
 
 
@@ -529,15 +533,28 @@ def remove(root, apply, tmux="tmux", home=None, sudo=run_sudo, out=print):
     out("  remove the folder %s" % root)
     if not apply:
         return 0
+    import versions
+    with versions.only_one(config) as mine:       # held to the end, so no change of version begins either
+        if not mine:
+            raise Refused("a change of version is being made in it (%s): nothing is removed; again once it is done" % versions.folder(config))
+        take_away(config, marker, root, sessions, outside(config, marker, home or os.path.expanduser("~")), parts, tmux, sudo)
+    out("removed")
+    return 0
+
+
+def take_away(config, marker, root, sessions, there, parts, tmux, sudo):
     for s in sessions:
         subprocess.run([tmux, "kill-session", "-t", "=" + s], capture_output=True)
     for path, _ in there:
+        if os.path.islink(path):
+            os.remove(path)
+            continue
+        for top, _, _ in os.walk(path):           # an environment in use is closed to writing
+            os.chmod(top, os.stat(top).st_mode | 0o700)
         shutil.rmtree(path, ignore_errors=False)
     for _, action in parts:
         sudo_steps(action, marker["slug"], sudo)
     shutil.rmtree(root)
-    out("removed")
-    return 0
 
 
 # ---------------------------------------------------------------- read

@@ -38,13 +38,6 @@ def plugin_path(config, path):
     return config.at_root(path)
 
 
-def log_dir(value):
-    """launcher.env_log_dir, with $TMPDIR falling back to /tmp."""
-    if "$TMPDIR" in value and not os.environ.get("TMPDIR"):
-        value = value.replace("$TMPDIR", "/tmp")
-    return os.path.expanduser(os.path.expandvars(value))
-
-
 def runtime_path(value):
     """monitor.socket with ~ and $VARS expanded; $XDG_RUNTIME_DIR and $XDG_STATE_HOME fall back to ~/.local/state when
     unset, as the collector expands it, so both ends name the same socket."""
@@ -73,10 +66,6 @@ def settings(config):
         ("CLAUDE_ARGS_CONF", launcher["claude_args"]),
         ("PLUGIN_DIRS", ":".join(plugin_path(config, p) for p in launcher["plugin_dirs"])),
         ("AGENT_VAR", launcher["agent_env_var"]),
-        ("STAMP", launcher["env_stamp"]),
-        ("LOGDIR", log_dir(launcher["env_log_dir"])),
-        ("PY_VERSION", config.naming["python"]),
-        ("ENV_PREFIX", config.naming["env_prefix"]),
         ("MONITOR_SOCKET", monitor_socket(config)),
         ("SESSION_PREFIX", launcher["session_prefix"]),
         # v16.7 (K3), v16.8 (K1): `factory up` starts `factory watch` when any of its passes is on
@@ -109,7 +98,7 @@ def listening(config):
 def roster(config):
     for stem, agent in config.agents.items():
         import fleetmodels   # v15 (K6): a running trial's model
-        yield (stem, config.at_root(agent["dir"]), config.env_name(stem) or "-", fleetmodels.agent_model(config, stem), agent["type"])
+        yield (stem, config.at_root(agent["dir"]), agent["env"] if agent["env"] == "auto" else config.env_name(stem) or "-", fleetmodels.agent_model(config, stem), agent["type"])
 
 
 def activity(config, stem):

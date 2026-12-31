@@ -15,6 +15,7 @@ Where the file is: $FACTORY_TOML if set, else `factory.toml` beside the kit (the
 parent's parent). Paths inside it are relative to `project.root` unless absolute; `~` expands.
 """
 import os
+import json
 import re
 import tomllib
 
@@ -37,8 +38,17 @@ VAULT_DEFAULTS = {"rules_page": "Rules.md", "may_do_page": "Rules.md", "decision
 VAULT_RETIRED = ("tiers", "audiences", "agent_folders")
 
 # The kit's defaults, section by section (docs/build/factory.toml.md). A key the file leaves out takes these.
+# v2.0.0 (part 2, K1): a space is one repository with its documents and its settings: [spaces.<name>], its room and folder and these
+SPACE_DEFAULTS = {
+    "branch": "main",
+    "test": None,                # the command that runs its whole suite; unset: named by `factory check`
+    "orders_at_once": 2,         # from pick to merge, once each order works in a copy of its own (part 3); until then one
+    "strict": [],                # the paths in it that make an order strict whatever its mark (v22.2, K3)
+}
+SPACE_RE = re.compile(r"[a-z][a-z0-9_-]{0,63}")
+NO_SPACE = ("vault", "owner")    # a task's component may be these too: the vault's own work, the owner's
 # v19.1 (K3): the `factory board` commands that write; reading (jobs, show) is anyone's
-BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "set", "edit", "priority", "pick", "done",
+BOARD_COMMANDS = ("add phase", "add goal", "add task", "add requirement", "add order", "add version", "set", "edit", "priority", "pick", "done",
                   "rename",                # v2.0.0 (K2): a goal's name, its phase in it
                   "stuck", "ask", "run", "wait", "rule", "answer", "result", "sign", "free", "gap", "idle",
                   "withdraw", "met",       # v19.3 (K4): the planner's
@@ -116,7 +126,6 @@ DEFAULTS = {
         "claude_args": "",
         "plugin_dirs": [],
         "agent_env_var": "FACTORY_AGENT",
-        "env_stamp": ".factory-env-complete",
         # v20.3 (K1): the one sender, bin/typist.py
         "enter_pause_seconds": 1.0,
         "enter_tries": 3,
@@ -129,13 +138,18 @@ DEFAULTS = {
     },
     "ops": {
         "system_python": "/usr/bin/python3",
-        "rebuild_python": "/usr/bin/python3",
         "conda_envs_dir": "~/miniconda3/envs",
         "installer_path": "tools/install_crontab.py",
-        "rebuild_script": None,
         "managed_settings": "/etc/claude-code/managed-settings.json",
         "dispatch_dir": "/usr/local/lib/code-factory",
         "update_window_hours": 2,
+    },
+    # v2.0.0 (part 2, K2): one set of versions for the project, each room's environment built from it (bin/versions.py)
+    "versions": {
+        "file": "versions.toml",         # the list, relative to project.root; the kit writes it
+        "free_gb": 5,                    # what a change leaves free on the environments' disk, beside what it builds
+        "test_minutes": 60,              # how long one space's suite may take on a new environment
+        "retry_minutes": 10,             # how often a change that waits (no room on the disk) is tried again
     },
     # v18.7 (K1): the factory's MCP server, which the mailroom became. Its address is the mailroom's, so a connector keeps
     # it; the secret stays in a file outside git (secret_file), never in factory.toml
@@ -264,11 +278,11 @@ DEFAULTS = {
         # v22.2 (K2): unset, every place holding a report is ruled on at once, up to the CLI's own limit on subagents
         # (cli_subagents); a number written here caps it
         "inspector_rulings": None,
-        # v22.2 (K1, K3, K4): the words an order-inspector's answer may run to; the paths that always make an order
-        # strict, by repository ({ alpha = ["store/", "*.sql"] }); and what still denies on a second look in a part
+        # v22.2 (K1, K3, K4): the words an order-inspector's answer may run to; and what still denies on a second look in a part
         # that did not change (any other new fault there is filed as a task)
         "answer_words": 500,
-        "strict_paths": {},
+        "page_words": 600,           # v2.0.0 (part 2, K3): the words a space's page, its repository's CLAUDE.md, may run to
+        "vault_strict": [],          # v2.0.0 (part 2, K1): the paths in the vault that count so; a repository's are its space's
         "second_look_denies": ["loses data", "records something false", "stops for good", "security hole"],
         # v21.5 (K3): places a trade could fill, standing unfilled this long, are a red item on Health; so is a trade told
         # of orders it has places for that picks none of them in told_pick_minutes
@@ -294,14 +308,15 @@ DEFAULTS = {
                       "agree"],              # v22.3 (K3): the drop of a task that holds a requirement of the spec
             # v19.3 (K10, K2): the planner writes the board's goals, tasks, their requirements (each with its spec ID)
             # and orders, and keeps the gaps; the vault writes the spec
-            "planner": ["add goal", "rename", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
+            "planner": ["add goal", "rename", "add task", "add requirement", "edit", "add order", "add version", "gap", "set", "withdraw", "met",
                         "answer",            # v21.11 (K3): the questions put to it, as every agent asked one
                         "idle", "fault",
                         "list", "merge", "drop", "move", "carry"],      # v22.3 (K1, K3, K7)
             "inspector": ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer",
                           "fault",           # v22.2 (K5): a fault found later in confirmed work, whoever finds it
                           "check"],          # v22.3 (K6): the phase check
-            "trade": ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer", "fault"],
+            "trade": ["add version",         # v2.0.0 (part 2, K2): a library for its own room
+                      "pick", "done", "stuck", "ask", "run", "wait", "idle", "answer", "fault"],
             "millwright": ["pick", "stuck", "ask", "run", "idle", "answer"],
         },
     },
@@ -335,6 +350,14 @@ DEFAULTS = {
     "halt": {                            # V20, the halt addendum (H3)
         "grace_minutes": 10,             # after `factory halt`, a turn under way has this long before the watcher names
     },                                   # each session still working (nothing interrupts it: the CLI's interrupt is not used)
+    "tracker": {                         # v2.0.0 (part 5, K1): the owner's tracker (docs/tracker.md); unset, there is none
+        "adapter": None,                 # "mcp": an MCP server over HTTP, the one adapter there is
+        "url": None,                     # its address; {key} in it is the key, for a tracker that takes it so
+        "key_header": "Authorization",   # the header that carries the key ("" for none)
+        "key_value": "Bearer {key}",
+        "timeout_seconds": 90,           # an answer is waited for this long
+        "mail_after_minutes": 30,        # a notice waiting longer goes to the owner's mailbox instead
+    },
     "repair": {                          # v2.0.0 (part 6, K1): what the kit does for the millwright, without waiting
         "tries": 2,                      # how often one fault is repaired, or one thing started again, before the owner is
         "tries_days": 7,                 # told instead; counted by its cause over this many days
@@ -377,11 +400,12 @@ DEFAULTS = {
 # kind: a number for a number, true or false, a string, a list or a table); and the settings that take one more
 WHEN_SET = {
     ("fence", "bash_scan_sha256_prefix"): str, ("caps", "letter_cutoff"): str, ("caps", "spec_tier"): str,
-    ("ops", "rebuild_script"): str, ("monitor", "status_cmd"): str, ("monitor", "public_host"): str,
+    ("monitor", "status_cmd"): str, ("monitor", "public_host"): str,
     ("fresh", "agents"): list, ("watch", "alarm_cmd"): list, ("board", "order_budget"): dict,
     ("board", "extra_places_max"): int, ("board", "inspector_rulings"): int,
     ("board", "phase_check_where"): str,
     ("runs", "notice_cmd"): list,
+    ("tracker", "adapter"): str, ("tracker", "url"): str,
 }
 ALSO = {("monitor", "device_days"): ("never",)}
 # the settings whose reader falls back to its default on a value it cannot take, by design: the usage gate keeps working
@@ -410,7 +434,42 @@ def check_kinds(data, path):
             else:
                 ok = isinstance(value, want)
             if not ok:
-                raise ConfigError("%s: %s.%s is %s, not %r" % (path, table, key, KIND_WORDS[want], value))
+                raise ConfigError("%s: %s.%s is %s%s" % (path, table, key, KIND_WORDS[want],
+                                                       "" if table == "tracker" else ", not %r" % (value,)))
+
+
+# v2.0.0 (part 5, K1): the operations of [tracker], each a table {tool, args} and what its answer or its find is read by:
+# (the {names} its args may use, the names of them it must use one of, the paths it must give, those it may)
+TRACKER_OPS = {
+    "progress": (("text", "key"), ("text",), (), ()),
+    "notice": (("key", "title", "text"), ("text",), (), ("id",)),
+    "kit": (("key", "title", "text"), ("text",), (), ("id",)),
+    "takedown": (("id", "key"), ("id", "key"), (), ()),
+    "deliveries": ((), (), ("list", "id"), ("title", "by")),
+    "fetch": (("id",), ("id",), ("document",), ()),
+    "close": (("id", "line"), ("id",), (), ()),
+    "refuse": (("id", "line"), ("id",), (), ()),
+}
+TRACKER_FINDS = ("notice", "kit")        # may say how a post whose answer was lost is looked for: [tracker.notice.find]
+TRACKER_NAME = re.compile(r"\{([a-z_]+)\}")
+
+
+def tracker_sends(value):
+    """Whether an operation's args hold only what can be sent: TOML's dates and times, and its inf and nan, cannot be."""
+    if isinstance(value, dict):
+        return all(map(tracker_sends, value.values()))
+    if isinstance(value, list):
+        return all(map(tracker_sends, value))
+    return isinstance(value, (str, int)) or isinstance(value, float) and value - value == 0
+
+
+def tracker_names(value):
+    """The {names} used anywhere in an operation's args."""
+    if isinstance(value, dict):
+        return {n for v in value.values() for n in tracker_names(v)}
+    if isinstance(value, list):
+        return {n for v in value for n in tracker_names(v)}
+    return set(TRACKER_NAME.findall(value)) if isinstance(value, str) else set()
 
 
 # v15.4 (K3): the compaction window Claude Code takes (autoCompactWindow); it ignores any other value without a word
@@ -599,12 +658,22 @@ class Config:
         self.naming = self.section(data, "naming")
         self.naming.setdefault("env_prefix", self.slug + "_")
         self.launcher = self.section(data, "launcher")
-        self.launcher.setdefault("env_log_dir", "$TMPDIR/%s-env-logs" % self.slug)
         # every agent's tmux session and `claude -n` name is <session_prefix><stem>, so two factories never share one
         self.launcher.setdefault("session_prefix", re.sub(r"[^A-Za-z0-9_-]", "-", self.slug) + "-")
         if not isinstance(self.launcher["session_prefix"], str) or not re.match(r"^[A-Za-z0-9_-]*$", self.launcher["session_prefix"]):
             raise ConfigError("%s: launcher.session_prefix may hold only letters, digits, _ and -" % self.path)
         self.ops = self.section(data, "ops")
+        for key in ("rebuild_script", "rebuild_python"):      # v2.0.0 (part 2, K2)
+            if key in self.ops:
+                raise ConfigError("%s: ops.%s: nobody rebuilds an environment by hand now: a change of version is an order, `factory "
+                                  "board add version`: take the line out" % (path, key))
+        self.versions = self.section(data, "versions")
+        for key in ("free_gb", "test_minutes", "retry_minutes"):
+            if type(self.versions[key]) not in (int, float) or self.versions[key] < (0 if key == "free_gb" else 1):
+                raise ConfigError("%s: versions.%s is a number, %s or more, not %r" % (path, key, 0 if key == "free_gb" else 1,
+                                                                                       self.versions[key]))
+        if not isinstance(self.versions["file"], str) or not self.versions["file"].strip():
+            raise ConfigError("%s: versions.file is a path, relative to project.root" % path)
         self.ops.setdefault("registry", self.layout["tools_dir"] + "/fleet/registry.json")
         self.ops.setdefault("run_log", self.data_dir + "/primary/fleet-ops/fleet-ops.log")
         self.ops.setdefault("seal_root", self.data_dir + "/primary")
@@ -723,6 +792,9 @@ class Config:
                 os.path.realpath(self.at_root(door)).startswith(os.path.realpath(tools) + os.sep)):
             raise ConfigError("%s: monitor.front_door_secret_file %r is a path under layout.tools_dir, where no agent's "
                               "lane reaches (the write fence keeps it as it keeps the devices record)" % (self.path, door))
+        import copy
+        self.tracker = copy.deepcopy(self.section(data, "tracker"))      # v2.0.0 (part 5, K1)
+        self.check_tracker()
         # launcher.plugin_dirs left out: the kit's mod while the monitor is on, as docs/build/factory.toml.md says (the
         # review of #4: the code gave none, and every agent read "no heartbeat"); an explicit [] still means none
         if "plugin_dirs" not in (data.get("launcher") or {}):
@@ -801,9 +873,11 @@ class Config:
                                   "window only there and ignores any other in silence" % (
                                       self.path, stem, context, CONTEXT_MIN, CONTEXT_MAX))
             env = entry.get("env", "auto" if kind == "trade" else "-")
-            branch = entry.get("branch", "main")
-            if not isinstance(branch, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", branch) or ".." in branch:
-                raise ConfigError("%s: agents.%s.branch %r is not a branch name (letters, digits, . _ / -)" % (self.path, stem, branch))
+            if env == "auto" and kind != "trade":         # v2.0.0 (part 2, K2): an environment of the kit's is built for a room
+                raise ConfigError("%s: agents.%s.env: \"auto\" is a trade's, whose environment the kit builds from the list of versions; "
+                                  "name one, or \"-\" for none" % (self.path, stem))
+            if "branch" in entry:                        # v2.0.0 (part 2, K1)
+                raise ConfigError("%s: agents.%s.branch: a branch is a space's now: write it in [spaces.<name>]" % (self.path, stem))
             aliases = entry.get("aliases", [])
             if not isinstance(aliases, list) or not all(isinstance(x, str) and x for x in aliases):
                 raise ConfigError("%s: agents.%s.aliases is not a list of names" % (self.path, stem))
@@ -825,8 +899,8 @@ class Config:
                                      kind=entry.get("kind", kind), aliases=list(aliases),
                                      all_correspondence=bool(entry.get("all_correspondence", kind == "vault")),
                                      model=entry.get("model", model), context=context,
-                                     env=env, poke=bool(entry.get("poke", True)), branch=branch)
-        self.ops.setdefault("trades_dirs", [a["dir"] for a in self.agents.values() if a["type"] == "trade"])
+                                     env=env, poke=bool(entry.get("poke", True)))
+        self.spaces = self.spaces_table(data.get("spaces", {}))
         self.vault_stem, self.planner, self.inspector = (
             next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)
         # v19.3 (K10): the gate's letter goes to the owner unless the file names an agent (it went to the orchestrator)
@@ -1019,6 +1093,95 @@ class Config:
                               "alarm's line added as the last argument)" % self.path)
         self.check_owner_mailbox("mailbox" in owner)
 
+    def check_tracker(self):
+        """v2.0.0 (part 5, K1): [tracker], whole or refused: a wrong table found here is one never found by a post."""
+        t = self.tracker
+
+        def no(what):
+            raise ConfigError("%s: tracker.%s (docs/tracker.md)" % (self.path, what))
+        tools = self.at_root(self.layout["tools_dir"])
+        # a refusal never repeats what may be the key itself, put in the wrong place
+        t.setdefault("key_file", self.layout["tools_dir"] + "/tracker/tracker.key")
+        if not (isinstance(t["key_file"], str) and os.path.dirname(os.path.realpath(self.at_root(t["key_file"]))) ==
+                os.path.join(os.path.realpath(tools), "tracker")):
+            no("key_file is a file in <layout.tools_dir>/tracker, the folder the read hook closes to every agent")
+        import never_served
+        if not never_served.secret_name(os.path.basename(t["key_file"])):
+            no("key_file is a name the factory's MCP server never serves, like tracker.key")
+        for key in t:
+            if key not in DEFAULTS["tracker"] and key != "key_file" and key not in TRACKER_OPS:
+                no("%s is no setting of the tracker's" % key)
+        for key, least, most in (("timeout_seconds", 1, 600), ("mail_after_minutes", 0, 1440)):
+            if not least <= t[key] <= most:
+                no("%s %r is a number from %d to %d" % (key, t[key], least, most))
+        if t["key_header"] and not re.fullmatch(r"[A-Za-z0-9!#$%&'*+.^_`|~-]+", t["key_header"]):
+            no("key_header is a header name, like Authorization")
+        if not (t["key_value"].isascii() and t["key_value"].isprintable()):
+            no("key_value is one line of plain characters, {key} where the key goes")
+        if t["adapter"] is None:
+            if len(t) > len(DEFAULTS["tracker"]) + 1 or t["url"] is not None:
+                no("adapter is not set, and the rest of the table is: set adapter = \"mcp\", or take the table out")
+            return
+        if not (t["key_header"] and "{key}" in t["key_value"] or "{key}" in (t["url"] or "")):
+            no("key_value has no {key}, nor has url: the key itself is in its own file, never here")
+        if t["adapter"] != "mcp":
+            no("adapter is \"mcp\", an MCP server over HTTP: the one adapter the kit has")
+        from urllib.parse import urlsplit
+        try:
+            url = urlsplit(t["url"] or "")
+            host, _ = url.hostname, url.port
+        except ValueError:
+            host = None
+        if not host or not t["url"].isascii() or not t["url"].isprintable() or " " in t["url"] or set("@{") & set(url.netloc) or url.fragment:
+            no("url is the tracker's address, like https://tracker.example.invalid/mcp")
+        if url.scheme != "https" and not (url.scheme == "http" and host in ("127.0.0.1", "::1", "localhost")):
+            no("url is https: the key goes over it (plain http only to this machine's own address)")
+        for name in ("progress", "notice", "takedown"):
+            if name not in t:
+                no("%s is required: [tracker.%s] with its tool and args" % (name, name))
+        given = [n for n in ("deliveries", "fetch", "close") if n in t]
+        if given and len(given) < 3 or "refuse" in t and not given:
+            no("deliveries, fetch and close come together or not at all (refuse only with them)")
+        for name in TRACKER_OPS:
+            if name in t:
+                self.check_tracker_op(name, t[name], *TRACKER_OPS[name], no=no)
+        if "id" in tracker_names(t["takedown"]["args"]) and "id" not in t["notice"]:
+            no("notice needs id, the path in its answer to what [tracker.takedown] calls {id}")
+        if "key" in tracker_names(t["takedown"]["args"]) and "key" not in tracker_names(t["notice"]["args"]):
+            no("notice.args must use {key} for [tracker.takedown] to name it by")
+
+    @staticmethod
+    def check_tracker_op(name, op, may, must, paths, more, no):
+        if not isinstance(op, dict):
+            no("%s is a table: [tracker.%s] with its tool and args" % (name, name))
+        finds = name in TRACKER_FINDS
+        for key in op:
+            if key not in ("tool", "args") + paths + more + (("find",) if finds else ()):
+                no("%s.%s is no setting of it" % (name, key))
+        op.setdefault("args", {})
+        if not isinstance(op.get("tool"), str) or not op["tool"]:
+            no("%s.tool is the name of one of the tracker's tools" % name)
+        if not isinstance(op["args"], dict):
+            no("%s.args is a table: what the tool is given" % name)
+        if not tracker_sends(op["args"]):
+            no("%s.args holds a date, a time or no number at all: put it in quotes" % name)
+        used = tracker_names(op["args"])
+        if used - set(may):
+            no("%s.args uses {%s}; it may use %s" % (name, "}, {".join(sorted(used - set(may))),
+                                                    ", ".join("{%s}" % n for n in may) or "none"))
+        if must and not used & set(must):
+            no("%s.args must use %s" % (name, " or ".join("{%s}" % n for n in must)))
+        for key in paths + more:
+            if key in paths and key not in op or key in op and not (isinstance(op[key], str) and op[key]):
+                no("%s.%s is the path of it in the tool's answer, like task.id" % (name, key))
+        if finds and "find" in op:
+            find = op["find"]
+            if not (isinstance(find, dict) and "find" not in find):
+                no("%s.find is a table: tool, args and id" % name)
+            Config.check_tracker_op(name + ".find", find, ("key",), ("key",), ("id",), (), no)
+            if "key" not in used:
+                no("%s.args must use {key} for find to look for it" % name)
+
     def check_version(self, project):
         """v2.0.0 (part 1, K7): the version the project arrives with, and what the owner wants of its 1.0.0."""
         self.version, self.version_one = project.get("version", "0.0.0"), project.get("version_one", [])
@@ -1111,11 +1274,14 @@ class Config:
         if type(v) is not int or v < 50:
             raise ConfigError("%s: board.answer_words is a whole number, 50 or more: the words an order-inspector's "
                               "answer may run to, not %r" % (self.path, v))
-        for repo, paths in self.board["strict_paths"].items():
-            if not isinstance(paths, list) or [p for p in paths if not isinstance(p, str) or not p.strip().strip("/")
-                                               or p.strip().startswith("/") or ".." in p.split("/")]:
-                raise ConfigError('%s: board.strict_paths.%s is a list of paths inside that repository, like ["store/", '
-                                  '"*.sql"], not %r' % (self.path, repo, paths))
+        v = self.board.get("page_words")
+        if type(v) is not int or v < 100:
+            raise ConfigError("%s: board.page_words is a whole number, 100 or more: the words a space's page may run to, not %r" % (
+                self.path, v))
+        if "strict_paths" in self.board:                  # v2.0.0 (part 2, K1)
+            raise ConfigError("%s: board.strict_paths: the paths that always count as strict are a space's now: write `strict` in "
+                              "[spaces.<name>], and the vault's in board.vault_strict" % self.path)
+        self.strict_list("board.vault_strict", self.board["vault_strict"])
         given, kit = self.board["second_look_denies"], DEFAULTS["board"]["second_look_denies"]
         wrong = [g for g in given if g not in kit]
         if wrong:
@@ -1125,6 +1291,82 @@ class Config:
                 raise ConfigError("%s: board.%s is a whole number, %d or more, not %r" % (self.path, key, low, self.board[key]))
         if self.board["punch_stall_hours"] <= 0:
             raise ConfigError("%s: board.punch_stall_hours is over 0, not %r" % (self.path, self.board["punch_stall_hours"]))
+
+    def strict_list(self, key, strict):
+        if not isinstance(strict, list) or [p for p in strict if not isinstance(p, str) or not p.strip().strip("/")
+                                            or p.strip().startswith("/") or ".." in p.split("/")]:
+            raise ConfigError('%s: %s is a list of paths inside that repository, like ["store/", "*.sql"], not %r' % (self.path, key, strict))
+
+    def spaces_table(self, table):
+        """v2.0.0 (part 2, K1): [spaces.<name>], one for each repository, each in the folder of one room. -> {name: its settings,
+        `dir` as an absolute path}. Whether its folder is there is asked where it matters (bin/spaces.py)."""
+        if not isinstance(table, dict):
+            raise ConfigError("%s: spaces is a table of [spaces.<name>] tables" % self.path)
+        out, plain = {}, {}
+        for name, entry in table.items():
+            where = "%s: spaces.%s" % (self.path, name)
+            if not SPACE_RE.fullmatch(name) or not naming.STEM_RE.fullmatch(name.replace("-", "_")) or name in NO_SPACE or (
+                    naming.kind_of(name) or naming.requirement_of(name)):         # t2-store is read as the task t2
+                raise ConfigError("%s: a space's name is a lowercase letter, then letters, digits, - and _, 64 at most; no name of "
+                                  "the board's, nor one that starts as one does (t2, wo7, p1-), nor %s" % (where, " or ".join(NO_SPACE)))
+            if not isinstance(entry, dict):
+                raise ConfigError("%s is not a table" % where)
+            same = plain.setdefault(name.replace("-", "_"), name)
+            if same != name:
+                raise ConfigError("%s and spaces.%s are one name to a reader: give one of them another" % (where, same))
+            wrong = sorted(set(entry) - set(SPACE_DEFAULTS) - {"room", "dir"})
+            if wrong:
+                raise ConfigError("%s.%s is not a setting (room, dir, %s)" % (where, wrong[0], ", ".join(SPACE_DEFAULTS)))
+            space = dict(SPACE_DEFAULTS, **entry)
+            room = space.get("room")
+            if room not in self.agents or self.agents[room]["type"] != "trade":
+                raise ConfigError("%s is in no room: `room` is the stem of the agent that works there (%s), not %r" % (
+                    where, ", ".join(s for s, a in self.agents.items() if a["type"] == "trade") or "this factory has none", room))
+            folder = space.setdefault("dir", os.path.join(self.agents[room]["dir"], name))
+            if not isinstance(folder, str) or not folder.strip():
+                raise ConfigError("%s.dir is a folder, relative to project.root" % where)
+            space["dir"] = path = self._in_its_room(folder)
+            holds = self.agent_of(path)
+            if holds != room:
+                raise ConfigError("%s.dir %s is not in the folder of its room, %s (%s)%s" % (
+                    where, path, room, ", ".join(self.at_root(d) for d in [self.agents[room]["dir"]] + self.agents[room]["also_dirs"]),
+                    ": it is %s's" % holds if holds else ""))
+            vault = os.path.realpath(self.vault_dir)
+            if path == vault or path.startswith(vault + os.sep):
+                raise ConfigError("%s.dir %s is in the vault" % (where, path))
+            for other, o in out.items():
+                a, b = sorted((path, o["dir"]), key=len)
+                if a == b or b.startswith(a + os.sep):
+                    raise ConfigError("%s.dir %s and spaces.%s's %s are one inside the other: a space is one repository" % (
+                        where, path, other, o["dir"]))
+            branch = space["branch"]
+            if not isinstance(branch, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", branch) or ".." in branch:
+                raise ConfigError("%s.branch %r is not a branch name (letters, digits, . _ / -)" % (where, branch))
+            if space["test"] is not None and (not isinstance(space["test"], str) or not space["test"].strip()):
+                raise ConfigError("%s.test is the command that runs its whole suite, as a line, not %r" % (where, space["test"]))
+            if type(space["orders_at_once"]) is not int or space["orders_at_once"] < 1:
+                raise ConfigError("%s.orders_at_once is a whole number, 1 or more, not %r" % (where, space["orders_at_once"]))
+            self.strict_list("spaces.%s.strict" % name, space["strict"])
+            out[name] = dict(space, strict=list(space["strict"]))
+        return out
+
+    def _in_its_room(self, folder):
+        """A space's folder as it is written, under the real folder of the agent it is in. A link further in is not followed, so
+        one put there later stops that space (bin/spaces.py, why_not) and never the reading of factory.toml."""
+        said = os.path.normpath(self.at_root(folder))
+        tops = [os.path.normpath(self.at_root(d)) for a in self.agents.values() for d in [a["dir"]] + a["also_dirs"]]
+        top = max((t for t in tops if said == t or said.startswith(t + os.sep)), key=len, default=None)
+        return os.path.realpath(said) if top is None else os.path.realpath(top) + said[len(top):]
+
+    def agent_of(self, path):
+        """The agent whose folder holds this real path, the deepest first (as the fence reads it, session_agent), or None."""
+        best = None
+        for stem, a in self.agents.items():
+            for d in [a["dir"]] + a["also_dirs"]:
+                d = os.path.realpath(self.at_root(d))
+                if (path == d or path.startswith(d + os.sep)) and (best is None or len(d) > best[0]):
+                    best = (len(d), stem)
+        return best[1] if best else None
 
     def subagent_limits_table(self, table):
         """v19.6 (K2): [subagents] (concurrent, depth) and its [subagents.<type>] tables. -> {type: {concurrent, depth}}
@@ -1291,10 +1533,17 @@ class Config:
         return out
 
     def env_name(self, stem):
-        """The conda environment an agent runs in, or None: `auto` is <naming.env_prefix><stem>, `-` is none."""
+        """The conda environment an agent runs in, or None: `auto` is the one in use for its room (bin/versions.py), <naming.env_prefix>
+        <stem> until it has one; `-` is none."""
         spec = self.agents[stem]["env"]
         if spec in ("", "-"):
             return None
+        if spec == "auto":
+            try:
+                with open(self.at_root(os.path.join(self.layout["tools_dir"], "versions", "state.json")), encoding="utf-8") as h:
+                    return json.load(h)["now"]["rooms"][stem]
+            except (FileNotFoundError, KeyError):
+                pass
         return self.naming["env_prefix"] + stem if spec == "auto" else spec
 
     @property

@@ -35,6 +35,7 @@ class Citations(Vault):
         self.repo = os.path.join(self.root, "builders")
         os.makedirs(self.repo)
         self.git("init", "-q")
+        self.settings()
         for rel, text in FILES.items():
             self.put(rel, text)
         self.git("add", "-A")
@@ -44,6 +45,12 @@ class Citations(Vault):
             h.write("Specs/The Tick Clock.md §9\n")
         os.symlink(os.path.join(self.root, "outside", "far.md"), os.path.join(self.repo, "far.md"))
         self.git("add", "far.md")
+
+    def settings(self, extra=""):
+        super().settings(extra)
+        if hasattr(self, "repo"):            # cited by the space's name, not its folder's
+            with open(self.toml, "a") as h:
+                h.write('\n[spaces.store]\nroom = "builders"\ndir = "builders"\n')
 
     def git(self, *args):
         subprocess.run(["git", "-C", self.repo] + list(args), check=True, capture_output=True,
@@ -64,13 +71,13 @@ class Citations(Vault):
     def test_the_bad_forms_and_the_good_one(self):
         got, stats = self.found()
         self.assertEqual(got, sorted([
-            ("builders/docs/by-path.md", 1, "citation.path"),
-            ("builders/docs/relative.md", 1, "citation.path"),
-            ("builders/src/clock.py", 1, "citation.section"),
-            ("builders/docs/gone.md", 1, "citation.missing"),
-            ("builders/docs/gone.md", 1, "citation.missing"),
-            ("builders/docs/heading.md", 1, "citation.section"),
-            ("builders/docs/page.md", 1, "citation.missing"),
+            ("store/docs/by-path.md", 1, "citation.path"),
+            ("store/docs/relative.md", 1, "citation.path"),
+            ("store/src/clock.py", 1, "citation.section"),
+            ("store/docs/gone.md", 1, "citation.missing"),
+            ("store/docs/gone.md", 1, "citation.missing"),
+            ("store/docs/heading.md", 1, "citation.section"),
+            ("store/docs/page.md", 1, "citation.missing"),
         ]))
         self.assertEqual(stats["repositories"], 1)
         self.assertEqual(stats["good"], 1, "README.md's [[The Tick Clock#^clock-purpose]]")
@@ -78,18 +85,18 @@ class Citations(Vault):
     def test_a_renamed_page_breaks_its_citations(self):
         os.rename(self.P("Specs/The Tick Clock.md"), self.P("Specs/The Clock.md"))
         got, stats = self.found()
-        self.assertIn(("builders/README.md", 1, "citation.missing"), got)
+        self.assertIn(("store/README.md", 1, "citation.missing"), got)
         self.assertEqual(stats["good"], 0)
 
     def test_untracked_files_and_links_out_of_the_repository_are_not_read(self):
         got, _ = self.found()
-        self.assertFalse([g for g in got if g[0] in ("builders/scratch.md", "builders/far.md")], got)
+        self.assertFalse([g for g in got if g[0] in ("store/scratch.md", "store/far.md")], got)
 
     def test_code_brackets_are_not_citations(self):
         got, _ = self.found()
-        self.assertEqual([g for g in got if g[0] == "builders/src/clock.py"], [("builders/src/clock.py", 1, "citation.section")])
+        self.assertEqual([g for g in got if g[0] == "store/src/clock.py"], [("store/src/clock.py", 1, "citation.section")])
 
-    def test_the_vault_is_never_a_crew_repository(self):
+    def test_the_vault_is_never_read_as_a_space(self):
         subprocess.run(["git", "-C", self.vault, "init", "-q"], check=True, capture_output=True)
         self.settings('dir = "."\n')            # a trade whose folder holds the vault as well as its repository
         _, stats = self.found()
@@ -102,7 +109,7 @@ class Citations(Vault):
         out, err = io.StringIO(), io.StringIO()
         self.assertEqual(citations.main(["citations"], out, err), 0, err.getvalue())
         text = out.getvalue()
-        self.assertIn("builders/docs/by-path.md:1: citation.path (a finding):", text)
+        self.assertIn("store/docs/by-path.md:1: citation.path (a finding):", text)
         self.assertIn("7 findings", text)
         out = io.StringIO()
         self.assertEqual(citations.main(["citations", "--json"], out, err), 0)

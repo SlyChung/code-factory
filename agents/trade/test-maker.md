@@ -16,6 +16,8 @@ list alone, after the run.
 
 ## What the brief gives you
 
+- **Run `factory board brief <wo>` first:** the order, its requirements with where each one's section is, and the
+  repository's own page, its `CLAUDE.md`: what it does, what others rely on, what is forbidden, its known traps.
 - The repository and its path.
 - The expected branch, and whether the tree should be clean. Git status is in your context. **If it
   disagrees with the brief, stop and report the disagreement.** Do not reconcile it, do not work around it.

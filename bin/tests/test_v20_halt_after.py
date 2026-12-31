@@ -113,7 +113,7 @@ class Housekeeping(Owner, D.Halted):
     def setUp(self):
         super().setUp()
         self.own_shell()
-        repo = os.path.join(self.root, "readers", "api")
+        repo = os.path.join(self.root, "readers", "shelf")
         os.makedirs(repo, exist_ok=True)
         g = ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
         subprocess.run(["git", "init", "-q", "-b", "main", repo], check=True)

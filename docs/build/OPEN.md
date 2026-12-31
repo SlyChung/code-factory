@@ -413,6 +413,60 @@ K7, the project's version:
 - **The fence refuses the commands that name a tag or take all of them;** what goes past it by a program or a setting, the watcher's pass
   puts right.
 
+### Q43 · Choices made building v2.0.0's part 5 (2026-12-29, for the owner to check)
+
+K1, the tracker:
+
+- **A tracker down sends the notices to his factory mailbox** (the brief's choice 3), half an hour after each was wanted, in
+  one letter. What was mailed is not posted as well when the tracker is back.
+- **A post whose answer was lost is never just sent again.** It is looked for if the settings say how; else he is told
+  it may be up.
+- **A changed notice is the old one taken down and a new one put up,** as every tracker can do both and few edit alike.
+- **A text the scan refuses goes to his mailbox,** which says what kind of thing was found.
+- **The read hook closes the tracker's folder to every agent,** so a command that names it, or a pattern like `_tools/*`
+  that takes it in, is refused; and the page every agent reads gained one rule: the owner's keys and records are never opened.
+- **Nothing is posted during a halt.** While only the usage gate is shut it is: it uses no tokens.
+
+Until decided: as built.
+
+### Q44 · Choices made building v2.0.0's part 2 (2026-12-29, for the owner to check)
+
+K1, a space's settings:
+
+- **A task still calls its space `component`,** the field it has had since the first board, so no page or record changes its form.
+- **`--owner` stays on `factory board add task`,** for the vault's own work and the owner's, which are in no space. For a trade's
+  task it is not needed, and one that is not the space's room is refused.
+- **A space moved to another room does not move its tasks.** `factory check` names each open task of it, with the command that gives it
+  to the new room, and its orders wait until then.
+- **`orders_at_once` is read and checked, but a space takes one order at a time** until part 3's K1 gives each order a copy of
+  its own.
+- **A space's folder may be the room's own folder,** for a room that is one repository. Part 4 may end that.
+- **No upgrade writes the entries:** v2.0.0 is a fresh install.
+
+K2, one set of versions:
+
+- **A trade may ask for a library too, for its own room only.** The brief says "who asked"; a change to a library another room has is
+  still tested there.
+- **A room waits for the new environment with nothing new in hand:** once the versions change it takes no new order until what it
+  began is done. The other way, two environments in one session, would let an order change its own under way.
+- **"Work under way" is an order picked and not yet done with.** One put down to wait, or sent back to its list, goes on on the versions
+  of the day it is picked again. Holding the old ones for it stopped its agent for as long as it waited, and two that waited on each
+  other for good.
+- **What only conda has** (a database, a video tool) is no part of the list, which holds what pip installs: `factory check` names it,
+  the owner installs it on the machine, and it stops no change.
+- **A space with files and no `test` makes a change red:** nothing would show that it still works. An empty one is passed over.
+- **A declaration names a library and leaves its version to the list.** A pinned version makes each change need two steps.
+- **One Python for the product,** `naming.python`. A repository still declares the one it needs, and `factory check` names it where
+  that is another.
+- **The day's news has no place in the kit yet.** `factory versions` shows what is new today, from a record the front desk (part 5) can
+  carry.
+- **Until the first environments are built the list may be written by hand,** for a project that starts with libraries.
+
+K3, a space's page:
+
+- **The page is the repository's `CLAUDE.md`,** and a missing or long one stops nothing: `factory check` names it.
+- **A trade changes its own repositories' pages itself,** in the commit that makes the change; the millwright's upkeep of references stays.
+
 Until decided: as built.
 
 ### Q45 · Choices made building v2.0.0's part 6 (2026-12-29, for the owner to check)

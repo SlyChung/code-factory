@@ -66,7 +66,7 @@ never a script:** its form, `factory board run`, writes it into the mail folder'
 result, or the owner's reason for denying it, comes back as a letter, with the output's log path, never the
 output. **Every request gets a number, `run57`, the first time the owner's console sees it:** name it so in letters. **A
 request that replaces a waiting one names it in `--refiles`** (its number or its name): the kit withdraws the old one,
-and the console shows the new one only.
+and the console shows the new one only. A library is no run request: the planner asks for it, or a trade for its own room, `factory board add version`; anyone else writes to the planner.
 
 ## Decide it yourself
 
@@ -133,11 +133,15 @@ not a fix and not a work order. The millwright diagnoses it.
 **Installing is the owner's,** through the `factory` commands. **No agent stops, starts or reconfigures
 the factory.** The millwright asks, and the kit starts again what is down.
 
+**The owner's keys and records under the tools folder are never opened,** by a command or by a script of yours. The read
+hook refuses what it can see in a command; for the rest, this is the rule.
+
 ## Agent rules
 
 **An agent's `CLAUDE.md` is one line importing its overlay; the overlay's first line imports its type's
 charter from the kit.** A repository's `CLAUDE.md` is its own description, with one line pointing at this
-page. A trade whose crew is one repository works in it, so its `CLAUDE.md` is both: the import line, then the
+page. **It is its space's page: what it does, what others rely on, what is forbidden, how to test it, known traps,** in
+`board.page_words` at most; a commit that changes something it states changes it too. A trade whose crew is one repository works in it, so its `CLAUDE.md` is both: the import line, then the
 repository's description.
 
 **Updating an overlay or a charter updates the agent at its next restart. Until then the running session

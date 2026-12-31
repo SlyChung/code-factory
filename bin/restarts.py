@@ -401,9 +401,16 @@ def go_on_prompt(config, stem):
     return GO_ON % (", ".join(picked), picked[0]) if picked else None
 
 
+def no_environment(config, stem):
+    """v2.0.0 (part 2): why there is nothing to start an agent on, or None. What is lacking is built by a process of its own (fleetfresh.BUILDS): a build
+    takes longer than a start may."""
+    import fleetfresh
+    return fleetfresh.no_environment(config, stem)
+
+
 def start_agent(config, stem, marks, run=None):
     """-> None, or why it is not up. marks: `asked` as the restart began, so a down typed since ends this start too."""
-    why = halt.door(config)                       # a start for a job, as the door has it: nothing in a halt
+    why = halt.door(config) or no_environment(config, stem)          # a start for a job, as the door has it: nothing in a halt
     if why:
         return why
     prompt = go_on_prompt(config, stem)
@@ -730,6 +737,10 @@ def do(config, r, now=None):
         judge(config, r, now)
     except repair.Refused as problem:
         return finish(config, r, "refused", str(problem), now)
+    import fleetfresh
+    lacks = no_environment(config, target) if target in config.agents else None
+    if lacks == fleetfresh.BUILDS:                           # its session is not ended for that, and no try is counted
+        return ["%s waits: %s" % (r["id"], lacks)]
     r["state"] = "doing"
     save(config, r)
     if r.get("by") != "kit" and target != "factory":       # that one counts once its sessions are ended (go_on)
@@ -745,6 +756,8 @@ def do(config, r, now=None):
     else:
         import fleetagent
         said = ""
+        if lacks:                                 # the build failed: what runs is left as it is
+            return finish(config, r, "failed", lacks, now)
         if config.session(target) in fleetagent.tmux_sessions():
             said = factory_up(config, ["close", target])[1]
         wrong = no_start(config, target) or (
@@ -820,7 +833,7 @@ def spawn(config, kind):
         if not got:
             return False
     log = at(config, "work.log")
-    env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE", "CLAUDE_ARGS")}
+    env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE", "CLAUDE_ARGS", "CLAUDECODE")}         # the last from tmux's server
     env["FACTORY_TOML"] = config.path
     with open(log, "a", encoding="utf-8") as h:
         subprocess.Popen([sys.executable, "-B", os.path.abspath(__file__), "work", kind], stdout=h, stderr=h,

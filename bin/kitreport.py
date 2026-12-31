@@ -29,7 +29,7 @@ SHAPES = (
     ("an e-mail address", re.compile(r"[\w.+-]+@(?!example\.|[\w-]+\.invalid\b|localhost\b)[\w-]+\.[\w.-]+")),
     ("a network address", re.compile(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}\b"
                                      r"|://(?!localhost\b|127\.0\.0\.1\b|example\.|[\w.-]*\.invalid\b)\w", re.I)),
-    ("a path outside the kit", re.compile(r"(?<![\w./*-])/(?:home|Users|mnt|media|srv|Volumes)/\w")),
+    ("a path outside the kit", re.compile(r"(?<![\w./*-])/(?:home|Users|mnt|media|srv|Volumes)/\w|\b[A-Za-z]:\\(?i:users)\\")),
 )
 # ... and these, but where the public kit itself writes the very same one
 UNLESS_THE_KITS = (
@@ -59,7 +59,13 @@ def names(config):
             out.setdefault(stem.lower(), "an agent's name")
         for d in [a["dir"]] + list(a.get("also_dirs") or []):
             out.setdefault(os.path.basename(os.path.normpath(d)).lower(), "a repository's name")
+    for name, s in config.spaces.items():         # v2.0.0 (part 2): a space's name is the project's own, and need not be its folder's
+        for word in (name, os.path.basename(os.path.normpath(s["dir"]))):
+            out.setdefault(word.lower(), "a space's name")
     try:
+        import spaces
+        for repo, _ in spaces.unlisted(config):
+            out.setdefault(os.path.basename(repo).lower(), "a repository's name")
         import fleetkit
         for repo, _ in fleetkit.crew_repositories(config):
             out.setdefault(os.path.basename(repo).lower(), "a repository's name")
@@ -144,18 +150,18 @@ def refusal(config, text, kit=KIT):
         import names as shapes                    # hooks/names.py: beside closing's, on its path
     except Exception as problem:                  # a fault in what it reads is the very one that is to be told
         raise CannotTell("the kit's own shapes of a secret cannot be loaded (%s)" % type(problem).__name__)
-    outgoing = None                               # v2.0.0's part 5 brings it: until then the checks below stand alone
-    if os.path.exists(os.path.join(BIN, "outgoing.py")):
-        try:
-            import outgoing
-        except Exception as problem:
-            raise CannotTell("the factory's own scan of what leaves it cannot be loaded (%s)" % type(problem).__name__)
+    try:
+        import outgoing
+    except Exception as problem:
+        raise CannotTell("the factory's own scan of what leaves it cannot be loaded (%s)" % type(problem).__name__)
     if closing.SECRET_RE.search(said):
         return "it holds what looks like a password, a key or a token"
     try:
-        why = outgoing.refusal(config, said) if outgoing else None
+        why = outgoing.refusal(config, said, code=True)
     except Exception as problem:
         raise CannotTell("the factory's own scan of what leaves it failed (%s)" % type(problem).__name__)
+    if isinstance(why, outgoing.Unread):          # perhaps not by the next time
+        raise CannotTell(why)
     if why:
         return why
     for n, line in enumerate(lines, 1):

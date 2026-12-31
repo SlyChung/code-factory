@@ -1290,6 +1290,24 @@ file under `docs/build/v2.0.0/`.
 - [ ] K7, the project's version.
 - [ ] Release: the CHANGELOG's entry with its defaults, a full run as an ordinary user, the pull request into `v2-dev`.
 
+### Part 2, spaces, and one set of versions ([V2.0.0-2-SPACES.md](v2.0.0/V2.0.0-2-SPACES.md))
+
+- [x] K1, a space's settings (`hooks/factory_config.py` `spaces_table`, `bin/spaces.py`, `bin/fleet-repo-new`,
+  `bin/tests/test_v2_0_0_spaces.py`).
+- [x] K2, one set of versions, one environment for each room (`bin/versions.py`, `bin/tests/test_v2_0_0_versions_change.py`).
+- [x] K3, a space's page (`bin/spaces.py` `page`, `check_page`; `bin/inspections.py` `work_brief`, `page_lines`;
+  `agents/component/CLAUDE.md`).
+
+### Part 5, the front desk ([V2.0.0-5-FRONT-DESK.md](v2.0.0/V2.0.0-5-FRONT-DESK.md))
+
+- [x] K1, the tracker is a setting (`bin/tracker.py`, `bin/trackermcp.py`, `bin/outgoing.py`, `docs/tracker.md`;
+  `bin/tests/test_v2_0_0_tracker.py`, `test_v2_0_0_tracker_reviews.py`).
+- [ ] K2, the desk.
+- [ ] K3, questions answered on the board.
+- [ ] K4, a document delivered to the vault.
+- [ ] K5, the MCP server only reads.
+- [ ] Release: a run against an invented tracker, the defaults, a full run, the pull requests into `v2-dev`.
+
 ### Part 6, start-up ([V2.0.0-6-START-UP.md](v2.0.0/V2.0.0-6-START-UP.md)); its log is [PROGRESS-6.md](v2.0.0/PROGRESS-6.md)
 
 - [x] K1, what the millwright may do: it asks and the kit does (`bin/repair.py`, `bin/restarts.py`, `bin/kitreport.py`,
