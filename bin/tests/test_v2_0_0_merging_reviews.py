@@ -289,6 +289,25 @@ class Tables(Space):
 class Looks(Space):
     """What an inspection says an order's work changed."""
 
+    def test_a_line_its_branch_brought_into_a_file_of_its_own_is_not_its_work(self):
+        import inspections
+        lines = [str(n) for n in range(1, 41)]
+        text = lambda **new: {"both.txt": "\n".join(new.get("l" + n, n) for n in lines) + "\n"}  # noqa: E731
+        self.write(self.repo, text())
+        self.commit(self.repo, "as it was")
+        oid = self.picked()
+        self.write(self.at(oid), text(l5="first"))
+        first = self.commit(self.at(oid))
+        self.write(self.repo, text(l30="theirs"))
+        self.commit(self.repo, "another order's")
+        git(self.at(oid), "merge", "-q", "--no-edit", "main")
+        self.write(self.at(oid), text(l5="first", l12="mine", l30="theirs"))
+        self.do("done", oid, "--commit", self.commit(self.at(oid)))
+        config, rec, o = self.config(), self.board.load(self.vault), self.o(oid)
+        with mock.patch.object(inspections, "earlier", return_value=[{"commit": first}]):
+            said = [inspections._on_changed_line(config, rec, o, "both.txt" + x) for x in (":12", ":30", ":5", ":25-35", ":10-35", "")]
+        self.assertEqual(said, [True, False, False, False, True, True])
+
     def test_what_its_branch_brought_in_is_not_its_work(self):
         import inspections
         oid = self.picked()

@@ -258,9 +258,13 @@ def _by_hand():
 def _its_own(config, o, path, now, *seen):
     """v2.0.0 (part 3): the paths the commits of an order's own branch changed, `seen` and before left out: not what its space's branch
     brought into it, whose merge counts only for what was put right by hand."""
+    return _names(path, "log", "--format=", _by_hand(), now, "--not", _theirs(config, o), *seen)
+
+
+def _theirs(config, o):
+    """What its space's branch holds without the order."""
     s, merge = config.spaces.get(o["copy"]["space"]) or {}, o.get("merge") or {}
-    theirs = merge["before"] if merge.get("commit") else "refs/heads/%s" % s.get("branch")
-    return _names(path, "log", "--format=", _by_hand(), now, "--not", theirs, *seen)
+    return merge["before"] if merge.get("commit") else "refs/heads/%s" % s.get("branch")
 
 
 def touched(config, rec, o):
@@ -304,15 +308,20 @@ def _on_changed_line(config, rec, o, where):
     now, last = (o.get("report") or {}).get("commit"), earlier(o)[-1].get("commit")
     if path is None or not now or not last:
         return False
+    def written(since):
+        got = _git(path, "diff", "-U0", "--no-renames", since, now, "--", _path(where))
+        hunks = re.findall(r"^@@ -\S+ \+([0-9]+)(?:,([0-9]+))? @@", got.stdout, re.M) if got.returncode == 0 else []
+        # lines taken away leave none of their own: the line before the cut and the one after stand for them
+        return [(int(at), int(at) + (1 if n == "0" else int(n or 1) - 1)) for at, n in hunks]
     try:
-        got = _git(path, "diff", "-U0", "--no-renames", last, now, "--", _path(where))
+        spans = written(last)
+        if o.get("copy"):                                 # nor a line of the file that the space's branch brought: it is as the branch has it
+            base = _git(path, "merge-base", _theirs(config, o), now).stdout.strip()
+            spans = [(max(a, c), min(b, d)) for a, b in spans for c, d in (written(base) if base else ()) if max(a, c) <= min(b, d)]
     except (OSError, UnicodeDecodeError):
         return False
-    hunks = re.findall(r"^@@ -\S+ \+([0-9]+)(?:,([0-9]+))? @@", got.stdout, re.M) if got.returncode == 0 else []
-    # lines taken away leave none of their own: the line before the cut and the one after stand for them
-    if hunks and not _is_file(path, now, _path(where)):
+    if spans and not _is_file(path, now, _path(where)):
         return True                                       # the file itself is gone: whatever line it is cited at
-    spans = [(int(at), int(at) + (1 if n == "0" else int(n or 1) - 1)) for at, n in hunks]
     return bool(spans) if not named else any(lo <= last and first <= hi for first, last in spans for lo, hi in named)
 
 
