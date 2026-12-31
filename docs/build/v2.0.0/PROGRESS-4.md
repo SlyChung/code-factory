@@ -8,3 +8,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   pending list in a copy, and holds a subagent to an order and a stage: 5 of the group's 110 checks failed on the fence before. 3,945 checks.
 - 2026-12-31, K2, short orders: `bin/shortorders.py`, `--traps`, `board.order_words`. Tests first: all 10 in `test_v2_0_0_short_orders.py` failed on
   the code before.
+- 2026-12-31, the reviews of K1 and K2: six rounds, the last clear; 31 findings, each fix shown failing first. The word rule went from many forms
+  to a few plain signs, as each patch let the next sentence be refused; its limits are in the CHANGELOG. The fence knows `git mv` for git's own
+  hand (3,946 checks), an install makes the folder it needs, and a factory.toml that says `trade` is told what to write.
