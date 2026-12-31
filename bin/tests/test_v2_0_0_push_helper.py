@@ -157,7 +157,7 @@ class WhatItTakes(Helper):
 
     def test_it_sees_a_claude_among_its_callers(self):
         proc = os.path.join(self.tmp, "proc")
-        for pid, comm, argv, parent in ((50, "sudo", b"sudo\0fleet-push", 40), (40, "bash", b"bash", 30), (30, "node", b"/usr/bin/claude\0-p", 1)):
+        for pid, comm, argv, parent in ((50, "sudo", b"sudo\0fleet-push", 40), (40, "bash", b"bash", 30), (30, "node", b"/usr/bin/claude\0-p", 1), (1, "init", b"init", 0)):
             os.makedirs(os.path.join(proc, str(pid)))
             with open(os.path.join(proc, str(pid), "cmdline"), "wb") as h:
                 h.write(argv)
@@ -167,6 +167,9 @@ class WhatItTakes(Helper):
         with open(os.path.join(proc, "30", "cmdline"), "wb") as h:
             h.write(b"/usr/bin/cron")
         self.assertFalse(self.m.an_agent(50, proc))
+        with open(os.path.join(proc, "1", "cmdline"), "wb") as h:
+            h.write(b"claude")
+        self.assertTrue(self.m.an_agent(50, proc), "a container that runs nothing but a session")
 
     def test_a_space_s_own_code_is_an_agent_s(self):
         proc = os.path.join(self.tmp, "proc")

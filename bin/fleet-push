@@ -54,7 +54,7 @@ def an_agent(pid=None, proc="/proc"):
     pushes, and nothing an agent wrote. Refused where that cannot be told."""
     pid = os.getppid() if pid is None else pid
     for _ in range(1024):
-        if pid <= 1:
+        if pid <= 0:                                   # process 1 is one of them: a session may be all a container runs
             return False
         try:
             with open(os.path.join(proc, str(pid), "cmdline"), "rb") as h:

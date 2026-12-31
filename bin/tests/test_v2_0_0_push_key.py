@@ -63,7 +63,7 @@ class TheKey(P.Pushing):
         self.assertNotIn(KEY, text)
         self.assertEqual(json.loads(text)["key"]["expires"], self.day(90))
         with open(os.path.join(self.sudoers, "code-factory-fleet-push-toyworks")) as h:
-            self.assertRegex(h.read(), r"^\w+ ALL=\(root\) NOPASSWD: \S+/fleet-push-toyworks \[a-z\]\*\n$")
+            self.assertRegex(h.read(), r"^\w+ ALL=\(root\) NOPASSWD: \S+/fleet-push-toyworks\n$")
         self.assertEqual({a[-2] for a in self.asked() if a[0] == "install" and "-d" not in a}, {"/dev/stdin"}, "no file on the way that he, and so an agent, can write")
         self.assertEqual(self.health(), [])
         self.assertEqual(self.setup(), [], "again: nothing to change, and the key stays")

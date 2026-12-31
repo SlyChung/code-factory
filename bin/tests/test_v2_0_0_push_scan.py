@@ -147,6 +147,22 @@ class WhatIsFound(P.Pushing):
         os.remove(os.path.join(self.repo, ".git", "shallow"))
         self.assertIn("the scan found", self.pushing.work(self.config(), P.NOW + P.HOUR)[0][1])
 
+    def test_what_went_to_a_folder_here_has_not_left(self):
+        far = os.path.join(self.root, "remotes", "parts.git")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", far], check=True)
+        at = os.path.join(self.root, "builders", "parts")
+        self.parts(far)
+        self.write(at, {".env": "SHOP_PASSWORD=kettle-and-lamp\n"})
+        self.commit(at)
+        self.space("parts", "builders", remote=far, scan_allows=[".env"])
+        self.setup()
+        self.assertRegex(self.pushing.work(self.config(), P.NOW)[0][1], "^pushed")
+        self.write(self.repo, {"notes.txt": "it is kettle-and-lamp\n"})
+        self.commit(self.repo)
+        self.to()
+        self.setup()
+        self.assertIn("notes.txt:1 (commit", dict(self.pushing.work(self.config(), P.NOW))["store"])
+
     def test_what_is_scanned_is_what_goes(self):
         self.planted()
         blob = P.git(self.repo, "rev-parse", "HEAD:conf.py")

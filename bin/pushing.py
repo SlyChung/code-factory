@@ -250,8 +250,9 @@ def due(config, now, state=None):
 
 
 def pushed(config):
-    """{space: the commit its remote has}: what of the spaces is out."""
-    return {n: had["pushed"] for n, had in (read_state(config).get("spaces") or {}).items() if had.get("pushed")}
+    """{space: the commit its remote has}: what of the spaces has left this machine, so none whose remote is a folder."""
+    return {n: had["pushed"] for n, had in (read_state(config).get("spaces") or {}).items()
+            if had.get("pushed") and n in config.spaces and had.get("remote") == config.spaces[n]["remote"] and _host(had["remote"])}
 
 
 def _looked_for(config, name):
@@ -615,7 +616,7 @@ def setup(config, key=None):
     if said != {k: had.get(k) for k in said} or not had:
         put(json.dumps(said, indent=1, sort_keys=True) + "\n", os.path.join(at, "settings.json"), "0644")
         done.append("what it pushes: " + ", ".join("%s to %s" % (n, s["remote"]) for n, s in want.items()))
-    line = "%s ALL=(root) NOPASSWD: %s [a-z]*\n" % (user, config.ops["push_bin"])
+    line = "%s ALL=(root) NOPASSWD: %s\n" % (user, config.ops["push_bin"])
     rule = sudoers_file(config)
     if subprocess.run(["sudo", "grep", "-qxF", line.strip(), rule], capture_output=True).returncode:
         if subprocess.run(["sudo", "visudo", "-cf", "-"], input=line, text=True, capture_output=True).returncode:      # before it is where sudo reads it

@@ -314,3 +314,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K3 and K4, review 19: four findings, fixed. The clock list names the wait as it is now (the commit before was red there); what was found clean is
   scanned again under other rules; the line typed to the inspector no longer says one to a repository; one killed after hours waits from when it is
   found. 2 new tests, both failed before.
+- 2026-12-31, K3 and K4, review 20: three findings, fixed. The helper judges process 1 as any caller; what went to a folder on this machine has not left it;
+  the sudoers line names the helper alone, as sudo-rs takes no other. 1 new test and 2 longer, all failed before.
