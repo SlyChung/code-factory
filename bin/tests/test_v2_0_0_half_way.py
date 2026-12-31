@@ -295,6 +295,8 @@ class HalfWay(R.Base):
             self.assertIsNone(fleetfresh.no_environment(config, "builders"))
             with mock.patch("board.load", side_effect=ValueError("a record is damaged")):
                 self.assertEqual(fleetfresh.no_environment(config, "builders"), fleetfresh.BUILDS)
+                with mock.patch.object(versions, "session_env", lambda *a: "old__1"):
+                    self.assertEqual(versions.there_for(config, "builders"), versions.prefix(config, "old__1"), "what it ran on")
 
 
 if __name__ == "__main__":

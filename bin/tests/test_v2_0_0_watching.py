@@ -83,6 +83,11 @@ class TheWhole(R.Base):
                     got = self.go(w)
                     self.assertEqual((got[0], w.said()), ("failed", []), "it works on: nothing is ended")
                     self.assertIn("nothing was ended, as builders could not be started again", got[1])
+                    restarts.begin(config, "settle", ["wright"])             # builders started since by the owner
+                    self.assertEqual((self.go(w)[0], w.said()), ("failed", []))
+                    r = {"id": "r9", "target": "factory", "why": "it hangs", "by": "wright", "at": 1, "state": "asked"}
+                    with mock.patch.object(restarts, "judge", lambda *a: None), mock.patch.object(repair, "tell_millwright"):
+                        self.assertIn("nothing was ended", restarts.do(config, r)[0], "and before anybody waits")
                     w.up.clear()                                 # but after the machine's start
                     restarts.begin(config, "start", ["wright", "builders", "readers"])
                     got = self.go(w)

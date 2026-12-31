@@ -763,6 +763,7 @@ class TheReport(R.Base):
         import versions
         with mock.patch.object(versions, "in_use", lambda c: {"own": {"quillwort-gears": "store"}}):
             self.assertIn("library", self.refusal("the change to quillwort-gears 0.3.0 waits") or "")
+            self.assertIn("library", self.refusal("from quillwort.gears import x") or "")
         orders = os.path.join(self.config().vault_dir, "Board", "record", "orders")
         os.makedirs(orders, exist_ok=True)
         with open(os.path.join(orders, "a.json"), "w") as h:
@@ -868,6 +869,15 @@ class TheReport(R.Base):
         kitreport.send(c, now + 700, takes)
         kitreport.send(c, now + 9000, takes)
         self.assertEqual(got, [("fault-1", "kit")])
+
+    def test_one_whose_answer_was_lost_says_so(self):
+        import kitreport
+        import tracker
+        c = self.config()
+        kitreport.put(c, "fault-1", "Fault: x", "text", 1.0)
+        with mock.patch.object(tracker, "lost", lambda c, key: True):
+            self.assertIn("it may be there already", kitreport.send(c, 2.0, lambda *a, **k: False)[0])
+        self.assertIn("it may be there already", "".join(kitreport.status_lines(c)))
 
     def test_judged_again_as_it_goes(self):
         import kitreport

@@ -114,8 +114,8 @@ class CannotTell(Exception):
 
 def says_it(word, text):
     """Whether the text names it, its words parted by whatever sign, or by none."""
-    parts = [re.escape(x) for x in re.split(r"[\s_-]+", word) if x]
-    return bool(parts) and re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % r"[\s_-]*".join(parts), text, re.I) is not None
+    parts = [re.escape(x) for x in re.split(r"[\s._-]+", word) if x]
+    return bool(parts) and re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % r"[\s._-]*".join(parts), text, re.I) is not None
 
 
 def ipv6(line):
@@ -320,6 +320,14 @@ def put(config, key, title, text, now=None):
                              "state": state, "why": why})
 
 
+def lost(config, key):
+    try:
+        import tracker
+        return tracker.lost(config, key)
+    except Exception:
+        return False
+
+
 def send(config, now=None, notice=None):
     """The reports waiting, to the tracker. Called by the worker, never inside a watcher's turn: a tracker may take a minute
     to answer. -> lines."""
@@ -349,10 +357,12 @@ def send(config, now=None, notice=None):
             took = not unsure and notice(config, r["key"], r["title"], r["text"], to="kit") is True
         except Exception as problem:
             took, r["why"] = False, type(problem).__name__
+        if not took and not unsure and lost(config, r["key"]):
+            r["why"] = "it was sent, and no answer came: it may be there already"
         r.update({"state": "sent", "sent_at": now, "why": None} if took else {"next": now + min(
             AGAIN_MOST, AGAIN_SECONDS * 2 ** min(r["tries"] - 1, 10))})
         repair.write_json(os.path.join(folder(config), r["key"] + ".json"), r)
-        out.append("the report %s %s" % (r["key"], "went to kit development" if took else "waits: " + (unsure or "the tracker did not take it")))
+        out.append("the report %s %s" % (r["key"], "went to kit development" if took else "waits: " + (r["why"] or "the tracker did not take it")))
     return out
 
 

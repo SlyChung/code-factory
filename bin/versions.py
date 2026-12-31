@@ -1593,8 +1593,10 @@ def there_for(config, stem):
     import board
     try:
         rec = board.load(config.vault_dir) if board.exists(config.vault_dir) else None
-    except Exception:                                         # a board that cannot be read keeps no agent down
-        rec = None
+    except Exception:                                         # a board that cannot be read keeps no agent down: on what it ran on, order or not
+        rec, last = None, session_env(config, stem)
+        if last and os.path.isfile(python(config, last)):
+            return prefix(config, last)
     for o in sorted(rec.orders.values(), key=lambda o: o.get("picked_at") or 0) if rec else ():
         if o.get("agent") == stem and o.get("env") and begun(o) and os.path.isfile(python(config, o["env"])):
             return prefix(config, o["env"])                   # an order under way ends on the environment it began on

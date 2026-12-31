@@ -404,6 +404,16 @@ def go_on_prompt(config, stem):
     return GO_ON % (", ".join(picked), picked[0]) if picked else None
 
 
+def cannot_start_again(config):
+    """Of a restart of the whole factory: an agent at work now that could not be started again, or None. Nothing is ended for it."""
+    up = up_now()
+    for stem in config.agents:
+        lacks = no_environment(config, stem) if config.session(stem) in up and stem not in config.on_demand() else None
+        if lacks:
+            return "nothing was ended, as %s could not be started again: %s" % (stem, lacks)
+    return None
+
+
 UNREAD = "what its environment is cannot be read"
 
 
@@ -640,16 +650,14 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
         how = settled(config, j, ended, working, turn, pause)
         if how:
             return over(config, how)
-        if j["phase"] == "settle":
+        if j["phase"] == "settle":                # looked at here alone: from the next step on, sessions may be ended already
+            stays = cannot_start_again(config) if ended() is None else None
+            if stays:
+                return over(config, ("failed", stays))
             to("stop")
         if j["phase"] == "stop":
             how = ended()
             theirs = in_use(config)               # looked at again: the turns took up to settle_minutes to end
-            for stem in [s for s in j["agents"] if not how and not theirs and s in config.agents and config.session(s) in up_now()]:
-                lacks = no_environment(config, stem)
-                if lacks:                         # it works on, and could not be started again
-                    theirs = "nothing was ended, as %s could not be started again: %s" % (stem, lacks)
-                    break
             if how == "held":                     # nothing is ended yet: after the resume the turns under way end first again
                 to("settle")
             if how or theirs:
@@ -769,6 +777,9 @@ def do(config, r, now=None):
             r["told"] = True
             save(config, r)
         return ["%s waits: %s" % (r["id"], lacks)]
+    stays = cannot_start_again(config) if target == "factory" else None
+    if stays:                                     # said before anybody waits for the turns to end
+        return finish(config, r, "failed", stays, now)
     r["state"] = "doing"
     save(config, r)
     if r.get("by") != "kit" and target != "factory":       # that one counts once its sessions are ended (go_on)

@@ -169,3 +169,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K1: the merge's seventh review, 4 findings, all fixed, each with its test: a restart of the whole factory ends nothing while an agent at work could not be started
   again; the owner is told when a record is theirs to put right; a damaged board or record of versions holds no report back, and the status says why one waits; a
   data file is known by its name though a diff puts the time after it.
+- 2026-12-31 part 6, K1: the merge's eighth review, 5 findings, all fixed, each with its test: whether each agent at work could be started again is asked before anybody waits, and
+  again of all that are up before the first is ended; with a board that cannot be read an agent starts on what it ran on; a library's name with a dot is the same name; a report
+  whose answer was lost says so.
