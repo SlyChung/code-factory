@@ -227,9 +227,8 @@ def _committed(config, path, space, before):
 NOTHING = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"          # the tree with no file in it, which git knows without having it
 
 
-def scan(config, space, where, before, after, libraries=True):
-    """[(place, kind)]: what the commits after `before` (None: all there are), to `after`, would bring into git that must not be there. What
-    cannot be read is no pass: raises Waits. libraries: the commits its submodules are moved on to as well."""
+def shapes_of(config, space, before):
+    """What must not enter git, as one pattern: keys by their shape, and the values of the factory's own secrets."""
     known = set()
     for path in [p for p, near in outgoing.secret_files(config).items() if near]:
         try:
@@ -240,8 +239,13 @@ def scan(config, space, where, before, after, libraries=True):
         except (OSError, ValueError) as problem:
             raise Waits("one of the factory's own files of secrets, %s, cannot be read, so nothing shows its values are not in the work: %s" % (
                 path, type(problem).__name__))
-    shapes = re.compile(b"|".join([KEY_RE.pattern] + [rb"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(v) for v in sorted(known)]))
-    return _scan_in(where, before or NOTHING, after, [before] * bool(before), shapes, config.spaces[space]["scan_allows"], "", libraries)
+    return re.compile(b"|".join([KEY_RE.pattern] + [rb"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(v) for v in sorted(known)]))
+
+
+def scan(config, space, where, before, after, libraries=True):
+    """[(place, kind)]: what the commits after `before` (None: all there are), to `after`, would bring into git that must not be there. What
+    cannot be read is no pass: raises Waits. libraries: the commits its submodules are moved on to as well."""
+    return _scan_in(where, before or NOTHING, after, [before] * bool(before), shapes_of(config, space, before), config.spaces[space]["scan_allows"], "", libraries)
 
 
 def _scan_in(where, before, after, since, shapes, allows, top, libraries=True):

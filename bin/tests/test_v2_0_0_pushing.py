@@ -63,6 +63,16 @@ class Pushing(Space):
     def to(self, remote=None, **more):
         self.space("store", "builders", **dict(self.more, remote=remote or self.remote, **more))
 
+    def parts(self, remote):
+        """A second space, with something in it."""
+        at = os.path.join(self.root, "builders", "parts")
+        if not os.path.isdir(at):
+            os.makedirs(at)
+            git(at, "init", "-q", "-b", "main")
+            self.write(at, {"parts.txt": "x\n"})
+            self.commit(at)
+        self.space("parts", "builders", remote=remote)
+
     def setup(self, *a):
         return self.pushing.setup(self.config(), *a)
 
@@ -231,6 +241,39 @@ class ThePush(Pushing):
         git(self.repo, "commit", "-q", "-m", "a library")
         self.assertRegex(self.pushing.work(self.config(), NOW)[0][1], "^pushed")
 
+    def test_one_space_s_trouble_keeps_no_other_from_its_push(self):
+        parts = os.path.join(self.root, "remotes", "parts.git")
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", parts], check=True)
+        self.to()
+        self.parts(parts)
+        self.setup()
+        import merging
+        scan = merging.scan
+
+        def broken(config, space, *a, **kw):
+            if space == "parts":
+                raise OSError("no room")
+            return scan(config, space, *a, **kw)
+        with mock.patch.object(merging, "scan", broken):
+            got = dict(self.pushing.work(self.config(), NOW))
+        self.assertEqual((got["parts"], got["store"][:6]), ("not pushed: OSError: no room", "pushed"))
+        self.assertIn("no room", self.health()[0][1])
+        self.pushing.work(self.config(), NOW + HOUR)
+        self.parts(parts + "-2")
+        self.merged({"notes.txt": "two\n"}, NOW + HOUR)
+        self.assertEqual([n for n, _ in self.pushing.work(self.config(), NOW + 2 * HOUR)], ["store"], "it is set up as it was")
+        self.assertIn("nothing of parts is pushed", self.health(NOW + 2 * HOUR)[0][1])
+
+    def test_a_tag_s_own_message_is_scanned(self):
+        self.to()
+        self.setup()
+        self.pushing.work(self.config(), NOW)
+        git(self.repo, "tag", "-a", "-m", "with ghp_" + "a1B2" * 9, "v0.1.0")
+        self.assertIn("the message of the tag v0.1.0: a key", self.pushing.work(self.config(), NOW + 1)[0][1])
+        self.assertEqual(self.there("v0.1.0"), None)
+        git(self.repo, "tag", "-f", "-a", "-m", "the first", "v0.1.0")
+        self.assertIn("with v0.1.0", self.pushing.work(self.config(), NOW + HOUR)[0][1])
+
     def test_a_halt_stops_it(self):
         self.to()
         self.setup()
@@ -253,7 +296,7 @@ class TheKey(Pushing):
     def test_no_key(self):
         self.to(self.WEB)
         self.setup()
-        self.assertEqual(self.health(), [("push", "nothing is pushed: there is no key. The owner runs `factory push key`")])
+        self.assertEqual(self.health(), [("push", "nothing is pushed to an https address: there is no key. The owner runs `factory push key`")])
         self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=lambda c: self.fail("with no key")), [])
 
     def key(self, *more, key=KEY):
@@ -299,6 +342,24 @@ class TheKey(Pushing):
         self.assertTrue(any("helper" in d for d in self.setup()))
         self.assertEqual(self.health(), [])
 
+    def test_with_no_key_a_folder_is_pushed_and_the_rest_is_no_failure(self):
+        self.to()
+        self.parts(self.WEB)
+        self.setup()
+        self.assertEqual([n for n, _ in self.pushing.work(self.config(), NOW)], ["store"])
+        self.assertEqual([k for k, _ in self.health(NOW + 48 * HOUR)], ["push"])
+
+    def test_a_new_key_is_tried_at_once(self):
+        self.to(self.WEB)
+        self.key("--expires", "never")
+        with mock.patch.object(self.pushing, "through_helper", return_value=(None, "the key expired")):
+            for n in range(5):
+                self.pushing.work(self.config(), NOW + n * HOUR)
+            self.assertEqual(self.pushing.work(self.config(), NOW + 4 * HOUR + 60), [])
+            at = os.path.join(self.lib, "push", "toyworks", "key.json")
+            os.utime(at, (NOW + 4 * HOUR + 30,) * 2)
+            self.assertEqual(len(self.pushing.work(self.config(), NOW + 4 * HOUR + 60)), 1)
+
     def test_a_helper_that_is_another_factory_s(self):
         self.to()
         config = self.config()
@@ -310,6 +371,19 @@ class TheKey(Pushing):
             json.dump({"factories": {"other": entry}}, h)
         with self.assertRaisesRegex(Exception, "push helper is .* too: set ops.push_bin"):
             self.setup()
+        with open(at, "w") as h:
+            json.dump({"factories": {"other": dict(entry, push_bin="/x/fleet-push-other")}}, h)
+        self.assertTrue(self.setup())
+        with mock.patch.object(self.pushing, "folder_name", return_value="the-same"), self.assertRaisesRegex(Exception, "key for pushing would be this factory's too"):
+            self.setup()
+
+    def test_a_rehearsal_removed_leaves_nothing_of_it(self):
+        self.to(self.WEB)
+        self.key("--expires", "never")
+        import rehearsal
+        got = rehearsal.machine(self.config(), {"slug": "toyworks", "dispatch_dir": self.lib})
+        self.assertEqual({a[1] for _, a in got if a[0] == "rm"} >= {self.config().ops["push_bin"], os.path.join(self.lib, "push", "toyworks"),
+                                                                  os.path.join(self.sudoers, "code-factory-fleet-push-toyworks")}, True, got)
 
     def test_a_project_s_name_that_is_no_file_s(self):
         with open(self.toml) as h:
@@ -347,7 +421,7 @@ class TheKey(Pushing):
         self.to()
         self.setup()
         self.to(self.WEB)
-        self.assertIn("not those the push helper goes by", self.health()[0][1])
+        self.assertIn("the push helper does not go by what factory.toml says of it yet", self.health()[0][1])
         self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=lambda c: self.fail("not set up")), [])
 
 

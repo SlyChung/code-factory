@@ -475,6 +475,13 @@ def machine(config, marker):
     seal = config.ops["seal_bin"]
     if os.path.basename(seal).endswith("-" + marker["slug"]) and os.path.exists(seal):
         out.append(("its seal command %s" % seal, ("rm", seal)))
+    import pushing                                # v2.0.0 (part 3): what `factory push setup` and `key` put there
+    name = pushing.folder_name(marker["slug"])
+    if os.path.basename(config.ops["push_bin"]).endswith("-" + name):
+        for path, what in ((config.ops["push_bin"], "its push helper"), (pushing.sudoers_file(config), "the push helper's sudoers line"),
+                           (os.path.join(dispatch_dir, "push", name), "its key for pushing, with its settings,")):
+            if os.path.lexists(path):
+                out.append(("%s %s" % (what, path), ("rm", path)))
     return out
 
 

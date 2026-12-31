@@ -450,6 +450,7 @@ def nested(a, b):
 def check_registry(registry, config):
     """Refuses this factory beside the others: its slug is another root's, its root nests with another's, or its seal
     command is another's."""
+    import pushing
     refuse = lib().refuse
     for slug, entry in registry["factories"].items():
         root = entry.get("root") if isinstance(entry, dict) else None
@@ -463,7 +464,9 @@ def check_registry(registry, config):
             refuse("this factory's root %s overlaps %s's, %s: two factories' roots never hold one another" % (config.root, slug, root))
         if entry.get("seal_bin") == config.ops["seal_bin"]:
             refuse("%s's seal command is %s too: set ops.seal_bin" % (slug, config.ops["seal_bin"]))
-        if entry.get("push_bin") == config.ops["push_bin"]:      # v2.0.0 (part 3, K3)
+        if pushing.folder_name(slug) == pushing.folder_name(config.slug):      # v2.0.0 (part 3, K3): root's folder of its key
+            refuse("%s's key for pushing would be this factory's too: its project.slug is the same but for its signs; choose another" % slug)
+        if entry.get("push_bin") == config.ops["push_bin"]:
             refuse("%s's push helper is %s too: set ops.push_bin" % (slug, config.ops["push_bin"]))
 
 

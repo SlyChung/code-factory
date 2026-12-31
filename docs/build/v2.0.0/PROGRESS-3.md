@@ -255,3 +255,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   name, and is no other factory's. A branch put back has no failure to show; a tag made during a push goes with the next; the vault has
   one letter for each thing found, tried again where it could not be written; a setup keeps the key; a submodule's own commits, which no
   push of the space sends, are not scanned for one. 10 new tests, all failed on the code before.
+- 2026-12-31, K3 and K4, review 2: ten findings, fixed. Each space is pushed by its own entry: one not set up, with no key, or in trouble, keeps no
+  other back. What the owner changed is tried at once, not after the wait. A version tag's own message is scanned. The helper refuses a call from
+  root's own account, takes a space's folder of any name, and keeps no ref named after a branch. Two projects whose names differ in their signs
+  alone never share a key, and a rehearsal removed takes its helper, its sudoers line and its key with it. 8 new tests and 2 longer, all failed on
+  the code before.

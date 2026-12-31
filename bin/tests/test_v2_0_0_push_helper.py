@@ -85,7 +85,7 @@ class Helper(unittest.TestCase):
     def commit(self, what, scanned=True):
         git(self.space, "commit", "-q", "--allow-empty", "-m", what)
         if scanned:                                    # as the kit does before it calls the helper
-            git(self.space, "update-ref", "refs/push/main", "HEAD")
+            git(self.space, "update-ref", "refs/push/scanned", "HEAD")
         return git(self.space, "rev-parse", "HEAD")
 
     def settings(self, mode=0o644, **more):
@@ -141,6 +141,7 @@ class WhatItTakes(Helper):
         self.refused(agent=lambda: True, words="no agent pushes")
         self.refused(environ={"SUDO_USER": "root", "CLAUDECODE": "1"}, words="no agent pushes")
         self.refused(environ={}, words="SUDO_USER")
+        self.refused(environ={"SUDO_USER": "root"}, words="not from root's")
         self.m.PUSH_DIR = "@PUSH_DIR@"
         self.refused(words="never filled in")
 
@@ -207,8 +208,32 @@ class ThePush(Helper):
         code, _, err = self.run_it()
         self.assertEqual((code, git(self.remote, "rev-parse", "main")), (1, scanned), err)
         self.assertIn("holds the scanned commit", err)
-        git(self.space, "update-ref", "-d", "refs/push/main")
+        git(self.space, "update-ref", "-d", "refs/push/scanned")
         self.assertEqual((self.run_it()[0], later != scanned), (1, True), "nothing scanned, nothing pushed")
+
+    def test_a_folder_of_any_name(self):
+        named = os.path.join(self.tmp, "My Pr\u00f8jects; id", "sto're")
+        os.makedirs(os.path.dirname(named))
+        os.rename(self.space, named)
+        self.space = named
+        self.web()
+        self.key()
+        self.settings(remote=json.load(open(os.path.join(self.m.PUSH_DIR, "settings.json")))["spaces"]["store"]["remote"])
+        code, _, err = self.run_it()
+        self.assertEqual((code, git(self.remote, "rev-parse", "main")), (0, git(self.space, "rev-parse", "main")), err)
+
+    def test_a_branch_named_under_the_one_before(self):
+        self.web()
+        self.key()
+        remote = json.load(open(os.path.join(self.m.PUSH_DIR, "settings.json")))["spaces"]["store"]["remote"]
+        for branch in ("main", "main/2"):
+            git(self.space, "branch", "-m", branch)
+            tip = git(self.space, "rev-parse", "HEAD")
+            self.settings(remote=remote, branch=branch)
+            if branch == "main/2":
+                git(self.remote, "update-ref", "-d", "refs/heads/main")
+            code, _, err = self.run_it()
+            self.assertEqual((code, git(self.remote, "rev-parse", "refs/heads/" + branch)), (0, tip), err)
 
     def test_a_remote_that_has_moved_on_is_never_forced(self):
         self.run_it()
