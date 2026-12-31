@@ -83,7 +83,7 @@ def folder_name(slug):
 
 
 def sudoers_file(config):
-    return os.path.join(config.ops["sudoers_dir"], "code-factory-" + os.path.basename(config.ops["push_bin"]))
+    return os.path.join(config.ops["sudoers_dir"], "code-factory-fleet-push-" + folder_name(config.slug))
 
 
 def places(config):
@@ -341,6 +341,7 @@ def _failed(config, name, tip, why, now, found=False, **more):
 def _tell(config, name, found):
     """The vault's letter of what the scan found. -> whether it is written: one that is not is tried again with the push."""
     import fleetagent
+    import fleetwatch
     import floor
     try:
         path = floor.send(config, config.vault_stem, "push-found.md", "push-found", None, None,
@@ -348,8 +349,9 @@ def _tell(config, name, found):
                               "\n- and %d more" % (len(found) - MOST_TOLD) if len(found) > MOST_TOLD else "")}, poke=lambda to, line: None)
     except Exception:
         return False
-    with contextlib.suppress(Exception):
-        fleetagent.poke(config, config.vault_stem, None, path)
+    with contextlib.suppress(Exception):               # under a shut gate no session is given a turn: the mail pass tells of it after
+        if not fleetwatch.gate_is_shut(config, time.time()):
+            fleetagent.poke(config, config.vault_stem, None, path)
     return True
 
 

@@ -109,6 +109,19 @@ class WhatIsFound(P.Pushing):
         self.assertIn("the scan found", self.pushing.work(self.config(), P.NOW)[0][1])
         self.assertIsNone(self.there())
 
+    def test_under_a_shut_gate_the_letter_is_filed_and_nobody_is_woken(self):
+        import fleetagent
+        import fleetwatch
+        self.to()
+        self.setup()
+        self.planted()
+        for shut, name in ((True, "one.py"), (False, "two.py")):
+            self.planted(name)
+            with mock.patch.object(fleetwatch, "gate_is_shut", lambda *a, shut=shut: shut), mock.patch.object(fleetagent, "poke") as poke:
+                self.pushing.work(self.config(), P.NOW + P.HOUR)
+            self.assertEqual(poke.called, not shut)
+        self.assertEqual(len(self.letters()), 2)
+
     def test_what_is_scanned_is_what_goes(self):
         self.planted()
         blob = P.git(self.repo, "rev-parse", "HEAD:conf.py")

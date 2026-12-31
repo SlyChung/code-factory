@@ -115,7 +115,7 @@ def as_user(program, user, home, own=False):
 
 
 # What the far end's own files could name to run, in a folder that whoever runs as him can write: it would run with no session among its callers.
-NOTHING_RUN = "git -c core.hooksPath=/dev/null -c core.alternateRefsCommand=true -c receive.autogc=false -c core.fsmonitor=false "
+NOTHING_RUN = "git -c core.hooksPath=/dev/null -c core.alternateRefsCommand=true -c receive.autogc=false -c receive.denyCurrentBranch=refuse -c core.fsmonitor=false "
 
 
 def git(args, env, hide=()):

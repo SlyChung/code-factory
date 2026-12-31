@@ -315,7 +315,21 @@ class ThePush(Helper):
             with open(path, "w") as h:
                 h.write("#!/bin/sh\necho %s >> %s\n" % (name, told))
             os.chmod(path, 0o755)
+        tree = os.path.join(self.tmp, "tree")
+        os.makedirs(tree)
         code, _, err = self.run_it()
+        for key, value in (("core.bare", "false"), ("core.worktree", tree), ("receive.denyCurrentBranch", "updateInstead"), ("filter.x.smudge", "echo x >> %s; cat" % told)):
+            git(self.remote, "config", key, value)
+        with open(os.path.join(self.remote, "info", "attributes"), "w") as h:
+            h.write("* filter=x\n")
+        with open(os.path.join(self.space, "more.txt"), "w") as h:
+            h.write("x\n")
+        git(self.space, "add", "more.txt")
+        self.commit("two")
+        self.assertIn("refus", self.run_it()[2])
+        git(self.remote, "config", "core.bare", "true")
+        git(self.remote, "config", "--unset", "core.worktree")
+        self.assertEqual(self.run_it()[0], 0)
         self.assertEqual((code, git(self.remote, "rev-parse", "main"), os.path.exists(told)), (0, git(self.space, "rev-parse", "main"), False), err)
 
     def test_a_lock_left_by_one_that_was_killed(self):

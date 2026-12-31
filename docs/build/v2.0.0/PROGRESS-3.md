@@ -299,3 +299,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K3 and K4, review 13: three findings and a small one, fixed. Under a shut gate Health and the status file follow the pushes. The check for a
   tag nobody scanned is out again: who can write that ref can call the helper himself, so it guarded nothing; the docs say what such a caller can do.
   1 new test, failed before.
+- 2026-12-31, K3 and K4, review 14: three findings, fixed. A folder that is a remote checks nothing out at a push, which could run a filter; the vault is
+  written to but not woken under a shut gate; the sudoers file has the factory's name. 1 new test and 2 longer, all failed before.

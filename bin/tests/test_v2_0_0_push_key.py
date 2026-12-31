@@ -142,6 +142,9 @@ class TheKey(P.Pushing):
         with open(self.toml, "w") as h:
             h.write(__import__("re").sub(r'(?m)^name = .*$', 'name = "Toy.works"', text, count=1).replace("push_bin", "#push_bin", 1))
         config = self.config()
+        self.assertEqual(os.path.basename(self.pushing.sudoers_file(config)), "code-factory-fleet-push-toy-works", "each factory's own, whatever its helper's name")
+        with mock.patch.dict(config.ops, push_bin="/opt/b/fleet-push-main"):
+            self.assertTrue(self.pushing.sudoers_file(config).endswith("push-toy-works"))
         self.assertEqual((config.ops["push_bin"], os.path.basename(self.pushing.push_dir(config))), ("/usr/local/sbin/fleet-push-toy-works", "toy-works"))
         with open(self.toml, "w") as h:
             h.write(text.replace("fleet-push-toyworks", "fleet-push", 1))
