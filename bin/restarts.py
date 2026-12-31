@@ -603,6 +603,7 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
     """The whole restart written down, from the step it is at. -> (state, said) once it is over, or None: a halt holds it, and
     it goes on after the resume."""
     import fleetagent
+    import fleetfresh
     run, wait, j = run or factory_up, wait or wait_for, j or under_way(config)
     marks = j["asked"]
     if j.get("over"):                             # the kit stopped before it was said
@@ -655,6 +656,7 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             j["left"].update({s: said for s in others & there})
             to("start")
     cut, left = j["cut"], j.get("left") or {}
+    builds = []
     failed, first = ["%s: %s%s" % (s, NOT_ENDED, " (%s)" % said if said else "")
                      for s, said in sorted(left.items())], time.time()
     for stem in j["agents"]:
@@ -666,8 +668,13 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
         late = time.time() - first > WHOLE_SECONDS
         why = "not started: the starts before it took over %d minutes" % (WHOLE_SECONDS // 60) if late else \
             start_agent(config, stem, j["asked"], run)
-        if why:
+        if why == fleetfresh.BUILDS:
+            builds.append(stem)
+        elif why:
             failed.append("%s: %s" % (stem, why))
+    for stem in builds:                           # started by a request of the kit's own once there is something to start it on
+        with contextlib.suppress(repair.Refused):
+            ask(config, stem, "its environment was being built as the factory was started again", by="kit")
     how = ended()
     if how:
         return over(config, how)
@@ -687,8 +694,8 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             None if (watcher_beat(config) or 0) >= began else "it began no turn"))
         if why:
             failed.append("the watcher: %s" % why)
-    up = len(j["agents"]) - len([f for f in failed if f.split(":")[0] in j["agents"]])
-    said = "%d agent%s up" % (up, "" if up == 1 else "s")
+    up = len(j["agents"]) - len(builds) - len([f for f in failed if f.split(":")[0] in j["agents"]])
+    said = "%d agent%s up" % (up, "" if up == 1 else "s") + ("; %s once the environment for it is built" % ", ".join(builds) if builds else "")
     if cut:
         said += ("; still in a turn after %d minutes, and ended in it: %s" if j.get("read", True) else "; the monitor could not say "
                  "whose turn was over, so after %d minutes these were ended, in a turn or not: %s") % (
@@ -739,8 +746,13 @@ def do(config, r, now=None):
         return finish(config, r, "refused", str(problem), now)
     import fleetfresh
     lacks = no_environment(config, target) if target in config.agents else None
-    if lacks == fleetfresh.BUILDS:                           # its session is not ended for that, and no try is counted
+    if lacks == fleetfresh.BUILDS:                # its session is not ended for that, and no try is counted
         return ["%s waits: %s" % (r["id"], lacks)]
+    if lacks:                                     # the build failed: what runs is left as it is, and that is no try either
+        if r.get("by") == "kit":                  # the rest of a whole restart: nobody else hears of it
+            repair.tell_owner(config, "no-environment-%s" % target, "%s has no environment to start on" % target, "The factory was started again, "
+                              "and %s is still down: %s. Once that is put right, `factory up` starts it." % (target, lacks))
+        return finish(config, r, "failed", lacks, now)
     r["state"] = "doing"
     save(config, r)
     if r.get("by") != "kit" and target != "factory":       # that one counts once its sessions are ended (go_on)
@@ -756,8 +768,6 @@ def do(config, r, now=None):
     else:
         import fleetagent
         said = ""
-        if lacks:                                 # the build failed: what runs is left as it is
-            return finish(config, r, "failed", lacks, now)
         if config.session(target) in fleetagent.tmux_sessions():
             said = factory_up(config, ["close", target])[1]
         wrong = no_start(config, target) or (

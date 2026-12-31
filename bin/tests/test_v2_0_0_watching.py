@@ -69,6 +69,26 @@ class TheWhole(R.Base):
                 if not theirs:
                     self.assertIn("all of it hangs", told.call_args[0][3])
 
+    def test_one_whose_environment_is_built_meanwhile_comes_up_after_it(self):
+        import fleetfresh
+        import restarts
+        config = self.config()
+        for built, state, letters in ((None, "done", 0), ("the change waits: no such version", "failed", 1)):
+            with self.subTest(built=built), World(self) as w, mock.patch.object(restarts, "factory_up", w.run), mock.patch.object(
+                    repair, "tell_owner") as told:
+                there = {"builders": fleetfresh.BUILDS}
+                with mock.patch.object(fleetfresh, "no_environment", lambda c, s, *a: there.get(s)):
+                    restarts.begin(config, "settle", ["wright", "builders", "readers"])
+                    got = self.go(w)
+                    self.assertEqual(got[0], "done")
+                    self.assertIn("2 agents up; builders once the environment for it is built", got[1])
+                    r = restarts.requests(config)[-1]
+                    self.assertEqual((r["target"], r["by"], r["state"]), ("builders", "kit", "asked"))
+                    os.remove(restarts.restart_path(config)) if os.path.exists(restarts.restart_path(config)) else None
+                    there["builders"] = built
+                    restarts.do(config, r)
+                self.assertEqual((restarts.requests(config)[-1]["state"], told.call_count), (state, letters))
+
     def test_what_did_not_end_is_not_started_again(self):
         with World(self) as w:
             stays = {self.config().session("builders"), w.watch}

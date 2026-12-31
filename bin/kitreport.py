@@ -33,6 +33,7 @@ SHAPES = (
 )
 # ... and these, but where the public kit itself writes the very same one
 UNLESS_THE_KITS = (
+    ("a path outside the kit", re.compile(r"(?<![\w/])~\w+/[\w./@+-]*|(?<![\w/.])/root(?:/[\w./@+-]+|(?![\w-]))")),
     ("a path outside the kit", re.compile(r"(?<![\w./~$}*<>:%)-])(?:~|/[\w@+-][\w.@+-]*)(?:/[\w.@+-]+)*(?<![.])")),
     ("a machine's name", re.compile(r"[\w.+-]+@[A-Za-z][\w.-]*\w|(?<![\w./-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|cloud|ai|co|us|uk|"
                                     r"de|eu|info|biz|internal|intranet|local|localdomain|lan|corp|home|arpa)(?![\w(-]|\.\w)", re.I)),
@@ -62,6 +63,12 @@ def names(config):
     for name, s in config.spaces.items():         # v2.0.0 (part 2): a space's name is the project's own, and need not be its folder's
         for word in (name, os.path.basename(os.path.normpath(s["dir"]))):
             out.setdefault(word.lower(), "a space's name")
+    try:
+        import versions
+        for name in versions.in_use(config)["own"]:       # built from a space, and named as the project likes
+            out.setdefault(name.lower(), "a library of the project's own")
+    except Exception as problem:
+        raise CannotTell("the project's list of versions cannot be read (%s)" % type(problem).__name__) from None
     try:
         import spaces
         for repo, _ in spaces.unlisted(config):

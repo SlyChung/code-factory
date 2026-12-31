@@ -261,6 +261,21 @@ class HalfWay(R.Base):
                 fleetfresh, "no_environment", lambda *a: "the change waits: no such version"):
             restarts.do(config, r)
         self.assertEqual((restarts.requests(config)[0]["state"], ran), ("failed", []))
+        self.assertEqual(sum(repair.tried(config, [restarts.cause("builders")]).values()), 0, "nothing was started")
+
+    def test_an_order_under_way_ends_on_the_environment_it_began_on(self):
+        import fleetfresh
+        import versions
+        config = self.config()
+        config.agents["builders"]["env"] = "auto"
+        config.ops["conda_envs_dir"] = os.path.join(self.tmp, "envs")
+        rec = mock.Mock(orders={"wo7": {"agent": "builders", "status": "picked", "env": "old__1"}})
+        with mock.patch.object(versions, "has_its_own", lambda *a: False), mock.patch("board.exists", lambda v: True), mock.patch(
+                "board.load", lambda v: rec), mock.patch.object(versions, "begin", lambda c: None):
+            self.assertEqual(fleetfresh.no_environment(config, "builders"), fleetfresh.BUILDS, "that one is gone")
+            os.makedirs(os.path.dirname(versions.python(config, "old__1")))
+            open(versions.python(config, "old__1"), "w").close()
+            self.assertIsNone(fleetfresh.no_environment(config, "builders"))
 
 
 if __name__ == "__main__":

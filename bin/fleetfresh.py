@@ -250,7 +250,7 @@ BUILDS = "its environment is being built"
 def no_environment(config, stem, dry_run=False):
     """v2.0.0 (part 2, K2): why a session is not closed to be started again: there is nothing to start it on. None: there is."""
     import versions
-    if config.agents[stem]["env"] != "auto" or versions.has_its_own(config, stem):
+    if config.agents[stem]["env"] != "auto" or versions.there_for(config, stem):
         return None
     return not dry_run and versions.begin(config) or BUILDS
 

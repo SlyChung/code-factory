@@ -79,6 +79,7 @@ class TheList(R.Base):
                       "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
+                     "import versions", "import tracker, outgoing", "versions.go_back(config)", "outgoing.refusal = lambda *a: None", "tracker.key_of(config)",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
                 self.write_diff("--- a/bin/toy.py\n+++ b/bin/toy.py\n@@ -1,2 +1,3 @@\n def answer():\n-    return 41\n"
@@ -728,7 +729,7 @@ class TheReport(R.Base):
                      "wo27\u2011pelts waits", "p3_t4-invoices", "def test_p3_pelt_ledger",
                      "t07-invoices", "p03-invoices", "p3-invoice-pelt-R2",
                      "ledger-t2-rows-r1", "the drain skips 2026-12-30-vault-p3-pelt-ledger.md",
-                     "in '/root/bigclient/x'", "ask on box.bigclient.com.", "see ssh://db7/x"):
+                     "in '/root/bigclient/x'", "see ~quillwort/notes/plan", "-v data:/root/quillwort/x", "ask on box.bigclient.com.", "see ssh://db7/x"):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
         for said in ("t4-r2 of wo7 is met twice, p3 stays open", "took = t1_end - t1_start", "at 2026-12-30-14", "on 2026-12-30T14:05Z", "bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
@@ -749,6 +750,12 @@ class TheReport(R.Base):
             h.write('\n[spaces.quillwort-inks]\nroom = "builders"\ndir = "builders/marshlands"\n')
         for said in ("the merge fails on quillwort-inks", "in marshlands"):
             self.assertIn("a space's name", self.refusal(said) or "")
+        import kitreport
+        import versions
+        with mock.patch.object(versions, "in_use", lambda c: {"own": {"quillwort-gears": "store"}}):
+            self.assertIn("library", self.refusal("the change to quillwort-gears 0.3.0 waits") or "")
+        with mock.patch.object(versions, "in_use", side_effect=ValueError("no list")), self.assertRaises(kitreport.CannotTell):
+            self.refusal("bin/toy.py answers 41")
 
     def test_no_key_and_nothing_while_the_factory_s_own_scan_cannot_be_loaded(self):
         for said in ("it says gh" + "p_" + "a1B2" * 8, "password = " + "hunter" + "2222 is wrong"):

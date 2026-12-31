@@ -123,10 +123,10 @@ SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace
                        r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
                        r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|\b(?:may_sign|resolve_static|SECRET_RE)\b|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
-                       r"\bconfig\.(?:gate|halt|repair)\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout|projectversion)\s+import\b|"
-                       r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:halt|repair|restarts|lookout|projectversion)\b|"
-                       r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:halt|repair|restarts|lookout|projectversion)\b|"
-                       r"\b(?:halt|repair|restarts|lookout|projectversion)\.\w")
+                       r"\bconfig\.(?:gate|halt|repair)\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|outgoing|spacecode|kitreport)\s+import\b|"
+                       r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|outgoing|spacecode|kitreport)\b|"
+                       r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|outgoing|spacecode|kitreport)\b|"
+                       r"\b(?:halt|repair|restarts|lookout|projectversion)\.\w|(?<![\w.])(?:versions|tracker|trackermcp|outgoing|spacecode|kitreport)\.\w")
 
 
 NEW_FILES = (".py", ".js", ".css", ".html", ".md", ".json")
