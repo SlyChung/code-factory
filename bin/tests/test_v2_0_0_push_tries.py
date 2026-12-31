@@ -89,6 +89,9 @@ class Tries(P.Pushing):
             self.write(self.root, {"builders/.env": "SHOP_PASSWORD=kettle-and-lamp\n"})
             self.pushing.work(self.config(), NOW + 5 * HOUR)
             self.assertEqual(scan.call_count, 1, "the rules it was found clean under first; a file of secrets written since asks again")
+            with mock.patch.object(merging, "MOST_BYTES", 10 ** 6):
+                self.pushing.work(self.config(), NOW + 7 * HOUR)
+            self.assertEqual(scan.call_count, 2, "a release that looks for more")
 
     def test_a_slow_push_holds_no_other_space_back(self):
         self.to()

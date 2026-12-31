@@ -186,6 +186,20 @@ class ThePush(Pushing):
         self.assertIn("with v0.1.0", self.pushing.work(self.config(), NOW + 27 * HOUR)[0][1])
         self.assertEqual(self.health(), [])
 
+    def test_a_remote_that_takes_no_tag_has_the_branch_all_the_same(self):
+        self.to()
+        self.setup()
+        git(self.repo, "tag", "v0.1.0")
+        lock = os.path.join(self.remote, "refs", "tags")
+        os.chmod(lock, 0o555)
+        self.addCleanup(os.chmod, lock, 0o755)
+        self.assertIn("its branch is pushed, but its versions' tags are not", self.pushing.work(self.config(), NOW)[0][1])
+        state = self.pushing.read_state(self.config())["spaces"]["store"]
+        self.assertEqual((self.there(), state["pushed"], state["tags"]), (self.main(), self.main(), {}))
+        os.chmod(lock, 0o755)
+        self.assertIn("with v0.1.0", self.pushing.work(self.config(), NOW + HOUR)[0][1])
+        self.assertEqual(self.health(NOW + HOUR), [])
+
     def test_a_branch_that_cannot_be_read_is_said(self):
         self.to()
         self.setup()

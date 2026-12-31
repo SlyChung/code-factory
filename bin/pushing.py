@@ -259,9 +259,11 @@ def pushed(config, name, at=None):
 
 
 def _looked_for(config, name):
-    """What a scan goes by, as one word: what the space allows, and the factory's files of secrets as they are on the disk."""
+    """What a scan goes by, as one word: what the space allows, the factory's files of secrets as they are on the disk, and what this release
+    looks for."""
+    import merging
     import outgoing
-    files = []
+    files = [merging.KEY_RE.pattern.decode(), merging.DATA_NAMES, repr(merging.DATA_STARTS), merging.MOST_BYTES]
     for path in sorted(outgoing.secret_files(config)):
         with contextlib.suppress(OSError):
             info = os.stat(path)
@@ -346,10 +348,12 @@ def push(config, name, tip, now):
         done, why = None, "the helper pushed %s, not what was scanned" % done["branch"][:12]
     if done is None:
         return _failed(config, name, tip, why, now)
-    still = {k: had[k] for k in ("failing", "tip", "tries") if k in had} if done["elsewhere"] else {}          # it goes on failing
+    still = {k: had[k] for k in ("failing", "tip", "tries") if k in had} if done["elsewhere"] or done["refused"] else {}          # it goes on failing
     with changed(config) as state:
         state["spaces"][name] = {"remote": s["remote"], "pushed": done["branch"], "at": now, **still,
-                                 "tags": {t: sha for t, sha in dict(known, **mine).items() if t not in done["elsewhere"]}}
+                                 "tags": {t: sha for t, sha in (known if done["refused"] else dict(known, **mine)).items() if t not in done["elsewhere"]}}
+    if done["refused"]:
+        return _failed(config, name, tip, "its branch is pushed, but its versions' tags are not: %s" % done["refused"], now)
     if done["elsewhere"]:
         return _failed(config, name, tip, "its branch is pushed, but its remote has %s on something else, and nothing is forced: delete the wrong one, "
                        "there or in %s" % (", ".join(done["elsewhere"]), s["dir"]), now)

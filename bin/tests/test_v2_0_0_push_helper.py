@@ -214,11 +214,11 @@ class ThePush(Helper):
         git(self.space, "tag", "parts-1.2")
         git(self.space, "branch", "p1-t2-wo7-keep-old-store")
         code, out, err = self.run_it()
-        self.assertEqual((code, json.loads(out)), (0, {"space": "store", "branch": first, "tags": ["v0.1.0", "v0.2.0"], "elsewhere": []}), err)
+        self.assertEqual((code, json.loads(out)), (0, {"space": "store", "branch": first, "tags": ["v0.1.0", "v0.2.0"], "elsewhere": [], "refused": None}), err)
         self.assertEqual(git(self.remote, "for-each-ref", "--format=%(refname)").split(), ["refs/heads/main", "refs/tags/v0.1.0", "refs/tags/v0.2.0"])
         self.assertEqual(git(self.remote, "cat-file", "-t", "v0.1.0"), "tag", "an annotated tag stays one")
         second = self.commit("two")
-        self.assertEqual(json.loads(self.run_it()[1]), {"space": "store", "branch": second, "tags": [], "elsewhere": []})
+        self.assertEqual(json.loads(self.run_it()[1]), {"space": "store", "branch": second, "tags": [], "elsewhere": [], "refused": None})
         self.assertEqual(json.loads(self.run_it()[1])["branch"], second, "again, with nothing new")
 
     def test_only_the_commit_the_kit_scanned_goes(self):

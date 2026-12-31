@@ -154,7 +154,8 @@ def handed_over(name, folder, branch, user, home):
 
 
 def push(name, settings, key, user, home, today):
-    """-> {"space", "branch": the commit pushed, "tags": those pushed now, "elsewhere": those the remote has as something else}"""
+    """-> {"space", "branch": the commit pushed, "tags": those pushed now, "elsewhere": those the remote has as something else, "refused": why
+    the others did not go, or None}"""
     folder, branch, remote = the_space(settings, name)
     env, hide, reads, writes = surroundings(PUSH_DIR), (), [], []
     if WEB.match(remote):
@@ -183,14 +184,18 @@ def push(name, settings, key, user, home, today):
     mine = git(said + ["for-each-ref", "--format=%(refname) %(objectname)", "--merged", tip, GIVEN + "tags"], env, hide).splitlines()
     mine = {"refs/" + ref[len(GIVEN):]: sha for ref, sha in (line.split() for line in mine)}
     tags = [t for t in mine if VERSION.match(t) and t not in there]
+    refused = None
     if tags:
-        git(said + ["push", "-q", "--no-verify"] + writes + [remote] + ["%s%s:%s" % (GIVEN, t[len("refs/"):], t) for t in tags], env, hide)
+        try:
+            git(said + ["push", "-q", "--no-verify"] + writes + [remote] + ["%s%s:%s" % (GIVEN, t[len("refs/"):], t) for t in tags], env, hide)
+        except Failed as why:                          # the branch is there all the same, and that is said
+            tags, refused = [], str(why)
     other = [t for t in mine if there.get(t, mine[t]) != mine[t]]
     if other:                                          # a tag made again has another date, and is the same version where its commit is
         ours = git(said + ["rev-parse"] + [GIVEN + t[len("refs/"):] + "^{commit}" for t in other], env, hide).split()
         other = [t for t, sha in zip(other, ours) if there.get(t + "^{}", there[t]) != sha]
     return {"space": name, "branch": tip, "tags": [t[len("refs/tags/"):] for t in tags],
-            "elsewhere": [t[len("refs/tags/"):] for t in other]}
+            "elsewhere": [t[len("refs/tags/"):] for t in other], "refused": refused}
 
 
 def main(argv=None, environ=None, geteuid=os.geteuid, agent=an_agent, owner=0, today=None):
