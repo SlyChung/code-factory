@@ -383,7 +383,7 @@ def _copy_at(config, o, commit):
     with copies.lock(config):
         if not copies._of(at, s["dir"]):
             if os.path.lexists(at):
-                os.rename(at, "%s.broken-%d" % (at, time.time()))
+                copies.set_aside(at, time.time())
             try:
                 copies._add(s, at, c)
             except copies.Refused as problem:
@@ -397,7 +397,7 @@ def _copy_at(config, o, commit):
         try:
             with copies.lock(config):
                 copies.keep_commits(at, c["name"], s["dir"])         # all else is where it goes
-                os.rename(at, "%s.broken-%d" % (at, time.time()))
+                copies.set_aside(at, time.time())
                 copies._add(s, at, c)
         except (copies.Refused, OSError) as also:
             raise WaitsAlone("%s; and it could not be made again: %s" % (problem, also)) from None
@@ -539,7 +539,8 @@ def _keep_tried(config, space, oid, what):
 
 
 def _suites(config, space, o, at, tip):
-    """3. The space's suite on what would be merged, and that of each space that relies on it. Raises Back, or Waits."""
+    """3. The space's suite on what would be merged, and that of each space that relies on it. Raises Back, or Waits.
+    -> {each such space: the commit its branch was at}"""
     changed = copies.git(at, "diff", "--name-only", "--no-renames", "-z", tip, "HEAD").stdout.split("\0")
     rooms = any(re.search(r"(^|/)(tests?/.*|test_[^/]*|[^/]*_test)\.py$", p) for p in changed)      # its own change of a test may be what is wrong
     import versions
@@ -578,6 +579,7 @@ def _suites(config, space, o, at, tip):
             return was, problem
 
     try:                                             # in the copy is nothing git does not hold (_copy_at), but the settings files of the space's own folder as they are now
+        relied = {}
         settings = copies.bring_env(s["dir"], at, ignored=True)
         red, why = False, one(space, at, ())
         if why:
@@ -597,7 +599,8 @@ def _suites(config, space, o, at, tip):
                     continue
                 with copies.scratch_folder("copy", c) as tmp:
                     there = os.path.join(tmp, "relies", name)
-                    _clone(name, other["dir"], other["branch"], there)
+                    relied[name] = copies.commit(other["dir"], "refs/heads/" + other["branch"])
+                    _clone(name, other["dir"], other["branch"], there, relied[name])
                     copies.bring_env(other["dir"], there)
                     why = one(name, there, [(space, at)])
                     if why:                          # its trade's own, where it is red without this order too
@@ -614,6 +617,7 @@ def _suites(config, space, o, at, tip):
                                 name, "" if own is None else ", and that of %s does not on its branch" % space, before)))
                 if why:
                     raise Back("suite", "the suite of %s, which relies on %s: %s" % (name, space, why))
+        return relied
     except versions.Waits as problem:
         raise Waits(str(problem))
     finally:                                         # what a suite writes there is nobody's work
@@ -661,6 +665,7 @@ def _merge(config, o, now, stop):
         found = scan(config, space, at, tip, result)
         if found:
             raise Found(found)
+        relied = {}
         if result != tip:
             _in_the_way(s["dir"], tip, result)
             seen = _seen(config, o, tip, confirmed)
@@ -669,7 +674,7 @@ def _merge(config, o, now, stop):
                 raise {"Red": Red, "WaitsAlone": WaitsAlone}.get(had["kind"], Waits)(had["why"])
             began = time.monotonic()
             try:
-                _suites(config, space, o, at, tip)
+                relied = _suites(config, space, o, at, tip)
             except Back as problem:
                 problem.result = result
                 raise
@@ -678,7 +683,8 @@ def _merge(config, o, now, stop):
                     _keep_tried(config, space, o["id"], {"seen": seen, "at": now + time.monotonic() - began, "kind": type(problem).__name__, "why": str(problem)})
                 raise
         stop()
-        if copies.commit(s["dir"], branch) != tip:
+        theirs = {name: copies.commit(config.spaces[name]["dir"], "refs/heads/" + config.spaces[name]["branch"]) for name in relied}
+        if copies.commit(s["dir"], branch) != tip or theirs != relied:           # a space that relies on it merged one of its own meanwhile
             continue
         _ready(config, space)
         write_state(config, space, {"order": o["id"], "before": tip, "result": result, "at": now})
@@ -688,7 +694,7 @@ def _merge(config, o, now, stop):
                 raise WaitsAlone("%s could not be moved on to %s: %s" % (s["branch"], result[:12], (got.stderr or got.stdout).strip()[-200:]))
             _submodules_too(s["dir"], at)
         return tip, result
-    raise Waits("its branch %s moved %d times while its suite ran" % (s["branch"], MOST_LOOKS))
+    raise Waits("its branch %s, or that of a space that relies on it, moved %d times while its suite ran" % (s["branch"], MOST_LOOKS))
 
 
 # ---------------------------------------------------------------- what becomes of the order

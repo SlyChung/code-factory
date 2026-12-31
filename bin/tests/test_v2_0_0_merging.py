@@ -139,10 +139,11 @@ class Merged(Space):
         real, moved = self.merging._suites, []
 
         def suites(*args):
-            real(*args)
+            relied = real(*args)
             if not moved:
                 self.write(self.repo, {"notes.txt": "the owner's\n"})
                 moved.append(self.commit(self.repo, "by hand"))
+            return relied
         with mock.patch.object(self.merging, "_suites", suites):
             self.assertEqual(self.merge(), [(oid, "merged")])
         self.assertIn(moved[0], git(self.repo, "log", "-1", "--format=%P").split())

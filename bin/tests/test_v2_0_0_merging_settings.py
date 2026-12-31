@@ -88,6 +88,9 @@ class Settings(Space):
         self.commit(self.repo, "another")
         self.confirmed(a, {"notes.txt": "two\n"})
         self.assertIn("sent back: it conflicts", dict(self.merge())[a])
+        said = self.board.show(self.board.load(self.vault), a, self.config())
+        self.assertIn("back from its merge: it conflicts with what main holds now, in notes.txt", said)
+        self.assertIn("its copy: " + self.at(a), said)
         self.assertTrue(os.path.exists(self.at(a) + "/.env"))
 
     def test_one_the_branch_holds_is_no_secret(self):
@@ -147,6 +150,7 @@ class AnothersFiles(Space):
             self.assertEqual(self.merge(), [(a, "merged")])
         aside = glob.glob(self.at(a) + ".broken-*")
         self.assertEqual(len(aside), 1)
+        self.assertFalse(os.path.exists(aside[0] + "/.git"), "git run there would change the copy made in its place")
         self.copies.opened(aside[0])
 
     def test_a_settings_file_among_them(self):

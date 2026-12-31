@@ -2968,6 +2968,9 @@ def _value(text):
     return vaultnotes._list(text) if text.strip().startswith("[") else text.strip()
 
 
+COPY_STANDS = ("open", "picked", "reported", "confirmed", "stuck")
+
+
 def show(rec, nid, config=None):
     kind, item = rec.find(nid)
     if item is None:
@@ -2995,11 +2998,15 @@ def show(rec, nid, config=None):
         return " · ".join(parts)
     if kind == "orders":
         left = unresolved(rec, item)
+        import copies
+        import score
         import versions
         return " · ".join(p for p in [
             "%s · change of version: %s" % (nid, versions.subject(item)) if item.get("kind") == "version" else
             "%s · order of %s for %s" % (nid, item.get("task"), item.get("agent")), item["status"],
             (item["stuck"] if item["status"] == "stuck" and item.get("stuck") else ""),
+            ("back from its merge: %s" % item["merge"]["why"]) if item["status"] != "stuck" and score.came_back(item) else "",
+            ("its copy: " + copies.path(config, item)) if config is not None and item.get("copy") and item["status"] in COPY_STANDS else "",
             ("after " + ", ".join(item["after"])) if item.get("after") else "free",
             ("waits on " + ", ".join(i for _, i in left)) if left else "",
             ("covers " + ", ".join(item["covers"])) if item.get("covers") else "",

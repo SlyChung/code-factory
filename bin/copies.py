@@ -340,16 +340,14 @@ def for_pick(config, rec, oid, now):
         if not o.get("copy"):                     # a pick stopped half way left what stands there: it is made again
             branch = "refs/heads/" + c["name"]
             if os.path.lexists(folder):
-                os.rename(folder, "%s.broken-%d" % (folder, int(now)))
+                set_aside(folder, now)
                 git(s["dir"], "worktree", "prune")
             if git(s["dir"], "merge-base", "--is-ancestor", branch, base).returncode == 0:
                 git(s["dir"], "branch", "-q", "-D", c["name"])
             elif commit(s["dir"], branch):        # with work on it, whoever's: it goes on from there
                 c["base"] = git(s["dir"], "merge-base", branch, base).stdout.strip() or base
         if os.path.lexists(folder) and not _of(folder, s["dir"]):
-            aside = "%s.broken-%d" % (folder, int(now))
-            os.rename(folder, aside)
-            said = "its copy was no sound work tree any more and is set aside, at %s" % aside
+            said = "its copy was no sound work tree any more and is set aside, at %s" % set_aside(folder, now)
         if os.path.lexists(folder):
             left = dirty(folder)
             moved = git(folder, "merge-base", "--is-ancestor", base, "refs/heads/" + c["name"]).returncode == 1
@@ -403,6 +401,19 @@ def to_report(config, o, said, tests=()):
         raise Refused("its copy, %s, holds what is not committed (%s): commit it, or take it away%s" % (at, left, "; a submodule behind its "
                       "commit, `factory copy submodules %s`" % o["id"] if os.path.exists(os.path.join(at, ".gitmodules")) else ""))
     return got
+
+
+def set_aside(folder, now):
+    """What stands where a copy is to be is kept beside it, for somebody to look into. It is no work tree any more: the next copy has its name,
+    and git run in the one would change the other. -> where it is"""
+    now = int(now)
+    while os.path.lexists("%s.broken-%d" % (folder, now)):
+        now += 1
+    aside = "%s.broken-%d" % (folder, now)
+    os.rename(folder, aside)
+    if os.path.isfile(os.path.join(aside, ".git")):
+        os.rename(os.path.join(aside, ".git"), os.path.join(aside, "git-was-here"))
+    return aside
 
 
 def _add(s, folder, c):
@@ -468,7 +479,7 @@ def take_away(config, o):
     folder, kept = path(config, o), None
     with lock(config):
         if os.path.lexists(folder) and not _of(folder, s["dir"]):
-            os.rename(folder, "%s.broken-%d" % (folder, int(time.time())))
+            set_aside(folder, time.time())
         if os.path.lexists(folder):
             try:
                 kept = keep(folder, c["name"], s["dir"])

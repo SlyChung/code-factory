@@ -106,6 +106,20 @@ class Relied(Space):
         self.confirmed(a, {"notes.txt": "two\n"})
         self.assertEqual(self.merge(), [(a, "merged")])
 
+    def test_the_other_space_moves_while_its_suite_runs(self):
+        shop, ran = os.path.join(self.root, "builders", "shop"), os.path.join(self.root, "ran")
+        os.makedirs(shop)
+        git(shop, "init", "-q", "-b", "main")
+        self.write(shop, {"shop.py": "x = 1\n"})
+        self.commit(shop)
+        self.space("shop", "builders", relies_on=["store"], test="echo x >>%s; [ $(wc -l <%s) -gt 1 ] || git -C %s -c user.name=a -c user.email=a@b commit -q "
+                   "--allow-empty -m new; python3 -c 'import clock, shop'" % (ran, ran, shop))
+        a = self.picked(risk=["contract"])
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.assertEqual(self.merge(), [(a, "merged")])
+        with open(ran) as h:
+            self.assertEqual(len(h.readlines()), 2, "the newest of it is tried too")
+
     def test_a_clone_runs_no_hook_of_the_user_s(self):
         hooks = os.path.join(self.root, "hooks")
         self.write(hooks, {"post-checkout": "#!/bin/sh\ntouch %s/ran\n" % self.root})

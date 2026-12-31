@@ -216,3 +216,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the inspector's copy has them where the room's is gone. What the branch holds of a settings file is no secret. A repository in a copy that was
   added or committed, and is no submodule, keeps the copy as an uncommitted one does. A read-only subagent may run an order's tests by `factory copy
   test`. 4 tests and 2 of 3 new fence cases failed on the code before (3,872 cases).
+- 2026-12-31, K1 and K2, review 52: three findings, fixed. What is set aside as `.broken-<time>` is no work tree any more, as git run in it would
+  change the copy made in its place. A merge of a contract order is tried again where a space that relies on its own moved while its suite ran.
+  `factory board show` says why an order came back and where its copy is. 3 tests failed on the code before.

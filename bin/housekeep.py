@@ -245,9 +245,7 @@ def _stopped(config, repo, now):
         said = _put_back(run["copy"]) if there else "its copy %s was gone, with whatever was not committed there" % run["copy"]
         if newest not in (None, run["head"]):         # committed in its time (the commit-msg hook), so merged as any
             if "not put back" in said:                # its merge cleans the copy: what is left there is kept beside it
-                aside = "%s.broken-%d" % (run["copy"], int(now))
-                os.rename(run["copy"], aside)
-                said = "what it changed since its commit could not be stashed, and is in %s" % aside
+                said = "what it changed since its commit could not be stashed, and is in %s" % copies.set_aside(run["copy"], now)
             outcome, said = "merging", said.removesuffix(", nothing committed") + "; what it committed is merged"
             with _locked(config) as runs:
                 runs[repo] = dict(runs[repo], commit=newest)
