@@ -232,3 +232,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   log of the change that built it. 2 tests failed on the code before.
 - 2026-12-31, K1 and K2, review 57: nothing found. The full run on that commit: 11,825 passed, 1 failed, 5 skipped. The one is a test of
   `factory up` that looked for conda's own words in what is said; since round 55 they are in the log it names, and the test reads them there.
+- 2026-12-31, v2-dev taken in, with part 5 (the front desk). Eleven files where both lines had written, each side kept. `held_for_good` (part 5)
+  does not count an order on its way to its merge (part 3) as over.

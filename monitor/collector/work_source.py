@@ -954,18 +954,25 @@ def unplanned_doc(rec, log, now, tasks_out, open_phase, phases_out):
             "found": found}
 
 
+def order_base(rel):
+    """A change order's name, wherever its letter has been moved. v2.0.0 (part 5, K4): documents delivered are all
+    `document.md`, so one of these goes by its package's name."""
+    path, base = os.path.split(rel)
+    return os.path.basename(path) + ".md" if base == "document.md" and os.path.basename(path) else base
+
+
 def change_order_rows(applied, gaps):
     """applied: [{name, commit, t, from}] oldest first (the vault's commits carrying `Change-order:`); gaps: the
     record's. -> each with the gaps it closed (closed by it) and opened (filed after it, before the next)."""
     out = []
     for i, c in enumerate(applied):
         nxt = applied[i + 1]["t"] if i + 1 < len(applied) else None
-        base = os.path.basename(c["name"] or "")
-        closed = sum(1 for g in gaps.values() if g.get("closed_by") and os.path.basename(
+        base = order_base(c["name"] or "")
+        closed = sum(1 for g in gaps.values() if g.get("closed_by") and order_base(
             str(g["closed_by"]).replace("change order ", "")) == base)
         opened = sum(1 for g in gaps.values() if (g.get("opened") or 0) >= c["t"]
                      and (nxt is None or (g.get("opened") or 0) < nxt))
-        out.append(dict(c, closed=closed, opened=opened))
+        out.append(dict(c, closed=closed, opened=opened, name=base if (c["name"] or "").endswith("/document.md") else c["name"]))
     return out
 
 

@@ -1991,6 +1991,39 @@ def v14():
     write("v14 owner mail: but an emergency", box + "/" + second, v14_letter(second, "an emergency: data in a commit"), 0)
     os.rename(P(box + "/" + digest), P(box + "/handled/" + digest))
     write("v14 owner mail: the digest counts once handled", box + "/" + second, v14_letter(second, "a reply"), 2, "OWNER_MAIL")
+    for tool, inp in (("Edit", {"old_string": "", "new_string": "**From:** owner"}),
+                      ("MultiEdit", {"edits": [{"old_string": "", "new_string": "**From:** owner"}]})):
+        expect("v2.0.0 K3: no letter of the vault's own making is in the owner's name [vault %s]" % tool, VAULT, tool,
+               dict(inp, file_path=P("correspondence/vault/%s-owner-a-tick.md" % today)), 2, "MAILBOX_LETTER_ONLY")
+    for cmd in ("patch %s /tmp/p", "ex -s -c 'a|hi' -c wq %s", "truncate -s 9 %s"):
+        B("v2.0.0 K3: nor by a command that makes what it changes", VAULT, cmd % P("correspondence/vault/%s-owner-a-tick.md" % today), 2,
+          "MAILBOX_LETTER_ONLY")
+    # v2.0.0 (part 5, K3): a change order is the owner's own letter, so its refusal is a reply to him
+    his, more = ["2026-12-2%d-owner-change-order-the-clock.md" % n for n in (1, 2)]
+    for n, who in ((his, "owner"), (more, "owner"), ("2026-12-23-builders-x.md", "owner")):
+        touch("correspondence/vault/" + n, "**From:** %s\n**To:** vault\n\n# Change order\n" % who)
+    reply = lambda n: v14_letter(second, "a reply").replace("**Asking", "**In reply to:** vault/%s\n**Asking" % n)     # noqa: E731
+    write("v2.0.0 K3: a reply to a letter of the owner's that waits", box + "/" + second, reply(his), 0)
+    write("v2.0.0 K3: none to another's letter that says From: owner", box + "/" + second, reply("2026-12-23-builders-x.md"), 2, "OWNER_MAIL")
+    write("v2.0.0 K3: nor to one that is not there", box + "/" + second, reply("2026-12-24-owner-none.md"), 2, "OWNER_MAIL")
+    first = "%s-vault-the-order-refused.md" % today
+    touch(box + "/" + first, reply(his))
+    write("v2.0.0 K3: nor a second to the same letter", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    earlier = "%s-vault-the-order-refused.md" % yesterday
+    os.rename(P(box + "/" + first), P(box + "/handled/" + earlier))
+    write("v2.0.0 K3: nor on another day", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    os.rename(P(box + "/handled/" + earlier), P(box + "/" + first))
+    write("v2.0.0 K3: one to the next letter", box + "/" + second, reply(more), 0)
+    os.rename(P("correspondence/vault/" + his), P("correspondence/vault/handled/" + his))
+    os.rename(P(box + "/handled/" + digest), P("a-digest.md"))
+    write("v2.0.0 K3: a reply sent, its letter filed, leaves the digest its place", box + "/" + digest,
+          v14_letter(digest, "awareness, no action"), 0)
+    os.rename(P("a-digest.md"), P(box + "/handled/" + digest))
+    write("v2.0.0 K3: a letter filed is answered no more", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    os.rename(P(box + "/handled/" + digest), P("a-digest.md"))
+    write("v2.0.0 K3: with no digest either", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    os.rename(P("a-digest.md"), P(box + "/handled/" + digest))
+    os.remove(P(box + "/" + first))
     old = "%s-vault-late-digest.md" % yesterday
     write("v14 owner mail: a letter dated another day", box + "/" + old, v14_letter(old, "awareness, no action"), 2, "OWNER_MAIL")
     write("v14 owner mail: a letter in another's name", box + "/%s-keeper-x.md" % today, v14_letter(today, "an emergency"), 2, "OWNER_MAIL")
@@ -2355,6 +2388,33 @@ def v2_0_0_tracker():
             B("v2.0.0 nor removed", agent, "rm -f %s" % record, 2)
 
 
+def v2_0_0_desk():
+    """v2.0.0 (part 5, K2): the desk writes no file by any tool, its own folder's included, and nobody writes to it."""
+    toml = P("factory.toml")
+    with open(toml) as h:
+        before = h.read()
+    AGENTS["desk"] = "desk"
+    os.makedirs(P("desk"), exist_ok=True)
+    try:
+        with open(toml, "a") as h:
+            h.write('\n[agents.desk]\ntype = "desk"\ndir = "desk"\n')
+        for path in ("desk/notes.md", "correspondence/vault/2027-01-15-desk-q.md", "correspondence/owner/2027-01-15-desk-q.md",
+                     "builders/x.py", VAULT_DIR + "/Home.md", "_tools/tracker/desk.json"):
+            W("v2.0.0 the desk writes no file: %s" % path, "desk", P(path), 2, "DESK")
+            B("v2.0.0 ... nor by Bash: %s" % path, "desk", "echo x > %s" % P(path), 2, "DESK")
+        W("v2.0.0 ... nor edits its own page", "desk", P("desk/CLAUDE.md"), 2, "DESK", tool="Edit")
+        B("v2.0.0 the desk's words go by its command", "desk", "factory desk notice q4 --title 'Which clock?' --text 'It reads one of two.'", 0)
+        for tool in ("Read", "WebFetch", "Agent", "Skill", "mcp__factory__spec_read"):
+            expect("v2.0.0 ... and has no other tool [%s]" % tool, "desk", tool, {"file_path": P("builders/x.py")}, 2, "DESK")
+        for agent in ("builders", "vault", "inspector"):
+            W("v2.0.0 a letter to the desk reaches nobody [%s]" % agent, agent, P("correspondence/desk/2027-01-15-%s-q.md" % agent), 2,
+              "MAILBOX_NOBODYS")
+    finally:
+        del AGENTS["desk"]
+        with open(toml, "w") as h:
+            h.write(before)
+
+
 def v16_5():
     """v16.5: the run requests' numbers, <tools_dir>/fleet/run-numbers.jsonl, are the owner's: no agent writes them, by
     any tool, the millwright in an open update window included (tools_dir is in no lane)."""
@@ -2480,9 +2540,8 @@ def v16_8_reads():
 
 def v17_3_old_names():
     """v17.3 (K4): a new letter into a folder that is an agent's old name (agents.<stem>.aliases, and the millwright's
-    stem, whose mailbox is issues) is refused, by every tool and every agent, the vault too, and the refusal names the
-    mailbox to use. A folder no setting names is let through as before (the mailroom refuses it; `factory check mail`
-    reports it)."""
+    stem, whose mailbox is issues), or that no setting names, is refused, by every tool and every agent, the vault too, and the refusal names the
+    mailbox to use."""
     write_config(CONFIG, agents={"vault": ['aliases = ["keeper"]']})
     try:
         for a in ("builders", "planner", "inspector", VAULT):
@@ -2500,7 +2559,16 @@ def v17_3_old_names():
                                                      "content": "y"}})
         record("v17.3 and for the millwright, issues", got == 2 and P("correspondence/issues/") in err, err)
         W("v17.3 the current mailbox still takes it", "builders", P("correspondence/vault/2026-11-17-builders-c.md"), 0)
-        W("v17.3 a folder no setting names: as before", "builders", P("correspondence/nobody/2026-11-17-builders-d.md"), 0)
+        for a in ("builders", VAULT):                # v2.0.0 (part 5, K5): no chat has a mailbox
+            W("v2.0.0 K5: a folder no setting names takes no letter", a, P("correspondence/nobody/2026-11-17-%s-d.md" % a), 2,
+              "MAILBOX_NOBODYS")
+            expect("v2.0.0 K5: nor by an Edit that makes it [%s Edit]" % a, a, "Edit", {"file_path": P(
+                "correspondence/nobody/2026-11-17-%s-f.md" % a), "old_string": "", "new_string": "x"}, 2, "MAILBOX_LETTER_ONLY")
+        for box in ("inspector", "runs"):         # what reads a status letter and a run request reads a Write alone
+            expect("v2.0.0: a new file in %s/ is made by Write [builders Edit]" % box, "builders", "Edit", {"file_path": P(
+                "correspondence/%s/2026-11-17-builders-g.md" % box), "old_string": "", "new_string": "**Verdict:** done"}, 2,
+                "RUNS" if box == "runs" else "MAILBOX_LETTER_ONLY")
+        B("v2.0.0 K5: nor by Bash", "builders", "echo hi > %s" % P("correspondence/nobody/2026-11-17-builders-e.md"), 2, "MAILBOX_NOBODYS")
     finally:
         write_config(CONFIG)
 
@@ -3370,10 +3438,10 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper,
           review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text,
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door,
-          v2_0_0_tracker, v2_0_0_copies)
+          v2_0_0_tracker, v2_0_0_copies, v2_0_0_desk)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3872
+CHECKS = 3914
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

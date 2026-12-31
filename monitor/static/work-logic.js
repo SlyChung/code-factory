@@ -746,17 +746,72 @@
   var BOARD_COUNTS = "Counts the phase's work orders only; the kit's own orders (merge, mail, answer, gap) are counted on Health.";
   var OWNER_COUNTS = "Counts every order held on you or stuck, the kit's own too, and each gap with you.";
   var HEALTH_COUNTS = "Counts every order, the kit's own (merge, mail, answer, gap) too.";
-  function ownerView(w) {
-    var items = ((w && w.orders) || []).filter(function (o) { return o.hold && MINE.indexOf(o.hold.kind) >= 0; })
+  // asked: GET /api/answers, once read: a gap it leaves out is answered, or in a change order of his that waits, unless it was
+  // raised after that read; with no items, a read that failed, which says nothing of any gap
+  function ownerView(w, asked) {
+    var open = asked && asked.items ? asked.items.map(answerKey) : null;
+    // a question he answered since the record's document was built (one sent as a letter is answered in Mail, never listed)
+    function answered(h) {
+      return h.kind === "you" && !h.letter && open && open.indexOf("question:" + h.question) < 0 && !(asked.now < h.since);
+    }
+    var items = ((w && w.orders) || []).filter(function (o) { return o.hold && MINE.indexOf(o.hold.kind) >= 0 && !answered(o.hold); })
       .map(function (o) { return orderItem(w, o.id); })
       .concat((((w && w.unplanned) || {}).with_you || []).map(function (r) {
         return { order: r.gap, task: null, href: "#/board/:unplanned", tone: "you", kind: "gap",
           what: "gap: " + readableLinks(r.missing || "what is missing is not recorded"), age: dur(r.age),
-          action: "rule it in a design session", seconds: r.age || 0 };
+          action: !open || (open.indexOf("gap:" + r.gap) < 0 && asked.now < r.since) || (open.indexOf("gap:" + r.gap) >= 0 && !asked.enabled)
+            ? byHand({ kind: "gap", id: r.gap }) : open.indexOf("gap:" + r.gap) >= 0 ? "answer it here"
+              : "with the vault: your answer or change order waits for it", seconds: r.age || 0 };
       }))
       .sort(function (a, b) { return OWNER_ORDER.indexOf(a.kind) - OWNER_ORDER.indexOf(b.kind) || b.seconds - a.seconds; });
     return { title: "Needs you · " + items.length, items: items, empty: items.length ? null : "Nothing on the board waits on you.",
       counts: OWNER_COUNTS };
+  }
+
+  // v2.0.0 (part 5, K3): what waits for the owner's answer (GET /api/answers), one card each
+  var ANSWER_KIND = { question: "Question", gap: "Gap raised to you", vault: "Open question in the vault",
+    delivery: "Document for the vault" };
+  // with answering here off: how each kind is answered instead
+  function byHand(it) {
+    if (it.kind === "delivery") return "factory desk accept " + it.id + " " + it.mark + " (or decline)";
+    return it.kind === "vault" ? "No command answers a note of the vault's: set monitor.handled on, or send the vault a ruling"
+      : "factory board " + (it.kind === "gap" ? "gap answer " : "answer ") + it.id + " \"<your answer>\"";
+  }
+  function answerKey(it) { return it.kind + ":" + it.id; }
+  function answersView(doc) {
+    var items = ((doc && doc.items) || []).map(function (it) {
+      return { since: it.since || 0, key: answerKey(it), kind: it.kind, id: it.id, head: (ANSWER_KIND[it.kind] || it.kind) + (it.by ? ", from " + it.by : ""),
+        text: it.text || "", why: it.why || "", picks: it.kind === "delivery", holds: it.kind === "delivery" ? "The vault does not have it" : (it.holds || []).length ? "Holds up " + it.holds.join(", ") : "Holds nothing up",
+        hand: doc.enabled ? null : byHand(it), age: it.since && doc.now ? dur(Math.max(0, doc.now - it.since)) : "",
+        choices: (it.choices || []).map(function (c) { return { text: c, mark: c === it.default ? "the asker's own" : "" }; }) };
+    });
+    return { title: "To answer \u00b7 " + items.length, items: items, enabled: !!(doc && doc.enabled), max: (doc && doc.max_chars) || 8000,
+      off: doc && !doc.enabled ? "Answering here is off (monitor.handled): each one says how to answer it." : null };
+  }
+  function answerRequest(it, text) {
+    return { url: "/api/answers", method: "POST", body: JSON.stringify({ kind: it.kind, id: it.id, answer: text, since: it.since || null }) };
+  }
+  // what the page says after a send: settled (the card goes), or why not, with his words kept
+  function answerResult(status, j) {
+    if (status === 200) {
+      return { settled: true, bad: false, text: "Answered: " + ((j && j.answered) || "") + (j && j.file ? " \u00b7 sent to the vault" : "") };
+    }
+    if (status === 401) return { settled: false, bad: true, out: true, text: "You are signed out. Sign in again: your words are kept here." };
+    if (!j || !j.error) return { settled: false, bad: true, lost: true, text: "No answer came back: whether it was written is not known yet" };
+    return { settled: false, bad: true, text: "Not written: " + j.error };
+  }
+  // what a send's note says after a read of the list. since: when the item was raised as it is listed now, undefined when it is
+  // listed no more. -> the note, or null when it is over. His words are in it once his draft is gone from the card.
+  function answerNote(n, since) {
+    var out = Object.assign({}, n, { fresh: false }), same = since === n.since;
+    if (n.settled || n.told) return since === undefined || same ? out : null;
+    if (same) {
+      if (n.lost) out.text = "Not written: no answer came back. Your words are kept: send them again.";
+      return out;
+    }
+    out.text = (n.lost ? "No longer waiting as you read it: your answer was written, or it was settled elsewhere. The board says what stands."
+      : n.out ? "Not written: you were signed out." : n.text.replace(/\.?$/, ".")) + " You wrote: " + n.words;
+    return Object.assign(out, { told: true, since: since, bad: since !== undefined || !n.lost });
   }
 
   function healthView(w) {
@@ -952,7 +1007,7 @@
     phaseLine: phaseLine, segments: segments, goalTone: goalTone, orderChips: orderChips, noOrdersText: noOrdersText, goalView: goalView,
     agentView: agentView, gapRow: gapRow, readable: readable, unplannedView: unplannedView, viewKey: viewKey, planSteps: planSteps,
     phaseSpine: phaseSpine, phaseCounts: phaseCounts, BAR_KEY: BAR_KEY, barKeys: barKeys, segmentsText: segmentsText, designView: designView, spendView: spendView, orderParts: orderParts, tok: tok,
-    healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, placesLine: placesLine, idleReason: idleReason, subagentLabel: subagentLabel,
+    answersView: answersView, answerRequest: answerRequest, answerResult: answerResult, answerNote: answerNote, healthView: healthView, orderItem: orderItem, ownerView: ownerView, kitTimeline: kitTimeline, mailView: mailView, laneOrder: laneOrder, placesLine: placesLine, idleReason: idleReason, subagentLabel: subagentLabel,
     historyMarks: historyMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.WorkLogic = api;

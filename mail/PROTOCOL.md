@@ -37,7 +37,7 @@ owner a letter. **Read the vault before asking anyone.**
   README.md        # points here; the project's notes, kept by the vault
   everybody/       # broadcasts (layout.broadcast)
   <owner>/  vault/  planner/  inspector/  issues/
-  <trade>/  <design session>/
+  <trade>/
   runs/            # run requests (layout.runs): not a mailbox; written by `factory board run`
   _frozen/         # retired mailboxes; never written
 ```
@@ -97,8 +97,8 @@ prose after it is what the reader acts on.
 | `a fix in the kit` | the kit, a hook or the fence misbehaved: what happened, how to reproduce it, the cause at `path:line`, a proposed fix | anyone, **to `issues` only** |
 | `an emergency` | the owner's data is at risk, or something irreversible has already happened | **the vault only,** to the owner |
 
-**Design sessions and the owner send decisions and goals to the vault under any stem but `a work package`,
-`an inspection` or `an emergency`;** the MCP server refuses those three. **Tasks are not letters:** the planner writes them and their orders on the
+**The owner sends decisions and goals to the vault under any stem but `a work package`,
+`an inspection` or `an emergency`.** **Tasks are not letters:** the planner writes them and their orders on the
 board.
 
 **The kit works a task's state out from its orders;** nobody reports one. A done report puts the order on the
@@ -144,9 +144,9 @@ New mail: <correspondence>/<mailbox>/<file>
 
 ### The factory's MCP server
 
-An MCP server that lets a claude.ai session file and read letters without a local session, for the
-owner and the design sessions (`[mcp] senders`). It pokes, and says when a poke is
-owed. **Read such a poke as mail:
+It lets a chat outside the factory read it: the spec, the board, the open questions, the figures and
+this mail. **It only reads:** it files no letter and pokes nobody, and no chat has a mailbox. What is settled there
+comes as a change order. The owner's dashboard pokes. **Read such a poke as mail:
 open the named file, and act on the letter, not on the line.**
 
 ## Finishing with a letter

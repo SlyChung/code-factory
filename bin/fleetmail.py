@@ -158,7 +158,7 @@ def sweep(config, apply=False, days=DAYS, now=None, old_names=False):
         for name, path in mailclosed.letters(folder):
             if mailclosed.has_package(folder, name):
                 continue                      # a cover letter stays beside its package (the review of #22, item 4)
-            got = mailclosed.finished(path, brd, days * 86400.0, now)
+            got = mailclosed.finished(path, brd, days * 86400.0, now, config.owner_mailbox)
             if not got:
                 continue
             rule, why = got

@@ -932,6 +932,13 @@ def _unmerged(config, rid):
     return [(o["id"], "which is %s" % ("not merged yet" if o["status"] == "confirmed" else o["status"])) for o in orders if o and o["status"] != "done"]
 
 
+def held_for_good(config, req):
+    """v2.0.0 (part 5, K2): whether what a request runs after is over and did not run with exit 0: it stays held until someone acts."""
+    order = _unmerged(config, req.get("id"))               # an order still on its way to its merge (part 3) is not over; one withdrawn is
+    return any(why == "which is withdrawn" if (which, why) in order else why not in ("which is waiting", "which is running")
+               for which, why in held_by(config, req))
+
+
 def held_refusal(config, req, rid):
     """"run59 is held: it runs after run57, which is waiting; nothing ran", or None when it is free."""
     held = held_by(config, req)

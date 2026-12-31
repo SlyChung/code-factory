@@ -10,7 +10,7 @@ description: The question form: who answers, the question, where it stopped, you
 **When:** the order needs an answer you do not have.
 
 ```
-factory board ask <wo> --to <who> --question "<the question>" --where "<where it stopped>" [--default "<yours>"]
+factory board ask <wo> --to <who> --question "<the question>" --where "<where it stopped>" [--default "<yours>"] [--choices "<one> | <another>"]
 ```
 
 - **To whoever owns the answer:** the vault for the spec, another trade for its code, the vault for anything only

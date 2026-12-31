@@ -27,6 +27,7 @@ your own Claude Code account, with no hosted service.
 - **trades** build, one per crew of repositories, through their own subagents.
 - an **inspector** accepts the tests before any code, reruns them on every merge, and alone calls a task done.
 - a **millwright**, idle until needed, installs kit releases and diagnoses faults.
+- a **desk**, optional, words [your tracker](docs/tracker.md)'s notices.
 
 **The kit holds the floor.** It moves each order through its statuses on the agents' board commands, sets each
 task's state, and clears each agent for the next job on its list
@@ -49,8 +50,8 @@ cd code-factory
 
 `install.sh` puts one command, `factory`, on your PATH. Then
 [examples/toy-factory/](examples/toy-factory/) builds a four-agent factory around two tiny repositories, the steps
-`tests/test_toy_factory.py` runs (not the clone, real sessions (`factory up`), or the fence's `sudo` install). Then the [field guide](docs/field-guide.md) says what
-happens on site, and the [architecture](docs/architecture.md) how the parts fit.
+`tests/test_toy_factory.py` runs (not the clone, real sessions (`factory up`), or the fence's `sudo` install). The [field guide](docs/field-guide.md) says what
+happens on site, the [architecture](docs/architecture.md) how the parts fit.
 
 ## Requirements
 
@@ -66,8 +67,8 @@ A factory lives in your project, never in the kit. `factory init` asks seven que
 
 | `factory ...` | What it does |
 | --- | --- |
-| `init` | set up a factory: the questions, `factory.toml`, the core agents |
-| `new trade` | add a trade for the folder you're in: one repository or several |
+| `init` | the questions, `factory.toml`, the core agents |
+| `new trade` | add a trade for the folder you're in |
 | `retire <name>` | retire one, deleting nothing |
 | `up`, `down`, `restart`, `status`, `envs`, `attach <agent>` | the agents' tmux sessions |
 | `apply kit vN`, `verify`, `window check` | install a kit release and the fence; read it back |
@@ -77,14 +78,14 @@ A factory lives in your project, never in the kit. `factory init` asks seven que
 | `watch`, `fresh` | the loop `factory up` starts: the floor, each agent's list, mail |
 | `board <command>` | the board: read it; each change is one command |
 | `check vault` | check the spec and the board; read-only |
-| `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `copy`, `versions`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `probe`, `halt`, `resume`, `monitor devices`, `monitor front-door`, `mailbox new`, `mcp settings`, `usage check`, `tracker`, `help` | the rest: `factory help` |
-| `mail sweep`, `mail sweep --old-names` | file finished letters; deliver those under old names |
+| `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `copy`, `versions`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `probe`, `halt`, `resume`, `monitor devices`, `monitor front-door`, `mcp settings`, `usage check`, `tracker`, `desk`, `help` | the rest: `factory help` |
+| `mail sweep`, `mail sweep --old-names` | file finished letters; deliver those left under an old name |
 | `table make`, `table install`, `table check` | a marked spec table as a generated file |
 
 Each prints what it will do first, and refuses inside a Claude Code session.
 
 Two parts are optional: the **monitor**, a live dashboard ([monitor/](monitor/)), and the factory's **MCP
-server**, so a chat session can read and send its mail ([factory_mcp/](factory_mcp/)). Both listen on `127.0.0.1`
+server**, so a chat session can read its spec, board and mail ([factory_mcp/](factory_mcp/)). Both listen on `127.0.0.1`
 unless a setting says otherwise, with no default password: the
 [field guide](docs/field-guide.md#what-keeps-it-safe) names the settings.
 

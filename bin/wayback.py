@@ -506,14 +506,19 @@ def _held(point, d):
 
 
 def left_open(point, commit):
-    """v2.0.0 (part 5, K1): the keys kept in a folder that the release gone back to does not close -> [a line]."""
+    """v2.0.0 (part 5, K1, K4): the keys, and the documents delivered, kept in a folder that the release gone back to does
+    not close -> [a line each]."""
     hook = _git(point["kit"], "show", "%s:hooks/read_fence/hook.py" % commit)
     if "tracker/tracker.key" in hook.stdout:
         return []
     keys = [os.path.join(d, n) for d in point.get("owner_folders") or () if os.path.isdir(d) for n in sorted(os.listdir(d))
-            if not n.startswith("posts.json") and not n.endswith(".lock")]      # what else is there is one
-    return ["%s: the release gone back to does not keep agents from it: delete it, and revoke the key at your tracker"
-            % ", ".join(keys)] if keys else []
+            if not n.startswith(("posts.json", "desk.json", "ours.jsonl")) and n != "documents" and not n.endswith(".lock")]      # what else is there is one
+    docs = [os.path.join(d, "documents") for d in point.get("owner_folders") or () if os.path.isdir(os.path.join(d, "documents"))
+            and os.listdir(os.path.join(d, "documents"))]
+    return (["%s: the release gone back to does not keep agents from it: delete it, and revoke the key at your tracker"
+             % ", ".join(keys)] if keys else []) + [
+        "%s: the documents posted for the vault: the release gone back to does not keep agents from them. Where one may not be "
+        "read, move it out; leave desk.json, the record of what was delivered" % d for d in docs]
 
 
 def plan(point, folder):
