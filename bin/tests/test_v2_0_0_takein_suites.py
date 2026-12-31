@@ -289,6 +289,47 @@ class TheSuites(K.Base):
             takein.judge(config, done)
             self.assertEqual([(x["id"], x["why"]) for x in done["pile"]], [("alpha", "waits; a test fails here of alpha-r1")])
 
+    def test_a_run_that_ends_the_same_way_says_nothing_new(self):
+        import sorting
+        config, got = self.config(""), []
+        for said, n in (("1 error in 0.11s", 1), ("1 error in 0.13s", 2)):
+            for exit_, tests in ((2, {}), (None, {"t.py::%d" % i: {"how": "passed", "tags": []} for i in range(n)})):
+                done = {"requirements": {}, "pile": [], "vault": [], "suites": {"store": {"commit": "a", "exit": exit_, "said": said, "ended": False, "tests": tests}}}
+                takein.judge(config, done)
+                got.append(sorting.says(done["pile"][0]))
+                self.assertIn(said, done["pile"][0]["why"])
+        self.assertEqual((got[0], got[1]), (got[2], got[3]))
+        self.assertNotEqual(got[0], got[1])
+
+    def test_a_change_closed_holds_its_requirements_no_more(self):
+        config = self.config("")
+        for how, want in (("passed", ("proven", [])), ("failed", ("not proven", ["requirement alpha-r1"]))):
+            done = {"requirements": {"alpha-r1": {"by": [], "tests": [], "commits": [], "state": "not proven", "why": "a change", "waits": True}}, "vault": [], "pile": [
+                {"id": "alpha", "kind": "change", "title": "alpha", "goal": None, "space": None, "why": "waits", "requirements": ["alpha-r1"]}], "suites": {"store": {
+                    "commit": "a", "exit": 0, "said": "", "ended": True, "tests": {"t.py::a": {"how": how, "tags": ["alpha-r1"]}}}}}
+            takein.judge(config, done)
+            self.assertEqual((done["requirements"]["alpha-r1"]["state"], len(done["pile"])), ("not proven", 1))
+            self.assertTrue(takein.set_aside(done, {"change alpha"}))
+            self.assertEqual((done["requirements"]["alpha-r1"]["state"], [x["kind"] + " " + x["id"] for x in done["pile"][1:]]), want)
+            self.assertTrue(takein.set_aside(done, set()))
+            self.assertEqual((done["requirements"]["alpha-r1"]["state"], len(done["pile"])), ("not proven", 1))
+
+    def test_the_vault_has_one_letter_of_what_only_it_can_settle(self):
+        import repair
+        import together
+        self.older(**self.BUILT)
+        config = self.config("")
+        together.write_state(config, {"begun": 1, "take_in": {"vault": self.old, "phases": {}}})
+        config.agents["vault"] = dict(config.agents["shop"], type="vault")
+        with mock.patch.object(repair, "letter") as wrote:
+            for _ in range(2):
+                said = together.step_intake(config)
+        self.assertEqual(wrote.call_count, 1)
+        self.assertEqual(wrote.call_args.args[1], "vault")
+        self.assertIn("clock-t2-r2, of clock-t2 (The task clock-t2): It is quick.; it names none of the spec's", wrote.call_args.args[5])
+        self.assertIn("  clock-t2-r2, of clock-t2 (The task clock-t2): It is quick.; it names none of the spec's", takein.show(config.vault_dir))
+        self.assertTrue(said)
+
     def test_a_suite_held_the_next_time_keeps_what_it_proved(self):
         config, _, got = self.ran()
         done = takein.read(config.vault_dir)

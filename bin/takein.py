@@ -724,8 +724,9 @@ class Intake:
                 "by_hand": sorted(self.older.by_hand), "gone": self.older.gone, "lost": self.older.lost, "edited": self.older.edited}
 
 
-def suite_item(name, why):
-    return {"id": "suite of %s" % name, "kind": "suite", "title": "The suite of %s" % name, "goal": None, "space": name, "why": why, "requirements": []}
+def suite_item(name, why, mark=None):
+    """mark: the same with nothing that differs from run to run, where why has such a thing (sorting.says)."""
+    return {**({"mark": mark} if mark not in (None, why) else {}), "id": "suite of %s" % name, "kind": "suite", "title": "The suite of %s" % name, "goal": None, "space": name, "why": why, "requirements": []}
 
 
 def requirement_item(rid, why):
@@ -1193,7 +1194,8 @@ def judge(config, done):
             why = (why + "; " if why else "") + "files whose tags are no plain text were not run, so what they prove is not known: %s" % ", ".join(blind[:3])
         if why is None:
             continue
-        pile.append(suite_item(name, why))
+        mark = why.replace(": " + got["said"], "") if got.get("said") else why
+        pile.append(suite_item(name, why, re.sub(r", [0-9]+ tests done", "", mark)))
         if not told(got):
             short.append(pile[-1])
     fell = []                                      # [(an item of the pile, a requirement it is about that a test here fails)]
@@ -1260,15 +1262,22 @@ def judge(config, done):
         x["why"] += "; a test fails here of %s%s" % (", ".join(rids[:3]), " and %d more" % (len(rids) - 3) if rids[3:] else "")
     import board
     import sorting
-    set_aside(done, sorting.closed_tasks(board.load(new), sorting.read(new)))
+    set_aside(done, sorting.closed_keys(board.load(new), sorting.read(new)))
 
 
 def set_aside(done, closed):
-    """A requirement that only older tasks held not proven, each closed since, is what its tests here say: proven, or, where one fails or
-    was not run, on the list by itself. Once the owner puts one of those tasks back, it is held again. -> whether anything changed."""
+    """closed: the names of the items of the pile that nobody works. A requirement that only older tasks, or a change of the spec, held
+    not proven, each closed since, is what its tests here say: proven, or, where one fails or was not run, on the list by itself. Once the
+    owner puts one of those back, it is held again. -> whether anything changed."""
     changed, pile = False, done["pile"]
+    changes = {}
+    for x in pile:
+        if x["kind"] == "change":
+            for rid in x["requirements"]:
+                changes.setdefault(rid, set()).add("change " + x["id"])
     for rid, r in done["requirements"].items():
-        free = bool(r.get("open")) and set(r["open"]) <= closed and not r.get("waits")
+        on = {"task " + t for t in r.get("open") or []} | (changes.get(rid, {""}) if r.get("waits") else set())        # one with no item of its own stays
+        free = bool(on) and on <= closed
         if free and not r.get("held") and (r.get("here") or r.get("then")):
             r["held"] = {k: r[k] for k in ("state", "why", "tests") if k in r}
             if r.get("here"):
@@ -1304,6 +1313,15 @@ def suite_lines(done):
 
 # ---------------------------------------------------------------- `factory board before`
 
+def for_vault(done):
+    """What only the vault can settle, a line each: the brief's third kind of older requirement."""
+    if not done["vault"]:
+        return []
+    return ["for the vault to settle, each: it is one of the spec's, the spec lacks it, or it is dropped, with the reason:"] + ["  %s, of %s%s%s%s" % (
+        x["id"], x["task"], " (%s)" % x["title"] if x.get("title") else "", ": " + x["text"] if x.get("text") else "", "; " + x["why"] if x.get("why") else "")
+        for x in done["vault"]]
+
+
 def show(vault, name=None):
     """What the older factory had by that name, read from the commit taken in; with no name, what was taken in. -> lines, [] for no such name."""
     done = read(vault)
@@ -1312,7 +1330,7 @@ def show(vault, name=None):
     if name is None:
         return ["taken in on %s from %s, at %s" % (done["day"], done["from"]["vault"], done["from"]["commit"][:12])] + lines(done) + [
             "the letters and the old figures are in the older factory's own folders: the owner reads them there",
-            "one older item: factory board before <its older name>, or a page's path"]
+            "one older item: factory board before <its older name>, or a page's path"] + for_vault(done)
     files = files_of(vault, done["from"]["commit"])
     pages = [p for p in files if p.endswith(".md") and not any(w[0] in "_." for w in p.split("/"))]        # no agent's own page (_roots/)
     paths = [p for p in files if is_record(p) and os.path.basename(p)[:-5] == name] or [p for p in pages if p in (name, name + ".md")] or [

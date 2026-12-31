@@ -1214,9 +1214,26 @@ def step_intake(config):
     if not take:
         return ["a new project: nothing to take in"]
     try:
-        return takein.take(config, take["vault"], take["phases"])
+        return takein.take(config, take["vault"], take["phases"]) + tell_vault(config)
     except takein.Wrong as problem:
         raise Wrong(str(problem)) from None
+
+
+def tell_vault(config):
+    """One letter to the vault of what of an older factory only it can settle, once. -> lines."""
+    import repair
+    import takein
+    st, some = read_state(config) or {}, takein.for_vault(takein.read(config.vault_dir))
+    stem = next((s for s, a in sorted(config.agents.items()) if a["type"] == "vault"), None)
+    if not some or not stem or st.get("vault_told"):
+        return []
+    repair.letter(config, stem, "taken-in", "What the older factory's project leaves for you to settle: %d" % (len(some) - 1), "a vault update",
+                  "A project under way was taken in, and what follows is on no requirement of the spec, or says otherwise than a page does. Settle "
+                  "each: it belongs to a requirement of the spec, and the page says so; the spec lacks it, and it is written; or it is dropped, "
+                  "with the reason in the change. `factory board before <its older name>` shows the older item whole, and `factory board before` "
+                  "this list.\n\n%s" % "\n".join("- " + l.strip() for l in some[1:]))
+    write_state(config, dict(read_state(config) or {}, vault_told=time.time()))
+    return ["%d for the vault to settle: it has a letter" % (len(some) - 1)]
 
 
 def step_suites(config):

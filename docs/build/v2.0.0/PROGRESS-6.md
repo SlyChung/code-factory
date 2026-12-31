@@ -460,3 +460,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   requirement joins the list by itself once that task is closed; a task dropped holds no requirement of what it took up; a requirement proven at the take-in stays so when the only task that listed it is dropped.
 - 2026-12-31 part 6, K3 and K4 together, review 4: 4 findings, all fixed, 4 tests failing on the code before. What a failing test says goes on its own item whatever leaves the list meanwhile (it stopped the
   step); a suite held the next time keeps what it proved; a requirement of a task moved is still to be built; nothing is sorted into a task done with no order.
+- 2026-12-31 part 6, K3 and K4 together, review 5: 4 findings, all fixed, 5 tests failing on the code before. A suite sorted once is asked of again only where its run ends another way, not where its last lines
+  differ; a change closed frees its requirements as an older task does; an item whose task was closed with no order is shown as closed; the vault has one letter of what only it can settle, and
+  `factory board before` lists it.

@@ -1042,6 +1042,9 @@ def _save(vault, rec, kind, item, who, now, what, fields, why=None):
         files[old] = None
     files.update(_notes_of(kind, item))
     files.update(_numbers(rec, [(kind, item)]))
+    if item.get("takes_up"):                      # v2.0.0 (part 6, K4), as in _save_many
+        import sorting
+        files.update(sorting.followed(vault, rec, [(kind, item)]))
     rel, text = _log_line(vault, now, {"what": what, "kind": kind[:-1], "id": item["id"], "who": who,
                                        "fields": fields, **({"why": why} if why else {}),
                                        **({"replaced": "a hand edit of the note"} if replaced else {})})
@@ -1253,7 +1256,7 @@ def _save_many(vault, rec, items, who, now, what, fields=None):
         files[item_rel(kind, item)] = _dump(item)
         files.update(_notes_of(kind, item))
     files.update(_numbers(rec, items))
-    if any(i.get("takes_up") and i.get("left") for _, i in items):        # v2.0.0 (part 6, K4): the page of what was sorted says where it went
+    if any(i.get("takes_up") for _, i in items):        # v2.0.0 (part 6, K4): the page of what was sorted says where it went
         import sorting
         files.update(sorting.followed(vault, rec, items))
     fields = dict(fields or {"status": items[0][1].get("status")})
@@ -3243,7 +3246,8 @@ def run(argv, config, who, now, out=print):
             ready_gate(config, a[1], fields["state"])
         why = str(fields.pop("why")) if fields.get("state") == "done" and "why" in fields else None
         if why:                                         # v22.2 (K4): a fault that is none, and the reason on its task
-            fields["log"] = "closed with no order: " + " ".join(why.split())
+            import sorting
+            fields["log"] = sorting.NO_ORDER + " ".join(why.split())
         if "owner" in fields and not isinstance(fields["owner"], str):
             raise Refused("owner: one task has one agent, not %r: what two do is two tasks" % (fields["owner"],))
         if "owner" in fields and fields["owner"] not in config.agents and fields["owner"] != config.owner_mailbox:

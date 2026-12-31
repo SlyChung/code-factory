@@ -132,6 +132,10 @@ class TheSorting(Sorted):
         done["pile"][-1]["why"] = "its suite did not run"
         put(self.vault, takein.BEFORE, done)
         self.assertIn("suite of store", self.ids())
+        self.run_("sort", "suite of store", "--close", "known")
+        done["pile"][-1].update(why="its suite did not run: 1 error in 0.13s", mark="its suite did not run")
+        put(self.vault, takein.BEFORE, done)
+        self.assertNotIn("suite of store", self.ids(), "its last lines alone differ")
 
     def test_a_record_that_cannot_be_read_is_not_taken_for_an_empty_one(self):
         put(self.vault, sorting.SORTED, "{")
@@ -215,6 +219,11 @@ class WhatBecomesOfTheTask(Sorted):
         self.cfg.version_one = [rid]
         import projectversion
         self.assertEqual([p for _, _, p in projectversion.needs(self.cfg, board.load(self.vault))], [True])
+
+    def test_one_whose_task_was_closed_with_no_order_was_done_by_nobody(self):
+        self.run_("set", self.t, "state=done", "why=no fault", who="owner")
+        self.assertIn("| `clock-t3` | The task clock-t3 | %s was closed with no order: no fault |" % self.t, self.text().split("## Taken up")[0])
+        self.assertIn("(1 closed)", self.run_("sort"))
 
     def test_a_renaming_reaches_the_record_and_the_page_of_it(self):
         board.change(self.vault, self.t, {"owner": "planner"}, "planner", 5600.0)

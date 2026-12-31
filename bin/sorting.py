@@ -22,6 +22,7 @@ import takein
 SORTED = os.path.join("Board", "record", "sorted.json")
 PAGE = os.path.join("Board", "Sorted.md")
 SESSION = 20                             # items the planner sorts in one session
+NO_ORDER = "closed with no order: "      # as board.run writes it in the task's log
 LIVE = ("requirement", "suite")          # what a later run of a suite may say something new of
 USAGE = ("sort | sort <item>[,<item>...] --into <task>[,<task>...] | sort <item>[,<item>...] --close \"<why>\" | "
          "sort back <item> --why \"<why>\" (the owner's)")
@@ -54,7 +55,19 @@ def key(item):
 def _settled(item, got):
     """How an item was settled, or None. What a suite's later run says otherwise of than when it was settled waits again."""
     s = got["items"].get(key(item))
-    return None if s is None or item["kind"] in LIVE and s.get("said") != item.get("why") else s
+    return None if s is None or item["kind"] in LIVE and s.get("said") != says(item) else s
+
+
+def says(item):
+    """What an item says of itself, without what differs from run to run: a suite's last lines, with their times."""
+    return item.get("mark") or item.get("why")
+
+
+def ended(rec, item):
+    """Why a task was closed with no order (`factory board set <task> state=done why=...`), so that nobody did its work; None for any other."""
+    if (item.get("front") or {}).get("state") != "done" or board.task_orders(rec, item["id"]):
+        return None
+    return next((l.split(NO_ORDER, 1)[1].strip() for l in reversed(item.get("log") or []) if NO_ORDER in l), None)
 
 
 def left(vault, done=None, got=None):
@@ -134,8 +147,8 @@ def settle(vault, words, who, now, into=(), close=None):
             writes.append(("tasks", task))
         how = {"to": tasks} if tasks else {"closed": " ".join(close.split())}
         for x in items:
-            got["items"][key(x)] = dict(how, at=now, by=who, said=x.get("why"))
-        again = takein.set_aside(done, closed_tasks(rec, got))
+            got["items"][key(x)] = dict(how, at=now, by=who, said=says(x))
+        again = takein.set_aside(done, closed_keys(rec, got))
         n = len(left(vault, done, got))
         _write(vault, rec, done, got, writes, who, now, "sort", {"items": [key(x) for x in items], **how, "left": n}, again)
         out = ["%s: %s; %d left" % (", ".join(x["id"] for x in items), said(rec, dict(how, by=who)), n)]
@@ -165,15 +178,15 @@ def back(vault, word, why, who, now):
                 task["takes_up"] = [k for k in task.get("takes_up") or [] if k != key(x)]
                 closing._said(task, now, "the owner put %s back to be sorted" % x["id"])
                 writes.append(("tasks", task))
-        again = takein.set_aside(done, closed_tasks(rec, got))
+        again = takein.set_aside(done, closed_keys(rec, got))
         n = len(left(vault, done, got))
         _write(vault, rec, done, got, writes, who, now, "sort back", {"items": [key(x)], "left": n}, again)
         return ["%s is to be sorted again; %d left. It was: %s" % (x["id"], n, said(rec, was))]
 
 
-def closed_tasks(rec, got):
-    """The older tasks nobody works: what one said of a requirement holds it no more (takein.set_aside)."""
-    return {k[len("task "):] for k, s in got["items"].items() if k.startswith("task ") and not where(rec, s)[0]}
+def closed_keys(rec, got):
+    """The names of the items nobody works: what an older task, or a change, said of a requirement holds it no more (takein.set_aside)."""
+    return {k for k, s in got["items"].items() if not where(rec, s)[0]}
 
 
 def _write(vault, rec, done, got, writes, who, now, what, fields, again=False):
@@ -211,7 +224,7 @@ def planned(vault, phase, now):
 
 def where(rec, how):
     """-> (the tasks that do an item's work now, why nobody will): a task merged or moved is followed to the one that has its work, and
-    one that was dropped does none. ([], its reason) of what was closed."""
+    one that was dropped, or closed with no order, does none. ([], its reason) of what was closed."""
     if "closed" in how:
         return [], how["closed"]
     tasks, dropped = [], []
@@ -225,6 +238,10 @@ def where(rec, how):
                 t = None
                 break
             t = rec.known().now(went["to"])
+        why = ended(rec, rec.tasks[t]) if t in rec.tasks else None
+        if why:
+            dropped.append("%s was closed with no order: %s" % (t, why))
+            t = None
         if t and t not in tasks:
             tasks.append(t)
     return tasks, None if tasks else "; ".join(dropped)
@@ -241,10 +258,10 @@ def closed(rec, done, got):
 
 
 def followed(vault, rec, items):
-    """The files that change with it where a task that takes one up leaves its list with this write (board._save_many): the page says
+    """The files that change with it where a task that takes one up leaves its list, or is closed with no order, by this write (board._save, _save_many): the page says
     where the item went, and what a dropped one held is judged by its tests. {} else."""
     now = {i["id"]: i for kind, i in items if kind == "tasks"}
-    if not any(i.get("takes_up") and i.get("left") for i in now.values()):
+    if not any(i.get("takes_up") and (i.get("left") or ended(rec, i)) for i in now.values()):
         return {}
     done = before(vault)
     if not done:
@@ -252,7 +269,7 @@ def followed(vault, rec, items):
     then = copy.copy(rec)
     then.tasks = dict(rec.tasks, **now)
     got = read(vault)
-    again = takein.set_aside(done, closed_tasks(then, got))
+    again = takein.set_aside(done, closed_keys(then, got))
     return dict({PAGE: page(then, done, got)}, **({takein.BEFORE: takein._dump(done)} if again else {}))
 
 
