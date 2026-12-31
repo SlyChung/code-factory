@@ -109,6 +109,8 @@ WALL = {
         "v2.0.0 (part 4, K5): the spacing of two moves of the number of places, shown",
     ("bin/places.py", "reading", "now - _seen(config, week, now)"):
         "how old the week's meter is, against the clock that wrote it",
+    ("bin/roomwatch.py", "room_pass", "now - t"): "v2.0.0 (part 4, K6): the spacing of the kit's own starts of a room: real time",
+    ("bin/roomwatch.py", "room_pass", "now - tries[-1]"): "the same",
     ("bin/supply.py", "turn", "now - (cost.get('t') or 0)"):
         "how often the cost is read again: real time",
     ("bin/supply.py", "turn", "now - st['moved']"):
@@ -318,8 +320,8 @@ class Resumed(D.Halted):
         import halt
         import theloop
         self.turn(NOW)
-        self.turn(NOW + 5 * MIN)
-        self.halt(NOW + 6 * MIN)
+        self.turn(NOW + MIN // 2)                 # v2.0.0 (part 4, K6): before a room is told to go on (watch.room_notice_minutes)
+        self.halt(NOW + MIN)
         back = NOW + 3 * DAY
         said = self.resume_at(back)
         self.assertEqual(self.typed_to("builders"), [], "the resume types nothing itself: the watcher's turn does")

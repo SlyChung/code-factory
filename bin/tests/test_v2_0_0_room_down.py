@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""v2.0.0 (part 4, K6): a room's agent that is dead or stuck is started again with its orders (bin/roomwatch.py), through the watcher's own turn,
+a minute apart. The stand-in tmux says which sessions are up; the starts are recorded, and a session is up again when the test says it came.
+
+    python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_room_down.py'
+"""
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.dirname(HERE)]
+import test_v21_several as V  # noqa: E402
+
+NOW, MIN, HOUR = V.NOW, V.MIN, 3600
+
+
+class Rooms(V.Several):
+    def setUp(self):
+        super().setUp()
+        with open(self.toml, "a") as h:
+            h.write('\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n')
+        import agentup
+        import fleetagent
+        import fleetfresh
+        import floor
+        import roomwatch
+        self.rw, self.floor = roomwatch, floor
+        old = (agentup.commands, fleetagent.tmux_created, floor.session_start, floor.session_stop, roomwatch.looked_at, fleetfresh.no_environment)
+        self.addCleanup(lambda: [setattr(m, n, v) for (m, n), v in zip((
+            (agentup, "commands"), (fleetagent, "tmux_created"), (floor, "session_start"), (floor, "session_stop"), (roomwatch, "looked_at"),
+            (fleetfresh, "no_environment")), old)])
+        self.began, self.command, self.comes_up, self.why, self.ended, self.watched_by = NOW - HOUR, False, True, None, [], False
+        agentup.commands = lambda session: self.command
+        fleetagent.tmux_created = lambda: {self.config().session(s): self.began for s in self.up}
+        roomwatch.looked_at = lambda session: self.watched_by
+        self.no_env = None
+        fleetfresh.no_environment = lambda config, stem, dry_run=False: self.no_env
+        floor.session_stop = lambda config, stem: (self.ended.append(stem), self.goes(stem))
+
+        def start(config, stem, prompt, **more):
+            self.launched.append((stem, prompt))
+            if self.why is None and self.comes_up:
+                self.up = list(self.up) + [stem]
+                self.lane(stem, state="working", ctx=1000, last_call=self.now)
+            return self.why
+        floor.session_start = start
+        self.lane("builders", state="working", ctx=20000, last_call=NOW)
+        self.now = NOW
+
+    def goes(self, stem="builders"):
+        self.up = [s for s in self.up if s != stem]
+        self.lanes.pop(stem, None)
+
+    def minutes(self, first, last):
+        for n in range(first, last + 1):
+            self.now = NOW + n * MIN
+            self.turn(self.now)
+
+    def restarts(self):
+        return [p for s, p in self.launched if s == "builders"]
+
+    def letters(self, box):
+        at = os.path.join(self.config().correspondence, box)
+        return sorted(f for f in (os.listdir(at) if os.path.isdir(at) else []) if "-down" in f)
+
+
+class Dead(Rooms):
+    def test_it_is_started_again_within_five_minutes_with_each_order_it_had_and_its_copy(self):
+        self.minutes(0, 1)
+        self.goes()
+        self.minutes(2, 2)
+        self.assertEqual(self.restarts(), [], "another's restart may be ending it and starting it")
+        self.assertIn("its session is gone", str(self.results))
+        self.minutes(3, 5)
+        self.assertEqual(len(self.restarts()), 1)
+        self.assertRegex(self.restarts()[0], r"started again by the kit: its session was gone.*%s \(picked.*factory board show" % self.wo)
+        self.minutes(6, 12)
+        self.assertEqual((len(self.restarts()), self.letters("issues")), (1, []))
+
+    def test_the_line_names_the_copy(self):
+        import board
+        rec = board.load(self.vault)
+        rec.orders[self.wo] = dict(rec.orders[self.wo], copy={"space": "alpha", "name": self.wo, "at_once": 2})
+        self.assertIn(os.path.join("alpha", self.wo), self.rw.line(self.config(), rec, "builders", "x"))
+
+    def test_the_owner_s_down_is_left_alone(self):
+        self.minutes(0, 1)
+        at = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        os.makedirs(at, exist_ok=True)
+        with open(os.path.join(at, "builders.owner"), "w") as h:
+            h.write("%d-12-34" % (NOW + 90))
+        self.minutes(2, 2)                      # still up as its session is closed
+        self.goes()
+        self.minutes(3, 20)
+        self.assertEqual(self.restarts(), [])
+
+    def test_a_mark_from_before_the_session_began_is_no_down_of_it(self):
+        self.assertFalse(self.rw.owner_took_it_down(self.config(), "builders", NOW))
+        at = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        os.makedirs(at, exist_ok=True)
+        with open(os.path.join(at, "builders.owner"), "w") as h:
+            h.write("%d-12-34" % NOW)
+        self.assertEqual([self.rw.owner_took_it_down(self.config(), "builders", t) for t in (NOW - 1, NOW + 1)], [True, False])
+
+    def test_one_never_seen_up_and_one_with_nothing_to_do_are_not_started(self):
+        self.goes()
+        self.minutes(0, 8)
+        self.assertEqual(self.restarts(), [])
+
+    def test_a_restart_that_does_not_take_goes_to_the_millwright_and_the_owner_once(self):
+        self.minutes(0, 1)
+        self.goes()
+        self.comes_up = False
+        self.minutes(2, 9)
+        self.assertEqual(len(self.restarts()), 1)
+        self.assertEqual((len(self.letters("issues")), len(self.letters(self.config().owner_mailbox))), (1, 1))
+        said = [f["what"] for f in self.floor.findings(self.config()) if self.floor.finding_kind(f) == "room down"]
+        self.assertEqual(len(said), 1)
+        self.assertIn("builders does not come back", said[0])
+        for n in range(20, 200, 25):
+            self.minutes(n, n)
+        self.assertEqual((len(self.restarts()), len(self.letters("issues"))), (2, 1), "tried again after two hours, told once")
+        self.up = list(self.up) + ["builders"]
+        self.lane("builders", state="working", ctx=1000, last_call=NOW + 200 * MIN)
+        self.minutes(200, 201)
+        self.assertFalse(self.rw.given_up(self.config(), "builders"))
+
+    def test_a_start_that_fails_is_told_at_once(self):
+        self.minutes(0, 1)
+        self.goes()
+        self.why = self.floor.START_FAILED
+        self.minutes(2, 4)
+        self.assertEqual((len(self.restarts()), len(self.letters("issues"))), (1, 1))
+
+    def test_one_whose_environment_is_being_built_waits_for_it(self):
+        self.minutes(0, 1)
+        self.goes()
+        self.no_env = "its environment is being built"
+        self.minutes(2, 9)
+        self.assertEqual((self.restarts(), self.letters("issues")), ([], []))
+        self.no_env = None
+        self.minutes(10, 10)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_nothing_is_started_under_a_shut_gate(self):
+        self.minutes(0, 1)
+        self.goes()
+        self.gate = True
+        self.minutes(2, 9)
+        self.assertEqual(self.restarts(), [])
+        self.gate = False
+        self.minutes(10, 12)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_its_places_are_lent_meanwhile(self):
+        import board
+        import places
+        import theloop
+        rec = board.load(self.vault)
+        held = lambda: places.share(self.config(), board.load(self.vault), 6, NOW)["wants"]["builders"]      # noqa: E731
+        self.assertEqual(held(), 1)
+        theloop.write_state(self.config(), dict(theloop.read_state(self.config()), down={"builders": {"since": NOW, "order": self.wo}},
+                                                aside=["builders"]))
+        self.assertEqual(held(), 0)
+        self.assertEqual(rec.orders[self.wo]["status"], "picked")
+
+
+class Stuck(Rooms):
+    def told(self):
+        return [l for l in self.typed_to("builders") if "ended" in l and self.wo in l]
+
+    def test_told_within_two_minutes_and_started_again_within_five(self):
+        self.minutes(0, 0)
+        self.lane("builders", ctx=20000, session="s1", session_t0=NOW - HOUR)
+        self.minutes(1, 3)
+        self.assertEqual(len(self.told()), 1)
+        self.assertEqual(self.restarts(), [])
+        self.minutes(4, 6)
+        self.assertEqual(([s for s in self.ended if s == "builders"], len(self.restarts())), (["builders"], 1))
+        self.assertIn("did not go on when it was told", self.restarts()[0])
+
+    def test_one_that_goes_on_is_left_alone_and_told_again_when_it_stops_later(self):
+        self.minutes(0, 0)
+        self.lane("builders", ctx=20000, session="s1", session_t0=NOW - HOUR)
+        self.minutes(1, 3)
+        self.lane("builders", state="working", ctx=20000, last_call=NOW + 4 * MIN, session="s1", session_t0=NOW - HOUR)
+        self.minutes(4, 15)
+        self.lane("builders", ctx=20000, session="s1", session_t0=NOW - HOUR)
+        self.minutes(16, 18)
+        self.assertEqual((len(self.told()), self.restarts()), (2, []))
+
+    def test_one_with_a_subagent_or_a_command_or_the_owner_at_it_is_not_stuck(self):
+        self.minutes(0, 0)
+        for more in ("subs", "command", "owner"):
+            with self.subTest(more=more):
+                self.command, self.watched_by = more == "command", more == "owner"
+                self.lane("builders", state="working" if more == "subs" else "idle", own="idle", subs=1 if more == "subs" else 0, ctx=20000,
+                          session="s1", session_t0=NOW - HOUR, last_call=NOW)
+                self.minutes(1, 12)
+                self.assertEqual(self.restarts(), [])
+
+    def test_a_turn_that_stands_still(self):
+        self.lane("builders", state="working", ctx=20000, last_call=NOW, session="s1", session_t0=NOW - HOUR)
+        self.minutes(0, 14)
+        self.assertEqual(self.restarts(), [])
+        self.command = True
+        self.minutes(15, 20)
+        self.assertEqual(self.restarts(), [], "a command of its own runs, however long")
+        self.command = False
+        self.minutes(21, 21)
+        self.assertEqual(len(self.restarts()), 1)
+        self.assertIn("stood still for 15 minutes", self.restarts()[0])
+
+
+class NearItsCap(Rooms):
+    def test_how_long_a_room_takes_no_new_order_is_on_record(self):
+        import theloop
+        self.give(3)
+        self.lane("builders", state="working", ctx=200000, last_call=NOW)
+        self.minutes(0, 6)
+        self.assertEqual(theloop.near_cap(self.config(), NOW - HOUR, NOW + 6 * MIN), {"builders": 6 * MIN}, "under way")
+        self.lane("builders", state="working", ctx=20000, last_call=NOW + 7 * MIN)
+        self.minutes(7, 9)
+        self.assertEqual(theloop.near_cap(self.config(), NOW - HOUR, NOW + 9 * MIN), {"builders": 7 * MIN})
+        self.assertEqual(theloop.near_cap(self.config(), NOW + 4 * MIN, NOW + 9 * MIN), {"builders": 3 * MIN}, "the part since then")
+
+
+class TheSettings(Rooms):
+    def test_too_little_time_to_go_on_is_refused(self):
+        import factory_config
+        self.write_config(V.Wd.CONFIG + "\n[watch]\nroom_restart_minutes = 4\n")
+        with self.assertRaisesRegex(factory_config.ConfigError, "room_restart_minutes is at least 3 more"):
+            factory_config.load(self.toml)
+
+
+if __name__ == "__main__":
+    unittest.main()

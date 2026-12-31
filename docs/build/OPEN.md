@@ -581,6 +581,14 @@ K5, how many places:
 - **What the sessions use while no subagent runs is in no place's cost:** it would halve the places after a quiet weekend.
 - **A cost is read over the hours the ledger covers alone.** An hour or more without a row, and a minute marked as wrong, count for neither side.
 
+K6, a room that is down:
+
+- **Only a room is started again this way.** The inspector's and the vault's sessions are as before: Health, and part 6's letter to the millwright.
+- **"Stuck" is the kit's to see from outside:** the turn over with an order picked and nothing running, or no tool call for 15 minutes inside a turn. A
+  long thought is neither; a room that works on the wrong thing is not seen.
+- **A second fault within an hour of a restart counts as one that did not take.**
+- **A room that had registered idle and had nothing in work is left down:** the loop starts it when something comes, as before.
+
 ## Closed
 
 - **Q41 · A `factory down` during a long start** (raised by the reviews of v21.9 → closed v21.10, 2026-12-26): built, in a

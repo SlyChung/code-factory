@@ -600,8 +600,10 @@ def _wants(config, rec, now, aside):
     waiting, loads, wants, line = to_rule(rec), {}, {}, seats.waiting(config) if enabled(config) else []
     at = time.time() if now is None else now
     line = [c for c in line if seats.count.keeps(c, config, at)]      # the hook keeps no place for one that cannot be told
+    import theloop
+    down = theloop.read_state(config).get("down") or {}      # v2.0.0 (part 4, K6): a room whose session is gone lends all it has
     for t in rooms(config):
-        loads[t] = n = load(config, rec, t)
+        loads[t] = n = load(config, rec, t) if t not in down or not enabled(config) else seats.count.load([r for r in _runs(config, rec) if r["stem"] == t])
         base = config.baseline(t)
         wants[t] = n if n >= base or t in aside else max(n, n + picks(config, rec, t, base - n, now))
     for s in inspectors(config):

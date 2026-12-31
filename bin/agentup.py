@@ -208,6 +208,17 @@ def sighted(session):
     return states().get(session) in (CLAUDE, STOPPED)
 
 
+def commands(session, proc="/proc", ps="ps"):
+    """v2.0.0 (part 4, K6): whether a command runs that this session's claude started itself: each is a shell right under it. None: not read."""
+    found = panes()
+    table = found and session in found and (_from_proc(proc) or _from_ps(ps))
+    if not table:
+        return None
+    under = _children(table)
+    here = _below(found[session], table, under) | set(found[session])
+    return any(_shell(table[c][1]) for p in here if p in table and _claude(p, table[p][1], proc) for c in under.get(p, ()))
+
+
 def without(sessions, stopped=False, **how):
     """Those of sessions (names tmux lists) that hold no Claude Code process, or with stopped none that runs. One pass asks this many times over, so a
     reading that found claude in all of them, or that could read none, stands for KEPT seconds; one that did not is

@@ -43,6 +43,8 @@ is lent. So a room or the inspector may hold more than one order in work:
 - The kit clears your session only once nothing is in work. A room past its context's threshold is named no new order
   until then, and a pick is refused. An inspector past its cap, or a room whose reports wait too long, is cleared before; the new session is
   told each order in work and takes each up from `factory board show <wo>`.
+- **A room that stops with an order picked and nothing running is told to go on, and then started again** (within 5 minutes). So is one whose
+  session died. The new session is told each order in work and its copy: read the copy as it stands, and give out the rest.
 
 ## Which order goes next
 

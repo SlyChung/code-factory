@@ -142,3 +142,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the twelfth review of K5: one finding, fixed, its test failing first: on a step down the number behind goal work's cap goes to the answer at
   once, so nothing too many opens when the cap lifts. Supply 43.
 - 2027-01-01, the thirteenth review of K5: nothing found. K5 is ready; the full run on this commit is in the pull request.
+- 2026-12-31, K6, a room that is down: `bin/roomwatch.py`, a pass of the watcher's before the loop's; `watch.room_notice_minutes`, `room_restart_minutes`,
+  `room_silent_minutes`; `near-cap.jsonl`. 16 tests, none of which can pass before it, as the module is new.

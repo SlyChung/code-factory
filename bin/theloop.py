@@ -638,6 +638,42 @@ def finishing_since(state, stem):
     return got.get(stem) if isinstance(got, dict) else None
 
 
+def near_cap_path(config):
+    return config.at_root(os.path.join(config.layout["tools_dir"], "watch", "near-cap.jsonl"))
+
+
+def _note_near_cap(config, over, now):
+    """v2.0.0 (part 4, K6): each time a room near its context's cap took no new order, on record: much of it is the sign that a room needs a
+    second session."""
+    try:
+        for stem, since in over:
+            os.makedirs(os.path.dirname(near_cap_path(config)), exist_ok=True)
+            with open(near_cap_path(config), "a", encoding="utf-8") as h:
+                h.write(json.dumps({"agent": stem, "from": since, "t": now}, sort_keys=True) + "\n")
+    except OSError:
+        pass                                      # a record: the pass never waits on it
+
+
+def near_cap(config, since, now):
+    """{agent: the seconds it was near its cap, taking no new order, since then}, the one under way too."""
+    rows = [(s, t, now) for s, t in (read_state(config).get("finishing") or {}).items()]
+    try:
+        with open(near_cap_path(config), encoding="utf-8") as h:
+            for line in h:
+                try:
+                    r = json.loads(line)
+                    rows.append((r["agent"], float(r["from"]), float(r["t"])))
+                except (ValueError, KeyError, TypeError):
+                    continue
+    except OSError:
+        pass
+    out = {}
+    for stem, a, b in rows:
+        if min(b, now) > max(a, since):
+            out[stem] = out.get(stem, 0) + min(b, now) - max(a, since)
+    return out
+
+
 def _new_session(config, stem, since):
     import typist
     return typist.new_session(config, stem, since, 0)
@@ -1404,6 +1440,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
     to it (v21.5). -> [(stem, what)]."""
     import floor
     stopped = state.setdefault("stopped", {})
+    stuck = state["stuck"] = {}                       # v2.0.0 (part 4, K6): the rooms told to go on that did not (bin/roomwatch.py)
     reset = state.setdefault("stopped_reset", {})     # v20.4 (K5): when the loop last saw it busy, or typed into it
     down = state.setdefault("down", {})
     nudged = state.setdefault("nudged", {})
@@ -1445,7 +1482,12 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
                     and ended >= reset.get(stem, ended)):
                 since = ended                     # v20.4 (K5): from its turn's end, not the watcher's start
             s = stopped[stem] = {"since": since, "session": lane.get("session")}
-        if halt.elapsed(config, s["since"], now) < bound:
+        soon = again = bound
+        if picked and a["type"] == "room":        # v2.0.0 (part 4, K6): one session answers for many repositories
+            # a turn of the watcher is a minute, and the start is the next one's: told, and started again, within so many
+            told_in_, over_in = config.watch["room_notice_minutes"] * 60, config.watch["room_restart_minutes"] * 60
+            soon, again = told_in_ - 60, max(60, over_in - told_in_ - 120)
+        if halt.elapsed(config, s["since"], now) < soon:
             continue
         if not busy:
             listening.add(stem)
@@ -1471,7 +1513,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             oid = ", ".join(picked)
         key = "%s@%s" % (oid, lane.get("session"))
         n = nudged.get(stem) or {}
-        if n.get("key") != key:
+        if n.get("key") != key or a["type"] == "room" and s["since"] - n["at"] >= bound:      # the line worked, a while ago
             if gate_shut():
                 out.append((stem, "stopped with %s picked; not typed, the usage gate is shut" % oid))
                 continue
@@ -1487,6 +1529,9 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
                 continue
             nudged[stem] = {"key": key, "at": now, "order": oid}
             out.append((stem, "stopped with %s picked: told its endings" % oid))
+        elif a["type"] == "room" and halt.elapsed(config, max(n["at"], s["since"]), now) >= again:
+            stuck[stem] = {"order": oid, "session": lane.get("session"), "since": s["since"]}
+            out.append((stem, "stopped with %s picked, and told: to be started again" % oid))
         elif halt.elapsed(config, max(n["at"], s["since"]), now) >= bound:
             floor.find(config, stem, "%s has %s picked and its turn has ended with nothing filed, after a line naming "
                        "its endings: its session is idle and the order is not worked; look at the session, or factory "
@@ -2243,6 +2288,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         last = (lanes.get(stem) or {}).get("last_call") or 0     # its own: it runs from now, or its picks would go by
         if typist.new_session(config, stem, had[stem], 0) and typist.stamped(config, stem) <= last:
             state["finishing"][stem] = now
+    _note_near_cap(config, [(t, had[t]) for t in sorted(set(had) - set(state["finishing"]))], now)
     # v21.5: ... and the rooms whose session is down, but for one this pass will start (registered idle, work on its
     # list it was not told of): neither is named an order, and no place is kept for either, here or at a pick
     # (places.set_aside)

@@ -1319,6 +1319,19 @@ def runs_pass(config, now):
     return out + runnotice.notice_pass(config, now)          # v18.4 (K10): the owner's notice, at a crossing
 
 
+def rooms_pass(config, now):
+    """v2.0.0 (part 4, K6): a room's agent that is dead or stuck, started again. -> [(stem, outcome)]; a failure is one line,
+    and the turn goes on."""
+    try:
+        import roomwatch
+        out = roomwatch.room_pass(config, now)
+        own_failure("rooms")
+        return out
+    except Exception as problem:
+        own_failure("rooms", problem)
+        return [("*", "the rooms' pass failed: %s" % type(problem).__name__)]
+
+
 def loop_pass(config, now):
     """v19.2 (K1, K3): the loop (bin/theloop.py): held orders freed, sessions cleared, idle agents told, and the mail,
     issue, answer, chore and built orders made. The second review of #44 (F1): nothing ran it before."""
@@ -1326,7 +1339,7 @@ def loop_pass(config, now):
     return theloop.loop_pass(config, now)
 
 
-PASSES = ("runs", "floor", "loop", "mail", "open", "morning")
+PASSES = ("runs", "floor", "rooms", "loop", "mail", "open", "morning")
 
 
 def halt_pass(config, now, found=None):

@@ -463,6 +463,7 @@ def findings(config):
 # Health shows them with the watcher's lines. The rest are amber: what waits on someone. A kind not listed comes after
 # them, and a letter's own finding last.
 FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent", "start refused",
+                "room down",       # v2.0.0 (part 4, K6): a room the kit started again and that does not come back; red
                 "no claude",       # v21.8: an agent's session with no claude in it; red
                 "planner down", "clear", "clear owed",
                 "hooks",           # v20.6: an agent's hooks write no stamp (its mail unchecked at a turn's end); red
@@ -477,7 +478,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
                 "punch list", "lists failing",   # v22.3: a list that holds its phase and does not shrink; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
-RED_FINDINGS = FINDING_RANK[:17]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
+RED_FINDINGS = FINDING_RANK[:18]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in
 
 
@@ -572,6 +573,9 @@ def cause_stands(config, f, now=None):
         return bool(st.get("down"))
     if kind == "start refused":                                # the fourth review of #48 (2): until a start goes through
         return c.get("agent") in (own(config).get("start_refused") or {})
+    if kind == "room down":                                    # v2.0.0 (part 4, K6)
+        import roomwatch
+        return c.get("agent") in config.agents and roomwatch.given_up(config, c["agent"])
     if kind == "no claude":                                    # v21.8: until claude runs there, or the session is gone
         import agentup
         import fleetagent
