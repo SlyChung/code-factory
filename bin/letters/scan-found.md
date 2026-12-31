@@ -14,7 +14,7 @@ The value is not quoted here, nor should it be anywhere. Nothing was pushed, and
 
 - **It must not be there.** The owner runs `factory board free {{order}}`; its room takes it out of every commit of the order's branch, in
   the order's own copy (a commit's message it writes anew), and reports again. A key that was real is replaced, wherever it was used.
-- **It may be there** (an invented value in a test, say). The owner adds its path to `scan_allows` of `[spaces.{{space}}]` in `factory.toml`,
-  then frees the order.
+- **It may be there** (an invented value in a test, say). The owner adds its path to `scan_allows` of `[spaces.{{space}}]` in `factory.toml`;
+  for a message, `commit/<the commit's number, as it is above>`. Then the owner frees the order.
 
 <!-- Sent by the kit when it merges, never by an agent. -->

@@ -242,5 +242,81 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, review 60: two findings. The notice says how often an order came back and names the command that shows why, as a suite's reason
   names folders of this machine; 1 test failed on the code before. Left as it is: a project of the MCP server's old form, which has no settings to
   read, is protected by the folders' default names only; a factory's own entry goes by its settings.
+- 2026-12-31, K3, the push. `bin/pushing.py` sends each space's branch and version tags after a merge, from the watcher's turn; `bin/fleet-push` is
+  the root-owned helper, which takes a space's name and nothing else, never forces and never deletes. The owner puts the key in with
+  `factory push key`; the fence refuses `factory push` and the helper to every agent. Before a push, everything it would send is scanned.
+- 2026-12-31, K4, two at once. A space's orders count from pick to merge, those waiting for their merge too; Efficiency shows by space what
+  merged, conflicted and went back, the time from confirmed to merged, and the time a space stood full. The real run the brief asks for, two orders
+  with a planted conflict from pick to push against a local bare remote, is `test_v2_0_0_pick_to_push.py`. K3 and K4: 28 of 29 new tests
+  failed on the code before (the other says a thing that must stay so).
+- 2026-12-31, K3 and K4, review 1: thirteen findings, fixed. The helper pushes the commit that was scanned (`refs/push/<branch>` in the space,
+  which its branch has to hold), not what the branch has by then. `origin` counts as what a remote has only where it is that remote. The helper
+  refuses where it cannot tell who calls it. Its name starts with `fleet-push-`, is of letters, digits, `_` and `-` whatever the project's
+  name, and is no other factory's. A branch put back has no failure to show; a tag made during a push goes with the next; the vault has
+  one letter for each thing found, tried again where it could not be written; a setup keeps the key; a submodule's own commits, which no
+  push of the space sends, are not scanned for one. 10 new tests, all failed on the code before.
+- 2026-12-31, K3 and K4, review 2: ten findings, fixed. Each space is pushed by its own entry: one not set up, with no key, or in trouble, keeps no
+  other back. What the owner changed is tried at once, not after the wait. A version tag's own message is scanned. The helper refuses a call from
+  root's own account, takes a space's folder of any name, and keeps no ref named after a branch. Two projects whose names differ in their signs
+  alone never share a key, and a rehearsal removed takes its helper, its sudoers line and its key with it. 8 new tests and 2 longer, all failed on
+  the code before.
+- 2026-12-31, K3 and K4, review 3: ten findings, fixed, most by one simpler rule: the kit writes what it scanned as refs of its own
+  (`refs/push/scanned/`, the branch and each tag's object), and the helper sends those from root's repository, to a folder as to an address, so no
+  setting of the space's is obeyed. The far end in a folder runs as the owner, with his groups and an ordinary file mode. A message can be allowed by its
+  name (`commit/...`, `tag/...`); the sudoers line is looked at before it is put in; with no remote left, `factory push setup` takes the key, the helper
+  and the line away; Efficiency counts what came back for any other reason. Tried once as real root, with a remote only a group may write. 6 new tests and
+  3 longer, all failed on the code before. The owner's setup has a test file of its own.
+- 2026-12-31, K3 and K4, review 4: nine findings, fixed. The key is for one host and is shown to no other. A version the remote has on something else is
+  said, and nothing is forced. A tag that stands on a tag is scanned to its end. The sudoers line is taken away where only root sees it too. A halt
+  is no time a push failed or an order waited; what the scan stops is in the figures; `factory push` speaks of the remote named now, and of what waits. 5 new
+  tests and 6 longer, all failed on the code before. The scan's tests have a file of their own.
 - 2026-12-31, K1 and K2, the whole suite on 94b89e1b: 12,141 passed, 1 failed, 5 skipped. The one: the recorded times still named a test file the
   front desk took away, kept by the merge. Its line is gone.
+- 2026-12-31, K3 and K4, review 5: seven findings, fixed. A version the remote has on something else goes red like any failure; a branch that cannot be
+  read is said; a key no remote uses is taken away and no longer spoken of; a key typed with the command is in no log; the helper refuses a
+  space's own code; a space with `own_copies` off is not pushed, and one with an order begun there waits for it; a space may be named `full`.
+  7 new tests and 1 longer, all failed on the code before.
+- 2026-12-31, K3 and K4, review 6: seven findings, fixed. The kit's git reads objects as they are, past any replacement or graft; the first push
+  scans the whole history, as no local record of the remote is believed; a tag git cannot read waits; an order begun in the space's folder holds the
+  push until it, or what replaces it, is done; `factory push setup` takes no key away while a space only has its copies off; a folder may have
+  a `~`. 3 new tests and 3 longer, all failed on the code before.
+- 2026-12-31, K3 and K4, review 7: three findings, fixed. A version the remote has already holds up no later push; what another space holds but never
+  pushed still counts as a secret; messages git cannot list are no pass. 2 new tests and 1 longer, all failed on the code before.
+- 2026-12-31, K3 and K4, review 8: four findings and two small ones. A version's tag made again on the same commit is the same; a letter names
+  fifty places and the next the rest; a user's name may have a dot; a key is hidden before git's words are cut. The old places after a change of
+  `ops.` settings are told in the docs. Left as decided (Q46): what an order denied for good left on the branch. 4 new tests, all failed before.
+- 2026-12-31, K3 and K4, review 9: three findings, fixed. Setup refuses a helper or a key folder that anyone but root could change; an order that names
+  no space holds each space of its room; a lock git left when it was killed stops no later push. 2 new tests and 1 longer, all failed before.
+- 2026-12-31, K3 and K4, review 10: two findings, fixed. The helper's place is looked at as it is written, each link on the way too; a halt said while a push
+  is scanned stops it before it goes. 2 tests longer, both failed before.
+- 2026-12-31, K3 and K4, review 11: four findings and a small one, fixed. What setup gives root goes over a pipe, never by a file an agent could change on
+  the way; a folder that is a remote runs none of its hooks; a push goes on while the usage gate is shut; the registry is looked at before anything
+  is taken away; a tag pushed that nobody scanned is said. 3 new tests and 2 longer, all failed before.
+- 2026-12-31, K3 and K4, review 12: two findings and a small one, fixed. The watcher's own loop pushes under a shut gate too (its turn never ran then); the
+  inspector's pages no longer say one report to a repository; going back to a release with no pushes names the key and what else stays. 2 new tests,
+  one of them for review 11's that never went through the loop, both failed before. The first whole run showed five failures, all in what tests list or
+  stand on: the poke's callers, the clocks, the registry's entry, and folders a group may write in.
+- 2026-12-31, K3 and K4, review 13: three findings and a small one, fixed. Under a shut gate Health and the status file follow the pushes. The check for a
+  tag nobody scanned is out again: who can write that ref can call the helper himself, so it guarded nothing; the docs say what such a caller can do.
+  1 new test, failed before.
+- 2026-12-31, K3 and K4, review 14: three findings, fixed. A folder that is a remote checks nothing out at a push, which could run a filter; the vault is
+  written to but not woken under a shut gate; the sudoers file has the factory's name. 1 new test and 2 longer, all failed before.
+- 2026-12-31, K3 and K4, review 15: four findings, fixed. "Stood full" goes by what the picks go by; a failure belongs to the remote it was at; an install that
+  only renews the push helper is one; the scan reads a signed tag kept in a merge commit. 3 new tests and 1 longer, all failed before.
+- 2026-12-31, K3 and K4, review 16: six findings, fixed. A history found clean is scanned once, and one with something in it not again at each commit; a
+  first push may take six hours, and a dead line ends in ten minutes; the merge asks of a secret as the push will; two spaces have two remotes; a
+  vault with no record holds nothing up; what setup refuses it says how to put right. 4 new tests and 1 longer, each failed on the code before.
+- 2026-12-31, K3 and K4, review 17: four findings and a small one, fixed. A history cut short is refused before the scan; what the owner allows is tried at
+  once; a try that was killed counts as a failed one; the copy to root's repository has the push's six hours; the fence refuses `pushing.py` as it does
+  `merging.py`. 2 new tests, 1 longer and 1 check of the fence's (3,936), all failed before.
+- 2026-12-31, K3 and K4, review 18: three findings, fixed. Each space has a push of its own, so a slow one holds no other back; the wait after a long try is
+  from its end; a space that uses Git LFS is said not to be pushed. 3 new tests, all failed before. The tries' tests have a file of their own.
+- 2026-12-31, K3 and K4, review 19: four findings, fixed. The clock list names the wait as it is now (the commit before was red there); what was found clean is
+  scanned again under other rules; the line typed to the inspector no longer says one to a repository; one killed after hours waits from when it is
+  found. 2 new tests, both failed before.
+- 2026-12-31, K3 and K4, review 20: three findings, fixed. The helper judges process 1 as any caller; what went to a folder on this machine has not left it;
+  the sudoers line names the helper alone, as sudo-rs takes no other. 1 new test and 2 longer, all failed before.
+- 2026-12-31, K3 and K4, review 21: three findings. Fixed: the merge asks of the space's own secrets as the push will; a remote changed while a push is
+  scanned gets nothing. Told, not built: the helper takes no proxy (Q46). 1 new test and 1 longer, both failed before.
+- 2026-12-31, K3 and K4, review 22: one finding, fixed. A remote refused for the key in it is not said back. 1 new test, failed before.
+- 2026-12-31, K3 and K4, review 23: two findings, fixed. A remote that takes the branch and refuses a version's tag has the branch all the same, and the record says so; what was found clean under an older release's rules is scanned again. `push` is in the README's list of commands (a full run found it missing). The tests' invented key is put together from words, and the branch's history was rewritten without the old one, which GitHub's secrets check took for a real key. 2 new tests, both failed before.

@@ -48,13 +48,28 @@ class Table(Wd.Board):
         at = lambda rel: os.path.join(os.path.realpath(self.root), rel)  # noqa: E731
         self.assertEqual(self.config().spaces["store"], {"room": "builders", "dir": at("builders/store"), "branch": "main", "test": None,
                                                          "orders_at_once": 2, "strict": [], "own_copies": None, "source": None,
-                                                         "relies_on": [], "scan_allows": []})
+                                                         "relies_on": [], "scan_allows": [], "remote": None})
         self.assertEqual(self.config().spaces["parts"], {"room": "builders", "dir": at(NESTED), "branch": "release/2", "test": "make check",
                                                          "orders_at_once": 1, "strict": ["db/"], "own_copies": None, "source": None,
-                                                         "relies_on": [], "scan_allows": []})
+                                                         "relies_on": [], "scan_allows": [], "remote": None})
 
     def test_two_spaces_of_one_name(self):
         self.refused(table("parts-list", "builders") + table("parts_list", "readers"), "are one name to a reader")
+
+    def test_two_spaces_with_one_remote(self):
+        far = "https://example.invalid/toys/parts"
+        for one, other in ((far + ".git", "https://example.invalid/Toys/parts/"), ("/srv/git/parts", "/srv//git/parts.git")):
+            self.refused(table("parts", "builders", remote=one) + table("nuts", "builders", remote=other), "each has a repository of its own")
+        self.write_config(table("parts", "builders", remote="/srv/git/parts") + table("nuts", "builders", remote="/srv/git/Parts"))
+        self.assertEqual(self.config().spaces["nuts"]["remote"], "/srv/git/Parts")
+
+    def test_a_remote_with_a_key_in_it_is_not_said_back(self):
+        import factory_config
+        self.write_config(table("parts", "builders", remote="https://x-access-token:invented-key-0123@example.invalid/toys/parts.git"))
+        with self.assertRaises(factory_config.ConfigError) as e:
+            self.config()
+        self.assertIn("spaces.parts.remote is an https address", str(e.exception))
+        self.assertNotIn("invented-key", str(e.exception))
 
     def test_a_space_in_no_room(self):
         self.refused('\n[spaces.parts]\ntest = "make"\n', "is in no room")

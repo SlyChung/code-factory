@@ -28,7 +28,7 @@ SCRIPTS = {
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
                                                "poke", "standing", "mcp", "board", "ledger", "spec",
-                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage", "versions", "copy",
+                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage", "versions", "copy", "push",
                                                "tracker", "desk")
 
 USAGE = """usage: factory <command> [arguments]
@@ -52,6 +52,7 @@ USAGE = """usage: factory <command> [arguments]
   verify                            read a kit release back and close its update window; report every agent
                                     whose settings differ from what factory.toml gives, as a diff
   repo-new <room> <name> ...        a new space: its repository and its [spaces.<name>]
+  push [show] | push setup | push key   what goes to each space's remote; the helper that pushes, by sudo; its key
   versions [show] | versions back   every library's one version and each room's environment; back: the set before this
                                     one in use again. A change is an order: factory board add version
   copy <order> | copy test <order> [arguments] | copy submodules <order>
@@ -224,6 +225,9 @@ def run(command, argv, prog=None):
     if command == "probe":               # v19.6 (K2): each subagent's start size, measured once; the owner's
         import fleetprobe
         return fleetagent.main(prog or "factory probe", fleetprobe.probe_body, argv)
+    if command == "push":                # v2.0.0 (part 3, K3): the owner's
+        import pushing
+        return fleetagent.main(prog or "factory push", pushing.body, argv, log_args=pushing.log_args)
     if command == "versions":            # v2.0.0 (part 2, K2): the owner's
         import versions
         return fleetagent.main(prog or "factory versions", versions.body, argv)

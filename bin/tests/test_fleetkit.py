@@ -35,7 +35,7 @@ if "-d" in args:
     os.makedirs(args[-1], exist_ok=True)
     sys.exit(0)
 os.makedirs(os.path.dirname(args[-1]), exist_ok=True)
-shutil.copyfile(args[-2], args[-1])
+open(args[-1], "wb").write(open(args[-2], "rb").read())
 os.chmod(args[-1], int(args[args.index("-m") + 1], 8))
 """
 
@@ -587,7 +587,7 @@ class ApplyTests(Kit):
         self.assertEqual(registry["dispatcher"], "v2.1.0")
         self.assertEqual(registry["factories"]["toyworks"], {
             "root": self.root, "config": self.toml, "fence": self.P("_tools/hooks"), "kit": self.kit,
-            "python": sys.executable, "timeout": 5, "seal_bin": self.P("sbin/fleet-seal"), "release": "v2.1.0", "read": True})
+            "python": sys.executable, "timeout": 5, "seal_bin": self.P("sbin/fleet-seal"), "push_bin": "/usr/local/sbin/fleet-push-toyworks", "release": "v2.1.0", "read": True})
         self.assertTrue(os.path.isfile(self.P("_tools/hooks/read_fence/hook.py")), "the read hook is pinned with the fence")
         self.assertFalse(os.path.exists(self.P("_tools/hooks/read_fence/tests")))
         with open(os.path.join(self.kit, "hooks", "write_fence", "hook.py"), "rb") as h, \
@@ -650,6 +650,20 @@ class ApplyTests(Kit):
         self.assertEqual(self.kit_cmd("verify")[0], 0)
         self.assertEqual(self.kit_cmd("v2.1.0", "--yes")[0], 0)
         self.assertEqual(len(os.listdir(box)), 1)
+        self.assertIn("nothing written", self.kit_cmd("v2.1.0", "--yes")[1])
+        with open(self.toml) as h:                # v2.0.0 (part 3, K3): the push helper alone is not as the release gives it
+            text = h.read()
+        helper = self.P("sbin/fleet-push-toyworks")
+        with open(self.toml, "w") as h:
+            h.write(text.replace("seal_bin", 'push_bin = "%s"\nseal_bin' % helper, 1))
+        self.assertEqual(self.kit_cmd("v2.1.0", "--yes")[0], 0)
+        self.assertFalse(os.path.exists(helper), "the owner never set it up")
+        with open(helper, "w") as h:
+            h.write("an older one\n")
+        code, out = self.kit_cmd("v2.1.0", "--yes")
+        self.assertEqual((code, "nothing written" in out), (0, False), out)
+        with open(helper) as h:
+            self.assertRegex(h.read(), r'(?m)^PUSH_DIR = "/.*/push/toyworks"$')
 
     def test_going_back_to_a_release_the_same_day_takes_the_next_name(self):
         # the two-factories rollback found it: the second v1 letter of a day collided with the first, after kit_release

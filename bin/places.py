@@ -447,9 +447,13 @@ def to_rule(rec):
 
 
 def at_once(rec, orders):
-    """How many of these may be in work at once, one to a repository (an unknown repository is all of them)."""
-    repos = {repo_of(rec, o) for o in orders}
-    return len(repos - {None}) + (1 if None in repos else 0)
+    """How many of these may be in work at once: one to a repository (an unknown repository is all of them), or, where each has a copy of its
+    own (v2.0.0, part 3), as many as its space takes."""
+    by = {}
+    for o in orders:
+        by.setdefault(repo_of(rec, o), []).append(o)
+    return sum(min([len(those)] + [o["copy"].get("at_once") or 1 for o in those]) if repo and all(o.get("copy") for o in those) else 1
+               for repo, those in by.items())
 
 
 def clash(rec, o, others):
@@ -541,7 +545,8 @@ def rulings_cap(config):
 
 def to_rule_now(config, rec, stem=None, now=None):
     """v21.2 (K2): -> (the reports the inspector is to rule now, how many are queued past its limit, the rest). Up to
-    rulings_limit at once, one to a repository (an unknown repository is every repository), the longest waiting first;
+    rulings_limit at once, one to a repository (an unknown repository is every repository) or, where each has a copy of its own, as many as
+    the space takes, the longest waiting first;
     the rest wait their turn: a second report of a repository told is ruled after it, and a report of a repository past
     the limit is queued, its place parked (counted by repository, as the inspector rules them)."""
     waiting = [o for o in to_rule(rec) if stem is None or o.get("agent") != stem or o.get("kind") == "met"]

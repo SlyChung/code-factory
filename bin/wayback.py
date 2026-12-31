@@ -42,6 +42,7 @@ import filecmp
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -369,6 +370,7 @@ def _write_point(config, folder, release, kit, repos, root_files, root_dirs, hoo
         elif not os.path.lexists(path):
             vault_dirty.append({"rel": rel, "copy": None})
     mail = config.at_root(config.layout["correspondence"])
+    import pushing
     branch = _git(kit, "symbolic-ref", "-q", "--short", "HEAD")
     point = {
         "made": time.time(), "from": config.kit_release, "to": release, "config": config.path,
@@ -380,6 +382,7 @@ def _write_point(config, folder, release, kit, repos, root_files, root_dirs, hoo
         "root": [{"path": p, "mode": mode, "text": _text(p)} for p, mode in root_files],
         "root_dirs": [d for d in root_dirs if not os.path.isdir(d)],
         "saved": saved, "absent": absent, "owner_records": sorted(owners), "owner_folders": owner_folders(config),
+        "push": pushing.places(config),
         "sessions": sorted(config.session(s) for s in config.agents),
         "versions_lock": versions_lock(config),
     }
@@ -505,17 +508,26 @@ def _held(point, d):
     return held
 
 
+def _of_the_pushes(point):
+    """What the owner set up since for the pushes, which an older release knows nothing of -> [a line], or []"""
+    places = point.get("push") or []
+    return ["the push key, its helper and its sudoers line stay, and the release gone back to has no command that takes them away: "
+            "`sudo rm -rf %s`, and revoke the key at your remote" % " ".join(shlex.quote(p) for p in places)] if any(os.path.lexists(p) for p in places) else []
+
+
 def left_open(point, commit):
     """v2.0.0 (part 5, K1, K4): the keys, and the documents delivered, kept in a folder that the release gone back to does
     not close -> [a line each]."""
-    hook = _git(point["kit"], "show", "%s:hooks/read_fence/hook.py" % commit)
+    hook, out = _git(point["kit"], "show", "%s:hooks/read_fence/hook.py" % commit), []
+    if _git(point["kit"], "cat-file", "-e", "%s:bin/pushing.py" % commit).returncode:           # v2.0.0 (part 3, K3): root's, for the pushes
+        out = _of_the_pushes(point)
     if "tracker/tracker.key" in hook.stdout:
-        return []
+        return out
     keys = [os.path.join(d, n) for d in point.get("owner_folders") or () if os.path.isdir(d) for n in sorted(os.listdir(d))
             if not n.startswith(("posts.json", "desk.json", "ours.jsonl")) and n != "documents" and not n.endswith(".lock")]      # what else is there is one
     docs = [os.path.join(d, "documents") for d in point.get("owner_folders") or () if os.path.isdir(os.path.join(d, "documents"))
             and os.listdir(os.path.join(d, "documents"))]
-    return (["%s: the release gone back to does not keep agents from it: delete it, and revoke the key at your tracker"
+    return out + (["%s: the release gone back to does not keep agents from it: delete it, and revoke the key at your tracker"
              % ", ".join(keys)] if keys else []) + [
         "%s: the documents posted for the vault: the release gone back to does not keep agents from them. Where one may not be "
         "read, move it out; leave desk.json, the record of what was delivered" % d for d in docs]

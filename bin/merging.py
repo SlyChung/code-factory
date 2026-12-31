@@ -212,14 +212,16 @@ def _cat(where, *args, **more):
     return got.stdout
 
 
-def _committed(config, path, space, before):
-    """What a space's branch holds of a file in its folder, or in a copy of it: b"" where it holds none."""
+def _committed(config, path, space, before, pushed=None):
+    """What a space's branch holds of a file in its folder, or in a copy of it: b"" where it holds none. pushed: {a space: the commit that is
+    out}, this one's too, where the question is what is out already, and not what is in git."""
     import order_copies
     real = os.path.realpath(path)
     real = order_copies.in_space(config, real) or real
     for name, s in config.spaces.items():
         if order_copies.under(real, s["dir"]):
-            got = copies.raw(s["dir"], "cat-file", "blob", "%s:%s" % (before if name == space else "refs/heads/" + s["branch"], os.path.relpath(real, s["dir"])))
+            at = pushed.get(name) or NOTHING if pushed is not None else before or NOTHING if name == space else "refs/heads/" + s["branch"]
+            got = copies.raw(s["dir"], "cat-file", "blob", "%s:%s" % (at, os.path.relpath(real, s["dir"])))
             return got.stdout if got.returncode == 0 else b""
     return b""
 
@@ -227,24 +229,29 @@ def _committed(config, path, space, before):
 NOTHING = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"          # the tree with no file in it, which git knows without having it
 
 
-def scan(config, space, where, before, after):
-    """[(place, kind)]: what the commits after `before`, to `after`, would bring into git that must not be there. What cannot be read is no
-    pass: raises Waits."""
+def shapes_of(config, space, before, pushed=None):
+    """What must not enter git, as one pattern: keys by their shape, and the values of the factory's own secrets."""
     known = set()
     for path in [p for p, near in outgoing.secret_files(config).items() if near]:
         try:
-            public = _committed(config, path, space, before)          # what git holds already is no secret of the factory's
+            public = _committed(config, path, space, before, pushed)          # what git holds already is no secret of the factory's
             known |= {v for v in (x.encode(errors="surrogatepass") for x in outgoing.secrets(path)) if v not in public}
         except FileNotFoundError:
             continue
         except (OSError, ValueError) as problem:
             raise Waits("one of the factory's own files of secrets, %s, cannot be read, so nothing shows its values are not in the work: %s" % (
                 path, type(problem).__name__))
-    shapes = re.compile(b"|".join([KEY_RE.pattern] + [rb"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(v) for v in sorted(known)]))
-    return _scan_in(where, before, after, [before], shapes, config.spaces[space]["scan_allows"], "")
+    return re.compile(b"|".join([KEY_RE.pattern] + [rb"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(v) for v in sorted(known)]))
 
 
-def _scan_in(where, before, after, since, shapes, allows, top):
+def scan(config, space, where, before, after, libraries=True, pushed=None):
+    """[(place, kind)]: what the commits after `before` (None: all there are), to `after`, would bring into git that must not be there. What
+    cannot be read is no pass: raises Waits. libraries: the commits its submodules are moved on to as well.
+    pushed: as _committed has it."""
+    return _scan_in(where, before or NOTHING, after, [before] * bool(before), shapes_of(config, space, before, pushed), config.spaces[space]["scan_allows"], "", libraries)
+
+
+def _scan_in(where, before, after, since, shapes, allows, top, libraries=True):
     """scan(), in one repository, and in each submodule there that moves on. top: where it is in the space."""
     import never_served
     new = {}
@@ -275,9 +282,14 @@ def _scan_in(where, before, after, since, shapes, allows, top):
         return "a file of data, by its name" if any(fnmatch.fnmatchcase(name, p) for p in DATA_NAMES) else None
 
     out = []
-    for sha in copies.git(where, "rev-list", after, "--not", *since).stdout.split():
-        text = _cat(where, "commit", sha, stdin=subprocess.DEVNULL).partition(b"\n\n")[2]           # what it says, not whose it is
-        if shapes.search(text):
+    said = copies.git(where, "rev-list", after, "--not", *since)
+    if said.returncode:
+        raise Waits("git cannot list the commits that would be merged: %s" % said.stderr.strip()[-200:])
+    for sha in said.stdout.split():
+        if "commit/" + sha[:12] in allows:
+            continue
+        head, _, text = _cat(where, "commit", sha, stdin=subprocess.DEVNULL).partition(b"\n\n")           # what it says, not whose it is
+        if shapes.search(text) or any(shapes.search(t) for t in re.findall(rb"(?m)^mergetag .*(?:\n .*)*", head)):      # a tag merged is in it whole
             out.append(("the message of commit %s%s" % (sha[:12], " in " + top.rstrip("/") if top else ""), "a key, or a value of one of the factory's secret files"))
     for path, blob, size, sha in blobs:
         if _allowed(top + path, allows):
@@ -305,7 +317,7 @@ def _scan_in(where, before, after, since, shapes, allows, top):
         if kind:
             path += place or ""
             out.append(("%s%s (commit %s)" % (top, path, sha[:12]), kind))
-    for path, had, has in copies.moved_on(where, before, after):            # what no remote of its own has yet is the order's, and goes into the space's
+    for path, had, has in copies.moved_on(where, before, after) if libraries else []:            # what no remote of its own has yet is the order's, and goes into the space's
         lib = os.path.join(where, path)
         if path not in copies.submodule_paths(where) or copies.commit(lib, has) is None:
             if top:                                   # a library's own: what is not in the copy goes into nothing from it
@@ -662,7 +674,9 @@ def _merge(config, o, now, stop):
             raise Back("submodule", lost)
         at = _copy_at(config, o, confirmed)
         result = _bring_in(config, space, o, at, tip)
-        found = scan(config, space, at, tip, result)
+        import pushing
+        # as the push will ask, where there is one: what only git holds here is no secret told yet
+        found = scan(config, space, at, tip, result, pushed=pushing.pushed(config, space) if config.spaces[space]["remote"] else None)
         if found:
             raise Found(found)
         relied = {}
@@ -742,6 +756,7 @@ def _tables(config, o):
 
 def _done(config, o, before, after, now):
     import board
+    import halt
     space = o["copy"]["space"]
     _tables(config, o)
     if before != after:
@@ -752,6 +767,7 @@ def _done(config, o, before, after, now):
         board._move(x, "done", "merge", now)
         x["merge"] = dict({k: v for k, v in (x.get("merge") or {}).items() if k != "red"}, before=before, commit=after, at=now)
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge", apply)
+    _figure(config, now, "merged", space, order=o["id"], took=halt.elapsed(config, o.get("since") or now, now), back=(o.get("merge") or {}).get("back") or 0)
     copies.take_away(config, o)
     with contextlib.suppress(OSError):
         os.remove(copies.merge_log(config, o))
@@ -773,6 +789,15 @@ def _on_its_branch(config, o):
     copies.git(at, "checkout", "-q", "-f", o["copy"]["name"])
     copies.submodules(at, config.spaces[o["copy"]["space"]]["dir"])
     copies.bring_env(config.spaces[o["copy"]["space"]]["dir"], at, ignored=True)
+
+
+def _figure(config, now, what, space, **more):
+    """A line of what Efficiency shows by space (monitor/collector/merge_figures.py): an order merged, sent back or stuck, and when the space
+    came to hold as many orders as it takes, and no longer did."""
+    with contextlib.suppress(OSError):
+        os.makedirs(folder(config), exist_ok=True)
+        with open(os.path.join(folder(config), "figures.jsonl"), "a", encoding="utf-8") as h:
+            h.write(json.dumps(dict(more, t=now, what=what, space=space), sort_keys=True) + "\n")
 
 
 def _back(config, o, problem, now):
@@ -799,6 +824,7 @@ def _back(config, o, problem, now):
             board._move(x, "open", "merge", now)
         out["said"] = "stuck" if x["status"] == "stuck" else "sent back"
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge back", apply)
+    _figure(config, now, "back", o["copy"]["space"], order=o["id"], kind=problem.kind, stuck=out["said"] == "stuck")
     return "%s: %s" % (out["said"], why)
 
 
@@ -815,6 +841,7 @@ def _found(config, o, found, now):
                           untold=["- %s: %s" % f for f in found[:50]] + (["- and %d more" % (len(found) - 50)] if len(found) > 50 else []))
     _on_its_branch(config, o)                        # first, as _back does: a copy on no branch is no copy to go on in
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge back", apply)
+    _figure(config, now, "back", o["copy"]["space"], order=o["id"], kind="scan", stuck=True)
     tell_found(config, now)
     return "stuck: " + what
 
@@ -991,6 +1018,28 @@ def _takes_one(rec, x):
         x["copy"] = dict(x["copy"], at_once=1)
 
 
+def _full(config, rec, now):
+    """Write down each space that holds as many orders, from pick to merge, as it takes, when it comes to and when it no longer does: as
+    many as places.clash goes by, the least that one of them says."""
+    held, red = {}, {}
+    for o in rec.orders.values():
+        if o.get("copy") and o.get("status") in ("picked", "reported", "confirmed"):
+            held.setdefault(o["copy"]["space"], []).append(o["copy"].get("at_once") or 1)
+            red[o["copy"]["space"]] = red.get(o["copy"]["space"], 0) + (o["status"] == "confirmed" and bool((o.get("merge") or {}).get("red")))
+    full = sorted(n for n, most in held.items() if n in config.spaces and len(most) - red[n] + min(red[n], min(most) - 1) >= min(most))
+    at = os.path.join(folder(config), "spaces.full")          # a name no space's own state can have
+    was = []
+    with contextlib.suppress(OSError, ValueError), open(at, encoding="utf-8") as h:
+        was = json.load(h)
+    if full != was:
+        for n in sorted(set(full) ^ set(was)):
+            _figure(config, now, "full", n, on=n in full)
+        os.makedirs(folder(config), exist_ok=True)
+        with open(at + ".tmp", "w", encoding="utf-8") as h:
+            json.dump(full, h)
+        os.replace(at + ".tmp", at)
+
+
 def merging_pass(config, now, start=start_work):
     """The watcher's: each space with a confirmed order has it merged, by a process of its own; the copies of orders that are over go.
     -> [(name, what)]"""
@@ -1019,6 +1068,7 @@ def merging_pass(config, now, start=start_work):
         if run.get("outcome") == "merging" and run.get("space") not in config.spaces:
             floor.find(config, "merging", "what housekeeping committed in %s (%s) waits to be merged into %s, which is no space of factory.toml now: put its entry back" % (
                 repo, run["branch"], run["space"]), now, cause={"kind": "merging", "space": run["space"], "order": run["branch"]})
+    _full(config, rec, now)
     for space in config.spaces:
         todo, stopped = waiting(rec, space), read_state(config, space).get("waits") or {}
         todo = todo or [housekeep.as_order(run) for _, run in housekeep.to_merge(config, space)]

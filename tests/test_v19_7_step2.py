@@ -358,6 +358,9 @@ for page, more in (("agents/planner/order-writer", 12),
                    ("method/the-loop", 34)):
     LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 3", more))
 ADDED_FILES["method/merging.md"] = "v2.0.0"
+# v2.0.0 (part 3, K4): two reports of one space are ruled on at once
+LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 3, K4", 3))
+LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 3, K4", -4))
 # v2.0.0 (part 5, K1): the owner's keys and records are never opened, where the read hook cannot see it either
 LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 39))
 # v2.0.0 (part 5, K5 and K3): the MCP server only reads; the owner's answers, with the asker's choices

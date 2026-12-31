@@ -74,6 +74,7 @@ WALL = {
     # v22.1 (K3): how long ago a file was written, against the file system's own clock; nothing waits on it
     ("bin/board.py", "_read_kept", "now - SETTLED_NS"): "a file written just now is read again at the next look",
     # v2.0.0 (part 2, K2)
+    ("bin/pushing.py", "due", "now - (had.get('ended') or had.get('tried') or 0)"): "how long between two tries: one due in a halt goes right after it, and harms nothing",
     ("bin/merging.py", "_no_lock", "time.time() - os.path.getmtime(lock)"): "a git lock's age, as the disk has it: one no git can still hold",
     ("bin/copies.py", "sweep", "time.time() - is_.st_mtime"): "a folder's age, as the disk has it: one a run has only just made is not held yet",
     ("bin/copies.py", "tidy", "time.time() - KEEP_PINS"): "a file's age, as the disk has it: which copy a subagent wrote to, swept after a week",

@@ -1004,8 +1004,8 @@ PLACES_LINE = ("You have a place for each of these %d orders now: %s. Pick each 
 START_PLACES_LINE = ("Your session is clear, and you have a place for each of these %d orders now: %s. Pick each in that "
                      "order, hand each to its own subagents in the background, and end your turn (method/the-loop.md). "
                      "factory board jobs %s")
-RULE_SEVERAL_LINE = ("%d reports wait for your verdict: rule these %d at once, the longest waiting first, one to a "
-                     "repository, each through its own order-inspector (%s), and file each verdict by itself; any "
+RULE_SEVERAL_LINE = ("%d reports wait for your verdict: rule these %d at once, the longest waiting first, "
+                     "each through its own order-inspector (%s), and file each verdict by itself; any "
                      "other waits its turn (method/inspection.md). factory board jobs %s")
 RULE_ONE_LINE = ("%s waits for your verdict: rule it now, through an order-inspector of its own, beside your check; the check goes on "
                  "as it is (method/closing-a-phase.md). factory board jobs %s")

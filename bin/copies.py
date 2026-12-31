@@ -154,7 +154,9 @@ def git(folder, *args, **more):
 
 
 def raw(folder, *args, **more):
-    """The same, and what it says as bytes."""
+    """The same, and what it says as bytes. It reads each object and each commit's parents as they are, as what sends them does: anything that
+    runs in a copy could write a replacement, or a graft, that shows it another."""
+    more["env"] = dict(more.get("env") or os.environ, GIT_NO_REPLACE_OBJECTS="1", GIT_GRAFT_FILE="/dev/no-grafts")
     first = [] if _plain(folder) else [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "spacecode.py")]
     if "input" not in more:
         more["stdin"] = subprocess.DEVNULL

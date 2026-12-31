@@ -31,10 +31,11 @@ below; their old names keep working as aliases until a factory is converted.
 | `usage check` | — | v21.6: one usage check now, by the small session `factory up` starts (`<launcher.session_prefix>usage-check`): prints the week's figure, when it was read, and the tokens the check used. Refused (`2`) while the factory is halted; `1` when no reading came within `gate.check_wait_seconds`. The watcher runs the same check by itself before a hold lifts on the clock. `usagecheck.py` |
 | `repo-new` | `fleet-repo-new` | Make new spaces in a room: a repository with an empty first commit, and its `[spaces.<name>]` |
 | `copy <wo>`, `copy test <wo> [arguments]`, `copy submodules <wo>` | `copies.py` | Where an order's own copy is; its space's tests there, and whether the run counts; its submodules as its branch has them. An agent's to run |
+| `push`, `push setup`, `push key` | `pushing.py`, `fleet-push` | What goes to each space's remote; the root-owned helper that pushes and its sudoers line, by sudo; its key, asked for and never shown |
 | `versions` | `versions.py` | Every library's one version and each room's environment; `versions back` puts the set before in use again |
 
-The managed settings refuse `factory apply`, `verify`, `repo-new` and `versions` to every agent, as they
-refuse the old names.
+The managed settings refuse `factory apply`, `verify` and `repo-new` to every agent, as they refuse the old names;
+the write fence refuses `versions` and `push`.
 
 ### The run console's keys
 

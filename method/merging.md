@@ -57,6 +57,9 @@ committed, a halt. Nothing is lost, and the kit tries again by itself.
 confirmed waits, and one more order may be picked, to put the branch right. Nothing goes into a red branch but an order that makes it green,
 and tests orders, as the repair's code order begins from its own. The rest merge after it.
 
+**Then the kit pushes** the branch, and the versions' tags, to the space's remote where it has one, with a key no agent can read. Nothing
+waits for it. **You push nothing:** the fence and the helper refuse it.
+
 ## An order that comes back
 
 **A conflict, or a red suite, sends the order back to its room, first on its list. It is no denial** and counts toward none.

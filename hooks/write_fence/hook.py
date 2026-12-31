@@ -126,7 +126,7 @@ RULES = {
     "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show, v19.3's unplanned and v22.2's brief) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
     "STATUS_LETTER": "no letter carries a status: a new letter written with the Write tool that carries an order's typed lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board command to use instead; a question or a blocked report written as a plain letter is the charter's rule, not this hook's (v19.2)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
-    "OWNER_ONLY": "the rehearsal (`factory rehearsal`, or its file rehearsal.py), the way back (way-back/back.py) and the repair window's own commands (`factory repair open`, `close`, `undo`, `scout`: v20.5) are the owner's alone (the owner's rulings of 2026-12-05 on #48), and so is `factory versions`, which moves every room's libraries back (v2.0.0, part 2): a command that runs one, as its command word or by an interpreter (python, sh, bash, env and the like), is refused for every agent type; reading their text is not; each refuses a Claude Code caller itself too",
+    "OWNER_ONLY": "the rehearsal (`factory rehearsal`, or its file rehearsal.py), the way back (way-back/back.py) and the repair window's own commands (`factory repair open`, `close`, `undo`, `scout`: v20.5) are the owner's alone (the owner's rulings of 2026-12-05 on #48), and so is `factory versions`, which moves every room's libraries back (v2.0.0, part 2), and `factory push` with its helper `fleet-push-*` (part 3): a command that runs one, as its command word or by an interpreter (python, sh, bash, env and the like), is refused for every agent type; reading their text is not; each refuses a Claude Code caller itself too",
     "NO_TAG": "no agent makes, moves or deletes a git tag, in any repository: a version's tags are the kit's, made on the owner's signed close (v2.0.0, part 1, K7); listing them passes",
     "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as the pattern of grep, rg or git grep (the third review of #43), or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
     "COPIES": "where a space's orders each work in a copy of their own (board.own_copies), no agent writes the space's own folder: the kit brings each order's work into it once it is confirmed; a copy is written by the agent whose order it is, while the order is picked, and by a subagent only in the first one it wrote to; `git push`, `git worktree` and what else reaches past the copy into the space's repository is the kit's (v2.0.0, part 3, K1)",
@@ -148,6 +148,7 @@ WRITERS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", 
 WRITE_OPS = ("write", "create", "modify", "delete")
 REPAIR_OWNER = ("open", "close", "undo", "scout")    # v20.5: the repair window's commands, the owner's alone
 REPAIR_READS = ("show", "status")                    # ... and those that only read
+PUSH_RE = re.compile(r"(?<![A-Za-z0-9_.-])(?:factory\s+push(?![A-Za-z0-9_-])|fleet-push-)")      # v2.0.0 (part 3, K3)
 VERSIONS_RE = re.compile(r"(?<![A-Za-z0-9_.-])factory\s+versions(?![A-Za-z0-9_-])")
 RUNNERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|sh|bash|dash|zsh|ksh|env|exec|nohup|timeout|nice|sudo|su|xargs"
                      r"|uv|runuser|setsid|stdbuf|time)$")     # the rulings of 2026-12-05: what runs a script it is given
@@ -1280,6 +1281,9 @@ class Fence:
         if VERSIONS_RE.search(command):
             raise Refusal("OWNER_ONLY", "`factory versions` is the owner's alone: it moves every room's libraries back; "
                           "lane missed: none, another version is an order, `factory board add version`")
+        if PUSH_RE.search(command):
+            raise Refusal("OWNER_ONLY", "`factory push` and its helper, fleet-push-*, are the owner's alone: the kit pushes what it has merged; "
+                          "lane missed: none")
 
     @staticmethod
     def writes_tag(verb, rest):
@@ -1339,11 +1343,11 @@ class Fence:
                 if not w or w.startswith("-"):
                     continue
                 path = os.path.normpath(os.path.join(c.cwd or self.cwd, w))
-                if os.path.basename(path) == "rehearsal.py" or os.path.basename(path) == "merging.py" and os.path.isfile(
+                if os.path.basename(path) == "rehearsal.py" or os.path.basename(path) in ("merging.py", "pushing.py") and os.path.isfile(
                         os.path.join(os.path.dirname(path), "theloop.py")) or (
                         os.path.basename(path) == "back.py" and os.path.basename(os.path.dirname(path)) == "way-back"):
                     raise Refusal("OWNER_ONLY", "%s is the owner's alone (%s); lane missed: none" % (
-                        path, "the merge, which the kit makes itself" if path.endswith("merging.py") else "the rehearsal" if path.endswith("rehearsal.py") else
+                        path, "the merge, which the kit makes itself" if path.endswith("merging.py") else "the push, which the kit makes itself" if path.endswith("pushing.py") else "the rehearsal" if path.endswith("rehearsal.py") else
                         "the way back from an install, which takes letters and pages with it"))
 
     def judge_halt_text(self, command, scan=None):

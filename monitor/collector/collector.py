@@ -1522,6 +1522,7 @@ def efficiency_of(config, vault_dir, history, app):
         export_dir=config.at_root(os.path.join(config.layout["tools_dir"], "monitor", "export")),
         capacity=config.at_root(os.path.join(config.layout["tools_dir"], "floor", "capacity.jsonl")),
         rulings=config.at_root(os.path.join(config.layout["tools_dir"], "floor", "rulings.jsonl")),      # v22.2 (K5)
+        merged=config.at_root(os.path.join(config.layout["tools_dir"], "merging", "figures.jsonl")),      # v2.0.0 (part 3, K4)
         checks=checks,
         wait=kept.REQUEST_WAIT)                                                          # v21 (K8)
 

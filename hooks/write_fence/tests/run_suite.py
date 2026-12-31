@@ -479,6 +479,8 @@ def rulings_48_owner_only():
         "factory versions back",                # v2.0.0, part 2: wherever the text has it, as the machine's settings do
         "factory versions",
         "python3 -X dev %s/bin/factory versions back" % os.path.dirname(KIT_HOOKS),
+        "factory push key --expires never",     # v2.0.0, part 3
+        "sudo -n /usr/local/sbin/fleet-push-toyworks store",
     ]
     for agent in AGENTS:
         for cmd in run:
@@ -486,6 +488,7 @@ def rulings_48_owner_only():
     B("rulings 48: a back.py of another folder is not the way back", "builders",
       "python3 %s/tools/back.py" % P(AGENTS["builders"]), 0)
     B("v2.0.0: reading what the command does passes", "millwright", "timeout 20 cat %s/bin/versions.py" % os.path.dirname(KIT_HOOKS), 0)
+    B("v2.0.0: reading what the push helper does passes", "millwright", "timeout 20 cat %s/bin/fleet-push" % os.path.dirname(KIT_HOOKS), 0)
     B("rulings 48: grep for the word passes", "builders", "grep -rn rehearsal %s" % P(AGENTS["builders"]), 0)
     B("rulings 48: reading the way back passes", "millwright", "cat %s" % P("way-back/back.py"), 0)
     B("rulings 48: reading the rehearsal passes", "millwright", "sed -n 1,20p %s/bin/rehearsal.py" % P(AGENTS["millwright"]), 0)
@@ -2347,6 +2350,7 @@ def v2_0_0_copies():
     touch("kit/bin/theloop.py")
     for cmd in ("python3 %s work clocks", "%s work clocks", "FACTORY_TOML=/tmp/x.toml python3 -B %s work clocks"):
         B(n + "nor makes the kit's merge", "builders", cmd % P("kit/bin/merging.py"), 2, "OWNER_ONLY", **kw)
+    B(n + "nor its push", "builders", "python3 %s work" % P("kit/bin/pushing.py"), 2, "OWNER_ONLY", **kw)
     B(n + "it reads that", "builders", "sed -n 1,20p %s" % P("kit/bin/merging.py"), 0, **kw)
     B(n + "nor from elsewhere", "builders", "git -C %s push origin main" % P("builders/clocks"), 2, "COPIES", **kw)
     B(n + "nor where it cannot be told", "builders", "git -C $D push origin main", 2, "UNRESOLVED", **kw)
@@ -3441,7 +3445,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker, v2_0_0_copies, v2_0_0_desk)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3914
+CHECKS = 3936
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 
