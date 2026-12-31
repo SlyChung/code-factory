@@ -199,7 +199,7 @@ The old trades each followed one recipe, whatever the job was: scout, test-maker
 - **Its page is 897 words, from 1,495, with five rules.** `docs/build/v2.0.0/ROOM-RULES.md` lists every rule of the old page and where it
   is now, or why it is gone.
 - **A room writes no code itself, and the write fence holds it:** in an order's copy its own session writes the pending list and nothing
-  else by hand; git and `factory table install` still work. A subagent is held to one order and one stage of it, so in an order of two
+  else by hand; git and `factory table install` still work. A list that the option `pending_requirements` moved is a subagent's to write. A subagent is held to one order and one stage of it, so in an order of two
   phases whoever wrote the tests is refused the code. **The fence reads a tool's path and a command's text, not what a script does.** In a
   space with `own_copies` off, the page alone has the rule.
 
@@ -209,8 +209,9 @@ The old trades each followed one recipe, whatever the job was: scout, test-maker
   and the traps known there (`factory board add order --traps`). Its text and traps are 120 words at most, requirements apart.
 - **An order whose text or trap names a function or a line is refused, and so is a text that names a file.** The refusal says which word and
   why. A trap may name a file. The words of the requirements it covers pass, whatever they quote.
-- **A function is known by its form** (`parse(x)`, "the function parse_row") **or by the space's code,** where a word written as code is what
-  a function or class there is called. A function named as an ordinary word is not seen, nor a method its language writes with no keyword.
+- **A function is known by its form** (`tick()`, "the function parse_row") **or by the space's code,** where a word written as code is what
+  a function there is called. It is a rule for a planner who means to keep it: a function named as an ordinary word is not seen, nor one its
+  language writes with no keyword, nor a line under 10, as a receipt and an address have lines too.
 
 **Defaults one edit can undo**
 

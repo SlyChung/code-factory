@@ -31,12 +31,12 @@ class WhatItMaySay(unittest.TestCase):
         for text in ("The fault is at line 40.", "Look at lines 12 to 30", "See clock.py:88", "It is at L120", "as in the page#L9 says"):
             self.no("names a line", text)
             self.no("a trap names a line", "", text)
-        self.no("names a line (line 40)", "See line 3 and line 40", quoted=["the text on line 3 is kept"])
-        self.yes("The tax on Line 3 is rounded", quoted=["The bill's line 3 shows the tax"])
-        self.no("names a line (line 4)", "See line 4", quoted=["the text on line 40 is kept"])
+        self.no("names a line (line 40)", "See line 30 and line 40", quoted=["the text on line 30 is kept"])
+        self.yes("The tax on Line 13 is rounded", quoted=["The bill's line 13 shows the tax"])
+        self.no("names a line (line 40)", "See line 40", quoted=["the text on line 400 is kept"])
 
     def test_a_function(self):
-        for text in ("Change parse_row() to skip blanks", "parse(x) drops the zero", "Store.load(path) reads twice", "the function parse_row is wrong",
+        for text in ("Change parse_row() to skip blanks", "tick() drops the zero", "Store.load(path) reads twice", "the function parse_row is wrong",
                      "The `tick` method loses a second", "class ClockStore keeps it"):
             self.no("names a function", text)
             self.no("a trap names a function", "", text)
@@ -53,13 +53,16 @@ class WhatItMaySay(unittest.TestCase):
                      "Method: none. The function of the bell is to ring.", "`board.order_words` is 60 there.",
                      "A sign-in by the OpenID method works", "Every class e.g. small is counted", "The page is served over HTTP(S) only",
                      "The JavaScript function is gone", "Address line 2 is optional", "The bill's line 3 shows the tax", "The amount is stored as NUMERIC(12,2)",
-                     "It answers in p(95) under 2 s", "It lands on www.shop.rs", "The docs are at docs.example.md", "customer(s) and child(ren) are counted", "The chart is drawn by Chart.js as before"):
+                     "It answers in p(95) under 2 s", "It lands on www.shop.rs", "The docs are at docs.example.md", "customer(s) and child(ren) are counted", "The chart is drawn by Chart.js as before",
+                     "The payment method PayPal is offered beside cards", "The HTTP method `DELETE` is refused with a 405", "The `DELETE` method too",
+                     "The page answers at shop.example.com:8443 only", "The total is printed on line 3 of the receipt", "Line 2 of the address is optional",
+                     "The Weight(kg) column is kept", "The Discount(%) of an order is shown, Time(UTC) too"):
             self.yes(text)
 
     def test_what_a_requirement_quotes_passes(self):
-        said = "`parse_row()` in src/clock.py returns every column, line 3 too."
+        said = "`parse_row()` in src/clock.py returns every column, line 33 too."
         self.no("names a", "parse_row() in src/clock.py is asked for by name")
-        self.yes("It is asked for by name: parse_row() in src/clock.py, line 3 too.", quoted=[said])
+        self.yes("It is asked for by name: parse_row() in src/clock.py, line 33 too.", quoted=[said])
         self.no("names a function (load_row)", "parse_row() and load_row() alike", quoted=[said])
         self.yes("clock.py is asked for by name", quoted=[said])
         self.no("names a file (lock.py)", "lock.py is not", quoted=[said])
@@ -74,7 +77,7 @@ class WhatItMaySay(unittest.TestCase):
     def test_a_chore_of_the_owner_s_says_what_he_runs(self):
         self.yes("He runs deploy.sh in the shop's folder.", his=True)
         self.yes("He runs: psql shop -c \"select count(*) from sales\"", his=True)
-        self.no("names a line", "He runs line 4 of it", his=True)
+        self.no("names a line", "He runs line 40 of it", his=True)
         self.no("a trap names a function", "He runs deploy.sh.", "rebuild_all() empties it", his=True)
 
     def test_a_name_the_space_s_code_defines(self):
@@ -87,9 +90,9 @@ class WhatItMaySay(unittest.TestCase):
             git("add", "clock.py")
             git("commit", "-qm", "one")
             self.no("names a function (keep_hour)", "The value of keep_hour is off by one", folder=d)
-            self.no("names a function (tick)", "The value of `tick` is off", folder=d)
+            self.no("names a function (tick)", "The `tick` method is off", folder=d)
             self.yes("The day_rate column is off by one, and a tick is lost", folder=d)
-            for path, code, name in (("a.js", "const parse_row = (x) => x\n", "parse_row"), ("c.go", "func (s *T) KeepHour() int {\n", "KeepHour"), ("d.kt", "fun keepDay(x: Int) = x\n", "keepDay"),
+            for path, code, name in (("a.js", "const parse_row = (x) => x\n", "parse_row"), ("c.go", "func (s *T) keepHour() int {\n", "keepHour"), ("d.kt", "fun keepDay(x: Int) = x\n", "keepDay"),
                                      ("f.js", "exports.one = async word_of => 1\nlet keepWeek = function () {}\n", "keepWeek"),
                                      ("g.py", "SQL = \"insert into daily_sales(day) values (1)\"\nshop_rate = 3\n", None),
                                      ("h.md", "call old_name(x) for it\n", None)):
@@ -100,12 +103,12 @@ class WhatItMaySay(unittest.TestCase):
                 if name:
                     self.no("names a function (%s)" % name, "Change `%s` to skip blanks" % name, folder=d)
             with open(os.path.join(d, "i.js"), "w") as h:
-                h.write("function strike(n) {\n    res.status(200).json({\n    })\n    if open(n) {\n    }\n}\npay = PostgreSQL(1)\nfunction json(x) {\n}\n"
+                h.write("function strike(n) {\n    res.status(200).json({\n    })\n    if open(n) {\n    }\n}\npay = PostgreSQL(1)\nfunction json(x) {\n}\nclass PayPal {\n}\ndef status(self):\n"
                         "q = 'insert into shop.month_sales(day) values (1)'\n")
             git("add", "i.js")
             git("commit", "-qm", "i")
             for text in ("The `status` column is kept", "An order's `open` state survives a restart", "It is at www.example.com, status.open too",
-                         "It is kept in PostgreSQL as before", "The month_sales table is kept"):
+                         "It is kept in PostgreSQL as before", "The month_sales table is kept", "A refund goes back by PayPal within a day"):
                 self.yes(text, folder=d)
             self.yes("The hour is kept.", "store.json is read by the shelf too", folder=d)
             self.no("names a function (Clock.strike)", "Clock.strike drops a second", folder=d)
