@@ -571,6 +571,13 @@ K3 and K4, places:
   started: several asked for in one message may then pass it by a few.
 - **A `/clear` ends no background subagent:** Claude Code lets them run on, so they keep their places until they end or fall silent.
 
+K5, how many places:
+
+- **The replay is of an invented week,** made hour by hour with the shapes a real one has: no real factory's figures belong in this repository.
+- **A place's cost takes seven days of the factory's own record,** five points of the week used in them, and is read over the newest 48 place-hours.
+- **An estimate moves by one each 10 minutes,** up behind the pace line and down when not; with the pace off, an even week is its line.
+- **A silent ledger, or a week's meter an hour old, keeps the number as it is** rather than fall to the baselines.
+
 ## Closed
 
 - **Q41 · A `factory down` during a long start** (raised by the reviews of v21.9 → closed v21.10, 2026-12-26): built, in a

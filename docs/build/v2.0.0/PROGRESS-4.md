@@ -109,3 +109,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the thirty-fifth review of K3 and K4: one finding, fixed, its test failing first: PermissionDenied stood in the two settings twice, and
   JSON keeps the last, so the record of what is denied had gone. Count 84.
 - 2027-01-01, the thirty-sixth review of K3 and K4: nothing found. K3 and K4 are ready; the full run on this commit is in the pull request.
+- 2026-12-31, K5, the supply: `bin/supply.py`, `places.move_minutes`; `board.place_step` and `board.shortfall_minutes` gone. The replay of an invented
+  week: the old rule moved 121 times, by up to 4, used 54 points and left 402 orders undone; by the cost 35 moves of one, 67 points, 87 undone.
