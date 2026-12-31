@@ -552,6 +552,30 @@ class TheLine(Factory):
         os.remove(count.state_path(self.config))
         self.assertEqual(look(now + 19130, now + 19140), [], "read back from the log: it has ended")
 
+    # the sixteenth review
+
+    def test_an_owner_told_of_a_place_has_it_before_another_owner(self):
+        self.watcher(2, ranks={"wo2": [0, 1, -5], "wo3": [0, 1, -40]})
+        self.start("builders", "a1", "wo1")
+        self.start("builders", "a2", "wo4")
+        self.ask("weavers", "wo2")
+        self.stop("builders", "a1")
+        self.tell("weavers", "wo2")
+        self.assertIn("kept for wo2", self.ask("dyers", "wo3"))
+        self.assertIsNone(self.ask("weavers", "wo2"))
+
+    def test_one_that_starts_as_another_type_has_the_place_asked_for(self):
+        self.watcher(3)
+        self.assertIsNone(self.hook("builders", "PreToolUse", tool_name="Agent", tool_use_id="c1", tool_input={"description": "wo7"}))
+        self.hook("builders", "SubagentStart", agent_id="f1", agent_type="fork")
+        self.assertEqual([(r["agent"], r["order"]) for r in count.read(self.config)["running"]], [("f1", "wo7")])
+        for call, order in (("c2", "wo8"), ("c3", "wo9")):
+            self.assertIsNone(self.hook("builders", "PreToolUse", tool_name="Agent", tool_use_id=call, tool_input={"description": order}))
+        with open(os.path.join(self.files(), "agent-f3.meta.json"), "w") as h:
+            json.dump({"agentType": "fork", "toolUseId": "c3"}, h)
+        self.hook("builders", "SubagentStart", agent_id="f3", agent_type="fork")
+        self.assertEqual([(r["agent"], r["order"]) for r in count.read(self.config)["running"]], [("f1", "wo7"), (None, "wo8"), ("f3", "wo9")])
+
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
         self.watcher(4)

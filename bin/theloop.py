@@ -1116,6 +1116,22 @@ def took(check, lane):
         check.get("ctx") is None or (lane.get("context_tokens") or 0) < check["ctx"] * CLEAR_TOOK)
 
 
+def in_line(config):
+    """v2.0.0 (part 4, K3): {agent: what each of its subagents in line for a place is for}: told when one is free (place_tells)."""
+    import places
+    import seats
+    out = {}
+    for c in seats.waiting(config) if places.enabled(config) else ():
+        out.setdefault(c["stem"], []).append(c.get("order"))
+    return out
+
+
+def not_in_line(config, picked, stem, line):
+    """The orders of an agent's picked that wait for no place: the others are not to be tried again before the kit tells it."""
+    import seats
+    return seats.count.not_in_line(picked, line[stem], config.agents[stem]["type"] == "inspector") if stem in line else picked
+
+
 def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, typed_now, now):
     """V20, the halt (H4): after a resume, each list-working agent with an order picked whose turn is over is told once
     to go on with it, in turn (launcher.stagger_seconds between two tells, as factory up starts sessions), before the
@@ -1134,11 +1150,12 @@ def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, type
     if gate_shut():
         return [("*", "not told to go on after the resume at %s: the usage gate is shut" % resumed)]
     nudged = state.setdefault("nudged", {})
-    out, first, owed = [], True, []
+    out, first, owed, line = [], True, [], in_line(config)
     for stem, a in sorted(config.agents.items()):
         if a["type"] not in LIST_TYPES or stem in skip or (only is not None and stem not in only):
             continue
         picked = sorted((o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"), key=naming.sort_key)
+        picked = not_in_line(config, picked, stem, line)
         if not picked:
             continue
         oid, lane = picked[0], lanes.get(stem) or {}
@@ -1388,11 +1405,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
     reset = state.setdefault("stopped_reset", {})     # v20.4 (K5): when the loop last saw it busy, or typed into it
     down = state.setdefault("down", {})
     nudged = state.setdefault("nudged", {})
-    import places
-    import seats
-    in_line = {}                                  # v2.0.0 (part 4, K3): what each waits for a place for: told when one is free (place_tells)
-    for c in seats.waiting(config) if places.enabled(config) else ():
-        in_line.setdefault(c["stem"], []).append(c.get("order"))
+    line = in_line(config)
     found = {}
     out = []
     for stem, a in sorted(config.agents.items()):
@@ -1417,9 +1430,9 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
                 down.pop(stem, None)
             continue
         down.pop(stem, None)
-        if stem in in_line:                       # another order of its, with none in line, is asked for its ending as ever
-            picked = busy = seats.count.not_in_line(picked, in_line[stem], a["type"] == "inspector")
-        if lane.get("state") != "idle" or lane.get("subs_running") or stem in cleared_now or stem in in_line and not picked:
+        if stem in line:                          # another order of its, with none in line, is asked for its ending as ever
+            picked = busy = not_in_line(config, picked, stem, line)
+        if lane.get("state") != "idle" or lane.get("subs_running") or stem in cleared_now or stem in line and not picked:
             stopped.pop(stem, None)
             reset[stem] = now                     # v20.4 (K5): its count starts again after this pass, not before
             continue

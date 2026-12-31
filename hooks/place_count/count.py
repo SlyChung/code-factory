@@ -280,6 +280,15 @@ def started_as(e, known):
     return None
 
 
+def called_by(folder, agent):
+    """The call that started a subagent, by Claude Code's own file of it, or None."""
+    try:
+        with open(os.path.join(folder or "", "agent-%s.meta.json" % agent), encoding="utf-8") as h:
+            return json.load(h).get("toolUseId")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def came_late(config, r, running):
     """One that started when its place had been given back (a permission asked for, say), or was let start while the count could not be read:
     its order and its parent, by the call that Claude Code's own file names and that the log has, or by the parent that file names. -> its
@@ -428,7 +437,7 @@ def worth(claim, st):
 
 
 def in_line(waiting, running, config, st):
-    """The claims as they stand in line: [((0 an owner's, 1 a borrower's told of a place, 2 a borrower's, *worth), claim)], the first one
+    """The claims as they stand in line: [((-1 an owner's told of a place, 0 an owner's, 1 a borrower's told of a place, 2 a borrower's, *worth), claim)], the first one
     first, and as often as the starts it stands for. An agent is an owner for as many of them as its baseline has room for, and a borrower for the
     rest."""
     out = []
@@ -436,7 +445,7 @@ def in_line(waiting, running, config, st):
         left = config.baseline(stem) - load(running, stem)
         mine = sorted((c for c in waiting if c["stem"] == stem), key=lambda c: worth(c, st))
         starts = [(c, n) for c in mine for n in range(c.get("n") or 1)]
-        out += [((0 if i < left else 1 if c.get("told") and not n else 2,) + worth(c, st), c) for i, (c, n) in enumerate(starts)]
+        out += [((-(bool(c.get("told")) and not n) if i < left else 1 if c.get("told") and not n else 2,) + worth(c, st), c) for i, (c, n) in enumerate(starts)]
     return sorted(out, key=lambda x: x[0])
 
 
@@ -489,7 +498,7 @@ def may_start(config, state, stem, new, st):
     if free < more:
         return "%d run and the factory has %d" % (all_, st["places"]), True
     claim, told = claim_of(state, stem, new)
-    me = (0 if mine < base else 1 if told else 2,) + worth(dict(new, since=claim["since"] if claim else new["since"]), st)
+    me = (-told if mine < base else 1 if told else 2,) + worth(dict(new, since=claim["since"] if claim else new["since"]), st)
     ahead = [c for k, c in in_line(state["waiting"], running, config, st) if c["stem"] != stem and k < me and keeps(c, config, new["since"])]
     if free - len(ahead) < more:
         return "the one free is kept for %s, which waited first" % (ahead[0].get("order") or ahead[0]["stem"]), True
@@ -712,8 +721,10 @@ def follow(config, stem, payload, now):
             mine = [r for r in state["running"] if r["stem"] == stem and r.get("session") == session and not r.get("agent")]
             kind = str(payload.get("agent_type") or "")
             before = next((e for e in reversed(state["ended"]) if (e["stem"], e.get("agent")) == (stem, agent)), None)
-            taken = next((r for r in mine if r.get("again") == agent), None) or before is None and next(
-                (r for r in mine if r["type"] == kind and not r.get("again")), None)
+            asked = [r for r in mine if not r.get("again")] if before is None else []
+            call = called_by(entry(payload, stem, now, [])["folder"], agent) if asked else None      # else by the type; a call may name another than starts
+            taken = next((r for r in mine if r.get("again") == agent), None) or next((r for r in asked if r["id"] == call), None) or next(
+                (r for r in asked if r["type"] == kind), None) or (asked[0] if len(asked) == 1 else None)
             if not taken:                         # nobody asked (Claude Code goes on with one whose own run ended): it is counted all the same
                 taken = dict(entry(payload, stem, now, state["running"], before), id="start-%s" % agent, type=kind, parent=(before or {}).get("parent"))
                 state["running"].append(taken)

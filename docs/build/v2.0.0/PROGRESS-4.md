@@ -61,3 +61,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   can be written; one freed as silent is looked for until it ends, and its end is on the log.
 - 2026-12-31, the fifteenth review of K3 and K4: one finding, fixed, its test failing first: a room keeps an unused place of its own only for the
   orders its picks would allow.
+- 2026-12-31, the sixteenth review of K3 and K4: three findings, all fixed, three tests failing first: an owner told of a place has it before
+  another owner; a subagent that starts as another type than asked for has the place asked for; after a halt a room in line is not told to go on.

@@ -228,6 +228,19 @@ class TheTell(Seats):
             self.turn(NOW + n * MIN)
         self.assertEqual(len(stopped()), 1)
 
+    def test_after_a_halt_a_room_in_line_is_not_told_to_go_on(self):
+        """The sixteenth review: told to, it asked again and stood in line for two."""
+        import theloop
+        lanes = {"builders": {"state": "idle", "context_tokens": None, "last_call": NOW, "subs_running": 0}}
+        for waits, told in ((True, 0), (False, 1)):
+            sent = []
+            self.change(lambda s: s.update(waiting=[]))
+            self.line("builders", self.wo, NOW) if waits else None
+            with mock.patch.object(theloop.halt, "last_resumed", lambda c: "2026-12-17T01:00:00+00:00"):
+                theloop.resume_tells(self.config(), self.board.load(self.vault), {}, lanes, lambda s: True, lambda: False,
+                                     lambda s, k: sent.append(s) or ("submitted", ""), set(), set(), NOW)
+            self.assertEqual(sent.count("builders"), told)
+
     def test_a_room_in_line_for_one_order_is_told_of_the_other_it_left_unfiled(self):
         two = self.order("delta")
         self.places_now(12)
