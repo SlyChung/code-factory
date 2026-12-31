@@ -191,6 +191,47 @@ class TheLine(Factory):
         got = count.read(self.config)["waiting"]
         self.assertEqual([(c["stem"], "told" in c) for c in got], [("weavers", True), ("dyers", False)])
 
+    # the third review
+
+    def test_a_name_is_the_agent_s_own_and_one_that_runs_is_written_to(self):
+        self.watcher(9)
+        for stem, agent in (("weavers", "b1"), ("builders", "a1"), ("builders", "a2")):
+            self.start(stem, agent)
+        self.stop("weavers", "b1")
+        self.stop("builders", "a1")
+        state = count.read(self.config)
+        for e in state["ended"] + state["running"]:
+            e["name"] = "tests"
+        count.write(self.config, state)
+        self.watcher(1)
+        send = lambda stem: self.hook(stem, "PreToolUse", tool_name="SendMessage", tool_use_id="m1", tool_input={"to": "tests", "message": "go on"})  # noqa: E731
+        self.assertIsNone(send("builders"), "a2 runs, so nothing starts")
+        self.assertEqual(self.running(), 1)
+        self.assertIsNone(send("dyers"), "none of its own has that name")
+        self.assertIn("REFUSED", send("weavers"))
+
+    def test_two_of_an_owner_s_starts_are_kept_a_place_each(self):
+        self.settle(agents="places = 2")
+        self.watcher(3)
+        for n in range(3):
+            self.start("weavers", "b%d" % n, "wo7")
+        self.ask("builders", "wo1")
+        self.ask("builders", "wo1")
+        self.stop("weavers", "b0")
+        self.stop("weavers", "b1")
+        self.assertIn("kept for wo1", self.ask("weavers", "wo8"))
+        self.start("builders", "a1", "wo1")
+        self.start("builders", "a2", "wo1")
+
+    def test_a_second_session_of_the_agent_s_ends_no_wait_of_the_first(self):
+        self.watcher(1)
+        self.start("weavers", "b1", "wo9")
+        self.ask("builders", "wo2")
+        self.hook("builders", "SessionEnd", session_id="another")
+        self.assertEqual(self.waits(), [("builders", "wo2")])
+        self.hook("builders", "SessionEnd")
+        self.assertEqual(self.waits(), [])
+
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
         self.watcher(4)

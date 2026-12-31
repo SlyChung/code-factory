@@ -23,3 +23,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, the second review of K3 and K4: 15 findings, all fixed, 21 tests failing first. The count's own tests were in no suite; a room in
   line may end its turn; a place told of is kept from a newcomer; who waits is on the log; the hook's settings refuse where it cannot run. A
   hold starts no subagent but a parent's first helper (OPEN.md, Q47). The simulated day counts no places, as its agents start no subagent.
+- 2026-12-31, the third review of K3 and K4: six findings, all fixed, seven tests failing first: a subagent's name is its agent's own, two refused
+  starts are kept two places, a second session ends no wait of the first, no order past a room's own while the count cannot be read.

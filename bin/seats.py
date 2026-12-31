@@ -96,7 +96,8 @@ def in_front(config, now=None):
     except (count.Unreadable, OSError):
         return []
     free = st["places"] - count.load(state["running"])
-    return [c for _, c in count.in_line(state["waiting"], state["running"], config, st) if count.keeps(c, config, now)][:max(0, free)]
+    line = [c for _, c in count.in_line(state["waiting"], state["running"], config, st) if count.keeps(c, config, now)][:max(0, free)]
+    return [c for i, c in enumerate(line) if not any(c is b for b in line[:i])]
 
 
 def said(config, claim, now, told=True):

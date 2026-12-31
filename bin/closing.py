@@ -426,7 +426,7 @@ def refusal(config, rec, stem, o, now=None):
 def demand(config, rec):
     """K2: the places past the baselines that must-finish work could fill now, or None when no open phase has lists (nothing caps them): for
     each room its goal work ready, one to a repository, beside all it has in hand (a punch-list order in work keeps its place) and the
-    subagents refused for want of a place, less its baseline; and the items of a phase check still to run."""
+    subagents refused for want of a place, less its baseline; the reports to rule; and the items of a phase check still to run."""
     st = of(rec)
     if not any(is_live(st.phases[n]) for n in st.on) and not any(st.left_over(t) and not st.done(t) for t in rec.tasks):
         return None
@@ -450,7 +450,8 @@ def demand(config, rec):
         c = st.phases[n].get("check") or {}
         if is_live(st.phases[n]) and c.get("state") == "open":
             checks += max(0, len(next_items(c)) - own)
-    return total + max([checks] + [sum(seats.count.load(runs, s) + refused(s) for s in eyes) - own] * counted)
+    reports = sum(1 for o in places.to_rule(rec) if not tier(rec, o))
+    return total + max([checks] + [max(reports, sum(seats.count.load(runs, s) + refused(s) for s in eyes)) - own] * counted)
 
 
 # ---------------------------------------------------------------- setting the lists (K1)

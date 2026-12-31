@@ -42,7 +42,7 @@ UNSTARTED_SECONDS = 60        # a place taken for a start that never came (anoth
 BACK_SECONDS = 2 * 86400      # how far back the log is read for the state
 STALE = 600                   # as places.STATE_STALE: the watcher's figure older than this is none
 ENDED_KEPT = 200              # the ended subagents remembered, for a message that starts one again
-REMEMBERED = ("agent", "name", "order", "type")
+REMEMBERED = ("stem", "agent", "name", "order", "type")
 CLAIM_MOST = 4                # the starts one claim stands for: an agent that asks again and again is not in line for more
 ORDER = re.compile(r"\bwo\d+\b")
 
@@ -293,12 +293,14 @@ def worth(claim, st):
 
 def in_line(waiting, running, config, st):
     """The claims as they stand in line: [((0 an owner's, 1 a borrower's told of a place, 2 a borrower's, *worth), claim)], the first one
-    first. An agent is an owner for as many of its claims as its baseline has room for, and a borrower for the rest."""
+    first, and as often as the starts it stands for. An agent is an owner for as many of them as its baseline has room for, and a borrower for the
+    rest."""
     out = []
     for stem in sorted({c["stem"] for c in waiting}):
         left = config.baseline(stem) - load(running, stem)
         mine = sorted((c for c in waiting if c["stem"] == stem), key=lambda c: worth(c, st))
-        out += [((0 if i < left else 1 if c.get("told") else 2,) + worth(c, st), c) for i, c in enumerate(mine)]
+        starts = [(c, n) for c in mine for n in range(c.get("n") or 1)]
+        out += [((0 if i < left else 1 if c.get("told") and not n else 2,) + worth(c, st), c) for i, (c, n) in enumerate(starts)]
     return sorted(out, key=lambda x: x[0])
 
 
@@ -331,11 +333,12 @@ def may_start(config, state, stem, new, st):
 
 
 def ended_in(where, to):
-    """Whether `to`, an ID or a name, is a subagent of this session that Claude Code has marked finished."""
+    """Whether `to`, an ID or a name, is a subagent of this session that Claude Code has marked finished, and none that runs."""
     try:
         names = [n for n in os.listdir(where) if n.startswith("agent-") and n.endswith(".meta.json")]
     except FileNotFoundError:
         return False
+    found = []
     for name in names:
         try:
             with open(os.path.join(where, name), encoding="utf-8") as h:
@@ -343,8 +346,8 @@ def ended_in(where, to):
         except (OSError, ValueError):
             got = {}
         if to and to in (name[len("agent-"):-len(".meta.json")], got.get("name")):
-            return got.get("finished") is True
-    return False
+            found.append(got.get("finished") is True)
+    return bool(found) and all(found)
 
 
 def from_folder(where):
@@ -405,10 +408,11 @@ def ask(config, stem, payload, now):
             state = read(config)
             events = sweep(config, state, now)
             again = str((payload.get("tool_input") or {}).get("to") or "") if payload.get("tool_name") == "SendMessage" else None
-            before = next((e for e in reversed(state["ended"]) if again and again in (e["agent"], e.get("name"))), None)
-            again = before["agent"] if before else again          # it is told by its ID or its name
-            if again is not None and (before is None or any(r.get("agent") == again for r in state["running"])):
+            called = lambda e: bool(again) and e["stem"] == stem and again in (e.get("agent"), e.get("name"))      # noqa: E731  (its ID or its name)
+            before = next((e for e in reversed(state["ended"]) if called(e)), None)
+            if again is not None and (before is None or any(called(r) for r in state["running"])):
                 return None                       # a letter to a session, or to a subagent that runs: no start
+            again = before["agent"] if before else None
             new = entry(payload, stem, now, state["running"], before)
             if again is not None:
                 new["id"] = "again-%s-%f" % (again, now)
@@ -476,12 +480,14 @@ def follow(config, stem, payload, now):
             events += [_end(state, r, None, now) for r in state["running"] if r.get("agent") == agent]
         elif event in ("SessionStart", "SessionEnd"):
             here = session_process()
-            for r in list(state["running"]):
+
+            def over(r):                          # another session of the agent's, open beside it, ends nothing of this one's
                 other = r.get("session") != session and (here is None or r.get("process") in (None, here))
-                if r["stem"] == stem and (r.get("session") == session if event == "SessionEnd" else other):
+                return r["stem"] == stem and (r.get("session") == session if event == "SessionEnd" else other)
+            for r in list(state["running"]):
+                if over(r):
                     events.append(_end(state, r, "its session ended", now))
-            if payload.get("source") != "compact":
-                state["waiting"] = [c for c in state["waiting"] if c["stem"] != stem]
+            state["waiting"] = [c for c in state["waiting"] if not over(c)]
         write(config, state, events + sweep(config, state, now), now)
 
 

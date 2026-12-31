@@ -699,6 +699,8 @@ def refusal(config, rec, stem, oid, places=None, now=None, aside=None):
         return None
     if places is None and not lends(config, now):
         return "no place is lent while the watcher does not turn: %s has %d of its own" % (stem, config.baseline(stem))
+    if read_state(config).get("uncounted"):       # v2.0.0 (part 4, K3): its own and no more, as the hook lets start
+        return "no place is lent while the running subagents cannot be counted: %s has %d of its own" % (stem, config.baseline(stem))
     aside = set_aside(config) if aside is None else aside
     sh = share(config, rec, places, now, aside)
     free = sh["free"]

@@ -271,6 +271,27 @@ class ThePick(Seats):
         self.end("b1")
         self.assertEqual(self.share(12)["wants"]["smiths"], 1, "a picked order with nothing running has its one already")
 
+    def test_with_the_count_unreadable_no_order_is_given_past_a_room_s_own(self):
+        """The third review: it was picked, and its subagent refused with nobody to tell it of a place."""
+        two = self.order("alpha", "builders")
+        self.places_now(12)
+        self.pick(self.wo)
+        self.assertIsNone(self.refusal(two, 12))
+        st = self.places.read_state(self.config())
+        self.places._write_state(self.config(), dict(st, uncounted="it is broken"))
+        for places in (12, None):
+            self.assertIn("cannot be counted", self.refusal(two, places))
+
+    def test_must_finish_reports_ask_for_a_place_each(self):
+        import closing
+        rec = self.board.load(self.vault)
+        live = mock.patch.multiple(closing, is_live=lambda p: True, waits=lambda *_: False, tier=lambda rec, o: o["tier"], of=lambda rec: mock.Mock(
+            on=["1"], phases={"1": {}}, left_over=lambda t: False))
+        with live, mock.patch.object(self.places, "pickable", return_value=[]):
+            before = closing.demand(self.config(), rec)
+            with mock.patch.object(self.places, "to_rule", return_value=[{"tier": 0}] * 4 + [{"tier": 1}] * 3):
+                self.assertEqual(closing.demand(self.config(), rec), before + 2, "four, on the inspection's two")
+
     def test_a_step_that_fails_forgets_a_hold_that_lifted(self):
         self.places_now(9, holding=True)
         with mock.patch("fleetwatch.pace_holds", return_value=False):

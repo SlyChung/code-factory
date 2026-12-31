@@ -214,8 +214,7 @@ class Export(unittest.TestCase):
 
     def test_a_day_s_floor_files_are_written_again_once_the_watcher_has_turned_after_it(self):
         import efficiency_source
-        for path in (self.capacity, os.path.join(self.d, "floor", "place-events.jsonl")):
-            write(path, [])
+        write(self.capacity, [])                             # v2.0.0: no halt yet, so no place-events.jsonl
         got = []
         old = base_export.write_csv
         self.addCleanup(lambda: setattr(base_export, "write_csv", old))
