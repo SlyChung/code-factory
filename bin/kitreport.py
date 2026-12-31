@@ -51,16 +51,16 @@ IPV6 = re.compile(r"(?<![\w:.])[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*")
 
 
 def own_libraries(config):
-    """The project's own libraries, built from a space and named as it likes: those in use."""
+    """The project's own libraries in use, built from a space and named as it likes, and those spaces, which the settings may name no more."""
     try:
         import versions
-        own = list(versions.in_use(config)["own"])
+        own = versions.in_use(config)["own"]
     except Exception:
         try:
-            own = list(versions.read_list(versions.list_path(config))["own"])
+            own = versions.read_list(versions.list_path(config))["own"]
         except Exception as problem:
             raise CannotTell("the project's list of versions cannot be read (%s)" % type(problem).__name__) from None
-    return own
+    return list(own) + [str(space) for space in own.values()]
 
 
 def on_the_board(config):
@@ -74,6 +74,7 @@ def on_the_board(config):
             change = item.get("change")
             for name in list(change["libraries"]) if change and change.get("space") else ():
                 yield name, "a library of the project's own"
+            yield (change or {}).get("space"), "a space's name"
             yield item.get("agent"), "an agent's name"
             yield os.path.basename(str(item.get("repo") or "")), "a repository's name"
             yield str((item.get("front") or {}).get("component") or "").strip("[]"), "a repository's name"
@@ -106,7 +107,7 @@ def names(config):
         if a["env"] not in ("", "-", "auto"):
             add(a["env"], "an environment of the project's own")
     for stem, a in config.retired.items():
-        for old in [stem] + list(a.get("aliases") or []):
+        for old in [stem, a.get("mailbox")] + list(a.get("aliases") or []):
             add(old, "an agent's name")
     add(config.naming["env_prefix"], "the project's name")
     add(config.launcher["session_prefix"], "the project's name")
@@ -183,7 +184,7 @@ def not_the_kits(lines, kit=KIT):
     """The lines, each line of a diff that the release's own file holds emptied, and the others without the diff's sign."""
     out, own, inside = [], (), False
     for ln in lines:
-        named = re.match(r"^--- a/(\S+)$", ln)
+        named = re.match(r"^--- a/(\S+)$", ln.split("\t")[0])         # diff -u puts the time after a tab
         if named:
             own = set(release_text(named.group(1), kit).split("\n"))
         section = re.match(r"^@@ [-+,\d ]+ @@ ?(.*)$", ln)

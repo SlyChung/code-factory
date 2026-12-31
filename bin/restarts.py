@@ -423,9 +423,12 @@ def go_on_prompt(config, stem):
     check = next((i for i in picked if rec.orders[i].get("kind") == "phase"), None)       # its own ending, as theloop.resume_tells has it
     rest = [i for i in picked if i != check]
     if check:
-        import theloop
-        return " ".join(["Your session was started again by the kit. " + theloop.CHECK_LINE % (check, check, check)] + (
-            [GO_ON % (", ".join(rest), rest[0])] if rest else []))
+        try:
+            import theloop
+            return " ".join(["Your session was started again by the kit. " + theloop.CHECK_LINE % (check, check, check)] + (
+                [GO_ON % (", ".join(rest), rest[0])] if rest else []))
+        except Exception as problem:              # it does not load: told as any order is, and started
+            print("the words for %s's phase check cannot be read: %s" % (stem, problem), file=sys.stderr)
     return GO_ON % (", ".join(picked), picked[0]) if picked else None
 
 

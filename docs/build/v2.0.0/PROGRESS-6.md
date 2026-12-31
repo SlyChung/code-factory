@@ -190,3 +190,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   report is refused for an agent's old names, and neither a `theloop.py` nor a `fleetfresh.py` that does not load keeps the factory or the monitor from being started again.
 - 2026-12-31 part 6, K1: the merge's seventeenth review, 3 findings, all fixed, each with its test: a report is read once more with its strings' escapes taken as spaces, it is
   refused for the agents and repositories that only the board or a frozen mailbox still names, and a host is harmless whole or not at all.
+- 2026-12-31 part 6, K1: the merge's eighteenth review, 4 findings, all fixed, each with its test: an inspector with a phase check comes up again though `bin/theloop.py` does not
+  load, a diff whose headers hold a time is judged as any other, and a report is refused for a retired agent's mailbox and for a space that only the versions still name.

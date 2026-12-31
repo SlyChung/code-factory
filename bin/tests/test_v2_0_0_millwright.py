@@ -709,6 +709,8 @@ class Asked(R.Base):
                 self.assertIsNone(restarts.go_on_prompt(self.config(), "wright"))
                 Rec.orders["wo8"]["kind"] = "phase"
                 self.assertIn("factory board check end wo8", restarts.go_on_prompt(self.config(), "readers"))
+                with mock.patch.dict(sys.modules, {"theloop": None}):          # a file that does not load keeps nobody down
+                    self.assertIn("wo8", restarts.go_on_prompt(self.config(), "readers"))
 
 
 class TheReport(R.Base):
@@ -724,7 +726,7 @@ class TheReport(R.Base):
         def config():
             c = R.Base.config(self)
             c.agents["builders"]["env"], c.launcher["session_prefix"], c.naming["env_prefix"] = "marshfen-gis", "brakk-", "store_"
-            c.agents["builders"]["aliases"], c.retired = ["peltfolk"], {"marrowmen": {"aliases": ["oldmarrow"]}}
+            c.agents["builders"]["aliases"], c.retired = ["peltfolk"], {"marrowmen": {"aliases": ["oldmarrow"], "mailbox": "hides_desk"}}
             return c
         self.config = config
         for said in ("the pelican's trade", "the floor pass fails on pelicandb", "for Quillon", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
@@ -741,7 +743,7 @@ class TheReport(R.Base):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
         for said in (r'x = "C:\\Users\\quill\\orders.csv"', r'x = "D:\\shops\\pelts\\orders.csv"', r"at d:\shops\pelts", r'"d:\\shops\\pelts"', r"\\nas01\pelts", r'"\\\\nas01\\pelts"',
-                     "the environment marshfen-gis was gone", "brakk_wright hangs", "mail to peltfolk is lost", "marrowmen", "oldmarrow has mail",
+                     "the environment marshfen-gis was gone", "brakk_wright hangs", "mail to peltfolk is lost", "marrowmen", "oldmarrow has mail", "to hides_desk",
                      r'+    text = "lost\n10.20.30.40 is down"', r'+    x = "at\n/%s/quill/pelts/orders.csv"' % "home", r'+    x = "to:\nmarrowmen: hello"', r'+    x = "\\tmarrowmen"',
                      "http://localhost.pelts.lan/x", "https://example.pelts-store.com/x", "at x@example.pelts-store.com"):
             with self.subTest(said=said):
@@ -778,7 +780,8 @@ class TheReport(R.Base):
             self.assertIn("a space's name", self.refusal(said) or "")
         import kitreport
         import versions
-        with mock.patch.object(versions, "in_use", lambda c: {"own": {"quillwort-gears": "store"}}):
+        with mock.patch.object(versions, "in_use", lambda c: {"own": {"quillwort-gears": "peltcore"}}):
+            self.assertIsNotNone(self.refusal("built from peltcore, which is no space of this factory"))
             self.assertIn("library", self.refusal("the change to quillwort-gears 0.3.0 waits") or "")
             self.assertIn("library", self.refusal("from quillwort.gears import x") or "")
         orders = os.path.join(self.config().vault_dir, "Board", "record", "orders")
@@ -792,9 +795,9 @@ class TheReport(R.Base):
         with open(os.path.join(tasks, "a.json"), "w") as h:
             json.dump({"front": {"component": "tannery-store"}}, h)
         with open(os.path.join(orders, "c.json"), "w") as h:
-            json.dump({"kind": "merge", "agent": "bristlers", "repo": "tannery-app"}, h)
+            json.dump({"kind": "merge", "agent": "bristlers", "repo": "tannery-app", "change": {"libraries": {}, "space": "brinevat"}}, h)
         os.makedirs(os.path.join(self.config().correspondence, self.config().layout["frozen"], "hoofmen"))
-        for said in ("it still shows bristlers", "from tannery-store", "in tannery_app", "mail of hoofmen"):
+        for said in ("it still shows bristlers", "from tannery-store", "in tannery_app", "mail of hoofmen", "from brinevat"):
             self.assertIn("name", self.refusal(said) or "", said)
         for more in ({}, {"side_effect": ValueError("damaged")}):
             with mock.patch.object(versions, "in_use", **more or {"wraps": versions.in_use}):
@@ -870,6 +873,7 @@ class TheReport(R.Base):
         text = "--- a/bin/toy.py\n+++ b/bin/toy.py\n@@ -1,2 +1,2 @@%s\n %s\n-%s\n+%s\n"
         own, not_own = "# seen at 10.2.3.4", "# ask at 10.2.3.5"
         self.assertIsNone(self.refusal(text % ("", own, own, "new")))
+        self.assertIsNone(self.refusal((text % ("", own, own, "new")).replace("toy.py\n", "toy.py\t2026-12-31 10:00:00\n")), "as diff -u writes it")
         self.assertIsNone(self.refusal(text % (" " + own, own, own, "new")))
         for n in range(4):
             words = [" " + own, own, own, "new"]
