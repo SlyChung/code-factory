@@ -8,6 +8,7 @@ import functools
 import os
 import shutil
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -247,18 +248,19 @@ class HalfWay(R.Base):
         self.assertNotIn("CLAUDECODE", began.call_args.kwargs["env"])
 
     def test_an_agent_with_no_environment_waits_for_it_with_its_session_open(self):
-        import fleetfresh
         import restarts
         config, ran = self.config(), []
         restarts.ask(config, "builders", "it hangs", by="wright")
         r = restarts.requests(config)[0]
         with mock.patch.object(restarts, "factory_up", lambda *a, **k: ran.append(a) or (0, "")), mock.patch.object(
-                fleetfresh, "no_environment", lambda *a: fleetfresh.BUILDS):
+                restarts, "no_environment", lambda *a: restarts.BUILDS):
             self.assertIn("waits: its environment is being built", restarts.do(config, r)[0])
             self.assertEqual((restarts.requests(config)[0]["state"], ran), ("asked", []))
-            self.assertEqual(restarts.start_agent(config, "builders", ""), fleetfresh.BUILDS)
+            now = time.time()
+            self.assertEqual((restarts.pending(config, now + 60), restarts.pending(config, now + restarts.LOOK_AGAIN + 9)), ([], ["restarts"]))
+            self.assertEqual(restarts.start_agent(config, "builders", ""), restarts.BUILDS)
         with mock.patch.object(restarts, "factory_up", lambda *a, **k: ran.append(a) or (0, "")), mock.patch.object(
-                fleetfresh, "no_environment", lambda *a: "the change waits: no such version"), mock.patch.object(repair, "tell_owner") as told:
+                restarts, "no_environment", lambda *a: "the change waits: no such version"), mock.patch.object(repair, "tell_owner") as told:
             for _ in range(2):
                 self.assertIn("waits: the change waits", restarts.do(config, restarts.requests(config)[0])[0])
         self.assertEqual((restarts.requests(config)[0]["state"], ran, told.call_count), ("asked", [], 1), "it goes on once it is built")
@@ -280,8 +282,22 @@ class HalfWay(R.Base):
         self.assertEqual(ran, [], "the session there is not ended")
         self.assertIn("yours to put right", told.call_args.args[3])
 
+    def test_a_kit_file_that_does_not_load_keeps_nobody_down(self):
+        import restarts
+        import versions
+        config = self.config()
+        config.agents["builders"]["env"] = "auto"
+        config.ops["conda_envs_dir"] = os.path.join(self.tmp, "envs")
+        os.makedirs(os.path.dirname(versions.python(config, "old__1")))
+        open(versions.python(config, "old__1"), "w").close()
+        with mock.patch.dict(sys.modules, {"board": None, "fleetfresh": None}), mock.patch.object(versions, "session_env", lambda *a: "old__1"):
+            self.assertIsNone(restarts.no_environment(config, "builders"))
+            with mock.patch.object(restarts, "judge", lambda *a: None), mock.patch.object(restarts, "restart_monitor", lambda *a: None), mock.patch.object(
+                    repair, "tell_millwright"):
+                self.assertIn("done", restarts.do(config, {"id": "r9", "target": "monitor", "why": "x", "by": "wright", "at": 1, "state": "asked"})[0])
+
     def test_an_order_under_way_ends_on_the_environment_it_began_on(self):
-        import fleetfresh
+        import restarts
         import versions
         config = self.config()
         config.agents["builders"]["env"] = "auto"
@@ -289,12 +305,12 @@ class HalfWay(R.Base):
         rec = mock.Mock(orders={"wo7": {"agent": "builders", "status": "picked", "env": "old__1"}})
         with mock.patch.object(versions, "has_its_own", lambda *a: False), mock.patch("board.exists", lambda v: True), mock.patch(
                 "board.load", lambda v: rec), mock.patch.object(versions, "begin", lambda c: None):
-            self.assertEqual(fleetfresh.no_environment(config, "builders"), fleetfresh.BUILDS, "that one is gone")
+            self.assertEqual(restarts.no_environment(config, "builders"), restarts.BUILDS, "that one is gone")
             os.makedirs(os.path.dirname(versions.python(config, "old__1")))
             open(versions.python(config, "old__1"), "w").close()
-            self.assertIsNone(fleetfresh.no_environment(config, "builders"))
+            self.assertIsNone(restarts.no_environment(config, "builders"))
             with mock.patch("board.load", side_effect=ValueError("a record is damaged")):
-                self.assertEqual(fleetfresh.no_environment(config, "builders"), fleetfresh.BUILDS)
+                self.assertEqual(restarts.no_environment(config, "builders"), restarts.BUILDS)
                 with mock.patch.object(versions, "session_env", lambda *a: "old__1"):
                     self.assertEqual(versions.there_for(config, "builders"), versions.prefix(config, "old__1"), "what it ran on")
 

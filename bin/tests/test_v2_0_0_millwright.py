@@ -386,7 +386,7 @@ class World:
                         mock.patch.object(fleetagent, "agents_up", lambda sessions=None: set(self.up)),
                         mock.patch.object(agentup, "states", lambda **k: {s: agentup.CLAUDE for s in self.up}),
                         mock.patch("fleetwatch.silent_agents", lambda config, now: set()),
-                        mock.patch("fleetfresh.no_environment", lambda *a: None)]              # each room has its own
+                        mock.patch("restarts.no_environment", lambda *a: None)]              # each room has its own
         for p in self.patches:
             p.start()
         return self

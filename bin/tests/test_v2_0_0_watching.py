@@ -70,15 +70,14 @@ class TheWhole(R.Base):
                     self.assertIn("all of it hangs", told.call_args[0][3])
 
     def test_one_whose_environment_is_built_meanwhile_comes_up_after_it(self):
-        import fleetfresh
         import restarts
         config = self.config()
         waits = "the change waits: no such version"
-        for before, built, state, letters in ((fleetfresh.BUILDS, None, "done", 0), (waits, waits, "asked", 1), (waits, None, "failed", 1)):
+        for before, built, state, letters in ((restarts.BUILDS, None, "done", 0), (waits, waits, "asked", 1), (waits, None, "failed", 1)):
             with self.subTest(before=before, built=built), World(self) as w, mock.patch.object(restarts, "factory_up", w.run), mock.patch.object(
                     repair, "tell_owner") as told:
                 there = {"builders": before}
-                with mock.patch.object(fleetfresh, "no_environment", lambda c, s, *a: there.get(s)):
+                with mock.patch.object(restarts, "no_environment", lambda c, s, *a: there.get(s)):
                     restarts.begin(config, "settle", ["wright", "builders", "readers"])
                     got = self.go(w)
                     self.assertEqual((got[0], w.said()), ("failed", []), "it works on: nothing is ended")

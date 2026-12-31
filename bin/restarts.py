@@ -49,6 +49,7 @@ UP_SECONDS = 1800              # one agent's start at most, its environment made
 WHOLE_SECONDS = 3600           # the starts of a whole restart at most: nothing is picked or told meanwhile
 WHOLE_TRIES = 3                # how often one that fails for a fault of the kit's own is gone on with
 WATCHER_LATE = 1800            # a watcher whose last turn began longer ago is stuck: a start it waits on is covered for 900
+LOOK_AGAIN = 300               # a restart that waits for an environment is looked at again after this long
 DOWN_SECONDS = 300             # an agent down this long is a letter to the millwright
 AGAIN_SECONDS = 300            # the millwright's own starts: twice, this far apart, then the owner, then every two hours
 SELDOM_SECONDS = 7200
@@ -414,15 +415,18 @@ def cannot_start_again(config):
     return None
 
 
+BUILDS = "its environment is being built"
 UNREAD = "what its environment is cannot be read"
 
 
 def no_environment(config, stem):
-    """v2.0.0 (part 2): why there is nothing to start an agent on, or None. What is lacking is built by a process of its own (fleetfresh.BUILDS): a build
+    """v2.0.0 (part 2): why there is nothing to start an agent on, or None. What is lacking is built by a process of its own (BUILDS): a build
     takes longer than a start may."""
-    import fleetfresh
+    if config.agents[stem]["env"] != "auto":
+        return None
     try:
-        return fleetfresh.no_environment(config, stem)
+        import versions
+        return None if versions.there_for(config, stem) else versions.begin(config) or BUILDS
     except Exception as problem:                  # of this agent alone: the others start
         return "%s (%s: %s)" % (UNREAD, type(problem).__name__, problem)
 
@@ -766,16 +770,16 @@ def do(config, r, now=None):
         judge(config, r, now)
     except repair.Refused as problem:
         return finish(config, r, "refused", str(problem), now)
-    import fleetfresh
     lacks = no_environment(config, target) if target in config.agents else None
     if lacks:                                     # its session is not ended for that, and no try is counted: started once there is something to start on
-        if lacks != fleetfresh.BUILDS and not r.get("told"):         # a build that failed is tried again by itself, every so often
+        if lacks != BUILDS and not r.get("told"):         # a build that failed is tried again by itself, every so often
             repair.tell_owner(config, "no-environment-%s" % r["id"], "%s has no environment to start on" % target, "%s was to be started again (%s), "
                               "and there is nothing to start it on: %s.\n\n%s The kit starts %s once there is an environment." % (
                                   target, r["why"], lacks, "That record is yours to put right, or to put away: it is under the factory's tools "
                                   "folder, in versions/." if lacks.startswith(UNREAD) else "The kit goes on trying to build it.", target))
             r["told"] = True
-            save(config, r)
+        r["next"] = now + LOOK_AGAIN              # not a worker, and a build begun, at each turn of the watcher
+        save(config, r)
         return ["%s waits: %s" % (r["id"], lacks)]
     stays = cannot_start_again(config) if target == "factory" else None
     if stays:                                     # said before anybody waits for the turns to end
@@ -852,7 +856,8 @@ def pending(config, now=None):
             p.get("state") == "undo" or p.get("state") == "read" and not halted and not repair.half_installed(config)
             for p in repair.filed(config)):
         out.append("repairs")
-    if not halted and not installing and (quiet(config) or any(r["state"] in ("asked", "doing") for r in requests(config))):
+    if not halted and not installing and (quiet(config) or any(
+            r["state"] == "doing" or r["state"] == "asked" and (r.get("next") or 0) <= now for r in requests(config))):
         out.append("restarts")
     try:
         import tracker
@@ -982,7 +987,7 @@ def work(config, kind):
             for r in requests(config):
                 if r["state"] == "doing" and not quiet(config):       # the machine stopped in the middle of it: asked again
                     r["state"] = "asked"
-                if r["state"] == "asked":
+                if r["state"] == "asked" and (r.get("next") or 0) <= time.time():
                     try:
                         out += do(config, r)
                     except Exception as problem:  # this one's: the others go on

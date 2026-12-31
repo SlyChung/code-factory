@@ -1590,8 +1590,8 @@ def there_for(config, stem):
     """The environment a session would be started on, its folder, or None: there is none yet for its room."""
     if config.agents[stem]["env"] != "auto":
         return prefix(config, config.env_name(stem))
-    import board
     try:
+        import board
         rec = board.load(config.vault_dir) if board.exists(config.vault_dir) else None
     except Exception:                                         # a board that cannot be read keeps no agent down: on what it ran on, order or not
         rec, last = None, session_env(config, stem)
