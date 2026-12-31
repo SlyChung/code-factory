@@ -230,3 +230,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 56: three findings, fixed, all of round 55's logs. An order's merge log is beside its copy, where its room may read;
   it goes with the merge, and that of one not merged stays a week after the copy. What an environment's Python prints as it fails to start is in the
   log of the change that built it. 2 tests failed on the code before.
+- 2026-12-31, K1 and K2, review 57: nothing found. The full run on that commit: 11,825 passed, 1 failed, 5 skipped. The one is a test of
+  `factory up` that looked for conda's own words in what is said; since round 55 they are in the log it names, and the test reads them there.
