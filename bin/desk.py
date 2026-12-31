@@ -289,7 +289,7 @@ def _news(config):
     """The libraries new to the project's list (part 2): [(a name for each, what the owner is told of it)]."""
     import versions
     return [("%s %s" % (n["order"], n["library"]), "%s %s (asked for by %s: %s)" % (
-        n["library"], n["version"], n.get("by") or "the owner", (_short(_one_line(n.get("why"))) or "no reason given").rstrip(" .")))
+        n["library"], n["version"], n.get("by") or "the owner", (_one_line(n.get("why")) or "no reason given").rstrip(" .")))
             for n in versions.news(config) if all(isinstance(n.get(k), str) for k in ("order", "library", "version"))]
 
 
@@ -341,8 +341,8 @@ def _few(some, most=5):
 
 def progress_facts(now_):
     rows = (("goals finished", now_["goals"]), ("phases closed", now_["closed"]), ("tasks finished since the last line", now_["done"]),
-            ("libraries new to the project", now_["libraries"]), ("under way", now_["under way"]), ("next", now_["next"]), ("the phase", now_["phases"]))
-    return ["%s: %s" % (k, _few(v) or "none") for k, v in rows]
+            ("under way", now_["under way"]), ("next", now_["next"]), ("the phase", now_["phases"]))
+    return ["%s: %s" % (k, _few(v) or "none") for k, v in rows] + ["new library, which the kit adds to the line: " + v for v in now_["libraries"]]
 
 
 def figures(now_):
@@ -351,12 +351,13 @@ def figures(now_):
 
 def progress_draft(now_):
     ended = now_["closed"] + now_["goals"] + now_["done"]
-    return " ".join("%s: %s." % (k, _few(v)) for k, v in (("Finished", ended), ("New libraries", now_["libraries"]), ("Under way", now_["under way"]), ("Next", now_["next"]))
-                    if v) or "Nothing has moved since the last line."
+    return " ".join("%s: %s." % (k, _few(v)) for k, v in (("Finished", ended), ("Under way", now_["under way"]), ("Next", now_["next"]))
+                    if v) or ("" if now_["libraries"] else "Nothing has moved since the last line.")
 
 
 def progress_line(now_, said):
-    said = re.sub(r"\s+", " ", said).strip()
+    """The words, then the kit's own: each library new to the project, whole and none left out, and the figures."""
+    said = " ".join([re.sub(r"\s+", " ", said).strip()] + ["New library: %s." % v for v in now_["libraries"]]).strip()
     tail = figures(now_)
     return "%s (%s)" % (said, tail) if tail else said
 

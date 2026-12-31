@@ -429,3 +429,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   before there is anything to tell of it, so a secret file that cannot be read later takes no title out of a notice; and a library
   new to the project is in the next line of progress, with who asked and why, as part 2's brief says (its record had no reader).
   3 new tests, each failing on the code before. Desk 75, deliveries 126, halt clocks 16, all passed.
+- 2026-12-31 K2 and K4, the fourth review of that merge: 3 findings, all real, all in the libraries of the round before, so one rule took
+  their place: the kit adds each new library to the line itself, whole and none left out, as it adds the figures, whoever wrote the
+  words. A reason is no longer cut, so it is read for secrets whole. 1 new test: its case of seven libraries fails on the code before,
+  its case of a secret passes there, as those words named no library. Desk 76, deliveries 126, versions' change 18, all passed.

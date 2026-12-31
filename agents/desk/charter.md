@@ -38,7 +38,7 @@ what it holds up, the choices, the asker's own default, and where to answer. Do 
 ## The line of progress
 
 **One line for a person: what finished, what is under way, what is next.** Name the work by what it is, not by its number. The
-kit adds the phase's figures after it.
+kit adds each new library and the phase's figures after it.
 
 ## What may go out
 

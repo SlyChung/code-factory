@@ -794,12 +794,37 @@ class Progress(Desk):
         self.turn()
         new("gears", NOW + 1)
         self.turn(NOW + HOUR)
-        self.assertIn("libraries new to the project: gears 1.0 (asked for by builders: The clock needs it)\n", self.says("jobs"))
+        self.assertIn("the kit adds to the line: gears 1.0 (asked for by builders: The clock needs it)\n", self.says("jobs"))
         self.turn(NOW + 2 * HOUR + MIN)
         self.assertEqual(len(self.far.lines), 1)
-        self.assertIn("New libraries: gears 1.0 (asked for by builders: The clock needs it).", self.far.lines[0])
+        self.assertIn("New library: gears 1.0 (asked for by builders: The clock needs it).", self.far.lines[0])
         self.turn(NOW + 25 * HOUR)
-        self.assertIn("libraries new to the project: none", self.says("jobs"))
+        self.assertNotIn("the kit adds to the line", self.says("jobs"))
+
+    def test_every_new_library_is_told_whatever_the_desk_says_and_a_secret_in_a_reason_never(self):
+        import versions
+        with open(os.path.join(self.root, ".env"), "w") as h:
+            h.write("SHOP_PASSWORD=velvetmarmaladeharbour\n")
+        for case, names, why in (("many", ["lib%d" % n for n in range(7)], "The clock needs it"), ("secret", ["gears"], "x" * 139 + " velvetmarmaladeharbour opens it")):
+            with self.subTest(case=case):
+                with self.D.record(self.config()) as got:
+                    got.clear()
+                    got.update(items={}, deliveries={})
+                del self.far.lines[:]
+                start = NOW + (0 if case == "many" else 48 * HOUR)
+                self.turn(start)
+                os.makedirs(os.path.dirname(versions.news_path(self.config())), exist_ok=True)
+                with open(versions.news_path(self.config()), "a") as h:
+                    for name in names:
+                        h.write(json.dumps({"t": start, "library": name, "version": "1.0", "by": "builders", "why": why, "order": "wo7-x", "rooms": []}) + "\n")
+                self.turn(start + HOUR)
+                self.says("jobs", now=start + HOUR)
+                self.says("progress", "--text", "Nothing has moved today.", now=start + HOUR + MIN)
+                self.turn(start + HOUR + 2 * MIN)
+                if case == "many":
+                    self.assertEqual([n for n in names if n + " 1.0" not in self.far.lines[0]], [])
+                else:
+                    self.assertEqual([l for l in self.far.lines if "velvet" in l], [])
 
     def test_a_library_told_in_a_line_that_never_went_out_is_in_the_next(self):
         import versions
