@@ -194,6 +194,9 @@ class TheTell(Seats):
         self.assertTrue(self.count.watched(self.config(), NOW).get("faulted"))
         for at in (NOW, NOW + 11 * MIN):          # failing, and silent
             self.assertEqual([c["stem"] for c in self.seats.in_front(self.config(), at)], ["smiths"])
+            cfg = self.config()
+            cfg.places["most"] = 1                # and never past the most there are
+            self.assertEqual(self.seats.in_front(cfg, at), [])
 
     def test_the_subagents_of_orders_in_work_rank_by_their_score(self):
         """The sixth review: an order picked or reported scored nothing, so the longest wait alone decided."""
@@ -365,6 +368,19 @@ class ThePick(Seats):
         self.places.close(cfg, NOW)
         self.assertEqual(self.places.rulings_limit(cfg, NOW), base)
 
+    def test_a_ruling_and_its_helpers_are_one_report(self):
+        """The eighth review: one order-inspector with three helpers was three reports, and two more were told that had no place."""
+        self.places_now(4)
+        rec = self.board.load(self.vault)
+        rules = lambda: self.places.inspection_rules(self.config(), rec, NOW, 4)      # noqa: E731
+        before = rules()
+        self.run_("inspector", "wo90", "i1")
+        for h in ("h1", "h2", "h3"):
+            self.run_("inspector", "wo90", h, parent="i1")
+        rec._seats = None
+        self.assertEqual((self.places.load(self.config(), rec, "inspector"), rules()), (3, 1))
+        self.assertGreater(before, 1)
+
     def test_with_the_count_unreadable_no_order_is_given_past_a_room_s_own(self):
         """The third review: it was picked, and its subagent refused with nobody to tell it of a place."""
         two = self.order("alpha", "builders")
@@ -390,7 +406,7 @@ class ThePick(Seats):
     def test_must_finish_reports_ask_for_a_place_each(self):
         import closing
         rec = self.board.load(self.vault)
-        live = mock.patch.multiple(closing, is_live=lambda p: True, waits=lambda *_: False, tier=lambda rec, o: o["tier"], of=lambda rec: mock.Mock(
+        live = mock.patch.multiple(closing, is_live=lambda p: True, lent=lambda *_: 0, waits=lambda *_: False, tier=lambda rec, o: o["tier"], of=lambda rec: mock.Mock(
             on=["1"], phases={"1": {}}, left_over=lambda t: False))
         with live, mock.patch.object(self.places, "pickable", return_value=[]):
             before = closing.demand(self.config(), rec)
@@ -416,7 +432,7 @@ class ThePick(Seats):
     def test_a_must_finish_subagent_refused_counts_as_work_a_place_could_do(self):
         import closing
         rec = self.board.load(self.vault)
-        live = mock.patch.multiple(closing, is_live=lambda p: True, waits=lambda *_: False, of=lambda rec: mock.Mock(
+        live = mock.patch.multiple(closing, is_live=lambda p: True, lent=lambda *_: 0, waits=lambda *_: False, of=lambda rec: mock.Mock(
             on=["1"], phases={"1": {}}, left_over=lambda t: False))
         need = lambda: closing.demand(self.config(), rec)                                                                  # noqa: E731
         with live, mock.patch.object(self.places, "pickable", return_value=[]):

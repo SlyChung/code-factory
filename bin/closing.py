@@ -423,17 +423,24 @@ def refusal(config, rec, stem, o, now=None):
     return "%s comes first: it must finish, and %s is on the punch list" % (top["id"], o["id"])
 
 
+def lent(own, need, want):
+    """The places of its own that an agent has nothing for now: anybody's."""
+    return max(0, own - max(need, want))
+
+
 def demand(config, rec):
     """K2: the places past the baselines that must-finish work could fill now, or None when no open phase has lists (nothing caps them): for
     each room its goal work ready, one to a repository, beside all it has in hand (a punch-list order in work keeps its place) and the
-    subagents refused for want of a place, less its baseline; the reports to rule; and the items of a phase check still to run."""
+    subagents refused for want of a place, less its baseline; the reports to rule; and the items of a phase check still to run. Less the places
+    of their own that the others have nothing for: they are lent."""
     st = of(rec)
     if not any(is_live(st.phases[n]) for n in st.on) and not any(st.left_over(t) and not st.done(t) for t in rec.tasks):
         return None
     import places
     import seats
-    total = 0
+    total, idle = 0, 0
     counted = places.enabled(config)
+    wants = places.share(config, rec, 0)["wants"] if counted else {}
     runs, line = (seats.running(config), seats.waiting(config)) if counted else ([], [])
 
     def refused(stem):
@@ -443,13 +450,16 @@ def demand(config, rec):
         for o in left:
             if places.clash(rec, o, places.in_work(rec, t) + ready) is None:
                 ready.append(places.begun(config, rec, o))
-        total += max(0, places.load(config, rec, t) + refused(t) + len(ready) - (config.baseline(t) if places.enabled(config) else 1))
+        need, own = places.load(config, rec, t) + refused(t) + len(ready), config.baseline(t) if counted else 1
+        total += max(0, need - own)
+        idle += lent(own, need, wants.get(t, own))
     eyes = places.inspectors(config)
     items = sum(len(next_items(c)) for c in (st.phases[n].get("check") or {} for n in st.on if is_live(st.phases[n])) if c.get("state") == "open")
     if not counted:
         return total + max(0, items - 1)
     reports = sum(1 for o in places.to_rule(rec) if not tier(rec, o))          # beside the check's items: a subagent each
-    return total + max(0, max(items + reports, sum(seats.count.load(runs, s) + refused(s) for s in eyes)) - sum(config.baseline(s) for s in eyes))
+    need, own = max(items + reports, sum(seats.count.load(runs, s) + refused(s) for s in eyes)), sum(config.baseline(s) for s in eyes)
+    return max(0, total + max(0, need - own) - idle - lent(own, need, sum(wants[s] for s in eyes)))
 
 
 # ---------------------------------------------------------------- setting the lists (K1)
@@ -1290,7 +1300,7 @@ def at_once(config, rec, now=None):
     import places
     if not places.enabled(config):
         return 1
-    return max(1, min(places.rulings_cap(config, now)[0], sum(places.inspection_has(config, rec, s, now=now) for s in places.inspectors(config))))
+    return max(1, min(places.rulings_cap(config, now)[0], places.inspection_rules(config, rec, now)))
 
 
 def strongest(config):

@@ -350,7 +350,7 @@ def _ranked(config, st, rec, places, now):
     if rec is None and board.exists(config.vault_dir):
         rec = board.load(config.vault_dir)
     st["ranks"] = seats.ranks(config, rec) if rec is not None else {}
-    st["rulings"] = sum(inspection_has(config, rec, s, places, now) for s in inspectors(config)) if rec is not None else None
+    st["rulings"] = inspection_rules(config, rec, now, places) if rec is not None else None
     return rec
 
 
@@ -548,11 +548,12 @@ def load(config, rec, stem, runs=None):
     orders = [o["id"] for o in in_work(rec, stem) if o["status"] == "picked"]
     if not enabled(config):
         return len(in_work(rec, stem))
-    top, said = {r["agent"]: r for r in mine if r.get("agent")}, {r.get("order") for r in mine}
+    ident = seats.count.ident
+    top, said = {ident(r): r for r in mine if ident(r)}, {r.get("order") for r in mine}
 
     def under(r, seen=()):                        # a helper is part of its parent's cost, whatever order it names
         p = top.get(r.get("parent"))
-        return r.get("order") if p is None or p["agent"] in seen else under(p, seen + (p["agent"],))
+        return r.get("order") if p is None or ident(p) in seen else under(p, seen + (ident(p),))
     by = {i: seats.count.load([r for r in mine if under(r) == i]) for i in map(naming.short, orders)}
     return sum(max(0 if i in said else 1, n) for i, n in by.items()) + seats.count.load([r for r in mine if under(r) not in by])
 
@@ -611,6 +612,19 @@ def inspection_has(config, rec, stem, places=None, now=None):
         return config.baseline(stem)              # as the hook lets start
     sh = share(config, rec, places, now)
     return max(config.baseline(stem), sh["wants"][stem] + max(0, sh["free"]))
+
+
+def inspection_rules(config, rec, now=None, places=None):
+    """How many reports or items the inspection may have in hand at once: those its subagents are at, and one for each place still free to it.
+    A ruling with three helpers holds three places, and is one."""
+    import seats
+    total = 0
+    for s in inspectors(config):
+        mine = [r for r in _runs(config, rec) if r["stem"] == s]
+        ids = {seats.count.ident(r) for r in mine}
+        total += sum(1 for r in mine if not r.get("parent") or r["parent"] not in ids) + max(
+            0, inspection_has(config, rec, s, places, now) - seats.count.load(mine))
+    return total
 
 
 def rulings_limit(config, now=None):

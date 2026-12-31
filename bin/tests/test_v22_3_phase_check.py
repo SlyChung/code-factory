@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -168,7 +169,9 @@ class TheOrder(Checking):
         self.give(2)
         said = self.cmd("inspector", "brief", oid)
         self.assertIn("now, up to 3 at once, a phase-checker each: goal:p5-shop1; security:keys on model fable", said)
-        self.assertEqual(self.closing.demand(self.config(), self.rec()), 4, "six items to run, on the two places of its own")
+        with mock.patch.object(self.closing, "lent", lambda *_: 0):
+            self.assertEqual(self.closing.demand(self.config(), self.rec()), 4, "six items to run, on the two places of its own")
+        self.assertEqual(self.closing.demand(self.config(), self.rec()), 0, "the four rooms have nothing to do: theirs are lent to it")
 
     def test_what_an_item_s_subagent_is_given(self):
         oid = self.under_way()

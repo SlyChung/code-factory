@@ -271,7 +271,7 @@ class TheLine(Factory):
         count.write(self.config, state)
         self.assertIn("REFUSED", self.ask("weavers"))
         self.assertEqual(count.read(self.config)["running"][0]["agent"], "named-b7")
-        self.assertEqual([r["agent"] for r in count.from_folder(where)], ["named-b7"], "an ID may have a hyphen")
+        self.assertEqual([r["agent"] for r in count.from_folder(where, time.time(), 30)], ["named-b7"], "an ID may have a hyphen")
 
     def test_the_order_is_the_first_a_description_names(self):
         for said, want in (("wo27: the code", "wo27"), ("tests for (wo27), after wo3", "wo27"), ("p1-t3-wo27-keep-old it", "wo27"), ("two27 wo27x", None), (None, None)):
@@ -313,6 +313,79 @@ class TheLine(Factory):
         state = count.read(self.config)
         self.assertEqual([c["order"] for _, c in count.in_line(state["waiting"], [], self.config, count.watched(self.config, time.time()))],
                          ["wo5", "wo9", "wo3"])
+
+    # the eighth review
+
+    def files(self, stem="builders"):
+        where = os.path.join(self.sb, "projects", stem, "s-" + stem, "subagents")
+        os.makedirs(where, exist_ok=True)
+        return where
+
+    def test_one_told_of_a_place_has_it_whatever_it_names(self):
+        self.watcher(3, ranks={"wo2": [0, 1, -40]})
+        self.start("dyers", "d1")
+        self.start("builders", "a1", "wo4")
+        self.start("weavers", "b1", "wo3")
+        self.ask("builders", "wo5")
+        self.ask("weavers", "wo2")
+        self.stop("dyers", "d1")
+        self.tell("builders", "wo5")
+        self.assertIsNone(self.ask("builders", "fix the store"), "not refused for a better claim: it was told")
+        self.assertEqual(self.waits(), [("weavers", "wo2")])
+
+    def test_one_told_that_starts_another_of_its_claims_leaves_the_first_in_line(self):
+        self.watcher(2)
+        self.start("builders", "a1", "wo4")
+        self.start("weavers", "b1", "wo3")
+        self.ask("builders", "wo5")
+        self.ask("builders", "wo6")
+        self.stop("weavers", "b1")
+        self.tell("builders", "wo5")
+        self.assertIsNone(self.ask("builders", "wo6"))
+        self.assertEqual([(c["order"], c.get("told")) for c in count.read(self.config)["waiting"]], [("wo5", None)])
+
+    def test_the_most_there_are_hold_while_the_watcher_is_silent(self):
+        self.settle("most = 2\n")
+        self.watcher(2, t=time.time() - 700)
+        self.start("builders", "a1")
+        self.start("weavers", "b1")
+        self.assertIn("the factory has 2 at most", self.ask("dyers"))
+
+    def test_one_that_starts_late_has_its_order_and_its_parent(self):
+        self.watcher(3)
+        self.start("builders", "a1", "wo7")
+        for call, agent, more in (("c1", "a2", {}), ("c2", "h1", {"agent_id": "a1", "agent_type": "general-purpose"})):
+            self.assertIsNone(self.hook("builders", "PreToolUse", tool_name="Agent", tool_use_id=call,
+                                        tool_input={"description": "wo7: a piece", "subagent_type": "general-purpose"}, **more))
+            state = count.read(self.config)
+            state["running"][-1]["since"] -= 100
+            count.write(self.config, state)
+            self.ask("weavers")                   # its look round gives the place back
+            self.hook("weavers", "SessionEnd")
+            self.assertNotIn(call, [r["id"] for r in count.read(self.config)["running"]])
+            with open(os.path.join(self.files(), "agent-%s.meta.json" % agent), "w") as h:
+                json.dump({"agentType": "general-purpose", "toolUseId": call}, h)
+            self.hook("builders", "SubagentStart", agent_id=agent, agent_type="general-purpose")
+        want = {"a1": ("wo7", None), "a2": ("wo7", None), "h1": ("wo7", "a1")}
+        self.assertEqual({r["agent"]: (r["order"], r["parent"]) for r in count.read(self.config)["running"]}, want)
+        self.assertEqual(self.running(), 2)
+        os.remove(count.state_path(self.config))
+        self.assertEqual({r["agent"]: (r["order"], r["parent"]) for r in count.read(self.config)["running"]}, want, "read back from the log")
+
+    def test_a_parent_that_goes_on_has_its_helpers_again(self):
+        self.watcher(1)
+        self.start("builders", "a1", "wo7")
+        self.start("builders", "h1", "wo7", parent="a1")
+        for again in ("SubagentStart", "SendMessage"):
+            self.stop("builders", "a1")
+            self.assertEqual(self.running(), 1)
+            if again == "SendMessage":
+                self.assertIsNone(self.hook("builders", "PreToolUse", tool_name=again, tool_use_id="m1", tool_input={"to": "a1", "message": "go on"}))
+                self.assertEqual(self.running(), 1, "before its start is heard too")
+                self.assertIsNone(self.hook("builders", "PreToolUse", tool_name=again, tool_use_id="m2", tool_input={"to": "a1", "message": "and"}))
+                self.assertEqual(len(count.read(self.config)["running"]), 2, "a second message to one that starts is a letter")
+            self.hook("builders", "SubagentStart", agent_id="a1", agent_type="general-purpose")
+            self.assertEqual(self.running(), 1, again)
 
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
@@ -642,6 +715,12 @@ class WhenItCannotBeRead(Factory):
             self.assertIn("REFUSED", send(to), "it would start again")
         for to in ("a1", "inspector"):
             self.assertIsNone(send(to), "a letter")
+        old = time.time() - 25 * 3600
+        with open(os.path.join(where, "agent-a1.jsonl"), "w"):
+            pass
+        os.utime(os.path.join(where, "agent-a1.jsonl"), (old, old))
+        self.assertIsNone(self.ask("builders"), "one killed with its session a day ago holds nothing")
+        os.utime(os.path.join(where, "agent-a1.jsonl"))
         self.watcher(9, holding=True)
         self.assertIn("holds at its pace line", self.ask("weavers"))
         self.assertIsNone(self.ask("builders", parent="a1"), "its first helper, in a hold too")

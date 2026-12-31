@@ -9,6 +9,7 @@ at the week's line, must-finish work at the line plus its lead.
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -130,6 +131,11 @@ class ExtraPlaces(P.Phases):
         import places
         self.places = places
         places.step = self.step_as_built
+        import closing
+        self.lent = closing.lent                          # v2.0.0 (part 4, K4): the others are at work on their own places
+        busy = mock.patch.object(closing, "lent", lambda own, need, want: 0)
+        busy.start()
+        self.addCleanup(busy.stop)
         config = self.config()
         for m in range(0, 130, 10):                      # a slow week, read every ten minutes
             t = NOW - (130 - m) * MIN
@@ -166,6 +172,15 @@ class ExtraPlaces(P.Phases):
         for o in (one, two):
             self.rule(self.reported(o))
         self.assertEqual(self.step(NOW + 8 * MIN), (0, 0, 0))
+
+    def test_a_place_another_has_nothing_for_is_lent_before_one_is_opened(self):
+        """The eighth review of part 4, K4."""
+        import closing
+        for t in ("p5-t1001-smiths", "p5-t1002-smiths"):
+            self.work(t, "masons")
+        self.assertEqual(self.step(NOW), (1, 1, 1))
+        with mock.patch.object(closing, "lent", self.lent):
+            self.assertEqual(self.step(NOW + 2 * MIN), (0, 0, 0))
 
     def test_a_punch_list_order_in_work_leaves_a_must_finish_one_its_place(self):
         a, = self.punch(1)

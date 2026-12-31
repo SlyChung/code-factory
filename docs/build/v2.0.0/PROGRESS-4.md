@@ -38,3 +38,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   whatever order it names; no start in a hold where the count cannot be read; one started again, by a message or by Claude Code itself, keeps its
   place and its order; a `/clear` frees no background subagent that runs on; a denied order's subagent goes first within its list; a start put
   right is counted once; another agent's subagent keeps no place for a room's order.
+- 2026-12-31, the eighth review of K3 and K4: eight findings, all fixed, nine tests failing first: an agent told of a place has it whichever of its
+  orders it starts; `places.most` holds while the watcher is silent too; a ruling with its helpers is one report; one killed with its session a day
+  ago holds nothing; a late start has its order and its parent back, and a parent that goes on its helpers; a second message to a subagent that is
+  starting is a letter; an unused place is lent to must-finish work before one is opened.

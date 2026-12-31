@@ -561,6 +561,8 @@ K3 and K4, places:
 - **In a pace hold no new subagent starts, an order's in work neither** (the brief: "no new subagent starts past a hold"). What runs goes on, and so
   does a parent's first helper, on its parent's place. An order picked before the hold therefore waits where its next subagent would start, and is told
   when the hold lifts. The other way, orders in work go on to their end, is `may_start` in `hooks/place_count/count.py`.
+- **With two lists, a place past the baselines opens for must-finish work only when no other agent's own place stands unused:** those are lent first.
+- **A `/clear` ends no background subagent:** Claude Code lets them run on, so they keep their places until they end or fall silent.
 
 ## Closed
 

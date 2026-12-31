@@ -108,7 +108,7 @@ def in_front(config, now=None):
         return []
     line = [(k, c) for k, c in count.in_line(state["waiting"], state["running"], config, st) if count.keeps(c, config, now)]
     if st is None or st.get("faulted"):           # none is lent (count.may_start): each has its own baseline's, and those only
-        line = [c for k, c in line if k[0] == 0]
+        line = [c for k, c in line if k[0] == 0][:max(0, config.places["most"] - count.load(state["running"]))]
     else:
         line = [c for _, c in line][:max(0, st["places"] - count.load(state["running"]))]
     return [c for i, c in enumerate(line) if not any(c is b for b in line[:i])]
