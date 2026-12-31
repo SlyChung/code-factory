@@ -481,7 +481,7 @@
  "bin:bin/tests/test_v2_0_0_copies_reviews.py::test_v2_0_0_copies_reviews.Session": 0.8,
  "bin:bin/tests/test_v2_0_0_merging.py": 19.9,
  "bin:bin/tests/test_v2_0_0_merging_after.py": 8.0,
- "bin:bin/tests/test_v2_0_0_merging_blame.py": 12.5,
+ "bin:bin/tests/test_v2_0_0_merging_settings.py": 12.5,
  "bin:bin/tests/test_v2_0_0_merging_red.py": 22.2,
  "bin:bin/tests/test_v2_0_0_merging_relied.py": 6.7,
  "bin:bin/tests/test_v2_0_0_merging_reviews.py::test_v2_0_0_merging_reviews.Gone": 0.7,

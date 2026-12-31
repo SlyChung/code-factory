@@ -120,7 +120,7 @@ class Settings(Space):
         self.assertIn("spaces.store.source says where they are", said[a])
         self.assertEqual([self.o(x)["status"] for x in (a, b)], ["confirmed", "open"], "its own change of a test may be what is wrong")
 
-    def test_a_copy_is_as_a_fresh_one_before_its_suite_and_keeps_its_secrets(self):
+    def test_a_copy_is_as_a_fresh_one_before_its_suite_and_its_secrets_are_known(self):
         self.write(self.repo, {".gitignore": "__pycache__/\nbuilt/\n.env\n"})
         self.commit(self.repo, "what is ignored")
         self.space("store", "builders", test="test ! -e built && grep -qx one notes.txt")
@@ -128,10 +128,10 @@ class Settings(Space):
         self.write(self.at(oid), {"built/x": "1\n", ".env": "SHOP_PASSWORD=kettle-and-lamp\n"})
         self.confirmed(oid, {"notes.txt": "two\n"})
         self.assertIn("exit 1", self.merge()[0][1])
-        self.assertEqual([os.path.exists(os.path.join(self.at(oid), x)) for x in ("built", ".env")], [False, True])
+        self.assertEqual([os.path.exists(os.path.join(self.at(oid), x)) for x in ("built", ".env")], [False, False])
         self.do("pick", oid)
         self.confirmed(oid, {"b.py": "p = 'kettle-and-lamp'\n"}, now=NOW + 9)
-        self.assertIn("b.py:1 (commit ", self.merge(NOW + 10)[0][1])
+        self.assertIn("b.py:1 (commit ", self.merge(NOW + 10)[0][1], "what its own .env held")
 
     def test_no_session_and_no_suite_makes_a_merge(self):
         import versions

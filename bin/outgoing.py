@@ -73,6 +73,7 @@ def secret_files(config):
     owned = [config.tracker.get("key_file"), config.monitor.get("front_door_secret_file"), config.mcp.get("secret_file")]
     near, down = {config.at_root(p) for p in owned if p}, set()
     tops = [config.root] + _and_each_in(config.at_root(config.layout["tools_dir"])) + [s["dir"] for s in config.spaces.values()]
+    tops += _and_each_in(os.path.join(config.at_root(config.layout["tools_dir"]), "copies"))[1:]          # what orders' copies held (copies.note_env)
     import order_copies                          # v2.0.0 (part 3): each order's own copy, where its room works now
     with contextlib.suppress(OSError):
         for space in os.scandir(order_copies.top(config)):

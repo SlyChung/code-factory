@@ -386,7 +386,6 @@ def _copy_at(config, o, commit):
             except copies.Refused as problem:
                 raise WaitsAlone(str(problem)) from None
     _no_lock(at)                                      # of a merge that was killed: nobody else writes here now
-    copies.env_back(config, c["name"], at)
     copies.unhide(at)
     copies.opened(at)
     for args in (("merge", "--abort"), ("checkout", "-q", "-f", "--detach", commit), ("clean", "-qffdx", *("--exclude=" + n for n in outgoing.ENV_FILES))):
@@ -398,13 +397,13 @@ def _copy_at(config, o, commit):
     return at
 
 
-def _clean_submodules(at, how):
+def _clean_submodules(at, how, kept=None):
     """git cleans a work tree and never the submodules in it."""
     import outgoing
     for lib in copies.submodule_folders(at):
         copies.unhide(lib)
         copies.git(lib, "reset", "-q", "--hard")
-        copies.git(lib, "clean", how, *("--exclude=" + n for n in outgoing.ENV_FILES))
+        copies.git(lib, "clean", how, *("--exclude=" + n for n in (outgoing.ENV_FILES if kept is None else kept)))
 
 
 PENDING = "pending-requirements.txt"                  # testing/factory_req.py's list: every tests order adds to it, every code order takes from it
@@ -500,29 +499,6 @@ def _env_now(folder):
     return out
 
 
-FAILING = re.compile(r"^(?:(?:FAILED|ERROR) (\S+\.py\S*)|(?:FAIL|ERROR): ([\w.]+ \(\S+?\))|\s*not ok \d+ (?:- )?(.+?)(?: # time=.*)?$|\s*--- FAIL: (\S+)|"
-                     r"\s*[✖●] (.+?)(?: \([\d.]+ms\))?$)", re.MULTILINE)
-CUT_SHORT = re.compile(r"Interrupted: |stopping after \d+ failure|^ERROR \S+\.py$|_FailedTest|^ERROR \S+\.py - ", re.MULTILINE)
-
-
-def _failing(said):
-    """The tests a run names as failing: pytest's, unittest's, node's, jest's and go's words."""
-    return {next(filter(None, m.groups())).strip() for m in FAILING.finditer(said)}
-
-
-def _own_failures(mine, branch, changed):
-    """What is wrong in the order's run, on a branch that is red too, that the branch's run does not have: said, or None. Each: (its exit code,
-    what it said). A branch's run that did not come to every test says nothing of those it does not name: then only a file the order changed is its own."""
-    names, theirs = _failing(mine[1]), _failing(branch[1])
-    own = {t for t in names - theirs if t.split("::")[0] not in theirs}
-    if branch[0] == 124 or CUT_SHORT.search(branch[1]):
-        own = {t for t in own if any(p and (t.split("::")[0] == p or p.endswith(".py") and re.search(r"(?<![\w.])%s(?![\w])" % re.escape(p[:-3].replace("/", ".")), t))
-                                     for p in changed)}
-    if own:
-        return "in " + ", ".join(sorted(own)[:3])
-    return None if names or mine[0] == branch[0] else "so: its run ends otherwise (exit %d, the branch's %d) and names no test" % (mine[0], branch[0])
-
-
 def _tried(config, space):
     """{order: what its suites said last, and on what}, of those that wait for it."""
     try:
@@ -543,7 +519,6 @@ def _keep_tried(config, space, oid, what):
 
 def _suites(config, space, o, at, tip):
     """3. The space's suite on what would be merged, and that of each space that relies on it. Raises Back, or Waits."""
-    import outgoing
     changed = copies.git(at, "diff", "--name-only", "--no-renames", "-z", tip, "HEAD").stdout.split("\0")
     rooms = any(re.search(r"(^|/)(tests?/.*|test_[^/]*|[^/]*_test)\.py$", p) for p in changed)      # its own change of a test may be what is wrong
     import versions
@@ -551,15 +526,9 @@ def _suites(config, space, o, at, tip):
     log = _file(config, space, ".log")
     open(log, "w").close()                           # it holds the last merge tried, no more
 
-    ran = []                                         # of each run: how it ended, and what it said
-
     def one(name, where, others):
-        since = os.path.getsize(log)
         with open(log, "a", encoding="utf-8") as out:
             got = copies.tests(config, c, where, config.spaces[name]["test"], _surroundings(config, name), out, minutes=minutes, others=others, of=name)
-        with open(log, encoding="utf-8", errors="replace") as h:
-            h.seek(since)
-            ran.append((got.code, versions.PAINT.sub("", h.read())))
         if got.code:
             versions.filled_up(log, tempfile.gettempdir(), at)
         none = copies.NONE_LOADED in (got.why or "")
@@ -575,27 +544,29 @@ def _suites(config, space, o, at, tip):
     for name, other in config.spaces.items():
         if contract and space in other["relies_on"] and not other["test"]:
             raise WaitsAlone("%s relies on it and has no test command (spaces.%s.test)" % (name, name))
+
+    def fresh(commit):
+        """The copy at a commit, as a new one is: nothing git does not hold but the settings files of the space's own folder, as they are now."""
+        copies.opened(at)
+        copies.git(at, "checkout", "-q", "-f", "--detach", commit)
+        copies.git(at, "clean", "-qffdx")
+        _clean_submodules(at, "-qffdx", ())
+        _its_submodules(space, at, s["dir"], WaitsAlone)
+        copies.bring_env(s["dir"], at, ignored=True)
+
+    copies.note_env(config, c["name"], at)
     try:
-        why, mine = one(space, at, ()), copies.commit(at)
+        fresh(copies.commit(at))
+        why = one(space, at, ())
         if why:
-            copies.opened(at)
-            for clean in (("checkout", "-q", "-f", "--detach", tip), ("clean", "-qffdx", *("--exclude=" + n for n in outgoing.ENV_FILES))):
-                copies.git(at, *clean)               # in the same copy, as it was before its own run: a .env is there for both, what that run built for neither
-            _clean_submodules(at, "-qffdx")
-            _its_submodules(space, at, s["dir"], WaitsAlone)
+            fresh(tip)                               # in the same copy: what the order's own run built is not there for the branch
             try:
                 before = one(space, at, ())
             except Waits:                            # nothing it says can be told
                 before = None
-            own = _own_failures(*ran, changed) if before and len(ran) == 2 and all(code for code, _ in ran) else None
-            if own:
-                raise Back("suite", "the suite of %s, with the newest %s in it: %s. The branch is red without it too, but not %s" % (space, s["branch"], why, own))
             if before and len({w.startswith("it does not count") for w in (before, why)}) == 1 and copies.NONE_LOADED not in why:        # no order to blame: one that puts it right is merged, as its suite is green
-                if o.get("kind") == "tests":         # nor does one of tests alone put it right: the code order that does begins from it
-                    copies.git(at, "checkout", "-q", "-f", "--detach", mine)
-                    _its_submodules(space, at, s["dir"], WaitsAlone)
-                    return
-                raise _after_a_run(Red("the suite of %s does not pass on its branch %s without this order either: %s" % (space, s["branch"], before)))
+                raise _after_a_run(Red("the suite of %s does not pass on its branch %s without this order either%s: %s" % (
+                    space, s["branch"], ", and an order of tests alone cannot put it right: a chore's order can" if o.get("kind") == "tests" else "", before)))
             raise Back("suite", "the suite of %s, with the newest %s in it: %s" % (space, s["branch"], why))
         if contract:
             for name, other in config.spaces.items():
@@ -611,7 +582,8 @@ def _suites(config, space, o, at, tip):
                         copies.bring_env(at, was)
                         copies.opened(there)
                         copies.git(there, "checkout", "-q", "-f")
-                        copies.git(there, "clean", "-qffdx", *("--exclude=" + n for n in outgoing.ENV_FILES))
+                        copies.git(there, "clean", "-qffdx")
+                        copies.bring_env(other["dir"], there)
                         built = one(space, was, ()) is None      # and what its own suite builds is there, as it was the first time
                         before = one(name, there, [(space, was)])
                         if before and built:
@@ -672,14 +644,7 @@ def _merge(config, o, now, stop):
                 raise {"Red": Red, "WaitsAlone": WaitsAlone}.get(had["kind"], Waits)(had["why"])
             began = time.monotonic()
             try:
-                with copies.env_of(config, o["copy"]["name"], s["dir"], at) as alone:
-                    try:
-                        _suites(config, space, o, at, tip)
-                    except (Back, Waits) as problem:
-                        if alone:
-                            problem.args = ("%s. Its copy alone has %s, which git does not hold: a suite that needs it needs it in %s, the owner's to put there" % (
-                                problem, ", ".join(alone[:3]), s["dir"]),)
-                        raise
+                _suites(config, space, o, at, tip)
             except Back as problem:
                 problem.result = result
                 raise

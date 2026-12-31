@@ -32,7 +32,8 @@ order. It ends with whether the run counts:
   the environment: `COPY_PORT` (the first of its block, `COPY_PORTS`) and `COPY_NAME`. **A test that writes a fixed port,
   socket, store or container name is a fault:** it fails beside another order's.
 
-**The merge runs it on a clean checkout,** without what git ignores: the test command itself installs or builds what it needs.
+**The merge runs it on a clean checkout,** without what git ignores but the settings files (a `.env`) of the space's own folder, which take the
+place of the copy's: the test command itself installs or builds what it needs.
 `git clean -ffdx -e .env` in the copy and then `factory copy test <wo>` shows what the merge will see.
 
 **The done form is refused** where the commit is not on the order's branch, or the copy holds what nobody committed.
@@ -53,7 +54,8 @@ IDs on the pending list, so the code order starts from it.
 committed, a halt. Nothing is lost, and the kit tries again by itself.
 
 **A suite that fails on the space's branch without the order too** (a commit made by hand broke it) sends nothing back: what is
-confirmed waits, and one more order may be picked, to put the branch right. That one merges, its tests order before it, and the rest after them.
+confirmed waits, and one more order may be picked, to put the branch right. Nothing goes into a red branch but an order that makes it green, so
+**the repair is one order of a chore,** never a tests order and a code order. It merges, and the rest after it.
 
 ## An order that comes back
 

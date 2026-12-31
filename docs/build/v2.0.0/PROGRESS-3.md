@@ -185,3 +185,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the branch's and names no test is sent back; where the branch's run did not come to every test, only a failing test in a file the order changed
   is its own. node's, jest's and go's words for a failing test are read too. While a merge's suites run the copy has the space's settings files and
   no others, and its own are kept under the factory's tools, from where the next merge puts them back if this one is killed.
+- 2026-12-31, K1 and K2, review 44: eight findings, seven of them in what rounds 42 and 43 added. So both additions are taken out again for one plain
+  rule each. **A red branch blames no order:** where the branch fails without the order, the order waits, whatever either run says, and is judged once
+  the branch is green. Nothing goes into a red branch but what makes it green, so an order of tests alone waits too (round 13 had it merged): the
+  repair is one order of a chore. **A merge's suites run in a copy as a new one is:** what git ignores is gone, a folder named `.env` too, and the
+  settings files are those of the space's own folder as they are now. Nothing is put back; what a copy's own
+  settings files held is only kept for later scans, under the factory's tools, until the order is over. 2 tests failed on the code before.

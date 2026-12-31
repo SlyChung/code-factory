@@ -17,8 +17,8 @@ Standard library only.
 """
 import contextlib
 import fcntl
-import filecmp
-import json
+import fnmatch
+import hashlib
 import os
 import re
 import shlex
@@ -460,7 +460,7 @@ def take_away(config, o):
         git(s["dir"], "worktree", "prune")
         with contextlib.suppress(OSError):
             os.remove(os.path.join(config.at_root(config.layout["tools_dir"]), "copies", c["name"] + ".lock"))
-        shutil.rmtree(_env_kept(config, c["name"]), ignore_errors=True)
+        shutil.rmtree(_env_seen(config, c["name"]), ignore_errors=True)
         branch = "refs/heads/" + c["name"]
         if commit(s["dir"], branch) is None:
             return kept
@@ -723,47 +723,30 @@ def env_files(folder):
     """The settings files git does not hold (a .env) in a checkout, by their paths in it."""
     import outgoing
     held = git(folder, "ls-files", "--others", "-z", "--", *(":(glob,icase)**/" + n for n in outgoing.ENV_FILES)).stdout.split("\0")
-    return [n for n in held if n and not set(outgoing.NOT_OURS) & set(n.split("/"))]
+    return [n for n in held if n and not set(outgoing.NOT_OURS) & set(n.split("/")) and any(fnmatch.fnmatchcase(os.path.basename(n).lower(), p) for p in outgoing.ENV_FILES)]
 
 
-def _env_kept(config, name):
+def _env_seen(config, name):
     return os.path.join(config.at_root(config.layout["tools_dir"]), "copies", name + ".env")
 
 
-def env_back(config, name, there):
-    """A copy's own settings files, put aside for a merge's suites, are put back: a process killed meanwhile left them so."""
-    kept = _env_kept(config, name)
-    try:
-        with open(os.path.join(kept, "paths"), encoding="utf-8", errors="surrogateescape") as h:
-            paths = json.load(h)
-    except (OSError, ValueError):
-        paths = []
-    for n, path in enumerate(paths):
-        if os.path.lexists(os.path.join(kept, str(n))):
-            os.makedirs(os.path.dirname(os.path.join(there, path)), exist_ok=True)
-            with contextlib.suppress(FileNotFoundError):
-                os.remove(os.path.join(there, path))
-            shutil.move(os.path.join(kept, str(n)), os.path.join(there, path))
-    shutil.rmtree(kept, ignore_errors=True)
-
-
-@contextlib.contextmanager
-def env_of(config, name, source, there):
-    """Meanwhile a copy's settings files are those of its space, and no others: the owner may have put one right since, and what only the copy
-    has no other will have. Its own are put back. Yields those only the copy has."""
-    kept, theirs = _env_kept(config, name), env_files(source)
-    env_back(config, name, there)
-    mine = [p for p in env_files(there) if p not in theirs or not filecmp.cmp(os.path.join(source, p), os.path.join(there, p), shallow=False)]
-    os.makedirs(kept, mode=0o700)
-    with open(os.path.join(kept, "paths"), "w", encoding="utf-8") as h:
-        json.dump(mine, h)
-    try:
-        for n, path in enumerate(mine):
-            shutil.move(os.path.join(there, path), os.path.join(kept, str(n)))
-        bring_env(source, there, ignored=True)
-        yield [p for p in mine if p not in theirs]
-    finally:
-        env_back(config, name, there)
+def note_env(config, name, there):
+    """What a copy's own settings files hold is known to every later scan (outgoing.secret_files), though a merge's suites run without them:
+    the order may come back, and its room write a value of theirs into a file. Nothing is put back from there."""
+    import outgoing
+    kept = _env_seen(config, name)
+    for path in env_files(there):
+        if path.lower().endswith(outgoing.NO_SECRETS):
+            continue
+        try:
+            with open(os.path.join(there, path), "rb") as h:
+                holds = h.read()
+        except OSError:                              # a link to nothing, or one nobody may read: no scan could read it either
+            continue
+        os.makedirs(kept, mode=0o700, exist_ok=True)
+        to = os.path.join(kept, hashlib.sha256(holds).hexdigest()[:16] + ".env")
+        with os.fdopen(os.open(to, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as h:
+            h.write(holds)
 
 
 def bring_env(source, there, ignored=False):
