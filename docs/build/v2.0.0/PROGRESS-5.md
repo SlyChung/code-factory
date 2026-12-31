@@ -417,3 +417,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 K2 and K4, PR 83 with `v2-dev`'s part 2 in it taken in: six files in conflict, both sides kept in each. The fence makes
   3,814 checks (3,792 and this branch's 22). Two tests wrote the settings anew from a file that now ends with its spaces, and wrote
   those twice; they build it from what they set. Desk 73, deliveries 124, halt clocks 16, all passed.
+- 2026-12-31 K2 and K4, the review of that merge: 1 finding, real and fixed. The desk's charter names `versions` too among the words
+  never to write straight after "factory": part 2's fence takes it for the owner's command, in quoted text as well. Its test asks the
+  fence now, and fails on the charter before. A scan of all 42 other commands' names found no other.

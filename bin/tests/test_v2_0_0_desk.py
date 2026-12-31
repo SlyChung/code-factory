@@ -618,10 +618,18 @@ class TheSession(Desk):
         self.assertEqual((ended, started), ([name], ["front"]))
 
     def test_its_charter_names_the_words_the_managed_refusal_takes_for_a_command(self):
+        import factorycli
         import fleetkit
-        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "agents", "desk", "charter.md")) as h:
+        import importlib.util
+        kit = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        spec = importlib.util.spec_from_file_location("the_fence", os.path.join(kit, "hooks", "write_fence", "hook.py"))
+        fence = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fence)
+        words = list(fleetkit.FACTORY_SUBCOMMANDS) + [w for w in factorycli.COMMANDS if fence.VERSIONS_RE.search("the factory %s two" % w)]
+        self.assertIn("versions", words)
+        with open(os.path.join(kit, "agents", "desk", "charter.md")) as h:
             said = h.read().split("Never write the word factory straight")[1].split(":**")[0]
-        self.assertEqual([w for w in fleetkit.FACTORY_SUBCOMMANDS if "-" not in w and not re.search(r"\b%s\b" % w, said)], [])
+        self.assertEqual([w for w in words if "-" not in w and not re.search(r"\b%s\b" % w, said)], [])
 
     def test_the_command_it_is_given_names_the_thing_whatever_its_title(self):
         import shlex

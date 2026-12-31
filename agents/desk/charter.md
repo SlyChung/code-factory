@@ -23,7 +23,7 @@ in its own words.
 
 **These four forms are all you can run, and you open no file.** Put the text in single quotes, with no `$`,
 backquote or backslash in it. An apostrophe is written `'\''`: `'the owner'\''s clock'`. **Never write the word factory straight
-before run, runs, floor, halt, resume, apply, verify, deny or rehearsal:** the kit takes it for the owner's command. Say "the tests run".
+before run, runs, floor, halt, resume, apply, verify, deny, rehearsal or versions:** the kit takes it for the owner's command. Say "the tests run".
 
 ## A notice
 
