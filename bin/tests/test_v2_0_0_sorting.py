@@ -208,6 +208,9 @@ class WhatBecomesOfTheTask(Sorted):
         self.assertIn("not proven: open on %s" % self.t, say()[0])
         self.left_by("dropped")
         self.assertEqual(say()[0], "%s · proven" % rid)
+        rec = board.load(self.vault)
+        rec.tasks[self.t]["left"].update(how="moved", to=self.other)          # that one is still to build it
+        self.assertEqual(specreqs.show(rec, rid, spec, vault=self.vault)[0], "%s · not proven" % rid)
         self.assertIn("tasks: %s" % self.t, say())
         self.cfg.version_one = [rid]
         import projectversion
@@ -275,6 +278,12 @@ class ThePlannersJob(Sorted):
             sorting.planned(self.vault, "2", 6000.0)
         self.assertEqual(board.load(self.vault).tasks[t]["sorted"], "planned")
         self.assertEqual(sorting.read(self.vault)["planned"], ["p2-ledger"])
+
+    def test_nothing_goes_into_a_task_done_with_no_order(self):
+        t = self.a_task()
+        board.change(self.vault, t, {"state": "done", "why": "no fault"}, "owner", 5500.0)
+        with self.assertRaisesRegex(board.Refused, "sort: %s is done" % t):
+            self.run_("sort", "clock-t3", "--into", t)
 
     def test_nothing_goes_into_a_task_that_may_be_dropped(self):
         t = self.a_task()

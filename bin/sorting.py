@@ -112,15 +112,15 @@ def settle(vault, words, who, now, into=(), close=None):
             if was:
                 raise board.Refused("sort: %s is sorted already: %s. The owner may put it back" % (x["id"], said(rec, was)))
         import closing
-        writes, tasks, homes = [], [], closing.of(rec).homes
+        writes, tasks, st = [], [], closing.of(rec)
         for t in dict.fromkeys(rec.known().now(t) for t in into):
             task = rec.tasks.get(t)
             if task is None:
                 raise board.Refused("sort: %s is no task of the board: add it first (factory board add task)" % t)
             closing._asked_to_drop(rec, t, "sort")
-            if task.get("left") or board.task_state(rec, t) == "done":
+            if task.get("left") or st.done(t):         # one closed with no order too
                 raise board.Refused("sort: %s is %s: what is still to be done goes into a task that is" % (t, "no longer worked" if task.get("left") else "done"))
-            goal = homes.get(t) or board._goal_of(task)
+            goal = st.homes.get(t) or board._goal_of(task)
             phase = rec.phases.get(board.phase_id(board._phase_of_goal(rec, goal))) or {}
             if phase.get("closed") or ((rec.goals.get(goal) or {}).get("front") or {}).get("state") == "accomplished":
                 raise board.Refused("sort: %s is in %s, which is %s: add the task under a goal of a phase still to come" % (

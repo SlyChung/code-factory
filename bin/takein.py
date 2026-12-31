@@ -1122,6 +1122,8 @@ def suites(config, now=None, run=run_suite):
         with board.locked(new):
             done = read(new)                         # as it is now: an hour may have gone
             ran = done.setdefault("suites", {})
+            if got.get("held") and (ran.get(name) or {}).get("tests"):          # what an earlier run of it proved is no less so
+                got = dict(ran[name], again=got["held"])
             ran[name] = got
             done["judged"] = None
             board.write_files(new, {BEFORE: _dump(done)}, "board: the suite of %s run once (kit)" % name)
@@ -1194,7 +1196,7 @@ def judge(config, done):
         pile.append(suite_item(name, why))
         if not told(got):
             short.append(pile[-1])
-    fell = {}                                      # {an item's place in the pile: the requirements it is about that a test here fails}
+    fell = []                                      # [(an item of the pile, a requirement it is about that a test here fails)]
     for rid, r in done["requirements"].items():
         was, said = r["state"], how.get(rid, set())
         # the spaces with a test of it that was not run: past the end of a run that broke off, left out by the command, or in a run never begun
@@ -1227,11 +1229,10 @@ def judge(config, done):
             why = None
         if r.get("open") or r.get("waits"):       # an older task, or a change of the spec, is on the list for it already, and says so
             r["then"], r["owed"] = why or ("the run did not come to its tests" if there else NO_TEST), "failed" in said or bool(there)          # once those are closed (set_aside)
-            on = [n for n, x in enumerate(pile) if rid in x["requirements"] and x["kind"] not in ("requirement", "suite")]
+            on = [x for x in pile if rid in x["requirements"] and x["kind"] not in ("requirement", "suite")]
             if "failed" in said:
                 r["why"] = "%s; %s" % (r["why"], why) if r.get("why") else why
-                for n in on:
-                    fell.setdefault(n, []).append(rid)
+                fell += [(x, rid) for x in on]
                 if not on:
                     pile.append(requirement_item(rid, why))
             continue
@@ -1254,8 +1255,9 @@ def judge(config, done):
                 x["requirements"].append(rid)
         elif was == "proven":
             pile.append(requirement_item(rid, why))
-    for n, rids in fell.items():
-        pile[n]["why"] += "; a test fails here of %s%s" % (", ".join(rids[:3]), " and %d more" % (len(rids) - 3) if rids[3:] else "")
+    for x in [x for x in pile if any(x is y for y, _ in fell)]:
+        rids = [rid for y, rid in fell if y is x]
+        x["why"] += "; a test fails here of %s%s" % (", ".join(rids[:3]), " and %d more" % (len(rids) - 3) if rids[3:] else "")
     import board
     import sorting
     set_aside(done, sorting.closed_tasks(board.load(new), sorting.read(new)))
@@ -1293,7 +1295,8 @@ def suite_lines(done):
         n = [t["how"] for t in got["tests"].values()]
         out.append("%s: %s" % (name, "no test command" if got.get("none") else "not run, as %s; mended, `factory step suites` runs it" % got["held"] if got.get(
             "held") else "it did not run" if not n else "%d passed, %d failed, %d skipped or pending" % (
-            n.count("passed"), n.count("failed"), len(n) - n.count("passed") - n.count("failed"))))
+            n.count("passed"), n.count("failed"), len(n) - n.count("passed") - n.count("failed"))) + (
+                "; not run again, as %s" % got["again"] if got.get("again") else ""))
     states = [r["state"] for r in done["requirements"].values()]
     return out + ["%d of %d requirements proven here" % (states.count("proven"), len(states)), "%d things for the planner to sort, %d for the vault" % (
         len(done["pile"]), len(done["vault"]))]

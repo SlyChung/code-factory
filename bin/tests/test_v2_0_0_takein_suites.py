@@ -277,6 +277,29 @@ class TheSuites(K.Base):
         self.assertNotIn("requirement " + rid, ids())
         self.assertIn("clock-t3, clock-t4 says otherwise", takein.read(vault)["requirements"][rid]["why"])
 
+    def test_a_failure_is_told_on_its_own_item_whatever_leaves_the_list(self):
+        config = self.config("")
+        one = {"by": [], "tests": [], "commits": []}
+        for first in (True, False):
+            change = {"id": "alpha", "kind": "change", "title": "alpha", "goal": None, "space": None, "why": "waits", "requirements": ["alpha-r1"]}
+            pile = [takein.requirement_item("beta-r1", "it was failing"), change]
+            reqs = {"alpha-r1": dict(one, state="not proven", why="a change", waits="alpha"), "beta-r1": dict(one, state="not proven", why="it was failing")}
+            done = {"requirements": reqs, "pile": pile if first else pile[::-1], "vault": [], "suites": {"store": {
+                "commit": "a", "exit": 1, "said": "", "ended": True, "tests": {"t.py::a": {"how": "failed", "tags": ["alpha-r1"]}, "t.py::b": {"how": "passed", "tags": ["beta-r1"]}}}}}
+            takein.judge(config, done)
+            self.assertEqual([(x["id"], x["why"]) for x in done["pile"]], [("alpha", "waits; a test fails here of alpha-r1")])
+
+    def test_a_suite_held_the_next_time_keeps_what_it_proved(self):
+        config, _, got = self.ran()
+        done = takein.read(config.vault_dir)
+        done["suites"]["store"].update(ended=False, exit=None)        # stopped at its limit
+        put(config.vault_dir, takein.BEFORE, done)
+        was = {i for i, r in got["requirements"].items() if r["state"] == "proven"}
+        self.assertTrue(was)
+        said = takein.suites(config, run=lambda c, name, s: {"commit": "b", "exit": None, "said": "", "tests": {}, "held": "its folder is on wip"})
+        self.assertLessEqual(was, {i for i, r in takein.read(config.vault_dir)["requirements"].items() if r["state"] == "proven"})
+        self.assertIn("not run again, as its folder is on wip", said[0])
+
     def test_a_folder_that_is_not_its_branch_as_committed(self):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "touch ran"\n')

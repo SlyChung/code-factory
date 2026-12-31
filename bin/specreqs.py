@@ -534,8 +534,18 @@ def taken_in(vault, rid, now=None):
 
 
 def left_all(rec, got):
-    """Whether each task that lists a requirement has left the board and none built it: it stands as it did before them (taken_in)."""
-    return got["state"] == "not proven" and not got["open"] and all(rec.tasks[t].get("left") for t in got["tasks"])
+    """Whether each task that lists a requirement has left the board, none built it and none is to: it stands as it did before them
+    (taken_in). One moved is still to be built, by the task it went to."""
+    import closing
+    st = closing.of(rec)
+
+    def over(t):
+        seen = set()
+        while t not in seen and (rec.tasks.get(t) or {}).get("left"):
+            seen.add(t)
+            t = rec.tasks[t]["left"].get("to")
+        return not t or bool(seen) and st.done(t)
+    return got["state"] == "not proven" and not got["open"] and all(over(t) for t in got["tasks"])
 
 
 def stands_now(rec, vault, rid, spec, conf=None, before=()):

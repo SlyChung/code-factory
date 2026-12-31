@@ -458,3 +458,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   here say whether it is proven (put back, it is held again); `Board/Sorted.md` holds no links of older titles; a suite whose folder went to another commit, or was changed while the factory runs, proves nothing.
 - 2026-12-31 part 6, K3 and K4 together, review 3: 3 findings, all fixed, 3 new tests failing on the code before. A test that fails here is told beside the older task that names its requirement too, and the
   requirement joins the list by itself once that task is closed; a task dropped holds no requirement of what it took up; a requirement proven at the take-in stays so when the only task that listed it is dropped.
+- 2026-12-31 part 6, K3 and K4 together, review 4: 4 findings, all fixed, 4 tests failing on the code before. What a failing test says goes on its own item whatever leaves the list meanwhile (it stopped the
+  step); a suite held the next time keeps what it proved; a requirement of a task moved is still to be built; nothing is sorted into a task done with no order.
