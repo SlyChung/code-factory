@@ -270,3 +270,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   said, and nothing is forced. A tag that stands on a tag is scanned to its end. The sudoers line is taken away where only root sees it too. A halt
   is no time a push failed or an order waited; what the scan stops is in the figures; `factory push` speaks of the remote named now, and of what waits. 5 new
   tests and 6 longer, all failed on the code before. The scan's tests have a file of their own.
+- 2026-12-31, K1 and K2, the whole suite on 94b89e1b: 12,141 passed, 1 failed, 5 skipped. The one: the recorded times still named a test file the
+  front desk took away, kept by the merge. Its line is gone.
