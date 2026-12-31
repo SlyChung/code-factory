@@ -144,3 +144,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 31: three findings, fixed. The orders of an owner's chore name the space their tests and code go in (`repo`):
   the trade's only one, or `--space`, so they have a copy as any other. The scan reads what a commit says and no longer whose it is, so a
   setting that holds the domain of a committer's address stops nothing. A space may be called `before`. Tests first: 3 of 3 failed.
+- 2026-12-31, K1 and K2, review 32: four findings, fixed. An order of an owner's chore begun before copies were on ends in its space's
+  folder. A code order whose tests pass as the code is may be reported at the commit its copy began from. The suite of a library's change has
+  the ports, the names and the source folders a copy's has. A `.env` deep in a copy counts among the factory's secret files. Tests first: 4 of 4 failed.

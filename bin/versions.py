@@ -926,7 +926,11 @@ def suite(config, name, env, log, minutes):
             filled_up(log, tempfile.gettempdir(), envs_dir(config))
             no_answer(log, since, code)
             return "%s: its submodules could not be copied: %s" % (name, tail(log))
-        code = _run(["bash", "-c", s["test"]], log, cwd=copy, timeout=minutes * 60, env=dict(surroundings(config, env), PWD=copy))
+        with open(log, "a", encoding="utf-8") as out:                        # as in an order's copy: its own ports, names and scratch folder
+            try:
+                code = copies.tests(config, {"space": name, "name": "versions", "slot": 0}, copy, s["test"], surroundings(config, env), out, minutes=minutes).code
+            except copies.Refused as problem:
+                raise Waits(str(problem)) from None
         if code:                                         # before the copy goes, and the room it took is there again
             filled_up(log, tempfile.gettempdir(), envs_dir(config))
     if code == 124:

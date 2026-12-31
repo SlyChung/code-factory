@@ -107,7 +107,10 @@ def works_in_place(config, space, agent):
                 o = _read(os.path.join(folder, f))
                 if o.get("agent") == agent and o.get("status") == "picked" and o.get("task") and not o.get("copy"):
                     for at in glob.glob(os.path.join(glob.escape(os.path.dirname(folder)), "tasks", "*", glob.escape(o["task"]) + ".json")):
-                        if (_read(at).get("front") or {}).get("component") == space:
+                        its = (_read(at).get("front") or {}).get("component")
+                        if its == "owner":                                   # a chore of the owner's: its order names the space, or any of its room's is
+                            its = o.get("repo") or (space if config.spaces[space].get("room") == agent else None)
+                        if its == space:
                             return True
     except FileNotFoundError:
         return False

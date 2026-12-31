@@ -237,6 +237,41 @@ class Copies(Space):
 
 
 class HalfDone(Space):
+    def test_a_code_order_with_nothing_left_to_build_is_reported(self):
+        oid = self.picked()
+        base = self.main()
+        rid = self.board.add_requirement(self.vault, self.task, "The hour is told", "planner", NOW)
+        for more, taken in (({"kind": "tests"}, False), ({"kind": "code"}, False), ({"kind": "code", "frozen": {"commit": base}}, True)):
+            with self.subTest(more=more):
+                o = dict(self.o(oid), covers=[rid], **more)
+                if taken:
+                    self.assertEqual(self.copies.to_report(self.config(), o, base), base)
+                else:
+                    self.assertRaisesRegex(self.copies.Refused, "nothing is committed there yet", self.copies.to_report, self.config(), o, base)
+
+    def test_the_suite_of_a_library_s_change_has_what_a_copy_s_has(self):
+        import versions
+        self.space("store", "builders", test="test $COPY_PORT -gt 0 && test -n \"$COPY_NAME\" && python3 -c 'import clock'")
+        log = self.root + "/log"
+        self.assertIsNone(versions.suite(self.config(), "store", "none", log, 1))
+        self.space("store", "builders", test="false")
+        self.assertIn("its suite failed (exit 1)", versions.suite(self.config(), "store", "none", log, 1))
+
+    def test_a_secret_deep_in_a_copy_is_known(self):
+        import outgoing
+        oid = self.picked()
+        self.write(self.at(oid), {"backend/.env": "PASSWORD=x\n", ".env": "PASSWORD=x\n", "node_modules/a/.env": "A=1\n"})
+        known = {os.path.relpath(p, self.at(oid)): near for p, near in outgoing.secret_files(self.config()).items() if p.startswith(self.at(oid))}
+        self.assertEqual({k: v for k, v in known.items() if "node_modules" not in k}, {".env": True, "backend/.env": False})
+
+    def test_an_order_of_an_owner_s_chore_begun_before_copies_ends_where_it_is(self):
+        import order_copies
+        self.board.add_task(self.vault, "p1-t60-builders", "p1-clock1", "the clock's first start", "planner", NOW, component="owner", kind="chore")
+        oid = self.order()
+        for repo, where in ((None, [True, True, False]), ("store", [True, False, False])):
+            self.board._order_change(self.vault, oid, "kit", NOW, "test", lambda rec, o: o.update(task="p1-t60-builders", status="picked", repo=repo))
+            self.assertEqual([order_copies.works_in_place(self.config(), s, "builders") for s in ("store", "gauge", "shelf")], where)
+
     def test_a_conflict_put_right_and_not_committed_is_not_reported(self):
         oid = self.picked()
         self.write(self.at(oid), {"notes.txt": "two\n"})

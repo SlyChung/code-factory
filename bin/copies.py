@@ -301,7 +301,7 @@ def to_report(config, o, said):
     if got != newest:
         raise Refused("%s is not the newest commit of its branch %s, which is %s: the branch as it stands is what is inspected and merged" % (
             said, name, (newest or "gone")[:12]))
-    if got == o["copy"]["base"] and o.get("covers"):
+    if got == o["copy"]["base"] and o.get("covers") and not (o.get("kind") == "code" and o.get("frozen")):       # its tests may pass as the code is
         raise Refused("%s is the commit its copy began from: nothing is committed there yet" % got[:12])
     begun = [what for what in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")
              if os.path.exists(os.path.join(at, git(at, "rev-parse", "--git-path", what).stdout.strip() or what))]

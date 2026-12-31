@@ -77,6 +77,9 @@ def secret_files(config):
     with contextlib.suppress(OSError):
         for space in os.scandir(order_copies.top(config)):
             tops += _and_each_in(space.path)[1:]
+            for at, names, files in os.walk(space.path):
+                names[:] = [n for n in names if n not in NOT_OURS]
+                down |= _env_files(at, files)
     for a in config.agents.values():
         for folder in map(config.at_root, [a["dir"]] + list(a.get("also_dirs") or ())):
             tops += _and_each_in(folder)         # a link in it is followed here, and never by the walk
