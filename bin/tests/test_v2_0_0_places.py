@@ -340,6 +340,23 @@ class ThePick(Seats):
         self.end("b1")
         self.assertEqual(self.share(12)["wants"]["smiths"], 1, "a picked order with nothing running has its one already")
 
+    def test_a_room_keeps_a_place_only_for_what_it_could_pick(self):
+        """The fifteenth review: two orders that clash, or a denied one in work, kept a place no pick could fill."""
+        cfg = self.config()
+        cfg.agents["smiths"]["places"] = 3
+        a, b = self.order("alpha", "smiths"), self.order("alpha", "smiths")
+        rec = self.board.load(self.vault)
+        want = lambda: self.places._wants(cfg, rec, NOW, ())[2]["smiths"]              # noqa: E731
+        at_once = cfg.spaces["alpha"].get("orders_at_once", 1) if self.places.begun(cfg, rec, rec.orders[a]).get("copy") else 1
+        self.assertEqual(want(), min(2, at_once))
+        c = self.order("beta", "smiths")
+        rec = self.board.load(self.vault)
+        self.assertEqual(want(), min(2, at_once) + 1)
+        rec.orders[c].update(status="picked", rulings=[{"verdict": "deny"}])
+        self.assertEqual(want(), 1, "it is worked before any new one")
+        rec.orders[c]["status"] = "open"
+        self.assertEqual(want(), 1, "and picked before any new one")
+
     def test_a_place_is_kept_for_a_room_that_finishes_its_orders_too(self):
         """The eleventh review: a room past its context's threshold is set aside, and the hook keeps its claim a place all the same."""
         two = self.order("alpha", "smiths")

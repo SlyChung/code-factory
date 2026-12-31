@@ -595,7 +595,7 @@ def _wants(config, rec, now, aside):
     for t in rooms(config):
         loads[t] = n = load(config, rec, t)
         base = config.baseline(t)
-        wants[t] = n if n >= base or t in aside else max(n, min(base, n + len(may_pick(config, rec, t, now))))
+        wants[t] = n if n >= base or t in aside else max(n, n + picks(config, rec, t, base - n, now))
     for s in inspectors(config):
         loads[s] = n = load(config, rec, s)
         wants[s] = max(n, min(config.baseline(s), len(waiting)))
@@ -1103,6 +1103,21 @@ def may_pick(config, rec, stem, now=None):
     import closing
     now = time.time() if now is None else now
     return [o for o in pickable(rec, stem) if not closing.waits(config, rec, o, now)]
+
+
+def picks(config, rec, stem, most, now=None):
+    """How many orders a room could take one after another, `most` at the most: none past a denied one of the same list in work or first on
+    its list (refusal), and one of those that clash in a space."""
+    import closing
+    mine, n = in_work(rec, stem), 0
+    first = lambda o: (closing.tier(rec, o), order_class(rec, o) != 0, naming.sort_key(o["id"]))      # noqa: E731
+    for o in sorted(may_pick(config, rec, stem, now), key=first):
+        if n >= most:
+            break
+        if clash(rec, o, mine) is None and not any(x["status"] == "picked" and order_class(rec, x) == 0 and closing.tier(rec, x) <= closing.tier(rec, o)
+                                                   for x in mine):
+            mine, n = mine + [begun(config, rec, o)], n + 1
+    return n
 
 
 def room_classes(config, rec, info=None, now=None):
