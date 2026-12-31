@@ -402,3 +402,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   judged as a command run there, ports and relative paths included; `$(HOME)` of a Makefile and a `%20` in an address are read.
 - 2026-12-31 part 6, K2: the merge's tenth review, 5 findings. A cron line is read from the home folder, where cron starts it, and names a room by a link or a relative path too; the plain words take in
   the names of the home folder and of where a command runs; a `file://` address of a plan is read as git reads it; git's name and its address are each filled in where the owner has none.
+- 2026-12-31 part 6, K2: the merge's eleventh review, 1 finding. A cron line that begins with a `cd` is judged from the folder it goes to alone (`reachcheck.started_in`), not from the home folder too.

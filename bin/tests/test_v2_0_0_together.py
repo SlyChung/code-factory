@@ -1275,6 +1275,15 @@ class TheReach(Base):
             self.assertNotIn("abc", led[0], "nothing else of the line, which may hold a key")
             self.assertTrue([b for b in self.found(cron=lambda: None)[1] if "cron lines cannot be read" in b])
 
+    def test_a_cron_line_beside_a_closed_folder_of_the_same_name(self):
+        room = self.shop
+        self.made = self.config(also_closed=[os.path.join(self.tmp, "store")])
+        for line, n in (("cd %s && ./store/run.sh", 0), ("cd %s && git -C store pull", 0), ("cd %s && tar czf /srv/b/x-$(date +\\%%F).tgz .", 0), ("cd '%s'; cd till && ls ../store", 0),
+                        ("cd ~ && cd %s && ls store", 0), ("cd %s && ls ../../store", 1), ("ls store %s", 1), ("cd store && cp a %s/", 1), ("cd ~ && cp store/a %s/", 1)):
+            with self.subTest(line=line):
+                led = self.found(cron=lambda: ["0 3 * * * " + line % room])[0]
+                self.assertEqual(len(led), n, led)
+
     def test_a_git_with_an_address_and_no_name(self):
         there = os.path.join(self.tmp, "r")
         for said, who in (({"user.email": "me@example.invalid"}, "Owner <me@example.invalid>"), ({"user.name": "Me"}, "Me <owner@example.invalid>"), ({}, "Owner <owner@example.invalid>")):

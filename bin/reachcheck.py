@@ -14,6 +14,7 @@ The fence holds what an agent types. What a room's own files do when they run it
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -268,6 +269,20 @@ def cron_lines():
     return [ln for ln in r.stdout.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
 
 
+def started_in(line, home):
+    """(the folder, the command) of a cron line: at home, where cron starts it, or where the cd that it begins with goes."""
+    folder, command = home, re.sub(r"^\s*(?:@\w+\s|(?:\S+\s+){5})", "", line)
+    while True:
+        m = re.match(r"""\s*cd\s+((?:'[^']*'|"[^"]*"|\\.|[^\s;&|'"\\])+)\s*(?:&&|;)\s*""", command)
+        try:
+            to = re.sub(r"^(?:~|\$HOME|\$\{HOME\})(?=/|$)", lambda _: home, shlex.split(m.group(1))[0]) if m else "$"
+        except (ValueError, IndexError):
+            to = "$"
+        if "$" in to:
+            return folder, command
+        folder, command = os.path.normpath(os.path.join(folder, to)), command[m.end():]
+
+
 def scanner(folder, home):
     """The fence's own reader of a command that runs in a folder."""
     def scan(text):
@@ -317,7 +332,8 @@ def look(config, kit=None, home=None, cron=cron_lines):
             if of_it and theirs:
                 seen.leads.append("the room %s: line %d of the owner's cron lines names it and %s" % (stem, n, plainly.back(theirs[0][1])))
             elif of_it and (seen.found.paths or seen.found.ports):
-                why = reaching.text_refusal(seen.found, re.sub(r"^\s*(?:@\w+\s|(?:\S+\s+){5})", "", line), [home], home, scanner(home, home), bash_scan.brace_expand)
+                folder, command = started_in(line, home)
+                why = reaching.text_refusal(seen.found, command, [folder], home, scanner(folder, home), bash_scan.brace_expand)
                 if why:
                     (seen.blind if reaching.UNSURE.search(why) else seen.leads).append("the room %s: line %d of the owner's cron lines: %s" % (stem, n, why))
     for name, s in config.spaces.items():
