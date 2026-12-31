@@ -102,6 +102,7 @@ nothing and writes nothing for it, and its folder and mailbox stay.
 | `subagent_models` | none (v15): a subagent's model, `{ review = "haiku" }`, for one of its type's subagents: a room's, the vault's (`reader`, `scribe`, `mail-clerk`), the planner's or the inspector's, each listed with its default in the table below (v19.4); refused for a type with none; `opus`, `sonnet`, `haiku`, `fable` or `inherit`. `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
 | `all_correspondence` | `true` for vault | may write any mailbox |
 | `poke` | `true` | mailroom may wake it in tmux |
+| `places` | `places.room`, or `places.inspection` for the inspector | v2.0.0: the places this room, or the inspector, has of its own (`[places]`) |
 | `kind` | from `type` | monitor grouping; ELIOT overrides trunk, graph to `memory`, dragoman, sandman to `daemon` |
 | `aliases` | `[]` | old names the monitor folds in (`vault_agent`, `memory_trunk`, ...) |
 | `fork_subagents` | `false` | v19.2: in the `[agents]` table itself, for every agent. `false`: every type's settings turn Claude Code's fork mode off (env `CLAUDE_CODE_FORK_SUBAGENT=0`), so a subagent starts without its parent's conversation. `true` leaves Claude Code's default (fork mode on). |
@@ -532,14 +533,13 @@ into it, with the factory down.
 | `denials_before_stuck` | 1 | v19.2 (A1): how many of an order's denials go back to its agent; the next one makes the order stuck, with its notes as why. v19.3 (K4): stuck so, it is the planner's job, which writes its replacement and withdraws it (`factory board withdraw <wo> --replaced-by <wo>`); one stuck by the stuck form stays the owner's. Counted again from the owner's `free`. A whole number, 1 or more. |
 | `order_budget` | none | v19.3 (K4): tokens by kind of order, a table of `tests`, `code` and `single` to a whole number above 0 (`[board.order_budget]`, `tests = 200000`). An order that ended over its kind's budget is one line on Health, from the monitor's record of each order's cost (input, output, cache reads and cache writes together); nothing is refused or stopped. The planner splits an order it expects to exceed it. None set: nothing is flagged. |
 | `tests_and_code` | `"two"` | v19.2: `"two"`: `factory board add order` writes two linked orders for a room's piece, tests then code; the code order opens once the tests order is confirmed, which freezes its tests. `"one"`: one order that reports tests, then code. An order in flight at the install finishes as one. |
-| `extra_places_max` | none | v21 (K1): the ceiling of extra places for the whole factory, on top of one order in work for each room and the inspector. Unset or 0: none, and nothing changes from v20.6. Set, the watcher moves the places each turn between 0 and this from where the week will land; a room may then hold a second or later work order in another repository, and the inspector rule several reports at once (`inspector_rulings`). v21.2 (K2): a report keeps the place its order was picked on, lent to the inspector; a ruling takes none of its own. A room's subagent limit (`[subagents]` `concurrent`) is multiplied by 1 + this, the inspector's by `inspector_rulings`, never past 20. The owner means to start the first factory at 3. |
-| `place_step` | 10 | v21 (K1): one extra place for each this many points by which the landing (the weekly reading plus the burn carried to the reset) falls short of the pace's ceiling (`gate.threshold` less `gate.owner_reserve`). |
+| `place_step` | 10 | v21 (K1): one place past the agents' own for each this many points by which the landing (the weekly reading plus the burn carried to the reset) falls short of the pace's ceiling (`gate.threshold` less `gate.owner_reserve`). |
 | `burn_hours` | 6 | v21 (K1): the stretch the burn is read over, from the readings the watcher keeps one a turn; readings spanning under an hour give no landing and no place. |
 | `shortfall_minutes` | 30 | v21 (K1): how long the landing must give more places than there are before the places go up, by one a turn; they go down at once. |
 | `unfilled_minutes` | 30 | v21.5 (K3): places a room could fill (a free place and an order it could pick, one to a repository), standing unfilled this long, are a red item on Health until there are none. A stretch with no watcher turn (a halt, a shut gate) is not counted; in a hold there are none. |
 | `told_pick_minutes` | 15 | v21.5: a room told of orders it has places for that picks none of them in this long is a red item on Health while that holds. It is not told the same set again. |
 | `finish_before_clear` | true | v21.5 (K2): a room past its context's threshold (`fresh.<type>.threshold`) with orders in work is named no new order; those it holds reach their verdicts, it is cleared, and it is told again. false: v21's rule, cleared there with orders in work and its new session told each. |
-| `score` | true | v21.2 (K1): every work order that can be picked now has a score, worked out when read (`bin/score.py`, `method/the-loop.md`): `factory board jobs` lists them by it, a room's pick of a lower one is refused naming the higher, and a free extra place is kept for the highest across the factory. false: v21's job list and refusals, line for line. |
+| `score` | true | v21.2 (K1): every work order that can be picked now has a score, worked out when read (`bin/score.py`, `method/the-loop.md`): `factory board jobs` lists them by it, a room's pick of a lower one is refused naming the higher, and a free place past a room's own is kept for the highest across the factory. false: v21's job list and refusals, line for line. |
 | `score_idle_agent` | 20 | v21.2 (K1): points for each idle room (no work order in work, none it could pick) that holds an order this one frees at once. A whole number, 0 or more, as each point value is. |
 | `score_finishes` | 15 | v21.2 (K1): an order that comes after another and that nothing unfinished waits on. |
 | `score_continues` | 10 | v21.2 (K1): an order that comes after another and that something unfinished waits on. |
@@ -547,7 +547,7 @@ into it, with the factory down.
 | `score_starts` | 0 | v21.2 (K1): an order that comes after none and that something waits on. |
 | `score_frees_now` | 3 | v21.2 (K1): for each work order that needs this one and no other. |
 | `score_frees_later` | 1 | v21.2 (K1): for each work order that needs exactly two, this one and one other. |
-| `inspector_rulings` | none | v21.2 (K2): the most reports the inspector rules at once in a factory with extra places, as many to a space as it takes orders at once, the longest waiting first; past it a report queues. v22.2 (K2): unset, every place holding a report is ruled on at once, as many as the subagents Claude Code runs at once allow (`[subagents]` `concurrent` and one more for each); the screens say which of the two a report waits on. A written 4, v22.1's default, stays 4 until the line is removed. Unset ceiling: one at a time, as v20.6. A whole number, 1 or more. |
+| `inspector_rulings` | none | v21.2 (K2): the most reports the inspector rules at once where places are counted, as many to a space as it takes orders at once, the longest waiting first; past it a report queues. Unset: as many as the inspection has places for (v2.0.0, `[places]`), and never past the subagents Claude Code runs at once (`[subagents]` `concurrent` and one more for each); the screens say which of the two a report waits on. With `places.most` 0: one at a time. A whole number, 1 or more. |
 | `vault_strict` | `[]` | v2.0.0 (part 2, K1): the paths in the vault that make a change to it strict, as `spaces.<name>.strict` does for a repository. |
 | `answer_words` | 500 | v22.2 (K1): an order-inspector's answer past this many words is refused, and nothing is ruled. A whole number, 50 or more. |
 | `page_words` | 600 | v2.0.0 (part 2, K3): `factory check` names a space's page, its repository's `CLAUDE.md`, past this many words. A whole number, 100 or more. |
@@ -579,6 +579,20 @@ inspector = ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "
 room = ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer", "fault"]
 millwright = ["pick", "stuck", "ask", "run", "idle", "answer"]
 ```
+
+## `[places]` (one place, one running subagent, v2.0.0)
+
+A place is one running subagent (part 4, K3 and K4). The factory has the sum of its agents' own places, and more as the week's landing allows
+(`board.place_step`), moved by the watcher each turn; a hook refuses a start past them, in one line, and the kit tells the agent when one frees.
+What an agent does not need of its own is lent, and it has the very next one that frees when it does.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `most` | 24 | The most places the factory ever has, however far behind its pace it is; never past what Claude Code runs at once. It is each session's own limit too. 0: nothing is counted, and each agent has one order in work at a time. A whole number, 0 or more. |
+| `room` | 1 | The places each room has of its own; `places` in `[agents.<stem>]` gives one room another number. A whole number, 1 or more. |
+| `inspection` | 2 | The places the inspection has of its own, kept for it while reports wait. A whole number, 1 or more. |
+| `claim_minutes` | 5 | How long a place is kept for an agent told it is free. A number above 0. |
+| `silent_minutes` | 30 | A subagent whose transcript has said nothing this long, or whose end never came, holds its place no longer. A number above 0. |
 
 ## `[planner]` (v19.3)
 
@@ -675,7 +689,7 @@ an older CLI ignores them). A `[subagents.<type>]` table sets one type's over th
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `concurrent` | 3 | Subagents running at once. A whole number, 1 or more. v22.2: for the inspector, those each order-inspector may run: its session gets `concurrent` + 1 for each report it may rule at once, never over the 64 Claude Code runs (32 on a machine of 4 GB or less). |
+| `concurrent` | 3 | Subagents running at once in one session, where places are not counted (`[places]` `most` 0) and for the agents that hold none (the vault, the planner, the millwright, the desk). A room's session and the inspector's may run `places.most`; the hook says how many of them it may start. v22.2: for the inspector, how many each order-inspector may run counts for how many reports it rules at once. A whole number, 1 or more. |
 | `depth` | 1; the inspector 2 | How deep they nest: 1, a subagent starts none. v22.2 (K1): the inspector's order-inspector starts three of its own; a `depth = 1` written in `[subagents]` holds for the inspector too, whose order-inspector then does its helpers' work itself. A whole number, 1 or more. |
 
 ## `[effort]` (v19.6)

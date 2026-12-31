@@ -1,14 +1,14 @@
 # The loop
 
 > **Every agent that works orders (a room, the inspector, the vault, the millwright) works one order at a time from
-> its job list, ends each order on a form, and starts the next with a clear session.** Where the factory gives extra
+> its job list, ends each order on a form, and starts the next with a clear session.** Where the factory counts
 > places, a room or the inspector holds more (below). This page is read when a form is needed; each form below is
 > also a skill, which loads only when it is used.
 
 ## The loop
 
 1. Read your job list: `factory board jobs <you>`.
-2. **Pick the top open order:** `factory board pick <wo>`. A second pick is refused, but on an extra place (below). The
+2. **Pick the top open order:** `factory board pick <wo>`. A second pick is refused, but where there is a place for it (below). The
    inspector: a reported order at the top of its list is ruled on first (`method/inspection.md`).
 3. Work it. It ends one of three ways: reported done, held on a link you filed (a question, a run request,
    another order), or reported stuck. File the form; never stop with an order picked and nothing filed, since the
@@ -21,13 +21,18 @@
 
 ## Several orders at once
 
-Where `board.extra_places_max` is set, the kit moves extra places each pass from where the week will land, and a
-room or the inspector may hold more than one order in work:
+**A place is one running subagent.** The factory has so many, moved each pass from where the week will land and `places.most`
+(24) at most; each room has one of its own and the inspection two (`places.room`, `places.inspection`), and what an agent does not need
+is lent. So a room or the inspector may hold more than one order in work:
+
+- **A start past the places is refused, in one line.** Do not try again: work on with what runs, or end your turn. You stand in line, and
+  the kit tells you when a place is free; it is kept for you for `places.claim_minutes` (5). One of your own that was lent comes
+  back to you as soon as any frees. A subagent that waits for its helper lends it its place.
 
 - **As many orders to a space as its `orders_at_once` (2), from pick to merge,** each in its own copy (`method/merging.md`); one,
   where copies are off. A further pick there is refused, by name.
-- **A report no longer waits.** Pick the next order at once; a pick that needs a place there is none of is refused,
-  naming what holds the places, and the kit tells you when one frees. A denial comes back first.
+- **An order holds a place only while a subagent works on it:** none while it waits for its verdict or its merge. Pick the next at once; a
+  pick there is no place for is refused, naming who holds them. A denial comes back first.
 - **Pick every order the kit names, in the order named,** hand each to its own background subagents, then end your
   turn. A result coming back is a new turn: file that order's form in it.
 - **You dispatch, your subagents work.** Each order runs through its own subagents, in the background, each
@@ -43,7 +48,7 @@ room or the inspector may hold more than one order in work:
 
 **Pick the order the kit names: the top of your list.** Every work order you could pick now has a score, worked out
 when read (`bin/score.py`), and `factory board jobs` lists them by it; a pick of a lower one is refused, naming the
-higher and both totals, and a free extra place is kept for the highest across the factory. A denied order back on your
+higher and both totals, and a free place past a room's own is kept for the highest across the factory. A denied order back on your
 list is worked first, unscored; in a phase with two lists a must-finish order comes before any on the punch list; the owner's own pick is never refused. The score adds:
 
 - its kind, exactly one: it **finishes a chain** (it comes after another order and nothing waits on it, 15), it

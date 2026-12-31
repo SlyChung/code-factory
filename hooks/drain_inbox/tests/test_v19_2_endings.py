@@ -47,23 +47,23 @@ class Endings(D.DrainCase):
         self.assertNotIn("factory board stuck", err)
         self.assertEqual(f.run("s1")[0], 0)
 
-    def test_a_room_with_extra_places_is_told_that_running_subagents_need_no_ending(self):
+    def test_a_room_whose_places_are_counted_is_told_that_running_subagents_need_no_ending(self):
         """v21.5: the kit tells it to hand each order to background subagents and end its turn."""
-        f = self.factory(mail=False, extra_toml="\n[board]\nextra_places_max = 3\n")
+        f = self.factory(mail=False, extra_toml="\n[places]\nmost = 24\n")
         self.board(f, "picked", kind="code")
         code, err = f.run("s1")
         self.assertEqual(code, 2, err)
         self.assertIn("subagents are running it in the background, file nothing: end your turn", err)
         self.assertLess(err.index("file nothing"), err.index("factory board done"))
         self.assertEqual(f.run("s1")[0], 0)
-        f = self.factory(mail=False)
+        f = self.factory(mail=False, extra_toml="\n[places]\nmost = 0\n")
         self.board(f, "picked", kind="code")
-        self.assertNotIn("in the background", f.run("s1")[1], "no ceiling: as v19.2")
+        self.assertNotIn("in the background", f.run("s1")[1], "none counted: as v19.2")
 
     def test_orders_given_under_a_ceiling_since_taken_away_are_several_still(self):
         """Review 12 of v21.5: the loop follows them as several until they end, so the hook asks for no ending either."""
         for waited, several in (([], True), ([ORDER], False)):
-            f = self.factory(mail=False)
+            f = self.factory(mail=False, extra_toml="\n[places]\nmost = 0\n")
             self.board(f, "picked", kind="code")
             tools = factory_config.load(f.toml).layout["tools_dir"]
             os.makedirs(os.path.join(f.root, tools, "floor"), exist_ok=True)
