@@ -484,6 +484,8 @@ K1 and K2, own copies and the merge:
 - **A housekeeping commit that conflicts or is red is not put back to the trade.** It stays on its branch, Health names it, and the
   next housekeeping starts afresh: it is tidying, and nobody waits for it.
 - **The witness of what a run loaded is for Python.** Another language's suite counts by its exit code (`source = []`).
+- **The board never quotes what a program printed,** as it is in git and a failing test may print a password: it says how a suite or a
+  build ended and where its log is. Part 2's reasons, which quoted the last lines, changed with it.
 - **A red branch blames no order, and takes in only what makes it green.** Where a commit made by hand broke the branch, what is confirmed
   waits. An order of tests alone does go in: the code order that repairs the branch begins from its tests.
 

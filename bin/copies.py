@@ -489,8 +489,9 @@ def take_away(config, o):
             if got.returncode:
                 clear(folder)
         git(s["dir"], "worktree", "prune")
-        with contextlib.suppress(OSError):
-            os.remove(os.path.join(config.at_root(config.layout["tools_dir"]), "copies", c["name"] + ".lock"))
+        for its in (os.path.join(config.at_root(config.layout["tools_dir"]), "copies", c["name"] + ".lock"), merge_log(config, c["name"])):
+            with contextlib.suppress(OSError):
+                os.remove(its)
         shutil.rmtree(_env_seen(config, c["name"]), ignore_errors=True)
         branch = "refs/heads/" + c["name"]
         if commit(s["dir"], branch) is None:
@@ -758,6 +759,11 @@ def env_files(folder):
     import outgoing
     held = git(folder, "ls-files", "--others", "-z", "--", *(":(glob,icase)**/" + n for n in outgoing.ENV_FILES)).stdout.split("\0")
     return [n for n in held if n and not set(outgoing.NOT_OURS) & set(n.split("/")) and any(fnmatch.fnmatchcase(os.path.basename(n).lower(), p) for p in outgoing.ENV_FILES)]
+
+
+def merge_log(config, name):
+    """What the suites said at an order's last merge (bin/merging.py)."""
+    return os.path.join(config.at_root(config.layout["tools_dir"]), "merging", name.replace("/", "-") + ".log")
 
 
 def _env_seen(config, name):

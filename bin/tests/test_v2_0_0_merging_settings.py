@@ -123,13 +123,14 @@ class Settings(Space):
         a = self.picked()
         self.confirmed(a, {"bad.txt": "x\n"})
         said = dict(self.merge())[a]
-        self.assertIn("no answer from STORE_DSN=<a secret> with <a secret>", said)
-        self.assertNotIn("kettle", json.dumps(self.o(a)))
+        self.assertIn("it failed (exit 1)", said)
+        for x in ("kettle", key, "no answer"):
+            self.assertNotIn(x, said + json.dumps(self.o(a)))
         config = self.config()
         import versions
         config.spaces["store"]["test"] = test.replace("[ -e bad.txt ]", "true").replace(".env", self.repo + "/.env")
         why = versions.suite(config, "store", "none", os.path.join(self.root, "log"), 1)
-        self.assertIn("no answer from STORE_DSN=<a secret>", why)
+        self.assertEqual("store: its suite failed (exit 1)", why)
 
     def test_an_order_that_ignores_it_no_more(self):
         self.write(self.repo, {".gitignore": ".env\n"})

@@ -60,7 +60,8 @@ and tests orders, as the repair's code order begins from its own. The rest merge
 ## An order that comes back
 
 **A conflict, or a red suite, sends the order back to its room, first on its list. It is no denial** and counts toward none.
-`factory board show <wo>` and the brief say which it was and where.
+`factory board show <wo>` and the brief say which it was and where: for a suite its log, until the order is merged. The board is in git,
+so it never quotes what a program printed.
 
 - **A conflict:** the implementation subagent merges the space's branch into the order's branch, in its copy, and resolves it
   there, keeping what the other order built. A frozen test is never what gives way.

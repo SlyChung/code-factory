@@ -16,7 +16,8 @@ stuck. What the scan finds stops the order for the vault and the owner to decide
 A process of its own does it, one for each space, begun by the watcher; the record beside the versions', in <tools_dir>/merging/:
   <space>.json   what is under way: {"order", "before", "result"} written before the branch moves, and {"waits"} when it cannot go on
   <space>.lock   held by the process that works; it goes with it
-  <space>.log    what the merges and the suites said
+  <space>.log    what the program that merges there said
+  <order>.log    what the suites said at its last merge; gone with its copy
   merged.jsonl   a line for each merge: the commits before and after, so the inspector gets no merge order for what it ruled on
 Stopped anywhere and begun again, it does the steps over, and the last one only if the branch has not moved to the result.
 Standard library only.
@@ -176,7 +177,8 @@ DATA_STARTS = (b"SQLite format 3\0", b"PAR1", b"PGDMP")
 MOST_ASIDE = 3                            # copies of one order that git could not clean, set aside
 HALF_SECONDS = 60                         # a git lock younger than this may be somebody's at work
 MOST_BYTES = 5 * 1024 * 1024
-KEY_RE = re.compile(outgoing.KEYS.encode())
+KEY_RE = re.compile(rb"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{40,}|"
+                    rb"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}|\bxox[abprs]-[A-Za-z0-9-]{20,}|\bAIza[0-9A-Za-z_-]{35}\b|\bglpat-[A-Za-z0-9_-]{20,}")
 
 
 def _allowed(path, allows):
@@ -543,8 +545,8 @@ def _suites(config, space, o, at, tip):
     rooms = any(re.search(r"(^|/)(tests?/.*|test_[^/]*|[^/]*_test)\.py$", p) for p in changed)      # its own change of a test may be what is wrong
     import versions
     minutes, s, c = config.board["merge_minutes"], config.spaces[space], o["copy"]
-    log = _file(config, space, ".log")
-    open(log, "w").close()                           # it holds the last merge tried, no more
+    log = copies.merge_log(config, c["name"])
+    open(log, "w").close()                           # it holds the last merge tried, no more. The board is in git and never quotes it: what a program prints may be a secret
 
     def one(name, where, others):
         with open(log, "a", encoding="utf-8") as out:
@@ -556,7 +558,7 @@ def _suites(config, space, o, at, tip):
             raise _after_a_run(WaitsAlone(got.why))
         if got.code == 124:
             return "it was stopped after %d minutes (board.merge_minutes)" % minutes
-        return "it failed (exit %d): %s" % (got.code, versions.tail(log, config)) if got.code else got.why and "it does not count: " + got.why
+        return "it failed (exit %d), as %s says" % (got.code, log) if got.code else got.why and "it does not count: " + got.why
 
     if not s["test"]:
         raise Waits("it has no test command (spaces.%s.test), so nothing shows a merge leaves it working: the owner writes one" % space)

@@ -611,28 +611,12 @@ def _run(argv, log, cwd=None, env=None, timeout=None):
             end(p)
 
 
-# a terminal's colours and commands, and what else prints nothing: a reason is typed into a session, where Escape is a key
-PAINT = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[ -/]*[0-~])|[^\S\r\n\t ]|[\x00-\x08\x0e-\x1f\x7f-\x9f]")
-
-
-def tail(log, config, lines=3):
-    """Its last lines, with none of the factory's secrets in them: a space's own programs may print one of its settings."""
-    import outgoing
-    try:
-        with open(log, encoding="utf-8", errors="replace") as h:
-            got = [l.strip() for l in PAINT.sub("", h.read()).splitlines() if l.strip()]
-    except OSError:
-        return ""
-    return " / ".join(outgoing.hidden(config, "\n".join(got[-lines:])).splitlines())[-400:]
-
-
-def conflict(log, config, since):
-    """What pip says of which library asks for what, or None: its last lines are advice alone."""
+def conflict(log, since):
+    """What pip says of which library asks for what, or None: it says of none."""
     with open(log, encoding="utf-8", errors="replace") as h:
         h.seek(since)
         found = re.search(r"The conflict is caused by:\s*\n((?:[ \t]+\S.*\n)+)", h.read())
-    import outgoing
-    return found and "; ".join(line.strip() for line in outgoing.hidden(config, found.group(1)).splitlines())[:400]
+    return found and "; ".join(line.strip() for line in found.group(1).splitlines())[:400]
 
 
 FULL = "the disk filled up: make room, and it goes on by itself"
@@ -656,7 +640,7 @@ def is_full(*where):
     return False
 
 
-def no_answer(log, config, since, code):
+def no_answer(log, since, code):
     """Raises Waits when what a program that failed says, from a place in the log on, is that the network or the index did not answer,
     or it hung."""
     with open(log, encoding="utf-8", errors="replace") as h:
@@ -668,7 +652,7 @@ def no_answer(log, config, since, code):
                  r"name resolution|Could not resolve host|Failed to connect|Name or service not known|Max retries exceeded|Conda(?:HTTP|SSL|Connection)Error|ProxyError|SSLError|"
                  r"HTTP error (?:5\d\d|429)|HTTP (?:5\d\d|429)|IncompleteRead", said) and not re.search(
                      r"ResolutionImpossible|conflicting dependencies|from versions: (?!none)", said):
-        raise Waits("the network, or the package index, did not answer (%s): it goes on by itself" % tail(log, config, 1)[-160:])
+        raise Waits("the network, or the package index, did not answer (%s says what): it goes on by itself" % log)
 
 
 PIP_KEEPS = {"PIP_" + k for k in ("INDEX_URL", "EXTRA_INDEX_URL", "NO_INDEX", "FIND_LINKS", "TRUSTED_HOST", "PROXY", "CERT", "CLIENT_CERT",
@@ -710,11 +694,11 @@ def what_is_in(config, env):
 def installed(config, env):
     """{library: version} an environment holds, those it is made with aside; raises Red when it cannot say, or one is installed
     from a working folder."""
-    said, wrong = what_is_in(config, env)
+    said, _ = what_is_in(config, env)
     try:
         got = json.loads(said)
     except ValueError:
-        raise Red("the environment %s does not say what it holds: %s" % (env, wrong.strip()[-200:]))
+        raise Red("the environment %s does not say what it holds: something in it fails as its Python starts" % env)
     for name, _, link in got:
         if (link.get("dir_info") or {}).get("editable"):
             raise Red("%s is installed from a working folder, %s" % (name, link.get("url")))
@@ -872,8 +856,8 @@ def build(config, env, room, got, brought, commits, log, python_, gone=()):
     code = _run(["conda", "create", "-y", "-q", "--copy", "-p", prefix(config, env), "python=%s" % python_], log, timeout=BUILD_SECONDS)
     if code:
         filled_up(log)
-        no_answer(log, config, since, code)
-        raise Waits("no environment could be made for %s (conda create: exit %d): %s" % (room, code, tail(log, config)))      # no library is in it yet
+        no_answer(log, since, code)
+        raise Waits("no environment could be made for %s (conda create: exit %d), as %s says" % (room, code, log))      # no library is in it yet
     if names:
         with tempfile.TemporaryDirectory(prefix="versions-") as tmp:
             for part, lines in (("asked", [_source(config, got, n, commits, parts, tmp) for n in names]),
@@ -887,9 +871,9 @@ def build(config, env, room, got, brought, commits, log, python_, gone=()):
                         timeout=BUILD_SECONDS)
         if code:
             filled_up(log)
-            no_answer(log, config, since, code)
+            no_answer(log, since, code)
             raise Red("%s's libraries do not install together%s: %s (the whole of it: %s)" % (
-                room, " without %s, the project's own" % ", ".join(sorted(gone)) if gone else "", conflict(log, config, since) or tail(log, config), log))
+                room, " without %s, the project's own" % ", ".join(sorted(gone)) if gone else "", conflict(log, since) or "pip ended with exit %d" % code, log))
     have = installed(config, env)
     for name in names:
         if name not in have or not is_it(have[name], got["libraries"][name]):
@@ -930,14 +914,14 @@ def suite(config, name, env, log, minutes):
         copy = os.path.join(tmp, name)
         if _run(["git", "clone", "-q", "--no-hardlinks", "--branch", s["branch"], s["dir"], copy], log, timeout=BUILD_SECONDS):
             filled_up(log, tempfile.gettempdir(), envs_dir(config))
-            return "%s: no copy of its branch %s could be made: %s" % (name, s["branch"], tail(log, config))
+            return "%s: no copy of its branch %s could be made" % (name, s["branch"])
         since = os.path.getsize(log)
         code = _run(["sh", "-c", SUBMODULES, "sh", s["dir"]], log, cwd=copy, timeout=BUILD_SECONDS) if os.path.exists(
             os.path.join(copy, ".gitmodules")) else 0
         if code:
             filled_up(log, tempfile.gettempdir(), envs_dir(config))
-            no_answer(log, config, since, code)
-            return "%s: its submodules could not be copied: %s" % (name, tail(log, config))
+            no_answer(log, since, code)
+            return "%s: its submodules could not be copied" % name
         c = {"space": name, "name": "versions"}                                # its own ports, names and scratch folder, as in an order's copy
         with copies.scratch_folder("copy", c) as scratch:                      # but no folder of the checkout first on its path: what is tried is the environment
             try:
@@ -952,7 +936,7 @@ def suite(config, name, env, log, minutes):
                 filled_up(log, tempfile.gettempdir(), envs_dir(config))
     if code == 124:
         return "%s: its suite was stopped after %d minutes (versions.test_minutes)" % (name, minutes)
-    return "%s: its suite failed (exit %d): %s" % (name, code, tail(log, config)) if code else None
+    return "%s: its suite failed (exit %d)" % (name, code) if code else None
 
 
 def room_on_disk(config, touched, now):

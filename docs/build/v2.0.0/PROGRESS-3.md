@@ -224,3 +224,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   1 test failed on the code before.
 - 2026-12-31, K1 and K2, review 54: one finding, in part 2's code, fixed. What a failing build of a library prints goes onto the board without
   secrets as well, a password in an address too. `test_v2_0_0_submodules.py` is cut in two and the times are recorded. 1 test failed on the code before.
+- 2026-12-31, K1 and K2, review 55: four findings, all in rounds 53 and 54's masking of secrets in what a program printed. It is taken out for one
+  rule: **the board, which is in git, never quotes what a program printed; it says how the program ended and where its log is.** Each order's merge
+  has a log of its own, gone with its copy. Pip's own words of which library asks for what stay. 3 tests changed with it, 2 failed on the code before.

@@ -10,16 +10,26 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from test_v2_0_0_copies import NOW, Space, git  # noqa: E402
+from test_v2_0_0_copies import NOW, TESTED, Space, git  # noqa: E402
 
 
 class After(Space):
     def test_the_log_is_of_the_last_merge(self):
-        self.write(os.path.dirname(self.merging._file(self.config(), "store", ".log")), {"store.log": "old\n" * 99})
-        self.confirmed(self.picked(), {"more.txt": "x\n"})
-        self.merge()
-        with open(self.merging._file(self.config(), "store", ".log")) as h:
-            self.assertNotIn("old", h.read())
+        self.space("store", "builders", test="echo new; test ! -e bad.txt && " + TESTED)
+        a = self.picked()
+        self.confirmed(a, {"bad.txt": "x\n"})
+        log = self.copies.merge_log(self.config(), a)
+        self.write(os.path.dirname(log), {os.path.basename(log): "old\n" * 99})
+        self.assertIn("it failed (exit 1), as %s says" % log, dict(self.merge())[a])
+        with open(log) as h:
+            said = h.read()
+        self.assertIn("new", said)
+        self.assertNotIn("old", said)
+        self.do("pick", a)
+        os.remove(self.at(a) + "/bad.txt")
+        self.confirmed(a, {"more.txt": "x\n"}, now=NOW + 9)
+        self.assertEqual(self.merge(NOW + 10), [(a, "merged")])
+        self.assertFalse(os.path.exists(log))
 
     def test_a_letter_of_the_scan_s_that_could_not_be_written_is_written_later(self):
         import floor
@@ -90,7 +100,7 @@ class After(Space):
         self.confirmed(a, {"notes.txt": "two\n"})
         self.merge()
         why = self.o(a)["merge"]["why"]
-        self.assertIn("red end", why)
+        self.assertNotIn("red end", why, "nothing a program printed is quoted")
         self.assertTrue(why.isprintable(), repr(why))
 
     def test_a_denial_since_is_what_the_brief_says(self):

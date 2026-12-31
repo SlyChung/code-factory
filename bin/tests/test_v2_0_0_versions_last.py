@@ -141,12 +141,9 @@ class ReviewSeven(Made):
             versions.build(config, "x__1", "builders", got, {}, {"gears": git(there, "rev-parse", "HEAD")}, log, config.naming["python"])
         with open(log) as h:
             self.assertIn(key, h.read(), "the log says it")
-        with open(log, "a") as h:
-            h.write("no answer with %s from https://a:lamp-and-kettle@index.test\n" % key)
-        for said in (str(why.exception), versions.tail(log, config)):
-            self.assertNotIn(key, said)
-            self.assertNotIn("kettle", said)
-        self.assertIn("with <a secret> from https://a:<a secret>@index.test", said)
+        for x in (key, "kettle"):
+            self.assertNotIn(x, str(why.exception))
+        self.assertIn(log, str(why.exception))
 
     def test_a_build_that_hangs(self):
         with mock.patch.object(versions, "BUILD_SECONDS", 1):
