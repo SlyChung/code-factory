@@ -181,3 +181,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 42: three findings, fixed. On a red branch an order whose suite names a failing test the branch's does not is sent
   back, naming it: until now a tests order went in and a code order waited. The clone a contract order's suites run in is made as the kit makes
   every other. A merge's suites run with the space's own settings files as they are now; the copy's are put back. Tests first: 3 of 3 failed.
+- 2026-12-31, K1 and K2, review 43: four findings, fixed, each in the round before's own fixes. On a red branch an order whose run ends otherwise than
+  the branch's and names no test is sent back; where the branch's run did not come to every test, only a failing test in a file the order changed
+  is its own. node's, jest's and go's words for a failing test are read too. While a merge's suites run the copy has the space's settings files and
+  no others, and its own are kept under the factory's tools, from where the next merge puts them back if this one is killed.

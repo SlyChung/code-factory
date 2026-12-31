@@ -386,6 +386,7 @@ def _copy_at(config, o, commit):
             except copies.Refused as problem:
                 raise WaitsAlone(str(problem)) from None
     _no_lock(at)                                      # of a merge that was killed: nobody else writes here now
+    copies.env_back(config, c["name"], at)
     copies.unhide(at)
     copies.opened(at)
     for args in (("merge", "--abort"), ("checkout", "-q", "-f", "--detach", commit), ("clean", "-qffdx", *("--exclude=" + n for n in outgoing.ENV_FILES))):
@@ -499,13 +500,27 @@ def _env_now(folder):
     return out
 
 
-FAILING = re.compile(r"^(?:(?:FAILED|ERROR) (\S+\.py\S*)|(?:FAIL|ERROR): (\w+ \(\S+?\))|\s*not ok \d+ (?:- )?(.+))", re.MULTILINE)
+FAILING = re.compile(r"^(?:(?:FAILED|ERROR) (\S+\.py\S*)|(?:FAIL|ERROR): ([\w.]+ \(\S+?\))|\s*not ok \d+ (?:- )?(.+?)(?: # time=.*)?$|\s*--- FAIL: (\S+)|"
+                     r"\s*[✖●] (.+?)(?: \([\d.]+ms\))?$)", re.MULTILINE)
+CUT_SHORT = re.compile(r"Interrupted: |stopping after \d+ failure|^ERROR \S+\.py$|_FailedTest|^ERROR \S+\.py - ", re.MULTILINE)
 
 
 def _failing(said):
-    """The tests a run names as failing: pytest's, unittest's and node's words."""
-    import versions
-    return {next(filter(None, m.groups())).strip() for m in FAILING.finditer(versions.PAINT.sub("", said))}
+    """The tests a run names as failing: pytest's, unittest's, node's, jest's and go's words."""
+    return {next(filter(None, m.groups())).strip() for m in FAILING.finditer(said)}
+
+
+def _own_failures(mine, branch, changed):
+    """What is wrong in the order's run, on a branch that is red too, that the branch's run does not have: said, or None. Each: (its exit code,
+    what it said). A branch's run that did not come to every test says nothing of those it does not name: then only a file the order changed is its own."""
+    names, theirs = _failing(mine[1]), _failing(branch[1])
+    own = {t for t in names - theirs if t.split("::")[0] not in theirs}
+    if branch[0] == 124 or CUT_SHORT.search(branch[1]):
+        own = {t for t in own if any(p and (t.split("::")[0] == p or p.endswith(".py") and re.search(r"(?<![\w.])%s(?![\w])" % re.escape(p[:-3].replace("/", ".")), t))
+                                     for p in changed)}
+    if own:
+        return "in " + ", ".join(sorted(own)[:3])
+    return None if names or mine[0] == branch[0] else "so: its run ends otherwise (exit %d, the branch's %d) and names no test" % (mine[0], branch[0])
 
 
 def _tried(config, space):
@@ -536,7 +551,7 @@ def _suites(config, space, o, at, tip):
     log = _file(config, space, ".log")
     open(log, "w").close()                           # it holds the last merge tried, no more
 
-    failed = []                                      # of each run, the tests it names as failing
+    ran = []                                         # of each run: how it ended, and what it said
 
     def one(name, where, others):
         since = os.path.getsize(log)
@@ -544,7 +559,7 @@ def _suites(config, space, o, at, tip):
             got = copies.tests(config, c, where, config.spaces[name]["test"], _surroundings(config, name), out, minutes=minutes, others=others, of=name)
         with open(log, encoding="utf-8", errors="replace") as h:
             h.seek(since)
-            failed.append(_failing(h.read()))
+            ran.append((got.code, versions.PAINT.sub("", h.read())))
         if got.code:
             versions.filled_up(log, tempfile.gettempdir(), at)
         none = copies.NONE_LOADED in (got.why or "")
@@ -572,10 +587,9 @@ def _suites(config, space, o, at, tip):
                 before = one(space, at, ())
             except Waits:                            # nothing it says can be told
                 before = None
-            own = {t for t in failed[0] - failed[1] if t.split("::")[0] not in failed[1]} if before and len(failed) == 2 else set()
+            own = _own_failures(*ran, changed) if before and len(ran) == 2 and all(code for code, _ in ran) else None
             if own:
-                raise Back("suite", "the suite of %s, with the newest %s in it: %s. The branch is red without it too, but not in %s" % (
-                    space, s["branch"], why, ", ".join(sorted(own)[:3])))
+                raise Back("suite", "the suite of %s, with the newest %s in it: %s. The branch is red without it too, but not %s" % (space, s["branch"], why, own))
             if before and len({w.startswith("it does not count") for w in (before, why)}) == 1 and copies.NONE_LOADED not in why:        # no order to blame: one that puts it right is merged, as its suite is green
                 if o.get("kind") == "tests":         # nor does one of tests alone put it right: the code order that does begins from it
                     copies.git(at, "checkout", "-q", "-f", "--detach", mine)
@@ -658,8 +672,14 @@ def _merge(config, o, now, stop):
                 raise {"Red": Red, "WaitsAlone": WaitsAlone}.get(had["kind"], Waits)(had["why"])
             began = time.monotonic()
             try:
-                with copies.env_of(s["dir"], at):
-                    _suites(config, space, o, at, tip)
+                with copies.env_of(config, o["copy"]["name"], s["dir"], at) as alone:
+                    try:
+                        _suites(config, space, o, at, tip)
+                    except (Back, Waits) as problem:
+                        if alone:
+                            problem.args = ("%s. Its copy alone has %s, which git does not hold: a suite that needs it needs it in %s, the owner's to put there" % (
+                                problem, ", ".join(alone[:3]), s["dir"]),)
+                        raise
             except Back as problem:
                 problem.result = result
                 raise

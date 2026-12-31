@@ -18,6 +18,7 @@ Standard library only.
 import contextlib
 import fcntl
 import filecmp
+import json
 import os
 import re
 import shlex
@@ -459,6 +460,7 @@ def take_away(config, o):
         git(s["dir"], "worktree", "prune")
         with contextlib.suppress(OSError):
             os.remove(os.path.join(config.at_root(config.layout["tools_dir"]), "copies", c["name"] + ".lock"))
+        shutil.rmtree(_env_kept(config, c["name"]), ignore_errors=True)
         branch = "refs/heads/" + c["name"]
         if commit(s["dir"], branch) is None:
             return kept
@@ -724,25 +726,44 @@ def env_files(folder):
     return [n for n in held if n and not set(outgoing.NOT_OURS) & set(n.split("/"))]
 
 
+def _env_kept(config, name):
+    return os.path.join(config.at_root(config.layout["tools_dir"]), "copies", name + ".env")
+
+
+def env_back(config, name, there):
+    """A copy's own settings files, put aside for a merge's suites, are put back: a process killed meanwhile left them so."""
+    kept = _env_kept(config, name)
+    try:
+        with open(os.path.join(kept, "paths"), encoding="utf-8", errors="surrogateescape") as h:
+            paths = json.load(h)
+    except (OSError, ValueError):
+        paths = []
+    for n, path in enumerate(paths):
+        if os.path.lexists(os.path.join(kept, str(n))):
+            os.makedirs(os.path.dirname(os.path.join(there, path)), exist_ok=True)
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(os.path.join(there, path))
+            shutil.move(os.path.join(kept, str(n)), os.path.join(there, path))
+    shutil.rmtree(kept, ignore_errors=True)
+
+
 @contextlib.contextmanager
-def env_of(source, there):
-    """Meanwhile a checkout's settings files are as they are in another: the owner may have put one right since. Its own are put back."""
-    was = []
-    with tempfile.TemporaryDirectory(prefix="env-") as kept:
-        try:
-            for n, name in enumerate(env_files(source)):
-                new, old = os.path.join(source, name), os.path.join(there, name)
-                with contextlib.suppress(OSError):
-                    if os.path.lexists(old) and not (os.path.isfile(old) and filecmp.cmp(new, old, shallow=False)):
-                        shutil.move(old, os.path.join(kept, str(n)))
-                        was.append((os.path.join(kept, str(n)), old))
-            bring_env(source, there, ignored=True)
-            yield
-        finally:
-            for mine, old in was:
-                with contextlib.suppress(FileNotFoundError):
-                    os.remove(old)
-                shutil.move(mine, old)
+def env_of(config, name, source, there):
+    """Meanwhile a copy's settings files are those of its space, and no others: the owner may have put one right since, and what only the copy
+    has no other will have. Its own are put back. Yields those only the copy has."""
+    kept, theirs = _env_kept(config, name), env_files(source)
+    env_back(config, name, there)
+    mine = [p for p in env_files(there) if p not in theirs or not filecmp.cmp(os.path.join(source, p), os.path.join(there, p), shallow=False)]
+    os.makedirs(kept, mode=0o700)
+    with open(os.path.join(kept, "paths"), "w", encoding="utf-8") as h:
+        json.dump(mine, h)
+    try:
+        for n, path in enumerate(mine):
+            shutil.move(os.path.join(there, path), os.path.join(kept, str(n)))
+        bring_env(source, there, ignored=True)
+        yield [p for p in mine if p not in theirs]
+    finally:
+        env_back(config, name, there)
 
 
 def bring_env(source, there, ignored=False):

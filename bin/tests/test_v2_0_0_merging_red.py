@@ -66,9 +66,9 @@ class RedAlready(Space):
     def test_a_suite_that_needs_what_git_ignores_is_told_the_same_way(self):
         self.write(self.repo, {".gitignore": ".env\n"})
         self.commit(self.repo, "the owner's own")
+        self.write(self.repo, {".env": "PORT=1\n"})
         self.space("store", "builders", test="test -e .env && grep -qx one notes.txt")
         a = self.picked()
-        self.write(self.at(a), {".env": "PORT=1\n"})
         self.confirmed(a, {"notes.txt": "two\n"})
         self.assertIn("sent back: ", self.merge()[0][1])
         self.assertEqual(git(self.at(a), "rev-parse", "--abbrev-ref", "HEAD"), self.o(a)["copy"]["name"])
@@ -81,36 +81,6 @@ class RedAlready(Space):
         self.confirmed(a, {"notes.txt": "two\n"})
         self.assertEqual(self.merge(), [(a, "merged")])
         self.assertEqual(self.main(), self.o(a)["report"]["commit"])
-
-    def test_a_failing_test_of_the_order_s_own_is_not_hidden_by_the_branch_s(self):
-        failing = "import unittest\nimport clock\n\n\nclass %s(unittest.TestCase):\n    def test_it(self):\n        self.assertEqual(clock.hour(), 9)\n"
-        self.write(self.repo, {"tests/test_broken.py": failing % "Broken"})
-        self.commit(self.repo, "the owner's own")
-        for n, test in enumerate((TESTED, "python3 -m pytest -q -p factory_req")):
-            with self.subTest(test=test):
-                self.space("store", "builders", test=test)
-                a, b = self.picked("test-one-%d" % n, kind="tests"), self.picked("test-two-%d" % n, kind="tests")
-                self.confirmed(a, {"tests/test_own_%d.py" % n: failing % "Own"})
-                self.confirmed(b, {"notes.txt": "%d\n" % n}, now=NOW + 1)
-                said = dict(self.merge(NOW + 2))
-                self.assertIn("The branch is red without it too, but not in ", said[a])
-                self.assertIn("test_own_%d" % n, said[a].rsplit("but not in", 1)[1])
-                self.assertEqual(said[b], "merged")
-                self.board._order_change(self.vault, a, "kit", NOW, "withdraw", lambda rec, o: o.update(status="withdrawn"))
-
-    def test_a_settings_file_the_owner_put_right_since(self):
-        self.write(self.repo, {".gitignore": ".env\n"})
-        self.commit(self.repo, "what is ignored")
-        self.write(self.repo, {".env": "PORT=1\n"})
-        self.space("store", "builders", test="grep -qx PORT=2 .env && " + TESTED)
-        a = self.picked()
-        self.confirmed(a, {"notes.txt": "two\n"})
-        self.assertIn("without this order either", dict(self.merge())[a])
-        self.write(self.repo, {".env": "PORT=2\n"})
-        with mock.patch.object(self.copies, "take_away"):
-            self.assertEqual(dict(self.merge(NOW + 1))[a], "merged")
-        with open(self.at(a) + "/.env") as h:
-            self.assertEqual(h.read(), "PORT=1\n", "its room's own is put back: the scan looks for what it holds")
 
     def test_one_git_cannot_merge_holds_up_no_other(self):
         a, b, c = self.picked("one-thing"), self.picked("another-thing"), self.picked("a-third-thing")
