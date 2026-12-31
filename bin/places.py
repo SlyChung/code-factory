@@ -616,15 +616,18 @@ def inspection_has(config, rec, stem, places=None, now=None, uncounted=None):
 
 def inspection_rules(config, rec, now=None, places=None, uncounted=None):
     """-> (the reports its subagents are at, the items of a phase check they are at, the places still free to the inspection). A ruling with
-    three helpers holds three places, and is one report. uncounted: why the count cannot be read this turn."""
+    three helpers holds three places, and is one report; a merge order's subagent is neither. uncounted: why the count cannot be read this turn."""
     import seats
     checks = {naming.short(i) for i, o in rec.orders.items() if o.get("kind") == "phase"}
+    due = {naming.short(o["id"]) for o in to_rule(rec)}
     reports = items = free = 0
     for s in inspectors(config):
         mine = [r for r in _runs(config, rec) if r["stem"] == s]
         ids = {seats.count.ident(r) for r in mine}
-        tops = [r.get("order") in checks for r in mine if not r.get("parent") or r["parent"] not in ids]
-        reports, items = reports + tops.count(False), items + tops.count(True)
+        for r in mine:
+            if not r.get("parent") or r["parent"] not in ids:
+                item = r.get("type") == "phase-checker" or r.get("order") in checks
+                reports, items = reports + (not item and r.get("order") in due), items + item
         free += max(0, inspection_has(config, rec, s, places, now, uncounted) - seats.count.load(mine))
     return reports, items, free
 

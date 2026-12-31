@@ -51,3 +51,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, the eleventh review of K3 and K4: three findings, all fixed, four tests failing first: one whose transcript cannot be found holds
   its place 30 minutes, not for good; a report in line holds up nothing the inspector has picked; a room that only finishes its orders is kept
   the places it stands in line for.
+- 2026-12-31, the twelfth review of K3 and K4: three findings, all fixed, three tests failing first: one line a pass goes to the inspector; an
+  agent refused after it was told of a place is told again; a merge order's subagent is no report being ruled.

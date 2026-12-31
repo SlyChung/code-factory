@@ -59,6 +59,17 @@ class EveryPlace(V.Several):
         self.assertIn("each through its own order-inspector (%s)" % ", ".join(orders), self.told()[0])
         self.assertIn("0 reports queued,", self.status_line())
 
+    def test_one_line_a_pass_goes_to_the_inspector(self):
+        """The twelfth review of v2.0.0 part 4, K3: told to rule a report, and in the same pass that a place is free for it, it started it twice."""
+        import seats
+        orders = self.six()
+        with seats.count.locked(self.config()):
+            state = seats.count.read(self.config())
+            state["waiting"].append({"stem": "inspector", "order": self.places.naming.short(orders[0]), "since": NOW})
+            seats.count.write(self.config(), state, [], NOW)
+        self.turn(NOW + MIN)
+        self.assertEqual((len(self.told()), [l for l in self.typed_to("inspector") if "A place is free" in l]), (1, []))
+
     def test_a_report_that_comes_in_while_others_are_inspected_is_told_at_once(self):
         self.board_set("")
         self.give(5)

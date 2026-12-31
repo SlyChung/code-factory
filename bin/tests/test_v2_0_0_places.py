@@ -381,14 +381,16 @@ class ThePick(Seats):
     def test_a_ruling_and_its_helpers_are_one_report(self):
         """The eighth review: one order-inspector with three helpers was three reports, and two more were told that had no place."""
         self.places_now(4)
+        self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
         rec = self.board.load(self.vault)
         def rules():
             reports, _, free = self.places.inspection_rules(self.config(), rec, NOW, 4)
             return reports + free
         before = rules()
-        self.run_("inspector", "wo90", "i1")
+        self.run_("inspector", self.wo, "i1")
+        self.run_("smiths", None, "s1")
         for h in ("h1", "h2", "h3"):
-            self.run_("inspector", "wo90", h, parent="i1")
+            self.run_("inspector", self.wo, h, parent="i1")
         rec._seats = None
         self.assertEqual((self.places.load(self.config(), rec, "inspector"), rules()), (3, 1))
         self.assertGreater(before, 1)
@@ -411,6 +413,12 @@ class ThePick(Seats):
             self.run_("inspector", self.wo, "i1")
             self.run_("inspector", "wo90", "p1")
             self.assertEqual(both(), ((1, 1, free - 2), free - 1))
+        self.run_("inspector", "wo77", "m1")
+        self.run_("inspector", None, "p2", type="phase-checker")
+        with mock.patch.object(self.places, "to_rule_now", return_value=([], 0, [])):
+            self.assertEqual(both(), ((1, 2, free - 4), free - 2), "a merge order's is no report, and a checker is one whatever it names")
+        self.end("m1")
+        self.end("p2")
         with mock.patch.object(self.places, "to_rule_now", return_value=([1, 2], 0, [])):
             self.assertEqual(both()[1], free - 2, "and a place for the report it is told of and has not begun")
 

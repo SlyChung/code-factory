@@ -1270,7 +1270,7 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
     """v21 (K2, K4): told once, between its turns, what a place lets it take beside what it has in work: a room every
     order it has a place for (v21.5, K1: offer, places.fill's), the inspector how many reports it may rule at once
     when that is more than one; v22.2 (K2): and each report that comes in while its order-inspectors are at work, at its
-    own prompt, so a report never waits for another's inspection to end. reached: each room told is added to it."""
+    own prompt, so a report never waits for another's inspection to end. reached: each agent told is added to it."""
     import fleetwatch
     import housekeep
     import places
@@ -1314,6 +1314,7 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
             got = send(stem, CHECK_BESIDE_LINE % (names, stem))
             if went_in(got):
                 told[stem] = ((told.get(stem) or []) + ["beside:" + told_key(o) for o in fresh])[-20:]
+                reached is None or reached.add(stem)
                 out.append((stem, "told: beside its check, " + names))
             else:
                 out.append((stem, "not told, its line did not go in (%s): %s" % (not_in(got), names)))
@@ -1337,6 +1338,7 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
             continue
         told[stem] = ((told.get(stem) or []) + [key])[-20:]
         tell_said(state, stem, [o["id"] for o in ruling], now)
+        reached is None or reached.add(stem)      # v2.0.0 (part 4): no second line in this pass, of a place for one of those
         out.append((stem, "told: " + key))
     return out
 

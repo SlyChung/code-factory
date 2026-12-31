@@ -586,6 +586,9 @@ def ask(config, stem, payload, now):
             if waits and not new["helper"] and not same:
                 state["waiting"].append({"stem": stem, "order": new["order"], "since": now, "n": 1, "session": new["session"],
                                          "process": new["process"]})
+            told = [c for c in state["waiting"] if c["stem"] == stem and c.get("told") and c not in same]
+            for c in told if waits and not new["helper"] else ():
+                c.pop("told")                     # the place it was told of for another order is gone too: it is told again
             for c in same if waits and not new["helper"] else ():
                 if c.pop("told", None) is None:   # another has the place it was told of: it is told again; else one start more
                     c["n"] = min((c.get("n") or 1) + 1, CLAIM_MOST)

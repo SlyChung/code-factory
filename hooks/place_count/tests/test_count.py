@@ -459,6 +459,17 @@ class TheLine(Factory):
         for claims, rules, want in ((["wo27"], True, ["wo50"]), (["wo27"], False, []), ([None], True, []), (["wo50"], True, []), (["-"], True, [])):
             self.assertEqual(count.not_in_line(["wo50"], claims, rules), want, claims)
 
+    # the twelfth review
+
+    def test_one_told_and_refused_another_order_is_told_again(self):
+        self.watcher(2)
+        self.start("builders", "a1", "wo4")
+        self.start("weavers", "b1", "wo3")
+        self.ask("weavers", "wo1")
+        self.tell("weavers", "wo1")
+        self.assertIn("in line", self.ask("weavers", "wo2"))
+        self.assertEqual([(c["order"], c.get("told")) for c in count.read(self.config)["waiting"]], [("wo1", None), ("wo2", None)])
+
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
         self.watcher(4)
