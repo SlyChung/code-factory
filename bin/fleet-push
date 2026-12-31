@@ -4,7 +4,8 @@
 Runs as root, through one sudoers line for its absolute path. Its installed copy is root-owned, mode 0755. It imports nothing from the kit,
 and PUSH_DIR below is filled in when the owner installs it (`factory push setup`); this template refuses every call.
 
-It takes a space's name and nothing else. Where the space is, its branch and its remote are in PUSH_DIR/settings.json, and the key is in
+It takes a space's name and nothing else, and pushes what the kit has scanned: the commit at refs/push/<branch> in the space, which has to be
+one its branch holds. Where the space is, its branch and its remote are in PUSH_DIR/settings.json, and the key is in
 PUSH_DIR/key.json: both root's, written by the owner's own commands, never read from factory.toml. An agent runs as the owner's own user, so
 a file that only that user can read would be no wall.
 
@@ -44,9 +45,9 @@ class Failed(Exception):
 
 
 def an_agent(pid=None, proc="/proc"):
-    """Whether a Claude Code process is among the callers: no agent pushes."""
+    """Whether a Claude Code process is among the callers: no agent pushes. Refused where that cannot be told."""
     pid = os.getppid() if pid is None else pid
-    for _ in range(64):
+    for _ in range(1024):
         if pid <= 1:
             return False
         try:
@@ -54,13 +55,13 @@ def an_agent(pid=None, proc="/proc"):
                 argv = [a.decode("utf-8", "replace") for a in h.read().split(b"\0")[:2]]
             with open(os.path.join(proc, str(pid), "stat"), encoding="utf-8", errors="replace") as h:
                 text = h.read()
-        except OSError:
-            return False
+        except OSError as problem:
+            raise Refused("who calls it cannot be told: process %d cannot be read (%s)" % (pid, type(problem).__name__))
         comm, rest = text[text.index("(") + 1:text.rindex(")")], text[text.rindex(")") + 1:].split()
         if "claude" in [comm] + [os.path.basename(a) for a in argv] or any("@anthropic-ai/claude-code" in a for a in argv):
             return True
         pid = int(rest[1])
-    return False
+    raise Refused("who calls it cannot be told: too many callers")
 
 
 def root_s(path, secret=False, owner=0):
@@ -113,7 +114,7 @@ def git(args, env, hide=(), user=None):
 
 
 def handed_over(name, folder, branch, user, home):
-    """Bring the space's branch and version tags into the bare repository here, root's. -> its folder."""
+    """Bring what the space's branch is to be pushed at, and its version tags, into the bare repository here, root's. -> its folder."""
     mirror = os.path.join(PUSH_DIR, "repositories", name + ".git")
     if not os.path.isdir(mirror):
         os.makedirs(os.path.dirname(mirror), mode=0o700, exist_ok=True)
@@ -125,7 +126,8 @@ def handed_over(name, folder, branch, user, home):
             raise Failed("setpriv is not installed, so git cannot read %s as its own user" % folder)
         reader = "%s --reuid=%d --regid=%d --clear-groups env HOME=%s git-upload-pack" % (setpriv, user[0], user[1], home)
     git(["--git-dir", mirror, "fetch", "-q", "--no-tags", "--prune", "--no-write-fetch-head", "--upload-pack", reader, folder,
-         "+refs/heads/%s:refs/heads/%s" % (branch, branch), "+refs/tags/v*:refs/tags/v*"], surroundings(PUSH_DIR))
+         "+refs/push/%s:refs/push/%s" % (branch, branch), "+refs/heads/%s:refs/heads/%s" % (branch, branch), "+refs/tags/v*:refs/tags/v*"],
+        surroundings(PUSH_DIR))
     return mirror
 
 
@@ -148,10 +150,12 @@ def push(name, settings, key, user, home, today):
     if not WEB.match(remote):                          # a folder: no key is needed, so the user's own hands do it
         mirror, who, env = os.path.join(folder, ".git"), user, surroundings(home)
     said = ["--git-dir", mirror]
-    tip = git(said + ["rev-parse", "--verify", "refs/heads/%s^{commit}" % branch], env, hide, who).strip()
+    tip = git(said + ["rev-parse", "--verify", "refs/push/%s^{commit}" % branch], env, hide, who).strip()
+    if git(said + ["rev-list", "--max-count=1", tip, "^refs/heads/" + branch], env, hide, who).strip():
+        raise Failed("the branch %s holds the scanned commit %s no more" % (branch, tip[:12]))
     there = dict(reversed(line.split("\t", 1)) for line in git(said + ["ls-remote", "--heads", "--tags", remote], env, hide, who).splitlines() if "\t" in line)
     if there.get("refs/heads/" + branch) != tip:
-        git(said + ["push", "-q", "--no-follow-tags", "--no-verify", remote, "refs/heads/%s:refs/heads/%s" % (branch, branch)], env, hide, who)
+        git(said + ["push", "-q", "--no-follow-tags", "--no-verify", remote, "%s:refs/heads/%s" % (tip, branch)], env, hide, who)
     mine = git(said + ["for-each-ref", "--format=%(refname)", "--merged", tip, "refs/tags"], env, hide, who).split()
     tags = [t for t in mine if VERSION.match(t) and t not in there]
     if tags:

@@ -82,8 +82,10 @@ class Helper(unittest.TestCase):
         self.commit("one")
         self.settings()
 
-    def commit(self, what):
+    def commit(self, what, scanned=True):
         git(self.space, "commit", "-q", "--allow-empty", "-m", what)
+        if scanned:                                    # as the kit does before it calls the helper
+            git(self.space, "update-ref", "refs/push/main", "HEAD")
         return git(self.space, "rev-parse", "HEAD")
 
     def settings(self, mode=0o644, **more):
@@ -155,6 +157,15 @@ class WhatItTakes(Helper):
             h.write(b"/usr/bin/cron")
         self.assertFalse(self.m.an_agent(50, proc))
 
+    def test_callers_it_cannot_tell_are_refused(self):
+        proc = os.path.join(self.tmp, "proc")
+        self.refused(agent=lambda: self.m.an_agent(50, proc), words="who calls it cannot be told")
+        os.makedirs(os.path.join(proc, "50"))
+        for name, text in (("cmdline", "bash"), ("stat", "50 (bash) S 50 1")):      # as endless as a long line of shells
+            with open(os.path.join(proc, "50", name), "w") as h:
+                h.write(text)
+        self.refused(agent=lambda: self.m.an_agent(50, proc), words="who calls it cannot be told")
+
     def test_settings_or_a_key_that_are_not_root_s_alone(self):
         self.refused(owner=os.getuid() + 1, words="not root's alone")
         self.settings(mode=0o666)
@@ -185,6 +196,19 @@ class ThePush(Helper):
         second = self.commit("two")
         self.assertEqual(json.loads(self.run_it()[1]), {"space": "store", "branch": second, "tags": []})
         self.assertEqual(json.loads(self.run_it()[1])["branch"], second, "again, with nothing new")
+
+    def test_only_the_commit_the_kit_scanned_goes(self):
+        scanned = git(self.space, "rev-parse", "HEAD")
+        later = self.commit("a key, committed meanwhile", scanned=False)
+        code, out, err = self.run_it()
+        self.assertEqual((code, git(self.remote, "rev-parse", "main")), (0, scanned), err)
+        git(self.space, "checkout", "-q", "--orphan", "elsewhere")
+        self.commit("on no branch of the space's")
+        code, _, err = self.run_it()
+        self.assertEqual((code, git(self.remote, "rev-parse", "main")), (1, scanned), err)
+        self.assertIn("holds the scanned commit", err)
+        git(self.space, "update-ref", "-d", "refs/push/main")
+        self.assertEqual((self.run_it()[0], later != scanned), (1, True), "nothing scanned, nothing pushed")
 
     def test_a_remote_that_has_moved_on_is_never_forced(self):
         self.run_it()

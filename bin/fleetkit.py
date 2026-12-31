@@ -439,7 +439,7 @@ def registry_entry(config, release, read):
     """This factory's entry in the registry. read: the release pins a read hook, so the dispatcher must run it (V5)."""
     return {"root": config.root, "config": config.path, "fence": pin_dir(config), "kit": os.path.realpath(KIT),
             "python": config.ops["system_python"], "timeout": int(config.fence["timeout_seconds"]),
-            "seal_bin": config.ops["seal_bin"], "release": release, "read": bool(read)}
+            "seal_bin": config.ops["seal_bin"], "push_bin": config.ops["push_bin"], "release": release, "read": bool(read)}
 
 
 def nested(a, b):
@@ -463,6 +463,8 @@ def check_registry(registry, config):
             refuse("this factory's root %s overlaps %s's, %s: two factories' roots never hold one another" % (config.root, slug, root))
         if entry.get("seal_bin") == config.ops["seal_bin"]:
             refuse("%s's seal command is %s too: set ops.seal_bin" % (slug, config.ops["seal_bin"]))
+        if entry.get("push_bin") == config.ops["push_bin"]:      # v2.0.0 (part 3, K3)
+            refuse("%s's push helper is %s too: set ops.push_bin" % (slug, config.ops["push_bin"]))
 
 
 # ---------------------------------------------------------------- the merge trigger (V7)

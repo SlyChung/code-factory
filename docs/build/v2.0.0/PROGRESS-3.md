@@ -249,3 +249,9 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   merged, conflicted and went back, the time from confirmed to merged, and the time a space stood full. The real run the brief asks for, two orders
   with a planted conflict from pick to push against a local bare remote, is `test_v2_0_0_pick_to_push.py`. K3 and K4: 28 of 29 new tests
   failed on the code before (the other says a thing that must stay so).
+- 2026-12-31, K3 and K4, review 1: thirteen findings, fixed. The helper pushes the commit that was scanned (`refs/push/<branch>` in the space,
+  which its branch has to hold), not what the branch has by then. `origin` counts as what a remote has only where it is that remote. The helper
+  refuses where it cannot tell who calls it. Its name starts with `fleet-push-`, is of letters, digits, `_` and `-` whatever the project's
+  name, and is no other factory's. A branch put back has no failure to show; a tag made during a push goes with the next; the vault has
+  one letter for each thing found, tried again where it could not be written; a setup keeps the key; a submodule's own commits, which no
+  push of the space sends, are not scanned for one. 10 new tests, all failed on the code before.

@@ -227,9 +227,9 @@ def _committed(config, path, space, before):
 NOTHING = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"          # the tree with no file in it, which git knows without having it
 
 
-def scan(config, space, where, before, after):
+def scan(config, space, where, before, after, libraries=True):
     """[(place, kind)]: what the commits after `before` (None: all there are), to `after`, would bring into git that must not be there. What
-    cannot be read is no pass: raises Waits."""
+    cannot be read is no pass: raises Waits. libraries: the commits its submodules are moved on to as well."""
     known = set()
     for path in [p for p, near in outgoing.secret_files(config).items() if near]:
         try:
@@ -241,10 +241,10 @@ def scan(config, space, where, before, after):
             raise Waits("one of the factory's own files of secrets, %s, cannot be read, so nothing shows its values are not in the work: %s" % (
                 path, type(problem).__name__))
     shapes = re.compile(b"|".join([KEY_RE.pattern] + [rb"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(v) for v in sorted(known)]))
-    return _scan_in(where, before or NOTHING, after, [before] * bool(before), shapes, config.spaces[space]["scan_allows"], "")
+    return _scan_in(where, before or NOTHING, after, [before] * bool(before), shapes, config.spaces[space]["scan_allows"], "", libraries)
 
 
-def _scan_in(where, before, after, since, shapes, allows, top):
+def _scan_in(where, before, after, since, shapes, allows, top, libraries=True):
     """scan(), in one repository, and in each submodule there that moves on. top: where it is in the space."""
     import never_served
     new = {}
@@ -305,7 +305,7 @@ def _scan_in(where, before, after, since, shapes, allows, top):
         if kind:
             path += place or ""
             out.append(("%s%s (commit %s)" % (top, path, sha[:12]), kind))
-    for path, had, has in copies.moved_on(where, before, after):            # what no remote of its own has yet is the order's, and goes into the space's
+    for path, had, has in copies.moved_on(where, before, after) if libraries else []:            # what no remote of its own has yet is the order's, and goes into the space's
         lib = os.path.join(where, path)
         if path not in copies.submodule_paths(where) or copies.commit(lib, has) is None:
             if top:                                   # a library's own: what is not in the copy goes into nothing from it

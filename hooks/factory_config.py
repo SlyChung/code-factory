@@ -697,10 +697,10 @@ class Config:
         self.ops.setdefault("seal_root", self.data_dir + "/primary")
         self.ops.setdefault("update_window", self.layout["tools_dir"] + "/fleet/update-window.json")
         self.ops.setdefault("seal_bin", "/usr/local/sbin/fleet-seal-%s" % self.slug)
-        self.ops.setdefault("push_bin", "/usr/local/sbin/fleet-push-%s" % self.slug)      # v2.0.0 (part 3, K3): bin/fleet-push, installed
-        if not re.fullmatch(r"/[A-Za-z0-9._/-]*/fleet-push[A-Za-z0-9_-]*", str(self.ops["push_bin"])) or not re.fullmatch(
+        self.ops.setdefault("push_bin", "/usr/local/sbin/fleet-push-%s" % re.sub(r"[^A-Za-z0-9_-]+", "-", self.slug))      # v2.0.0 (part 3, K3)
+        if not re.fullmatch(r"/[A-Za-z0-9._/-]*/fleet-push-[A-Za-z0-9_-]+", str(self.ops["push_bin"])) or not re.fullmatch(
                 r"/[A-Za-z0-9._/-]+", str(self.ops["sudoers_dir"])):
-            raise ConfigError("%s: ops.push_bin is an absolute path whose name starts with fleet-push, which the write fence refuses to every agent, and "
+            raise ConfigError("%s: ops.push_bin is an absolute path whose name starts with fleet-push-, which the write fence refuses to every agent, and "
                               "ops.sudoers_dir a folder, not %r and %r" % (self.path, self.ops["push_bin"], self.ops["sudoers_dir"]))
         self.mail = dict(data.get("mail", {}))
         self.timezone = project.get("timezone", "UTC")
