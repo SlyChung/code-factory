@@ -194,3 +194,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   load, a diff whose headers hold a time is judged as any other, and a report is refused for a retired agent's mailbox and for a space that only the versions still name.
 - 2026-12-31 part 6, K1: the merge's nineteenth review, 3 findings, all fixed, each with its test: a report is refused for the host of the owner's tracker and for every folder on
   the way to a repository, and an owner's `factory down` typed while a restart of the whole factory is looked at ends it.
+- 2026-12-31 part 6, K1: the merge's twentieth review, 5 findings, all fixed, each with its test: a report is held against every key and text of `factory.toml`, not a list of some,
+  and against each folder outside the project's own too; a server's address is matched as written, a script's line ends are no share, and conda's own failure is told as that.

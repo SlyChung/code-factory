@@ -719,6 +719,7 @@ class TheReport(R.Base):
         return kitreport.refusal(self.config(), text, self.kit)
 
     def test_nothing_that_names_the_project_or_a_person(self):
+        import kitreport
         with open(self.toml) as h:
             text = h.read()
         with open(self.toml, "w") as h:
@@ -727,6 +728,8 @@ class TheReport(R.Base):
             c = R.Base.config(self)
             c.agents["builders"]["env"], c.launcher["session_prefix"], c.naming["env_prefix"] = "marshfen-gis", "brakk-", "store_"
             c.agents["builders"]["dir"], c.tracker["url"] = "trades/bucklers/store", "https://tasks.gimlet-works.shop/mcp"
+            c.agents["readers"]["dir"], c.mcp["public_hosts"] = "../clientacme/readers", ["mcp.lathe-works.shop:*"]
+            c.raw = dict(c.raw, mcp={"file_roots": {"hidebooks": "../books"}}, monitor={"title": "PELTWORKS"}, tracker={"new": {"project": "Marshgis"}})
             c.agents["builders"]["aliases"], c.retired = ["peltfolk"], {"marrowmen": {"aliases": ["oldmarrow"], "mailbox": "hides_desk"}}
             return c
         self.config = config
@@ -746,11 +749,16 @@ class TheReport(R.Base):
         for said in (r'x = "C:\\Users\\quill\\orders.csv"', r'x = "D:\\shops\\pelts\\orders.csv"', r"at d:\shops\pelts", r'"d:\\shops\\pelts"', r"\\nas01\pelts", r'"\\\\nas01\\pelts"',
                      "the environment marshfen-gis was gone", "brakk_wright hangs", "mail to peltfolk is lost", "marrowmen", "oldmarrow has mail", "to hides_desk", "fails on trades/bucklers/store/a.py:12", "in ../bucklers/x.csv",
                      "no answer from tasks.gimlet-works.shop:8443", "gimlet-works.shop is down",
+                     "fails on ../clientacme/x.csv", "hidebooks is not served", "PELTWORKS shows red", "the project Marshgis", "lathe-works.shop is down",
                      r'+    text = "lost\n10.20.30.40 is down"', r'+    x = "at\n/%s/quill/pelts/orders.csv"' % "home", r'+    x = "to:\nmarrowmen: hello"', r'+    x = "\\tmarrowmen"',
                      "http://localhost.pelts.lan/x", "https://example.pelts-store.com/x", "at x@example.pelts-store.com"):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
         self.assertIsNone(self.refusal(r'+    self.assertRegex(said, r"\d\d:\d\dZ") in the store'), "a word of the kit's own, though a prefix")
+        c = R.Base.config(self)
+        c.tracker["url"] = "http://10.0.0.5/mcp"
+        self.assertIsNone(kitreport.refusal(c, "+    time.sleep(0.05)", self.kit))
+        self.assertIsNone(self.refusal(r'+    x = "try:\\npass\\nprint(1)"'))
         for said in ("http://localhost:8080/x", "https://example.com/x", '"http://127.0.0.1:1"', "http://a.invalid/x"):
             self.assertIsNone(self.refusal(said), said)
         self.assertIsNone(self.refusal(r'+    print("%s:\nfor %s:\nit" % (a, b), re.sub(r"\\d+\\s", "", c), "a\\n\\n")'))

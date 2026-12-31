@@ -349,11 +349,13 @@ class HalfWay(R.Base):
         config = self.config()
         config.ops["conda_envs_dir"] = os.path.join(self.tmp, "envs")
         config.agents["builders"]["env"] = "tools311"
-        lists = mock.Mock(stdout="# conda environments:\n#\nbase   /c\ntools312   /c/envs/tools312\n")
+        lists = mock.Mock(returncode=0, stderr="", stdout="# conda environments:\n#\nbase   /c\ntools312   /c/envs/tools312\n")
         with mock.patch.object(restarts.subprocess, "run", lambda *a, **k: lists):
             self.assertIn("no conda environment of that name", restarts.no_environment(config, "builders"))
             lists.stdout += "tools311   /elsewhere/tools311\n"
             self.assertIsNone(restarts.no_environment(config, "builders"))
+            lists.returncode, lists.stdout, lists.stderr = 1, "", "CondaError: .condarc is broken"
+            self.assertIn("conda does not say whether it is there (CondaError", restarts.no_environment(config, "builders"))
         with mock.patch.object(restarts.subprocess, "run", side_effect=FileNotFoundError("conda")):
             self.assertIn("conda does not say", restarts.no_environment(config, "builders"))
             os.makedirs(os.path.join(self.tmp, "envs", "tools311", "conda-meta"))

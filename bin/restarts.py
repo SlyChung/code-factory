@@ -453,6 +453,8 @@ def named_environment(env):
         p = subprocess.run(["conda", "env", "list"], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError) as problem:
         return "%s: conda does not say whether it is there (%s)" % (env, type(problem).__name__)
+    if p.returncode:
+        return "%s: conda does not say whether it is there (%s)" % (env, " ".join((p.stderr or p.stdout or "exit %d" % p.returncode).split())[-300:])
     return None if env in [ln.split()[0] for ln in p.stdout.splitlines() if ln.strip()] else "%s: %s" % (env, NAMED_GONE)
 
 

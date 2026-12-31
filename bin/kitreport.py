@@ -38,7 +38,8 @@ SHAPES = (
                                      r"|://(?!" + HARMLESS + r")\w", re.I)),
     ("a path outside the kit", re.compile(r"(?<![\w.-])/(?:home|Users|mnt|media|srv|Volumes)/[^\s/]|\b[A-Za-z]:\\+(?i:users)\\|\b[A-Z]:\\+[A-Za-z]{2}"
                                           r"|(?<![%\w\\])[a-z]:(?:\\\\+|\\[\w.-]+\\)[\w.-]{2}")),              # not "%s:\nfor" or \d:\d\d
-    ("a path outside the kit", re.compile(r"(?<![\\\w])\\\\+[A-Za-z0-9][\w.-]{2,}\\+[\w$][\w.$-]+")),            # \\host\share, as code writes it too
+    ("a path outside the kit", re.compile(r"(?<![\\\w])\\\\[A-Za-z0-9][\w.-]{2,}\\[\w$][\w.$-]+"          # \\host\share, and as code writes it: not \\npass\\n
+                                          r"|(?<![\\\w])\\{4}[A-Za-z0-9][\w.-]{2,}\\{2}[\w$][\w.$-]+")),
 )
 # ... and these, but where the public kit itself writes the very same one
 UNLESS_THE_KITS = (
@@ -83,6 +84,22 @@ def on_the_board(config):
             continue
 
 
+HOST = "the address of one of the project's servers"
+
+
+def in_the_settings(value):
+    """Every key and every text of factory.toml, a path's folders each by itself."""
+    if isinstance(value, dict):
+        for key, inside in value.items():
+            yield key
+            yield from in_the_settings(inside)
+    elif isinstance(value, list):
+        for inside in value:
+            yield from in_the_settings(inside)
+    elif isinstance(value, str):
+        yield from (word for word in [value.strip()] + value.split("/") if re.search(r"[^\W\d]", word))
+
+
 def names(config):
     """{a word that would name this factory: what it is}."""
     out = {}
@@ -95,8 +112,7 @@ def names(config):
 
     def folders(d, what):
         """Each folder on the way from the project's own: a path from there needs no / in front to be told by."""
-        parts = os.path.relpath(config.at_root(d), config.root).split(os.sep)
-        for word in parts[-1:] + ([] if parts[0] == ".." else parts[:-1]):
+        for word in os.path.relpath(config.at_root(d), config.root).split(os.sep):
             out.setdefault(word.lower(), what)
     types = {a["type"] for a in config.agents.values()}
     add(config.name, "the project's name")
@@ -122,9 +138,12 @@ def names(config):
     for name, s in config.spaces.items():         # v2.0.0 (part 2): a space's name is the project's own, and need not be its folder's
         out.setdefault(name.lower(), "a space's name")
         folders(s["dir"], "a space's name")
-    host = (urllib.parse.urlsplit(str(config.tracker.get("url") or "")).hostname or "").split(".")
-    for at in (0, 1) if len(host) > 2 else (0,):  # the owner's tracker: its host, whatever it ends in, and the domain
-        out.setdefault(".".join(host[at:]), "the owner's tracker")
+    for at in [urllib.parse.urlsplit(str(config.tracker.get("url") or "")).hostname, config.monitor.get("public_host")] + list(
+            config.mcp.get("public_hosts") or ()):
+        at = re.sub(r":(?:\d+|\*)$", "", str(at or "")).lower()
+        if re.search(r"\.[a-z][\w-]*$", at):      # an address in numbers is one of SHAPES
+            for host in (at, at.split(".", 1)[1]) if at.count(".") > 1 else (at,):         # and its domain, whatever it ends in
+                out.setdefault(host, HOST)
     for name in own_libraries(config):
         out.setdefault(name.lower(), "a library of the project's own")
     for name, what in on_the_board(config):       # whole: a word of one, "export", says nothing by itself
@@ -144,6 +163,8 @@ def names(config):
             out.setdefault(os.path.basename(repo).lower(), "a repository's name")
     except Exception:
         pass                                      # the settings name them above; a folder not there holds no more
+    for word in in_the_settings(config.raw):      # whatever else is written there: a title, a folder served, what the tracker is asked with
+        out.setdefault(word.lower(), "a word of the project's settings")
     for word, what in ((os.path.basename(os.path.expanduser("~")), "a person's name"), (socket.gethostname(), "the machine's name")):
         out.setdefault(word.split(".")[0].lower(), what)
     return {w: what for w, what in out.items() if len(w) >= SHORTEST}
@@ -158,9 +179,9 @@ class CannotTell(Exception):
     """The text could not be judged now: it does not go, and is judged again later."""
 
 
-def says_it(word, text):
-    """Whether the text names it, its words parted by whatever sign, or by none."""
-    parts = [re.escape(x) for x in re.split(r"[\s._-]+", word) if x]
+def says_it(word, text, exactly=False):
+    """Whether the text names it, its words parted by whatever sign, or by none; exactly: as it is written."""
+    parts = [re.escape(word)] if exactly else [re.escape(x) for x in re.split(r"[\s._-]+", word) if x]
     return bool(parts) and re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % r"[\s._-]*".join(parts), text, re.I) is not None
 
 
@@ -268,7 +289,7 @@ def refusal(config, text, kit=KIT):
             if not of_the_kit(name, kit):
                 return "line %d holds the project's own name for a part of its work, %r" % (n, name)
     for word, what in sorted(names(config).items()):
-        if says_it(word, said) and not of_the_kit(word, kit):
+        if says_it(word, said, what == HOST) and not of_the_kit(word, kit):
             return "it holds %s, %r" % (what, word)
         longer = sorted(w for w in inside_another(word, said) if not of_the_kit(w, kit)) if what == "the project's name" else []
         if longer:
