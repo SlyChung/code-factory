@@ -697,8 +697,8 @@ class Fence:
                     raise Refusal("COPIES", "%s is in the copies' folder, %s, which the kit makes and takes away; lane missed: %s" % (
                         x, top, "the copy of an order you have picked" if self.kind == "trade" else "none, only the trade whose order it is writes in one"))
                 if self.housekeeping_copy(x):
-                    if parts[2:] in ([], [".git"]) and op == "delete":
-                        raise Refusal("COPIES", "%s is a housekeeping run's copy, which the kit takes away" % x)
+                    if parts[2:] == [".git"] or (op == "delete" and len(parts) == 2):
+                        raise Refusal("COPIES", "%s is a housekeeping run's copy itself, which the kit makes and takes away; lane missed: what is in it" % x)
                     continue
                 o = oc.order_of(self.config, parts[0], parts[1])
                 if o is None or o.get("agent") != self.agent or o.get("status") != "picked":

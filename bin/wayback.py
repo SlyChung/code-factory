@@ -825,7 +825,7 @@ def claude_caller(proc="/proc", ps="ps"):
             r = subprocess.run([ps, "-o", "ppid=,comm=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
             a = subprocess.run([ps, "-o", "args=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
             ppid, comm = r.stdout.strip().split(None, 1)
-            return int(ppid), comm, a.stdout.split()[:2]
+            return int(ppid), comm, a.stdout.split()[:3]
         except (OSError, subprocess.SubprocessError, ValueError):
             return None
 

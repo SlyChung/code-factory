@@ -104,6 +104,13 @@ class ReviewSeven(Made):
         with mock.patch.object(fleetlib, "_proc_entry", lambda pid, proc: (7, "python3", ["python3", "/k/bin/spacecode.py"], 0)), \
                 mock.patch.object(fleetlib, "claude_ancestor", self.real_ancestor):
             self.assertIn("own code", fleetlib.owner_shell_refusal())
+        text = "case \"$2\" in ppid=,uid=,comm=) echo 7 0 python3;; ppid=,comm=) echo 7 python3;; *) echo python3 -I /k/bin/spacecode.py bash;; esac"
+        with open(os.path.join(self.root, "ps"), "w") as h:                      # a Mac's: the words come from ps
+            h.write("#!/bin/sh\n%s\n" % text)
+        os.chmod(h.name, 0o755)
+        import wayback
+        self.assertRaisesRegex(fleetlib.AncestryUnknown, "own code", self.real_ancestor, proc="/none", ps=h.name)
+        self.assertIn("spacecode.py", wayback.claude_caller(proc="/none", ps=h.name) or "")
 
     def test_what_a_stopped_change_left_and_cannot_be_cleared(self):
         oid = self.asked("clock==2.0", "--why", "a")

@@ -114,6 +114,8 @@ OWN = ("-c", "status.showUntrackedFiles=normal", "-c", "merge.verifySignatures=f
 def dirty(folder, *more):
     """What a work tree holds that nobody committed, as git status says it; its own words where it cannot, so that no such tree passes for clean."""
     got = git(folder, "status", "--porcelain", *more)
+    if not more and not got.returncode and not got.stdout.strip() and os.path.exists(os.path.join(folder, ".gitmodules")):
+        got = git(folder, "status", "--porcelain", "--ignore-submodules=dirty")        # a submodule at another commit, whatever .gitmodules has git ignore
     return got.stdout.strip() or (got.returncode and "git status fails there: %s" % (" ".join(got.stderr.split())[-200:] or "exit %d" % got.returncode)) or ""
 
 
@@ -196,6 +198,29 @@ def used(config, name, merge=False):
 
 
 # ---------------------------------------------------------------- made, taken up again, and taken away
+
+def moved_on(where, before, after):
+    """[(path, the commit before or None, the commit after)] of each submodule that is at another commit after than before."""
+    got, out = git(where, "diff", "--raw", "--ignore-submodules=none", "--no-renames", "--no-abbrev", "-z", before, after), []
+    if got.returncode:
+        raise Refused("git cannot say which submodules moved on: %s" % got.stderr.strip()[-200:])
+    words = got.stdout.split("\0")
+    for n in range(0, len(words) - 1, 2):
+        modes = words[n].lstrip(":").split(" ")
+        if modes[1] == "160000":
+            out.append((words[n + 1], modes[2] if modes[0] == "160000" else None, modes[3]))
+    return out
+
+
+def no_submodule(at, before, after):
+    """What is wrong with a repository committed inside this one that .gitmodules does not name, or None: git keeps a number of it and no more."""
+    named = git(at, "config", "--blob", after + ":.gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout
+    named = {line.partition(" ")[2] for line in named.splitlines()}
+    for path, _, _ in moved_on(at, before, after):
+        if path not in named:
+            return "%s is committed as a repository of its own, which .gitmodules does not name, so nobody else gets what is in it: take it out " \
+                "(`git rm --cached %s`), or make it a submodule" % (path, shlex.quote(path))
+
 
 def submodule_paths(at):
     """The submodules checked out in a work tree, by their paths in it."""
@@ -319,6 +344,9 @@ def to_report(config, o, said, tests=()):
             said, name, (newest or "gone")[:12]))
     if got == o["copy"]["base"] and o.get("covers") and not (o.get("kind") == "code" and o.get("frozen")) and not _all_there(at, tests):
         raise Refused("%s is the commit its copy began from: nothing is committed there yet" % got[:12])
+    lost = no_submodule(at, o["copy"]["base"], got)
+    if lost:
+        raise Refused(lost)
     begun = [what for what in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")
              if os.path.exists(os.path.join(at, git(at, "rev-parse", "--git-path", what).stdout.strip() or what))]
     if begun:                                     # git status says nothing of a conflict put right as the order had it

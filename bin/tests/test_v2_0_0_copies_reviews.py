@@ -376,6 +376,28 @@ class Submodules(Space):
         self.confirmed(oid, {"more.txt": "x\n"})
         self.assertEqual(dict(self.merge())[oid], "merged")
 
+    def test_a_submodule_git_is_told_to_ignore_is_seen_all_the_same(self):
+        git(self.repo, "config", "--file", ".gitmodules", "submodule.lib.ignore", "all")
+        self.commit(self.repo, "quiet")
+        oid = self.picked()
+        self.write(self.at(oid) + "/lib", {"conf.py": "key = '%s'\n" % ("AKIA" + "ABCDEFGHIJKLMNOP")})
+        self.bump(oid)
+        self.assertIn("lib", self.copies.dirty(self.at(oid)))
+        git(self.at(oid), "update-index", "--cacheinfo", "160000,%s,lib" % git(self.at(oid) + "/lib", "rev-parse", "HEAD"))
+        self.confirmed(oid, {"notes.txt": "two\n"})
+        self.assertIn("lib/conf.py:1 (commit ", dict(self.merge())[oid])
+
+    def test_a_repository_committed_as_no_submodule(self):
+        oid = self.picked()
+        git(self.at(oid), "clone", "-q", self.lib, "helper")
+        self.write(self.at(oid), {"notes.txt": "two\n"})
+        sha = self.commit(self.at(oid))
+        self.refused("helper is committed as a repository of its own", "done", oid, "--commit", sha)
+        with mock.patch.object(self.copies, "no_submodule", return_value=None):
+            self.do("done", oid, "--commit", sha)
+        self.board.rule(self.vault, oid, "confirm", "", "inspector", NOW)
+        self.assertIn("sent back: helper is committed", dict(self.merge())[oid])
+
     def test_what_a_submodule_s_own_remote_has_is_not_the_order_s(self):
         oid = self.picked()
         self.write(self.lib, {"conf.py": "key = '%s'\n" % ("AKIA" + "ABCDEFGHIJKLMNOP")})

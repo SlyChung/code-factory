@@ -2331,6 +2331,14 @@ def v2_0_0_copies():
         os.remove(made)
     expect(n + "its page keeps its import line", "builders", "Write", {"file_path": P(one + "/CLAUDE.md"), "content": "@/else.md\n\n# Clocks\n"}, 2, "RULES_UPKEEP", **kw)
     expect(n + "and changes below it", "builders", "Write", {"file_path": P(one + "/CLAUDE.md"), "content": "@/kit/builders.md\n\n# Clocks, two\n"}, 0, **kw)
+    tidy, runs = "_copies/clocks/housekeeping-20261120-100000", "_tools/housekeeping/runs.json"
+    touch(tidy + "/a.py")
+    touch(runs, json.dumps({P("builders/clocks"): {"trade": "builders", "started": 1, "deadline": 9999999999, "outcome": "open", "copy": P(tidy)}}))
+    try:
+        W(n + "a trade writes in the copy of its housekeeping run", "builders", P(tidy + "/a.py"), 0, **kw)
+        W(n + "never its link to the repository", "builders", P(tidy + "/.git"), 2, "COPIES", **kw)
+    finally:
+        os.remove(P(runs))
     touch(record_ + "/orders/p1-t1-wo1-a-piece.json", "{")
     W(n + "a record that cannot be read refuses", "builders", P(one + "/a.py"), 2, "FAIL_CLOSED", **kw)
 
@@ -3363,7 +3371,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker, v2_0_0_copies)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3867
+CHECKS = 3869
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

@@ -240,17 +240,6 @@ def scan(config, space, where, before, after):
     return _scan_in(where, before, after, [before], shapes, config.spaces[space]["scan_allows"], "")
 
 
-def _moved_on(where, before, after):
-    """[(path, the commit before or None, the commit after)] of each submodule that is at another commit after than before."""
-    out = []
-    words = copies.git(where, "diff", "--raw", "--no-renames", "--no-abbrev", "-z", before, after).stdout.split("\0")
-    for n in range(0, len(words) - 1, 2):
-        modes = words[n].lstrip(":").split(" ")
-        if modes[1] == "160000":
-            out.append((words[n + 1], modes[2] if modes[0] == "160000" else None, modes[3]))
-    return out
-
-
 def _scan_in(where, before, after, since, shapes, allows, top):
     """scan(), in one repository, and in each submodule there that moves on. top: where it is in the space."""
     import never_served
@@ -313,7 +302,10 @@ def _scan_in(where, before, after, since, shapes, allows, top):
         if kind:
             path += place or ""
             out.append(("%s%s (commit %s)" % (top, path, sha[:12]), kind))
-    for path, had, has in _moved_on(where, before, after):            # what no remote of its own has yet is the order's, and goes into the space's
+    lost = copies.no_submodule(where, before, after)
+    if lost:
+        raise Back("submodule", (top and "in %s: " % top.rstrip("/")) + lost)
+    for path, had, has in copies.moved_on(where, before, after):            # what no remote of its own has yet is the order's, and goes into the space's
         lib = os.path.join(where, path)
         if path not in copies.submodule_paths(where) or copies.commit(lib, has) is None:
             raise WaitsAlone("the submodule %s is not in its copy at the commit it is moved to, so what that holds cannot be scanned" % (top + path))
@@ -623,6 +615,9 @@ def _merge(config, o, now, stop):
     branch = "refs/heads/" + s["branch"]
     for _ in range(MOST_LOOKS):
         tip = copies.commit(s["dir"], branch)
+        lost = copies.no_submodule(s["dir"], tip, confirmed)
+        if lost:                                     # git would check none of its submodules out
+            raise Back("submodule", lost)
         at = _copy_at(config, o, confirmed)
         result = _bring_in(config, space, o, at, tip)
         found = scan(config, space, at, tip, result)

@@ -164,3 +164,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K1 and K2, review 37: three findings, fixed. The suite of a library's change finds the kit's plugin. What a moved submodule brings
   that no remote of its own has is scanned as the space's own commits are. Two orders at once that both change the pending list are merged: the
   kit makes the one list of the two, and sends back only where both changed one requirement's line.
+- 2026-12-31, K1 and K2, review 38: four findings, fixed. A submodule that moved is seen whatever `.gitmodules` has git ignore, by the scan and by
+  what is asked of a clean copy. A repository committed inside the space's that is no submodule is refused at the report, and sent back at the
+  merge. Where a process's words come from `ps`, three of them are read, so a space's own code is known there too. The link of a housekeeping
+  run's copy to its repository is closed to writes, as an order's is.

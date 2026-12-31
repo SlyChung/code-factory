@@ -283,7 +283,7 @@ def _ps_entry(pid, ps):
         r = subprocess.run([ps, "-o", "ppid=,uid=,comm=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
         a = subprocess.run([ps, "-o", "args=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
         ppid, uid, comm = r.stdout.strip().split(None, 2)
-        return int(ppid), comm, a.stdout.split()[:2], int(uid)
+        return int(ppid), comm, a.stdout.split()[:3], int(uid)          # three: python -I spacecode.py
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
 
