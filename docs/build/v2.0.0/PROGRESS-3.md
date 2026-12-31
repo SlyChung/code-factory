@@ -242,3 +242,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, review 60: two findings. The notice says how often an order came back and names the command that shows why, as a suite's reason
   names folders of this machine; 1 test failed on the code before. Left as it is: a project of the MCP server's old form, which has no settings to
   read, is protected by the folders' default names only; a factory's own entry goes by its settings.
+- 2026-12-31, K1 and K2, the whole suite on 94b89e1b: 12,141 passed, 1 failed, 5 skipped. The one: the recorded times still named a test file the
+  front desk took away, kept by the merge. Its line is gone.

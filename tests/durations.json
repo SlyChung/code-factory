@@ -123,7 +123,6 @@
  "bin:bin/tests/test_v18_5_provisional.py": 0.3,
  "bin:bin/tests/test_v18_5_task_time.py": 0.2,
  "bin:bin/tests/test_v18_7_design_tools.py": 0.3,
- "bin:bin/tests/test_v18_7_mailbox_new.py": 0.6,
  "bin:bin/tests/test_v18_7_mcp_calls.py": 0.1,
  "bin:bin/tests/test_v18_7_mcp_settings_cmd.py": 0.2,
  "bin:bin/tests/test_v18_7_times.py": 0.1,
