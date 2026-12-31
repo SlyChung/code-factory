@@ -652,6 +652,20 @@ def begin(config, phase, agents, request=None, now=None, marks=None):
     return j
 
 
+def with_desk(config, lanes, now):
+    """The lanes, with the desk's: the monitor has none of it, and its Stop hook leaves no mark. Its one job types and prints all along, so a
+    pane that has printed nothing for a while is a turn that is over."""
+    import fleetwatch
+    import theloop
+    out = dict(lanes)
+    for stem, a in config.agents.items():
+        if a["type"] == "desk" and not out.get(stem):
+            t = fleetwatch.session_activity(config, stem)
+            if t is not None:
+                out[stem] = {"state": "idle" if now - t >= theloop.PANE_QUIET_SECONDS else "working", "last_call": t, "subs_running": 0, "pane": True}
+    return out
+
+
 def working_now(config):
     """-> (the agents in a turn, whether that could be read). With no monitor beating nobody can say whose turn is over: every
     agent that is up counts as in one."""
@@ -660,7 +674,7 @@ def working_now(config):
         import fleetwatch
         lanes = lanes_now(config, now)
         if lanes:                                 # one the monitor has no word of may be in its first turn: it counts as in one
-            lanes = fleetwatch.with_millwright_lanes(config, lanes, None, now)
+            lanes = with_desk(config, fleetwatch.with_millwright_lanes(config, lanes, None, now), now)
             found = halt.sessions(config, now, lanes)
             return sorted(found["working"] + [s for s in found["idle"] if not fleetwatch.has_lane(lanes.get(s))
                                               and (lanes.get(s) or {}).get("state") is None]), True

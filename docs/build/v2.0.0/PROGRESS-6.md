@@ -220,3 +220,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K1: the first review of that merge, 2 findings, both fixed, each with its test: while the whole factory is started again a desk that has said it is idle is
   still ended (none is started), so the wait for the turns under way ends; and the functions that write down the owner's answers (the board's, a gap's, a change order's, the
   dashboard's) and the letters' writer are off limits to a repair.
+- 2026-12-31 part 6, K1: the second review of that merge, 5 findings, all fixed, each with its test: no repair changes code that acts in the owner's name (that says "owner",
+  writes a letter by itself, or is what the owner's browser sends), and a page's script is judged by the whole function a change is in; a restart of the whole factory knows the
+  desk's turn is over by its quiet pane.

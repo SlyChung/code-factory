@@ -304,6 +304,23 @@ class HalfWay(R.Base):
                 self.assertEqual(told.call_count, letters, lacks)
         self.assertEqual(len({c.args[1] for c in told.call_args_list}), 2)
 
+    def test_the_desk_s_turn_is_over_once_its_pane_is_quiet(self):
+        import halt
+        import restarts
+        config, now = self.config(), time.time()
+        config.agents["desk"] = dict(config.agents["builders"], type="desk")
+        up, printed = {config.session(s) for s in ("builders", "desk")}, {"desk": now - 1000}
+        with mock.patch.object(restarts, "lanes_now", lambda *a: {"builders": {"state": "idle", "last_call": now - 900}}), \
+                mock.patch("fleetwatch.session_activity", lambda c, stem: printed.get(stem)), \
+                mock.patch.object(halt, "sessions", lambda c, n, lanes: {k: sorted(s for s in ("builders", "desk") if ((lanes.get(s) or {}).get("state") == "idle") == (
+                    k == "idle")) for k in ("working", "idle")}), \
+                mock.patch("fleetagent.tmux_sessions", lambda: up), mock.patch("fleetagent.agents_up", lambda *a: up):
+            self.assertEqual(restarts.working_now(config), ([], True))
+            printed["desk"] = now - 5
+            self.assertEqual(restarts.working_now(config), (["desk"], True))
+            printed.clear()
+            self.assertEqual(restarts.working_now(config), (["desk"], True), "tmux cannot say")
+
     def test_what_reads_the_lanes_may_not_load(self):
         import restarts
         config = self.config()
