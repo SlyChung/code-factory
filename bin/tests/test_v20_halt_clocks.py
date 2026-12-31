@@ -83,6 +83,7 @@ WALL = {
     ("bin/restarts.py", "keep_millwright", "now - last"): "the spacing of the millwright's starts, which are none in a halt",
     ("bin/restarts.py", "monitor_down", "now - beat"): "whether the monitor's collector runs now",
     ("bin/restarts.py", "watcher_down", "now - beat"): "whether the watcher turns, which it does in a halt too",
+    ("bin/restarts.py", "with_desk", "now - t"): "how long the desk's pane has printed nothing: whether its turn is over now",
     # v22.1 (K3): how long ago a file was written, against the file system's own clock; nothing waits on it
     ("bin/board.py", "_read_kept", "now - SETTLED_NS"): "a file written just now is read again at the next look",
     # v2.0.0 (part 2, K2)

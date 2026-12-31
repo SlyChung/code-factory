@@ -237,3 +237,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   an ordinary function is no longer refused for a word it shares with the list (the monitor's history, a file named in a comment).
 - 2026-12-31 part 6, K1: the ninth review of that merge, 1 small finding, fixed with its test: what writes down the owner's approval of a phase's lists, and their signature of a
   phase, is off limits to a repair.
+- 2026-12-31 part 6, K1: the full run on that merge failed one test: the desk's quiet pane (`restarts.with_desk`) is a clock the list of clocks a halt does not stretch had no word of. It
+  is listed, with why: it tells whether a turn is over now, and waits for nothing. No code changed.
