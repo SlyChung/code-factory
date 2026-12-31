@@ -63,6 +63,14 @@ class Table(Wd.Board):
         self.write_config(table("parts", "builders", remote="/srv/git/parts") + table("nuts", "builders", remote="/srv/git/Parts"))
         self.assertEqual(self.config().spaces["nuts"]["remote"], "/srv/git/Parts")
 
+    def test_a_remote_with_a_key_in_it_is_not_said_back(self):
+        import factory_config
+        self.write_config(table("parts", "builders", remote="https://x-access-token:invented-key-0123@example.invalid/toys/parts.git"))
+        with self.assertRaises(factory_config.ConfigError) as e:
+            self.config()
+        self.assertIn("spaces.parts.remote is an https address", str(e.exception))
+        self.assertNotIn("invented-key", str(e.exception))
+
     def test_a_space_in_no_room(self):
         self.refused('\n[spaces.parts]\ntest = "make"\n', "is in no room")
         self.refused(table("parts", "nobody"), "is in no room")

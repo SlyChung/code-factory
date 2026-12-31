@@ -1407,7 +1407,7 @@ class Config:
                 raise ConfigError("%s.own_copies is true or false, not %r" % (where, space["own_copies"]))
             if space["remote"] is not None and (not isinstance(space["remote"], str) or not REMOTE_RE.fullmatch(space["remote"]) or ".." in space["remote"]):
                 raise ConfigError("%s.remote is an https address (https://github.com/<owner>/<repository>.git) or a folder's absolute path, with no "
-                                  "name or key in it, not %r" % (where, space["remote"]))
+                                  "name or key in it. What is there is not said here: it may be a key" % where)
             same = next((n for n, x in out.items() if space["remote"] and x["remote"] and _place(x["remote"]) == _place(space["remote"])), None)
             if same:
                 raise ConfigError("%s.remote is that of the space %s too, %s: each has a repository of its own" % (where, same, space["remote"]))
