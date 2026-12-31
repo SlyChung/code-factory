@@ -998,7 +998,8 @@ def _renaming(vault, rec, old, new, changed, who, now, fields):
     for rel, text in pages.items():
         files[rel] = None
         files[naming.renamed(rel, moves)] = naming.renamed(text, moves)
-    for rel in (specreqs.OLD_TAGS, os.path.join("Board", "record", "before.json")):       # part 6, K3: they name a goal's requirements too
+    import sorting
+    for rel in (specreqs.OLD_TAGS, sorting.takein.BEFORE, sorting.SORTED, sorting.PAGE):       # part 6, K3 and K4: they name goals, tasks and requirements too
         text = _read_text(os.path.join(vault, rel))
         if text is not None and naming.renamed(text, moves) != text:
             files[rel] = naming.renamed(text, moves)
@@ -1252,6 +1253,9 @@ def _save_many(vault, rec, items, who, now, what, fields=None):
         files[item_rel(kind, item)] = _dump(item)
         files.update(_notes_of(kind, item))
     files.update(_numbers(rec, items))
+    if any(i.get("takes_up") and i.get("left") for _, i in items):        # v2.0.0 (part 6, K4): the page of what was sorted says where it went
+        import sorting
+        files.update(sorting.followed(vault, rec, items))
     fields = dict(fields or {"status": items[0][1].get("status")})
     rel, text = _log_line(vault, now, {"what": what, "kind": items[0][0][:-1], "id": items[0][1]["id"], "who": who,
                                        "fields": fields})

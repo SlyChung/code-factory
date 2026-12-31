@@ -128,6 +128,53 @@ class TheSorting(Sorted):
         sorting.refuse_opening(self.vault, "p2")
 
 
+class WhatBecomesOfTheTask(Sorted):
+    def text(self):
+        with open(os.path.join(self.vault, sorting.PAGE), encoding="utf-8") as h:
+            return h.read()
+
+    def left_by(self, how, to=None, why="one cause"):
+        """The task's leaving, as closing writes it."""
+        rec = board.load(self.vault)
+        item = json.loads(json.dumps(rec.tasks[self.t]))
+        item["left"] = {"how": how, "to": to, "why": why, "by": "planner", "at": 1}
+        out = [("tasks", item)]
+        if to:
+            there = json.loads(json.dumps(rec.tasks[to]))
+            closing._takes_up(rec, self.t, there)
+            out.append(("tasks", there))
+        board._save_many(self.vault, rec, out, "planner", 5500.0, how, {"into": to})
+
+    def setUp(self):
+        super().setUp()
+        self.t, self.other = self.a_task(), self.a_task("Another")
+        self.run_("sort", "clock-t3", "--into", self.t)
+
+    def test_one_merged_or_moved_is_followed_to_the_task_that_has_its_work(self):
+        self.left_by("merged", self.other)
+        self.assertIn("| `clock-t3` | The task clock-t3 | [[%s]] |" % self.other, self.text())
+        self.assertEqual(board.load(self.vault).tasks[self.other]["takes_up"], ["task clock-t3"])
+        with self.assertRaisesRegex(board.Refused, "sorted already: into %s" % self.other):
+            self.run_("sort", "clock-t3", "--close", "x")
+        self.run_("sort", "back", "clock-t3", "--why", "another cause", who="owner")
+        self.assertEqual(board.load(self.vault).tasks[self.other]["takes_up"], [])
+
+    def test_one_dropped_shows_what_it_took_up_as_closed(self):
+        self.left_by("dropped", why="nobody wants it")
+        row = "| `clock-t3` | The task clock-t3 | %s was dropped: nobody wants it |" % self.t
+        self.assertIn(row, self.text().split("## Taken up")[0])
+        self.assertIn("1 of 3 sorted (1 closed), 2 left", self.run_("sort"))
+        with mock.patch("reachcheck.look", return_value=([], [])):
+            self.assertIn("read what was closed", "\n".join(startcheck.page(self.cfg)["Yours to do"]))
+
+    def test_a_renaming_reaches_the_record_and_the_page_of_it(self):
+        board.change(self.vault, self.t, {"owner": "planner"}, "planner", 5600.0)
+        new = [t for t in board.load(self.vault).tasks if t.endswith("planner")][0]
+        self.assertNotEqual(new, self.t)
+        self.assertEqual(sorting.read(self.vault)["items"]["task clock-t3"]["to"], [new])
+        self.assertIn("[[%s]]" % new, self.text())
+
+
 class ThePlannersJob(Sorted):
     def jobs(self):
         return [(j["kind"], j["id"]) for j in floor.record_jobs(board.load(self.vault), "planner", config=self.cfg)]
@@ -152,6 +199,39 @@ class ThePlannersJob(Sorted):
         self.assertNotIn(("phase", "phase@2"), self.jobs())
         self.assertIn(closing.board._goal_of(board.load(self.vault).tasks[t]), closing.planned_goals(board.load(self.vault)))
 
+    def test_a_goal_that_a_job_planned_stays_planned_when_something_more_is_sorted_into_it(self):
+        t = self.a_task()
+        self.run_("sort", "clock-t3,clock-t4", "--into", t)
+        sorting.planned(self.vault, "2", 6000.0)
+        self.assertEqual(git(self.vault, "status", "--porcelain"), "")
+        new = self.a_task("Another")
+        self.run_("sort", "clock-t5", "--into", new)
+        rec = board.load(self.vault)
+        self.assertNotIn("sorted", rec.tasks[new])
+        self.assertIn("p2-ledger", closing.planned_goals(rec))
+        was = git(self.vault, "rev-parse", "HEAD")
+        sorting.planned(self.vault, "2", 7000.0)
+        self.assertEqual(git(self.vault, "rev-parse", "HEAD"), was, "nothing new, nothing written")
+
+    def in_the_record(self, rel, **change):
+        path = os.path.join(self.vault, "Board", "record", rel)
+        with open(path, encoding="utf-8") as h:
+            item = json.load(h)
+        put(self.vault, os.path.relpath(path, self.vault), dict(item, **change))
+        git(self.vault, "commit", "-qam", "x")
+
+    def test_nothing_goes_into_a_goal_signed_off_or_a_phase_closed(self):
+        t = self.a_task()
+        rel = os.path.relpath(os.path.join(self.vault, board.load(self.vault).rel["p2-ledger"]), os.path.join(self.vault, "Board", "record"))
+        front = board.load(self.vault).goals["p2-ledger"]["front"]
+        self.in_the_record(rel, front=dict(front, state="accomplished"))
+        with self.assertRaisesRegex(board.Refused, "%s is in p2-ledger, which is signed off: add the task under a goal of a phase still to come" % t):
+            self.run_("sort", "clock-t3", "--into", t)
+        self.in_the_record(rel, front=front)
+        self.in_the_record("phases/p2.json", opened="2026-02-04", closed="2026-02-05")
+        with self.assertRaisesRegex(board.Refused, "%s is in p2, which is closed" % t):
+            self.run_("sort", "clock-t3", "--into", t)
+        self.assertEqual(len(self.ids()), 3)
 
     def test_a_task_of_a_phase_that_is_open_keeps_its_goal_planned(self):
         t = self.a_task()
@@ -188,6 +268,18 @@ class TheOnePage(Sorted):
                                       "ledger has no test command: nothing of it is proven here", "store: 1 of its 2 tests failed: t.py::a"])
         self.assertIn("ledger: give it its test command", "\n".join(got["Yours to do"]))
 
+    def test_what_was_signed_off_there_and_never_tested_is_counted_apart(self):
+        done = takein.read(self.vault)
+        rid = sorted(done["requirements"])[0]
+        for i, r in done["requirements"].items():
+            r.pop("over", None)
+            r.update({"state": "not proven", "why": takein.NO_TEST}, **({"over": True} if i == rid else {}))
+        put(self.vault, takein.BEFORE, done)
+        got, n = self.page(), len(done["requirements"])
+        self.assertEqual(got["Not proven"][0], "%d of %s" % (n - 1, startcheck.count(n, "requirement")))
+        self.assertIn("not counted: 1 requirement of goals signed off there, which no test showed: %s" % rid, got["Not proven"])
+        self.assertIn("requirements now: %d, 0 proven, %d not, 1 of goals signed off there, which no test showed" % (n, n - 1), got["Came in"])
+
     def test_the_command_reads_and_writes_nothing(self):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch("factory_config.load", return_value=self.cfg), mock.patch("reachcheck.look", return_value=([], [])):
@@ -197,13 +289,23 @@ class TheOnePage(Sorted):
 
     def test_the_tracker_gets_the_short_form(self):
         put_up, got = [], self.page()
-        fake = types.SimpleNamespace(want_notice=lambda config, key, title, text: put_up.append((key, text)))
+        sent = []
+        fake = types.SimpleNamespace(want_notice=lambda config, key, title, text: put_up.append((key, text)), start_pass=lambda config, now: sent.append(now))
         with mock.patch.dict(sys.modules, tracker=fake):
             self.assertFalse(startcheck.notice(types.SimpleNamespace(tracker={}), got))
             self.assertTrue(startcheck.notice(types.SimpleNamespace(tracker={"adapter": "x"}), got))
-        self.assertEqual(put_up[0][0], "start")
+        self.assertEqual((put_up[0][0], len(sent)), ("start", 1), "sent from here: no watcher runs yet")
         self.assertIn("- `factory up`", put_up[0][1])
         self.assertLess(len(put_up[0][1].split("\n")), 25)
+
+    def test_it_comes_down_once_the_watcher_runs(self):
+        import fleetwatch
+        import tracker
+        tracker.want_notice(self.cfg, startcheck.NOTICE, "The factory is ready to start", "x")
+        with mock.patch.object(tracker, "start_pass", lambda config, now: []):
+            fleetwatch.tracker_pass(self.cfg, 6000.0)
+        post = tracker.read(tracker.posts_path(self.cfg))["posts"].get(startcheck.NOTICE)
+        self.assertTrue(post is None or post.get("down"))
 
     def test_the_list_s_last_letter_carries_it_and_a_page_that_fails_stops_nothing(self):
         with mock.patch("reachcheck.look", return_value=([], [])):

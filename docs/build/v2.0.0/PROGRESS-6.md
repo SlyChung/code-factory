@@ -449,3 +449,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K2: the merge's tenth review, 5 findings. A cron line is read from the home folder, where cron starts it, and names a room by a link or a relative path too; the plain words take in
   the names of the home folder and of where a command runs; a `file://` address of a plan is read as git reads it; git's name and its address are each filled in where the owner has none.
 - 2026-12-31 part 6, K2: the merge's eleventh review, 1 finding. A cron line that begins with a `cd` is judged from the folder it goes to alone (`reachcheck.started_in`), not from the home folder too.
+- 2026-12-31 part 6, K3 and K4 together, review 1: 10 findings, all fixed, 11 new tests failing on the code before and 2 fence checks. A goal a job planned stays planned when more is sorted into it
+  (`sorted.json` keeps those goals), also where that job had nothing to file; nothing goes into a goal signed off or a phase closed; a task merged, moved, renamed or dropped takes what it took up with it, and
+  Board/Sorted.md says so; that page's rows are outside the cap; `factory board sort` alone is anyone's to read; `factory step suites` runs after the list is done; requirements of goals signed off there with
+  no test are counted apart; the tracker's "ready to start" is sent from the list's last step and comes down once the watcher runs.

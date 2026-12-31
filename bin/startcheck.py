@@ -5,6 +5,7 @@ before.json (bin/takein.py), what was sorted (bin/sorting.py), the kit's list (b
 """
 import os
 import sys
+import time
 
 BIN = os.path.dirname(os.path.realpath(__file__))
 for _p in (BIN, os.path.join(os.path.dirname(BIN), "hooks")):
@@ -52,23 +53,25 @@ def page(config):
     import takein
     import together
     done, st = sorting.before(config.vault_dir), together.read_state(config)
-    out, todo = {}, []
+    rec, out, todo = board.load(config.vault_dir), {}, []
     led, blind = reachcheck.look(config)
-    left_steps = [n for n, _, _ in together.STEPS if st and st.get("begun") and n not in together.steps_done(st)]
+    left_steps = [n for n, _, _ in together.STEPS if st and st.get("begun") and not st.get("ended") and n not in together.steps_done(st)]
     if left_steps:
         todo.append("wait: the millwright's list is not done (%s to go; `factory step` shows it)" % some(left_steps, 20))
     if done is None:
         out["Came in"] = ["nothing: no older factory's project was taken in"]
     else:
         reqs = done["requirements"]
-        bare = {i: r for i, r in reqs.items() if r["state"] != "proven"}
+        over = [i for i, r in reqs.items() if takein.untold(r)]
+        bare = {i: r for i, r in reqs.items() if r["state"] != "proven" and i not in over}
         out["Came in"] = ["from %s, at %s, on %s" % (done["from"]["vault"], done["from"]["commit"][:12], done["day"])] + takein.lines(done)
         whys = {}
         for i, r in bare.items():
             whys.setdefault(r.get("why") or "no order has proved it", []).append(i)
         rows = sorted(whys.items(), key=lambda kv: (-len(kv[1]), kv[0]))
         out["Not proven"] = ["%d of %s" % (len(bare), count(len(reqs), "requirement"))] + ["%s: %s" % (why, some(ids, 3)) for why, ids in rows[:SHOWN * 2]] + (
-            ["and %d more reasons: Board/record/before.json has each" % (len(rows) - SHOWN * 2)] if rows[SHOWN * 2:] else [])
+            ["and %d more reasons: Board/record/before.json has each" % (len(rows) - SHOWN * 2)] if rows[SHOWN * 2:] else []) + (
+            ["not counted: %s of goals signed off there, which no test showed: %s" % (count(len(over), "requirement"), some(over, 3))] if over else [])
         stays = ["%s %s" % (c["stays"], takein.KINDS.get(k, k)) for k, c in done["counts"].items() if c.get("stays")]
         out["Stayed there"] = ["%s: `factory board before <its older name>` reads one" % ", ".join(stays)] if stays else ["nothing of the board"]
         out["Stayed there"].append("the letters and the old figures, in the older factory's own folders")
@@ -84,7 +87,7 @@ def page(config):
         if not done.get("judged"):
             out["Red"].append("the suites have not all been run: `factory step suites` is the millwright's")
         left = sorting.left(config.vault_dir, done)
-        closed = [k for k, s in sorting.read(config.vault_dir)["items"].items() if "closed" in s]
+        closed = sorting.closed(rec, done, sorting.read(config.vault_dir))
         if left:
             todo.append("leave the sorting to the planner, its first job: %s. No phase opens before it is done" % count(len(left), "thing"))
         if closed:
@@ -94,7 +97,6 @@ def page(config):
         todo.append("what leads out of reach, before anything starts: `factory check reach` lists it")
     if blind:
         todo.append("read what nobody can prove about the closed paths: `factory check reach`, %s" % count(len(blind), "line"))
-    rec = board.load(config.vault_dir)
     phases = sorted((p for p in rec.phases.values() if not p.get("opened")), key=lambda p: naming.phase_key(p["number"]))
     todo.append("`factory up`, from your own shell: it starts everybody" if not left_steps else "then `factory up`, from your own shell")
     todo.append("once it is planned, sign %s open: `factory board sign %s open`" % (phases[0]["id"], phases[0]["id"]) if phases else
@@ -122,12 +124,21 @@ def short(got):
 
 
 def notice(config, got):
-    """The short form on the owner's tracker, where there is one."""
+    """The short form on the owner's tracker, where there is one, sent from here: no watcher runs yet to send it."""
     if not (getattr(config, "tracker", None) or {}).get("adapter"):
         return False
     import tracker
     tracker.want_notice(config, NOTICE, "The factory is ready to start", short(got))
+    tracker.start_pass(config, time.time())
     return True
+
+
+def started(config):
+    """The watcher's: the factory runs, so what said it is ready to start comes down."""
+    import tracker
+    post = tracker.read(tracker.posts_path(config))["posts"].get(NOTICE)
+    if post and not post.get("down"):
+        tracker.settled(config, NOTICE)
 
 
 def main(out, err):

@@ -803,6 +803,15 @@ class TheList(Base):
         together.ask_step(config, names[0], wait=0)
         self.assertEqual(together.read_state(config)["asked"], names[0])
 
+    def test_the_suites_are_run_again_once_the_list_is_done(self):
+        config = self.config()
+        together.write_state(config, {"begun": 1, "ended": 2, "steps": {n: {"t": 1, "said": ["x"]} for n, _, _ in together.STEPS}})
+        for name in ("next", "monitor"):
+            with self.assertRaisesRegex(together.lib().Refused, "the list is done.*factory step suites"):
+                together.ask_step(config, name, wait=0)
+        together.ask_step(config, "suites", wait=0)
+        self.assertEqual(together.read_state(config)["asked"], "suites")
+
     def test_a_step_asked_for_after_the_owner_s_down(self):
         import restarts
         config = self.config()

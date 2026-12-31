@@ -93,6 +93,10 @@ class TestCaps(CapCase):
         self.page("Board/Old tags.md", text(201) + "\n" + rows)
         self.assertIn("live page      201 > 200  Board/Old tags.md", self.run_check()[1])
 
+    def test_nor_are_those_of_what_was_sorted(self):
+        self.page("Board/Sorted.md", "| Item | What it was | Why it was closed |\n| --- | --- | --- |\n" + "| `clock-t1` | A task of it | overtaken |\n" * 400)
+        self.assertEqual(self.run_check()[0], 0)
+
     def test_index_holds_links_only(self):
         self.page("00 Meta/Index.md", "---\ntitle: x\n---\n# Index\n- [[a]]\n\none\ntwo\nthree\nfour\nfive\n")
         code, out = self.run_check()

@@ -10,6 +10,7 @@ What was settled is in Board/record/sorted.json, and Board/Sorted.md is the page
 (`sort back <item>`). Until nothing is left no phase is signed open (board.sign). What is not sorted is no task, so it counts toward no
 phase and no limit.
 """
+import copy
 import json
 import os
 import re
@@ -27,7 +28,7 @@ USAGE = ("sort | sort <item>[,<item>...] --into <task>[,<task>...] | sort <item>
 
 
 def read(vault):
-    """{"items": {key: how it was settled}, "back": [what the owner put back]}. A file that is there and cannot be read raises board.Unreadable:
+    """{"items": {key: how it was settled}, "back": [what the owner put back], "planned": [the goals a job has planned]}. A file that is there and cannot be read raises board.Unreadable:
     nothing is taken for sorted on a guess."""
     path = os.path.join(vault, SORTED)
     if not os.path.lexists(path):
@@ -110,18 +111,23 @@ def settle(vault, words, who, now, into=(), close=None):
             was = _settled(x, got)
             if was:
                 raise board.Refused("sort: %s is sorted already: %s. The owner may put it back" % (x["id"], said(rec, was)))
-        writes, tasks = [], []
+        import closing
+        writes, tasks, homes = [], [], closing.of(rec).homes
         for t in dict.fromkeys(rec.known().now(t) for t in into):
             task = rec.tasks.get(t)
             if task is None:
                 raise board.Refused("sort: %s is no task of the board: add it first (factory board add task)" % t)
             if task.get("left") or board.task_state(rec, t) == "done":
                 raise board.Refused("sort: %s is %s: what is still to be done goes into a task that is" % (t, "no longer worked" if task.get("left") else "done"))
+            goal = homes.get(t) or board._goal_of(task)
+            phase = rec.phases.get(board.phase_id(board._phase_of_goal(rec, goal))) or {}
+            if phase.get("closed") or ((rec.goals.get(goal) or {}).get("front") or {}).get("state") == "accomplished":
+                raise board.Refused("sort: %s is in %s, which is %s: add the task under a goal of a phase still to come" % (
+                    t, phase["id"] if phase.get("closed") else goal, "closed" if phase.get("closed") else "signed off"))
             task = json.loads(json.dumps(task))
             task["takes_up"] = list(dict.fromkeys((task.get("takes_up") or []) + [key(x) for x in items]))
-            if not (rec.phases.get(board.phase_id(board._phase_of_goal(rec, board._goal_of(task)))) or {}).get("opened"):
+            if not phase.get("opened") and goal not in (got.get("planned") or []):
                 task.setdefault("sorted", True)   # no plan of its goal by itself, until a job has planned that phase (closing.planned_goals)
-            import closing
             closing._said(task, now, "takes up, of the older factory: %s" % ", ".join(x["id"] for x in items))
             tasks.append(t)
             writes.append(("tasks", task))
@@ -150,8 +156,7 @@ def back(vault, word, why, who, now):
             raise board.Refused("sort back: %s is not sorted yet" % x["id"])
         got["back"].append({"item": key(x), "was": was, "why": " ".join((why or "").split()), "at": now})
         writes = []
-        for t in was.get("to") or []:
-            t = rec.known().now(t)
+        for t in where(rec, was)[0]:
             if t in rec.tasks:
                 import closing
                 task = json.loads(json.dumps(rec.tasks[t]))
@@ -175,20 +180,66 @@ def _write(vault, rec, done, got, writes, who, now, what, fields):
 
 
 def planned(vault, phase, now):
-    """A job has planned this phase: what was sorted into its goals is part of that plan now."""
+    """A job has planned this phase: what was sorted into its goals is part of that plan now, and so is what will be."""
     with board.locked(vault):
-        rec = board.load(vault)
-        items = []
+        done = before(vault)
+        if not done:                              # nothing was taken in, so nothing is sorted
+            return
+        rec, got, items = board.load(vault), read(vault), []
+        goals = {board._goal_of(t) for t in rec.tasks.values()}
+        new = sorted(g for g in goals if g in rec.goals and board._phase_of_goal(rec, g) == str(phase) and g not in (got.get("planned") or []))
         for tid, t in rec.tasks.items():
             goal = rec.goals.get(board._goal_of(t)) or {}
             if t.get("sorted") is True and str((goal.get("front") or {}).get("phase") or "") == str(phase):
                 items.append(("tasks", dict(json.loads(json.dumps(t)), sorted="planned")))
-        if items:
-            board._save_many(vault, rec, items, "kit", now, "planned", {"phase": str(phase)})
+        if items or new:
+            got["planned"] = (got.get("planned") or []) + new
+            _write(vault, rec, done, got, items, "kit", now, "planned", {"items": [t["id"] for _, t in items] or new, "phase": str(phase)})
+
+
+def where(rec, how):
+    """-> (the tasks that do an item's work now, why nobody will): a task merged or moved is followed to the one that has its work, and
+    one that was dropped does none. ([], its reason) of what was closed."""
+    if "closed" in how:
+        return [], how["closed"]
+    tasks, dropped = [], []
+    for t in how["to"]:
+        t, seen = rec.known().now(t), set()
+        while t not in seen and (rec.tasks.get(t) or {}).get("left"):
+            seen.add(t)
+            went = rec.tasks[t]["left"]
+            if not went.get("to"):
+                dropped.append("%s was dropped: %s" % (t, went.get("why") or "no reason given"))
+                t = None
+                break
+            t = rec.known().now(went["to"])
+        if t and t not in tasks:
+            tasks.append(t)
+    return tasks, None if tasks else "; ".join(dropped)
 
 
 def said(rec, how):
-    return "closed: %s" % how["closed"] if "closed" in how else "into %s" % ", ".join(rec.known().now(t) for t in how["to"])
+    tasks, why = where(rec, how)
+    return "into %s" % ", ".join(tasks) if tasks else "closed: %s" % why
+
+
+def closed(rec, done, got):
+    """The items that nobody works: closed by the planner, or taken up by a task that was dropped since."""
+    return [x for x in done["pile"] for s in [_settled(x, got)] if s and not where(rec, s)[0]]
+
+
+def followed(vault, rec, items):
+    """{PAGE: its text} where a task that takes one up leaves its list with this write (board._save_many): the page says where the item
+    went. {} else."""
+    now = {i["id"]: i for kind, i in items if kind == "tasks"}
+    if not any(i.get("takes_up") and i.get("left") for i in now.values()):
+        return {}
+    done = before(vault)
+    if not done:
+        return {}
+    then = copy.copy(rec)
+    then.tasks = dict(rec.tasks, **now)
+    return {PAGE: page(then, done, read(vault))}
 
 
 # ---------------------------------------------------------------- what is shown
@@ -203,8 +254,9 @@ def page(rec, done, got):
     for x in done["pile"]:
         s = _settled(x, got)
         if s:
-            rows["closed" if "closed" in s else "to"].append("| `%s` | %s | %s |" % (
-                _cell(x["id"]), _cell(x["title"]), _cell(s["closed"]) if "closed" in s else ", ".join("[[%s]]" % rec.known().now(t) for t in s["to"])))
+            tasks, why = where(rec, s)
+            rows["to" if tasks else "closed"].append("| `%s` | %s | %s |" % (
+                _cell(x["id"]), _cell(x["title"]), ", ".join("[[%s]]" % t for t in tasks) if tasks else _cell(why)))
     n = len(left(None, done, got))
     return "\n".join(["---", "type: sorted", "tags: [board]", "---", "", "# Sorted", "",
                       "What the older factory left unfinished, and what became of each. %d of %d still to be sorted. The kit writes this page." % (n, len(done["pile"])),
@@ -222,8 +274,7 @@ def lines(vault, every=False):
     rest = left(vault, done, got)
     put_back = {b["item"]: b for b in got["back"]}
     shown = rest if every else rest[:SESSION]
-    out = ["%d of %d sorted (%d closed), %d left%s" % (len(done["pile"]) - len(rest), len(done["pile"]), sum(
-        1 for x in done["pile"] if "closed" in (_settled(x, got) or {})), len(rest), "; the first %d:" % len(shown) if len(shown) < len(rest) else ":" if rest else "")]
+    out = ["%d of %d sorted (%d closed), %d left%s" % (len(done["pile"]) - len(rest), len(done["pile"]), len(closed(rec, done, got)), len(rest), "; the first %d:" % len(shown) if len(shown) < len(rest) else ":" if rest else "")]
     for x in shown:
         out.append("%s · %s: %s%s%s%s" % (key(x), x["title"], x["why"], "; of %s" % x["space"] if x["space"] else "",
                                           "; goal %s" % rec.known().now(x["goal"]) if x["goal"] else "",

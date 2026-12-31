@@ -156,6 +156,7 @@ READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"
                      ["board", "before"],                                             # v2.0.0 (part 6, K3): an older factory's
                      ["board", "brief"], ["table", "check"],                          # v22.2 (K1): the order-inspector's
                      ["check", "vault"], ["repair", "show"], ["repair", "status"])      # v2.0.0: the repair-reader's
+READ_ONLY_WHOLE = (["board", "sort"], ["board", "sort", "--all"])      # v2.0.0 (part 6, K4): these words and no more; with an item it settles one
 REPAIR_READER = "repair-reader"      # v2.0.0 (part 6, K1): the second reader of a repair, which alone runs `factory repair read`
 READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in the hook input's agent_type
                        # v19.3 (K5): the planner's, each returning what it found to the planner, which writes the board
@@ -191,6 +192,11 @@ def request_fields(text):
     return fields
 HARMLESS = ("/dev/null", "/dev/stdout", "/dev/stderr")
 MAX_DELETE_WALK = 200000  # entries read below a folder being deleted, looking for settings files
+
+
+def only_reads(args):
+    """Whether `factory <args>` is one of the commands that read and change nothing."""
+    return list(args[:2]) in READ_ONLY_FACTORY or list(args) in READ_ONLY_WHOLE
 
 
 class Refusal(Exception):
@@ -895,7 +901,7 @@ class Fence:
                         raise Refusal("HOUSEKEEPER", "`git %s` is not the housekeeper's: it never commits or changes "
                                       "history; lane missed: git to read (%s), and it returns what it changed to its "
                                       "trade, which commits" % (verb, ", ".join(HOUSEKEEPER_GIT)))
-                if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY:
+                if c.name == "factory" and not only_reads(c.args):
                     raise Refusal("HOUSEKEEPER", "`factory %s` is not the housekeeper's; lane missed: none, it returns "
                                   "to its trade, which records the run" % " ".join(c.args[:2]))
             if unresolved:
@@ -973,7 +979,7 @@ class Fence:
 
     def files_no_verdict(self, sub, scan):
         for c in scan.commands:
-            if c.name == "factory" and c.args[:2] in READ_ONLY_FACTORY:
+            if c.name == "factory" and only_reads(c.args):
                 continue                                   # a read, by its name or by its path
             what = "factory " + " ".join(c.args[:2]) if c.name == "factory" else self.kit_by_path(c)
             if not what and ["board", "rule"] in [c.args[n:n + 2] for n in range(len(c.args))]:
@@ -1043,7 +1049,7 @@ class Fence:
         # anyone's; the review of #45 (planner 12): and the unplanned board, and the vault's reader's `check vault`; and
         # the kit's own scripts, run by an interpreter or by path, are `factory` by another name
         for c in scan.commands:
-            if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY and not (
+            if c.name == "factory" and not only_reads(c.args) and not (
                     self.sub == REPAIR_READER and c.args[:2] == ["repair", "read"]):         # v2.0.0: its answer
                 raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and `factory %s` changes the factory; lane "
                               "missed: none, it reports to its parent, which runs it" % (sub, " ".join(c.args[:2])))
@@ -1632,7 +1638,7 @@ class Fence:
                 name = ("add " + words[1]) if words[:1] == ["add"] and len(words) > 1 else (words[0] if words else "")
                 allowed = list((getattr(self.config, "board", None) or {}).get("may", {}).get(self.kind, []))
                 if name not in ("", "jobs", "show", "unplanned", "brief", "before") and name not in allowed and not (
-                        name == "lists" and len(words) <= 2):       # v19.3 (K3), v22.2 (K1); v22.3: `lists <phase>` only reads
+                        name == "lists" and len(words) <= 2) and list(c.args) not in READ_ONLY_WHOLE:       # v19.3 (K3), v22.2 (K1); v22.3: `lists <phase>` only reads
                     raise Refusal("BOARD", "`factory board %s` is not the %s's (board.may); lane missed: %s" % (
                         name, self.kind, ", ".join("factory board " + a for a in allowed) or "factory board jobs and show"))
         if getattr(self, "kind", None) is not None:

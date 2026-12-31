@@ -1453,8 +1453,8 @@ def ask_step(config, name, wait=None, pause=time.sleep, clock=time.monotonic):
     st = read_state(config)
     if not st or not st.get("begun"):
         refuse("no factory is being put together here: the owner begins it with `factory put-together <plan>`")
-    if st.get("ended"):
-        refuse("the list is done: factory up, the owner's, starts the factory")
+    if st.get("ended") and name != "suites" and st.get("asked") != "suites":       # a suite that was held is run once it can be: judged anew, no gate
+        refuse("the list is done: factory up, the owner's, starts the factory (`factory step suites` runs what suite did not run)")
     why = halt.door(config)
     if why:
         refuse(why)
@@ -1487,6 +1487,7 @@ def ask_step(config, name, wait=None, pause=time.sleep, clock=time.monotonic):
                 return ["ok   %s: %s" % (name, "; ".join(s.get("said") or [])),
                         "next: %s (factory step next)" % due if due else "the list is done, and the owner has a letter: end your turn"], False
             return ["FAIL %s: %s" % (name, s.get("wrong") or "it was not done"),
+                    "mend the cause, then: factory step suites" if st.get("ended") else
                     "mend the cause, then: factory step next. Nothing after it is done until it passes"], True
         if clock() >= end:
             return ["%s is %s; the kit begins one within a minute. You have a letter when it ends; or wait for it again: factory step next" % (

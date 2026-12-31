@@ -607,6 +607,8 @@ K4, the sorting and the check:
 
 - **"Into a phase, or onto the punch list" is a task of the new board:** the planner adds the task (or names one), and `factory board sort` says which older
   items it takes up. The task carries that, so nothing is lost when it is renamed or merged.
+- **An item whose task is dropped later is shown as closed,** with the reason of the drop, and holds no phase. The owner may put it back.
+- **A phase job that ends has planned what was sorted into that phase,** also where it filed nothing.
 - **The planner may close an item by itself, with a reason.** `Board/Sorted.md` lists what was closed first, and only the owner puts one back.
 - **Nothing of this is asked of a phase that is open already.** While none is open, no phase is planned and none is signed open until nothing is left.
 - **About 20 a session is said to the planner, not enforced.** The next session's job begins with what is left.

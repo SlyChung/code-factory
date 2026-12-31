@@ -2263,7 +2263,8 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
             #                                    question or a stuck order, ahead of both, takes nobody's
         if cur["kind"] == "phase" and filed and not down:   # K10: planned, or its scope gap filed: off the list
             st["first"] = [p for p in st.get("first") or [] if p != cur["phase"]]
-            import sorting                      # v2.0.0 (part 6, K4)
+        if cur["kind"] == "phase" and not down:
+            import sorting                      # v2.0.0 (part 6, K4): also where what was sorted into it was all it needed
             sorting.planned(config.vault_dir, cur["phase"], now)
         if cur["kind"] == "list" and cur.get("about") == "punch" and not down:     # v22.3 (K5): asked once each time
             import closing                      # the list holds its phase, whatever could be taken off it

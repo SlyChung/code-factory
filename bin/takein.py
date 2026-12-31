@@ -938,14 +938,21 @@ def _since(done):
     return [] if now == done["from"]["commit"] else ["the older vault has changed since: what came later is not here"]
 
 
+def untold(r):
+    """Whether a requirement is of a goal signed off there that no test proved: that word stands, and nobody is to prove it."""
+    return bool(r.get("over")) and r["state"] != "proven" and r.get("why") == NO_TEST
+
+
 def lines(done):
     """What was taken in, in the order the brief counts it."""
     out = []
     for kind, c in sorted(done["counts"].items(), key=lambda k: (list(KINDS) + ["requirements", "pages"]).index(k[0])):
         rest = ", ".join("%d %s" % (n, f) for f, n in c.items() if f != "there")
         out.append("%s: %d there%s" % (KINDS.get(kind, kind), c["there"], ": " + rest if rest else ""))
-    states = [r["state"] for r in done["requirements"].values()]
-    out.append("requirements now: %d, %d proven, %d not" % (len(states), states.count("proven"), len(states) - states.count("proven")))
+    states = ["over" if untold(r) else r["state"] for r in done["requirements"].values()]
+    over = states.count("over")
+    out.append("requirements now: %d, %d proven, %d not%s" % (len(states), states.count("proven"), len(states) - over - states.count("proven"),
+                                                              ", %d of goals signed off there, which no test showed" % over if over else ""))
     if done["by_hand"]:
         out.append("changed by hand there and in no commit, taken as they read: %s" % ", ".join(done["by_hand"]))
     if done["lost"]:
