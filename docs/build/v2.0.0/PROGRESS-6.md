@@ -207,3 +207,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   keeps them; no session is ended while conda does not answer; a whole restart that waited for an environment is not dropped because somebody types once the turns have ended.
 - 2026-12-31 part 6, K1: the merge's twenty-sixth review, 2 findings, both fixed, each with its test: an agent the owner stops while it is started again is no failure and no letter,
   and the variables that a path of `factory.toml` begins with are kept for the start after the machine's.
+- 2026-12-31 part 6, K1: the merge's twenty-seventh review, 3 findings, all fixed, each with its test: an owner's down met at any step of a restart ends it with no letter, and the
+  timer has the kept variables before it reads the settings, one that is a path by itself (`$VAULT`) too.

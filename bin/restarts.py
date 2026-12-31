@@ -63,14 +63,15 @@ ENV_KEPT = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMUX_TMPDIR", "CLAUDE_CONFIG_
 
 
 def env_kept(config):
-    """The names of what the timer's own shell lacks: ENV_KEPT, and what the paths of factory.toml begin with ($WORK/tools). None that stands
-    elsewhere in a text, as in a command: it may be a password, and is kept nowhere."""
-    def begun(value):
+    """The names of what the timer's own shell lacks: ENV_KEPT, and what the paths of factory.toml begin with ($WORK/tools), or are ($VAULT, in a
+    table of paths). None that stands elsewhere in a text, as in a command: it may be a password, and is kept nowhere."""
+    def begun(value, paths=False):
         if isinstance(value, dict):
-            value = list(value.values())
+            return [name for key, one in value.items() for name in begun(
+                one, paths or key in ("layout", "agents", "spaces") or key.endswith(("_dir", "_dirs", "_file", "_root")))]
         if isinstance(value, list):
-            return [name for one in value for name in begun(one)]
-        return re.findall(r"^\$(?:\{(\w+)\}|(\w+))/", value) if isinstance(value, str) else []
+            return [name for one in value for name in begun(one, paths)]
+        return re.findall(r"^\$(?:\{(\w+)\}|(\w+))%s" % ("(?:/|$)" if paths else "/"), value) if isinstance(value, str) else []
     return ENV_KEPT + tuple(sorted({a or b for a, b in begun(config.raw)}))
 
 
@@ -911,7 +912,10 @@ def do(config, r, now=None):
         r["state"] = "asked"
         save(config, r)
         return ["%s waits for the resume" % r["id"]]
-    return finish(config, r, "ended" if wrong == CLOSED else "failed" if wrong else "done", wrong or "it is up again", time.time())
+    down = wrong and (stopped(config) or down_since(config, marks, EVERYONE, *([target] if target in config.agents else [])))
+    if wrong and (down or wrong == CLOSED):       # whichever step met it
+        return finish(config, r, "ended", CLOSED, time.time())
+    return finish(config, r, "failed" if wrong else "done", wrong or "it is up again", time.time())
 
 
 def whole(config):

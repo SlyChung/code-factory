@@ -94,23 +94,52 @@ class TheWhole(R.Base):
                 self.assertIn("ended: the owner's factory down", restarts.do(self.config(), r)[0])
 
     def test_the_variables_the_settings_paths_begin_with_are_kept(self):
+        import factory_config
         import lookout
         import restarts
         config = self.config()
-        config.raw = dict(config.raw, ops={"conda_envs_dir": "$QUILL_CONDA/envs", "x": ["${QUILL_WORK}/a"]}, watch={"alarm_cmd": "curl -H $QUILL_KEY /x"})
-        self.assertEqual(set(restarts.env_kept(config)) - set(restarts.ENV_KEPT), {"QUILL_CONDA", "QUILL_WORK"})
-        with mock.patch.dict(os.environ, QUILL_CONDA="/opt/c", QUILL_KEY="k"):
-            restarts.note_running(config, time.time(), sessions=set())
-        self.assertNotIn("QUILL_KEY", restarts.was_running(config)["env"])
+        config.raw = dict(config.raw, ops={"conda_envs_dir": "$QUILL_CONDA/envs", "x": ["${QUILL_WORK}/a"]}, layout={"vault": "$QUILL_VAULT"},
+                          watch={"alarm_cmd": "curl -H $QUILL_KEY /x", "token": "$QUILL_KEY"})
+        self.assertEqual(set(restarts.env_kept(config)) - set(restarts.ENV_KEPT), {"QUILL_CONDA", "QUILL_WORK", "QUILL_VAULT"})
+        with open(self.toml) as h:
+            text = h.read()
+        key = '\n[monitor]\nfront_door_secret_file = "$QUILL_WORK/_tools/monitor/front-door.key"\n'
+
+        def look():
+            with mock.patch("fleetlib.config", lambda: factory_config.load(self.toml)), mock.patch("fleetlib.owner_shell_refusal", lambda: None), \
+                    mock.patch.object(lookout, "look", lambda c: [c.vault_dir]), contextlib.redirect_stderr(io.StringIO()) as said, \
+                    contextlib.redirect_stdout(said):
+                os.environ.pop("CLAUDECODE", None)
+                return lookout.main(["--config", self.toml]), said.getvalue()
+        with open(self.toml, "w") as h:
+            h.write(text.replace('vault = "vault"', 'vault = "$QUILL_VAULT"') + key)
+        with mock.patch.dict(os.environ, QUILL_WORK=config.root, QUILL_VAULT=self.P("vault"), QUILL_KEY="k"):
+            restarts.note_running(self.config(), time.time(), sessions=set())
+            self.assertNotIn("QUILL_KEY", restarts.was_running(self.config())["env"])
+        with mock.patch.dict(os.environ):                         # the timer's: none of them is set
+            code, said = look()
+            self.assertEqual((code, self.P("vault") in said), (0, True), said)
+        with open(self.toml, "w") as h:
+            h.write(text.replace('[layout]\n', '[layout]\ntools_dir = "$QUILL_NONE/tools"\n'))
         with mock.patch.dict(os.environ):
-            lookout.take_env(config)
-            self.assertEqual(os.environ["QUILL_CONDA"], "/opt/c")
-        config.layout["tools_dir"] = "$QUILL_NONE/tools"
-        with mock.patch("fleetlib.config", lambda: config), mock.patch("fleetlib.owner_shell_refusal", lambda: None), mock.patch.dict(os.environ), \
-                contextlib.redirect_stderr(io.StringIO()) as err:
-            os.environ.pop("CLAUDECODE", None)
-            self.assertEqual(lookout.main(["lookout.py", "--config", self.toml][1:]), 1)
-        self.assertIn("write the path out", err.getvalue())
+            code, said = look()
+            self.assertEqual(code, 1)
+            self.assertIn("write the path out", said)
+
+    def test_a_down_at_any_step_of_a_restart_is_no_failure(self):
+        import restarts
+        config = self.config()
+
+        def close(c, args, env=None):
+            os.makedirs(self.P("_tools/launch"), exist_ok=True)
+            with open(self.P("_tools/launch/builders.owner"), "w") as h:
+                h.write("1-2-3")
+            return 0, ""
+        r = {"id": "r1", "target": "builders", "why": "it hangs", "by": "kit", "at": 1, "state": "asked"}
+        with World(self) as w, mock.patch.object(restarts, "judge", lambda *a: None), mock.patch.object(restarts, "factory_up", lambda *a, **k: (
+                w.up.clear(), close(*a))[1]), mock.patch.object(repair, "tell_owner") as told:
+            self.assertIn("ended: ", restarts.do(config, r)[0])
+        self.assertEqual(told.call_count, 0, "their own stop")
 
     def test_a_stop_before_it_is_on_record_leaves_no_old_reason(self):
         import restarts

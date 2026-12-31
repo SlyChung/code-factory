@@ -16,6 +16,8 @@ window. It reads only modules no repair may touch, so no repair can take it down
 import os
 import sys
 import time
+import tomllib
+import types
 
 BIN = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(BIN)
@@ -35,10 +37,21 @@ def state_path(config):
     return restarts.at(config, "lookout.json")
 
 
-def take_env(config):
-    """The search path and places the watcher ran with: a timer's own are bare, and an agent's environment needs conda."""
-    for k, v in ((restarts.was_running(config) or {}).get("env") or {}).items():
-        if k in restarts.env_kept(config) and isinstance(v, str):
+def take_env(path):
+    """The search path and places the watcher ran with: a timer's own are bare, and an agent's environment needs conda. Before the settings are
+    read and checked: their paths may begin with a variable."""
+    import factory_config
+    with open(path, "rb") as h:
+        raw = tomllib.load(h)
+    layout = dict(factory_config.DEFAULTS["layout"], **raw.get("layout") or {})
+    root = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(path)), os.path.expanduser(str((raw.get("project") or {}).get("root") or "."))))
+    there = types.SimpleNamespace(raw=raw, layout=layout, root=root, at_root=lambda p: factory_config.Config.at_root(there, p))
+    tools = there.at_root(layout["tools_dir"])
+    if "$" in tools:                              # what was running is written down there, the variable too
+        raise ValueError("layout.tools_dir is %s, and that variable is not set in the timer's shell: write the path out in factory.toml" % tools)
+    kept = restarts.env_kept(there)
+    for k, v in ((restarts.was_running(there) or {}).get("env") or {}).items():
+        if k in kept and isinstance(v, str):
             os.environ[k] = v
 
 
@@ -123,11 +136,8 @@ def main(argv):
         print("lookout.py: refused: %s" % why, file=sys.stderr)
         return 2
     try:
+        take_env(argv[1])
         config = fleetlib.config()
-        tools = config.at_root(config.layout["tools_dir"])
-        if "$" in tools:                          # what was running is written down there, the variable too
-            raise ValueError("layout.tools_dir is %s, and that variable is not set in the timer's shell: write the path out in factory.toml" % tools)
-        take_env(config)
         with restarts.worker(config, "lookout") as got:
             lines = look(config) if got else []
     except Exception as problem:
