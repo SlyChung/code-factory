@@ -603,8 +603,9 @@ def quiet(config):
     return under_way(config) is not None and not stopped(config)
 
 
-def begin(config, phase, agents, request=None, now=None):
-    j = {"phase": phase, "agents": sorted(agents), "asked": asked(config), "at": time.time() if now is None else now,
+def begin(config, phase, agents, request=None, now=None, marks=None):
+    """marks: `asked` as the request was looked at, where that was earlier: a down typed since ends the restart."""
+    j = {"phase": phase, "agents": sorted(agents), "asked": asked(config) if marks is None else marks, "at": time.time() if now is None else now,
          "request": request}
     repair.write_json(restart_path(config), j)
     return j
@@ -860,7 +861,7 @@ def do(config, r, now=None):
         repair.note_try(config, "restart", [cause(target)], r["id"], now)
     if target == "factory":
         begin(config, "settle", (was_running(config) or {}).get("agents") or [
-            s for s in config.agents if config.session(s) in up_now() and s not in config.on_demand()], r["id"], now)
+            s for s in config.agents if config.session(s) in up_now() and s not in config.on_demand()], r["id"], now, marks)
         return whole(config)
     if target == "watcher":
         wrong = restart_watcher(config, marks)

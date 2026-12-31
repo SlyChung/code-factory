@@ -69,6 +69,24 @@ class TheWhole(R.Base):
                 if not theirs:
                     self.assertIn("all of it hangs", told.call_args[0][3])
 
+    def test_a_down_typed_while_the_environments_are_looked_at_ends_it(self):
+        import restarts
+        config = self.config()
+        marks = os.path.join(config.at_root(config.layout["tools_dir"]), "launch")
+
+        def look(c):
+            os.makedirs(marks, exist_ok=True)
+            for ext in (".owner", ".undone"):                    # their down, and their up after it
+                with open(os.path.join(marks, restarts.EVERYONE + ext), "w") as h:
+                    h.write("1-2-3")
+        r = {"id": "r9", "target": "factory", "why": "it hangs", "by": "wright", "at": 1, "state": "asked"}
+        with World(self) as w, mock.patch.object(restarts, "factory_up", w.run), mock.patch.object(restarts, "judge", lambda *a: None), mock.patch.object(
+                restarts, "cannot_start_again", look), mock.patch.object(restarts, "working_now", lambda c: ([], True)), mock.patch.object(
+                repair, "tell_millwright"):
+            restarts.save(config, r)
+            self.assertIn("ended", restarts.do(config, r)[0])
+            self.assertEqual(w.said(), [], "what runs now is the owner's own start")
+
     def test_one_whose_environment_is_built_meanwhile_comes_up_after_it(self):
         import restarts
         config = self.config()

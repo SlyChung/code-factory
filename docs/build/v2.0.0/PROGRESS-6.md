@@ -192,3 +192,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   refused for the agents and repositories that only the board or a frozen mailbox still names, and a host is harmless whole or not at all.
 - 2026-12-31 part 6, K1: the merge's eighteenth review, 4 findings, all fixed, each with its test: an inspector with a phase check comes up again though `bin/theloop.py` does not
   load, a diff whose headers hold a time is judged as any other, and a report is refused for a retired agent's mailbox and for a space that only the versions still name.
+- 2026-12-31 part 6, K1: the merge's nineteenth review, 3 findings, all fixed, each with its test: a report is refused for the host of the owner's tracker and for every folder on
+  the way to a repository, and an owner's `factory down` typed while a restart of the whole factory is looked at ends it.

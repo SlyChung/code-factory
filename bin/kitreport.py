@@ -18,6 +18,7 @@ import re
 import socket
 import subprocess
 import time
+import urllib.parse
 
 BIN = os.path.dirname(os.path.abspath(__file__))
 # an install runs from its release's code in a temporary folder with no git (fleetkit.py's HANDOVER): the checkout, then, as there
@@ -91,6 +92,12 @@ def names(config):
             word = word.strip(" \t\n_/-")         # a prefix, store_: the word alone is what is looked for, here and in the kit
             if len(word) >= SHORTEST and not word.isdigit():
                 out.setdefault(word.lower(), what)
+
+    def folders(d, what):
+        """Each folder on the way from the project's own: a path from there needs no / in front to be told by."""
+        parts = os.path.relpath(config.at_root(d), config.root).split(os.sep)
+        for word in parts[-1:] + ([] if parts[0] == ".." else parts[:-1]):
+            out.setdefault(word.lower(), what)
     types = {a["type"] for a in config.agents.values()}
     add(config.name, "the project's name")
     add(config.slug, "the project's name")
@@ -103,17 +110,21 @@ def names(config):
         for old in [a.get("mailbox")] + list(a.get("aliases") or []):
             add(old, "an agent's name")
         for d in [a["dir"]] + list(a.get("also_dirs") or []):
-            out.setdefault(os.path.basename(os.path.normpath(d)).lower(), "a repository's name")
+            folders(d, "a repository's name")
         if a["env"] not in ("", "-", "auto"):
             add(a["env"], "an environment of the project's own")
     for stem, a in config.retired.items():
+        folders(a.get("dir") or stem, "a repository's name")
         for old in [stem, a.get("mailbox")] + list(a.get("aliases") or []):
             add(old, "an agent's name")
     add(config.naming["env_prefix"], "the project's name")
     add(config.launcher["session_prefix"], "the project's name")
     for name, s in config.spaces.items():         # v2.0.0 (part 2): a space's name is the project's own, and need not be its folder's
-        for word in (name, os.path.basename(os.path.normpath(s["dir"]))):
-            out.setdefault(word.lower(), "a space's name")
+        out.setdefault(name.lower(), "a space's name")
+        folders(s["dir"], "a space's name")
+    host = (urllib.parse.urlsplit(str(config.tracker.get("url") or "")).hostname or "").split(".")
+    for at in (0, 1) if len(host) > 2 else (0,):  # the owner's tracker: its host, whatever it ends in, and the domain
+        out.setdefault(".".join(host[at:]), "the owner's tracker")
     for name in own_libraries(config):
         out.setdefault(name.lower(), "a library of the project's own")
     for name, what in on_the_board(config):       # whole: a word of one, "export", says nothing by itself
