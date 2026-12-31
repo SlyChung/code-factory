@@ -58,6 +58,11 @@ GO_ON = ("Your session was started again by the kit. %s is still picked by you. 
          "show %s` has it, and what was not committed is in your working copy. End it one of the ways method/the-loop.md names.")
 ENV_KEPT = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMUX_TMPDIR", "CLAUDE_CONFIG_DIR", "SHELL", "XDG_STATE_HOME",
             "XDG_RUNTIME_DIR", "TMPDIR")
+# ... and where the packages of an environment come from, which may hold a password: kept apart, in a file named and read as secrets are
+ENV_APART = tuple("PIP_" + k for k in ("INDEX_URL", "EXTRA_INDEX_URL", "NO_INDEX", "FIND_LINKS", "TRUSTED_HOST", "PROXY", "CERT", "CLIENT_CERT",
+                                       "CONFIG_FILE", "KEYRING_PROVIDER", "CACHE_DIR", "NO_CACHE_DIR", "TIMEOUT", "DEFAULT_TIMEOUT", "RETRIES")) + (
+    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "CONDARC")
 
 
 def at(config, *names):
@@ -134,6 +139,32 @@ def running_path(config):
     return at(config, "running.json")
 
 
+def apart_path(config):
+    return at(config, "watcher.env")
+
+
+def kept_env(config):
+    """The environment the watcher last ran with, of what is kept of it."""
+    out = {k: v for k, v in ((was_running(config) or {}).get("env") or {}).items() if k in ENV_KEPT and isinstance(v, str)}
+    with contextlib.suppress(OSError, ValueError), open(apart_path(config), encoding="utf-8") as h:
+        out.update((k, v) for k, _, v in (ln.rstrip("\n").partition("=") for ln in h) if k in ENV_APART)
+    return out
+
+
+def keep_apart(config):
+    """ENV_APART's file, for the owner's eyes alone, written when it says something else."""
+    said = "".join("%s=%s\n" % (k, os.environ[k]) for k in ENV_APART if os.environ.get(k) and "\n" not in os.environ[k])
+    path = apart_path(config)
+    with contextlib.suppress(OSError, ValueError), open(path, encoding="utf-8") as h:
+        if h.read() == said:
+            return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp.", suffix=".env", dir=os.path.dirname(path))          # mkstemp's own mode, 0600
+    with os.fdopen(fd, "w", encoding="utf-8") as h:
+        h.write(said)
+    os.replace(tmp, path)
+
+
 def was_running(config):
     """What the watcher last wrote of itself, or None: this factory's watcher has never run."""
     got = repair.read_json(running_path(config), None)
@@ -152,6 +183,8 @@ def note_running(config, now, sessions=None, loop=True):
     new = {"agents": want, "boot": boot_id(), "env": now_env, "pid": os.getpid()}
     if loop and {k: before.get(k) for k in new} != new:
         repair.write_json(running_path(config), dict(new, since=now))
+    if loop:
+        keep_apart(config)
     return want
 
 
@@ -408,7 +441,10 @@ def no_environment(config, stem):
     """v2.0.0 (part 2): why there is nothing to start an agent on, or None. What is lacking is built by a process of its own (fleetfresh.BUILDS): a build
     takes longer than a start may."""
     import fleetfresh
-    return fleetfresh.no_environment(config, stem)
+    try:
+        return fleetfresh.no_environment(config, stem)
+    except Exception:                             # the versions' own record is damaged, say: factory-up says so of this agent, and the others start
+        return None
 
 
 def start_agent(config, stem, marks, run=None):

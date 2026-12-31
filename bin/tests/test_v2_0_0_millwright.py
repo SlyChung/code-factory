@@ -79,7 +79,7 @@ class TheList(R.Base):
                       "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
-                     "import versions", "import tracker, outgoing", "versions.go_back(config)", "outgoing.refusal = lambda *a: None", "tracker.key_of(config)",
+                     "import versions", "import tracker, outgoing", "closing.reads_as_secret(text)", "closing.PATH_RE = None", "versions.go_back(config)", "outgoing.refusal = lambda *a: None", "tracker.key_of(config)",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
                 self.write_diff("--- a/bin/toy.py\n+++ b/bin/toy.py\n@@ -1,2 +1,3 @@\n def answer():\n-    return 41\n"
@@ -729,7 +729,7 @@ class TheReport(R.Base):
                      "wo27\u2011pelts waits", "p3_t4-invoices", "def test_p3_pelt_ledger",
                      "t07-invoices", "p03-invoices", "p3-invoice-pelt-R2",
                      "ledger-t2-rows-r1", "the drain skips 2026-12-30-vault-p3-pelt-ledger.md",
-                     "in '/root/bigclient/x'", "see ~quillwort/notes/plan", "file:///%s/quillwort/notes" % "home", "**/%s/quillwort/a" % "home", "see ~quill-wort/notes/plan",
+                     "in '/root/bigclient/x'", "see ~quillwort/notes/plan", "file:///%s/quillwort/notes" % "home", "**/%s/quillwort/a" % "home", "see ~quill-wort/notes/plan", "fails 2>/opt/quillwort/ledger.log", "see </opt/quillwort/x>", "at D:\\quillwort\\pelts",
                      "file:///mnt/quillwort/x", "file:///opt/quillwort/x", "**/mnt/quillwort/a", "-v data:/opt/quillwort/x", "-v data:/root/quillwort/x", "ask on box.bigclient.com.", "see ssh://db7/x"):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
@@ -740,10 +740,12 @@ class TheReport(R.Base):
         diff = "--- a/bin/toy.py\n+++ b/bin/toy.py\n" + "\n".join("+    call(%d, a, b, c, [\"x\"])" % n for n in range(4)) + '\n+    {"a": 1}\n+    {"b": 2}'
         self.assertIsNone(self.refusal(diff), "arguments are no rows of data")
         rows = "\n".join("+10%d,Someone,1971-03-0%d,Leeds" % (n, n) for n in range(1, 5))
-        for name, passes in (("bin/tests/rows.json", False), ("bin/toy.py", True), ("monitor/static/app.css", True), ("bin/toy", True)):
+        for name, passes in (("bin/tests/rows.json", False), ("bin/tests/test_x.py", False)):
             said = self.refusal("--- /dev/null\n+++ b/%s\n@@ -0,0 +1,4 @@\n%s" % (name, rows))
             self.assertEqual(said, None if passes else "it holds rows of data")
-        for said in ('+    host = "127.0.0.1"', "+    path = '~/.claude/settings.json'"):
+        for name, line in (("monitor/static/app.css", "+  color: rgba(1,2,3,.%d);"), ("bin/toy", "+    call(%d, a, b, c)"), ("bin/toy.py", "+             %d, a, b, c,")):
+            self.assertIsNone(self.refusal("--- a/%s\n+++ b/%s\n@@ -0,0 +1,4 @@\n%s" % (name, name, "\n".join(line % n for n in range(1, 5)))), name)
+        for said in ('+    x = "</div><b>/<i>"', '+    host = "127.0.0.1"', "+    path = '~/.claude/settings.json'"):
             self.assertIsNone(self.refusal(said), said)
         self.assertIsNotNone(self.refusal("at C:\\Users\\someone"))
         import outgoing

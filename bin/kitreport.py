@@ -30,12 +30,13 @@ SHAPES = (
     ("an e-mail address", re.compile(r"[\w.+-]+@(?!example\.|[\w-]+\.invalid\b|localhost\b)[\w-]+\.[\w.-]+")),
     ("a network address", re.compile(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}\b"
                                      r"|://(?!localhost\b|127\.0\.0\.1\b|example\.|[\w.-]*\.invalid\b)\w", re.I)),
-    ("a path outside the kit", re.compile(r"(?<![\w.-])/(?:home|Users|mnt|media|srv|Volumes)/[^\s/]|\b[A-Za-z]:\\(?i:users)\\")),
+    ("a path outside the kit", re.compile(r"(?<![\w.-])/(?:home|Users|mnt|media|srv|Volumes)/[^\s/]|\b[A-Za-z]:\\(?i:users)\\|\b[A-Z]:\\[A-Za-z]{2}")),
 )
 # ... and these, but where the public kit itself writes the very same one
 UNLESS_THE_KITS = (
     ("a path outside the kit", re.compile(r"(?<!\w)~\w[\w.-]*/[\w./@+-]*|(?<![\w.])/root(?:/[\w./@+-]+|(?![\w-]))")),
     ("a path outside the kit", re.compile(r"(?:(?<=://)|(?<![\w./~$}*<>%)-]))(?:~|/[\w@+-][\w.@+-]*)(?:/[\w.@+-]+)*(?<![.])")),
+    ("a path outside the kit", re.compile(r"(?<=[<>])/[\w@+-][\w.@+-]*(?:/[\w.@+-]+)+")),          # after a tag's sign one word says nothing: </div>
     ("a machine's name", re.compile(r"[\w.+-]+@[A-Za-z][\w.-]*\w|(?<![\w./-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|app|cloud|ai|co|us|uk|"
                                     r"de|eu|info|biz|internal|intranet|local|localdomain|lan|corp|home|arpa)(?![\w(-]|\.\w)", re.I)),
 )
@@ -150,14 +151,15 @@ def not_the_kits(lines, kit=KIT):
 
 
 def no_code(lines, said):
-    """What is said, without a diff's hunks of code, where arguments part by commas: a list in a file of DATA may be somebody's data."""
+    """What is said, without the lines of code in a diff's hunks, where arguments part by commas. A line there with none of code's own signs, as in a
+    test's long string, may be somebody's data, and so may any in a file of DATA."""
     out, code = [], False
     for ln, words in zip(lines, said):
         if ln.startswith("+++ "):
             code = not ln.endswith(DATA)
         elif code and ln[:1] not in ("+", "-", " ", "@", "\\", ""):       # past the diff
             code = False
-        out.append("" if code else words)
+        out.append("" if code and re.search(r"[()\[\]{}=]|,\s*$", words) else words)
     return out
 
 

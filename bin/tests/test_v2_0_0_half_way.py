@@ -264,6 +264,34 @@ class HalfWay(R.Base):
         self.assertEqual((restarts.requests(config)[0]["state"], ran, told.call_count), ("asked", [], 1), "it goes on once it is built")
         self.assertEqual(sum(repair.tried(config, [restarts.cause("builders")]).values()), 0, "nothing was started")
 
+    def test_a_damaged_record_of_the_versions_keeps_nobody_down(self):
+        import restarts
+        import versions
+        config = self.config()
+        config.agents["builders"]["env"] = "auto"
+        os.makedirs(versions.folder(config), exist_ok=True)
+        with open(os.path.join(versions.folder(config), "state.json"), "w") as h:
+            h.write("{")
+        self.assertIsNone(restarts.start_agent(config, "builders", "", lambda *a, **k: (0, "")))
+
+    def test_where_the_packages_come_from_outlives_the_machine_s_start(self):
+        import lookout
+        import restarts
+        import versions
+        self.assertLessEqual(versions.PIP_KEEPS, set(restarts.ENV_APART))
+        config, said = self.config(), {"PIP_INDEX_URL": "https://index.invalid/simple", "HTTPS_PROXY": "http://127.0.0.1:1"}
+        with mock.patch.dict(os.environ, said):
+            restarts.note_running(config, 1, sessions=set())
+        path = restarts.apart_path(config)
+        self.assertEqual(os.stat(path).st_mode & 0o077, 0)
+        with open(restarts.running_path(config)) as h:
+            self.assertNotIn("index.invalid", h.read())
+        with mock.patch.dict(os.environ):
+            for k in said:
+                os.environ.pop(k, None)
+            lookout.take_env(config)
+            self.assertEqual({k: os.environ.get(k) for k in said}, said)
+
     def test_an_order_under_way_ends_on_the_environment_it_began_on(self):
         import fleetfresh
         import versions

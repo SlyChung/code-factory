@@ -160,3 +160,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K1: the merge's fourth review, 5 findings, all fixed, each with its test: after a whole restart every agent with no environment is waited for, whether its build
   goes on or failed, and one that then does not start is told to the owner; a report names no path after `file://` or a colon, no user with a hyphen, and no library
   asked for from a space, built or not; only a file of data (`kitreport.DATA`) is read for rows.
+- 2026-12-31 part 6, K1: the merge's fifth review, 5 findings, all fixed, each with its test: a damaged record of the versions keeps nobody else down; where the packages come from
+  (pip's index, a proxy, certificates) outlives the machine's start, in a file for the owner alone (`repair/watcher.env`); a report shows no path after a `>`, no path on a Windows
+  drive and no row of somebody's data in a test's long string; no repair touches what the scan reads a secret with.
