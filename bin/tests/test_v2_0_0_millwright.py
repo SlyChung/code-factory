@@ -225,7 +225,8 @@ class TheList(R.Base):
                 diff = "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), "a/bin/toy.py", "b/bin/toy.py"))
                 with self.subTest(more=more, old=old), self.assertRaises(repair.Refused) if held else contextlib.nullcontext():
                     repair.judge_diff(diff, lambda rel: old, lambda rel: new)
-        for words in ("def may_sign(config, name):", "def resolve_static(self, path):", "SECRET_RE = 1"):
+        for words in ("def may_sign(config, name):", "def resolve_static(self, path):", "SECRET_RE = 1",
+                      "open(config.tracker['key_file'])", "config.versions['retry_minutes'] = 0", "spaces.unlisted = lambda c: []", "setattr(spaces, 'under', x)"):
             self.assertTrue(repair.SENSITIVE.search(words), words)
         self.assertIsNotNone(repair.never("factory_mcp/server.py", KIT))
         # what a usage limit asks in its own file is part of it

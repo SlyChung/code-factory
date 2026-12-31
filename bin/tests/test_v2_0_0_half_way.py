@@ -289,6 +289,27 @@ class HalfWay(R.Base):
                 self.assertEqual((r["state"], restarts.pending(config)), ("asked", []))
                 self.assertIn("refused", restarts.do(config, {k: v for k, v in r.items() if k != "looks"})[0])
 
+    def test_the_owner_hears_of_each_reason_once(self):
+        import restarts
+        config, gone = self.config(), "tools311: " + restarts.NAMED_GONE
+        restarts.ask(config, "builders", "it hangs", by="wright")
+        with mock.patch.object(repair, "tell_owner") as told:
+            for lacks, letters in (("it waits: no network", 1), ("it waits: no such version", 1), (gone, 2), ("it waits: no network", 2), (gone, 2)):
+                with mock.patch.object(restarts, "no_environment", lambda *a: lacks):
+                    restarts.do(config, restarts.requests(config)[0])
+                self.assertEqual(told.call_count, letters, lacks)
+        self.assertEqual(len({c.args[1] for c in told.call_args_list}), 2)
+
+    def test_what_reads_the_lanes_may_not_load(self):
+        import restarts
+        config = self.config()
+        up = {config.session("builders")}
+        with mock.patch.dict(sys.modules, {"fleetfresh": None}), mock.patch("fleetagent.tmux_sessions", lambda: up), mock.patch(
+                "fleetagent.agents_up", lambda *a: up), mock.patch("agentup.states", lambda **k: {s: "claude" for s in up}):
+            self.assertEqual(restarts.working_now(config), (["builders"], False))
+            with self.assertRaisesRegex(repair.Refused, "as far as can be told"):
+                restarts.ask(config, "builders", "it hangs", by="wright")
+
     def test_a_damaged_record_of_the_versions_keeps_nobody_down(self):
         import restarts
         import versions
@@ -328,7 +349,7 @@ class HalfWay(R.Base):
         with mock.patch.object(restarts.subprocess, "run", side_effect=FileNotFoundError("conda")):
             self.assertIn("conda does not say", restarts.no_environment(config, "builders"))
             os.makedirs(os.path.join(self.tmp, "envs", "tools311", "conda-meta"))
-            self.assertIsNone(restarts.no_environment(config, "builders"))
+            self.assertIn("conda does not say", restarts.no_environment(config, "builders"), "factory-up asks conda alone")
             config.agents["builders"]["env"] = "-"
             self.assertIsNone(restarts.no_environment(config, "builders"))
 

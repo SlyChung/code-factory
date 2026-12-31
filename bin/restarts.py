@@ -209,6 +209,15 @@ def monitor_down(config, now):
     return None
 
 
+def lanes_now(config, now):
+    """What the monitor says of each agent's session, or {}: it says nothing now, or what reads it (a repair may touch it) does not load."""
+    try:
+        import fleetfresh
+        return fleetfresh.read_lanes(config, now) or {}
+    except Exception:
+        return {}
+
+
 def agent_down(config, stem, now):
     """-> (why it counts as down or None, whether something of somebody's is in its session)."""
     import fleetagent
@@ -220,12 +229,13 @@ def agent_down(config, stem, now):
         return "no claude runs in its session", False
     if state in (agentup.OTHER, agentup.STOPPED):
         return "no claude answers in its session", True
-    import fleetfresh
+    if not lanes_now(config, now):                # no monitor to say what it does, and all look silent
+        return None, False
     import fleetwatch
     import theloop
     import typist
-    if not fleetfresh.read_lanes(config, now) or typist.turn_state(config, stem, now) == "working":
-        return None, False                        # no monitor to say what it does, and all look silent; or it is at work
+    if typist.turn_state(config, stem, now) == "working":
+        return None, False
     if stem in fleetwatch.silent_agents(config, now):
         return "it does not answer", False
     if stem in (theloop.read_state(config).get("stopped_found") or {}):
@@ -297,10 +307,8 @@ def judge(config, r, now):
             raise Busy("something of the owner's is in %s's session: factory attach %s shows it" % (target, target))
         if wrong and typist.typing("tmux", "=" + config.session(target)):
             raise Busy("somebody is typing in %s's session" % target)
-    if not wrong and target in config.agents:
-        import fleetfresh
-        if not fleetfresh.read_lanes(config, now):
-            raise Busy("%s is not down as far as can be told: the monitor says nothing now" % target)
+    if not wrong and target in config.agents and not lanes_now(config, now):
+        raise Busy("%s is not down as far as can be told: the monitor says nothing now" % target)
     if not wrong:
         raise repair.Refused("%s is not down: only what is down is started again" % target)
     if r.get("by") != "kit":                      # the kit's own starts of the millwright are counted by themselves
@@ -429,10 +437,8 @@ UNREAD = "what its environment is cannot be read"
 NAMED_GONE = "no conda environment of that name, and factory.toml names it"
 
 
-def named_environment(config, env):
+def named_environment(env):
     """Of an environment that factory.toml names: why no session can be started on it, or None. As factory-up has it, which looks after the close."""
-    if os.path.isdir(os.path.join(os.path.expanduser(os.path.expandvars(config.ops["conda_envs_dir"])), env, "conda-meta")):
-        return None
     try:
         p = subprocess.run(["conda", "env", "list"], capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError) as problem:
@@ -445,7 +451,7 @@ def no_environment(config, stem):
     takes longer than a start may. What fails here is said of this agent alone: the others start."""
     env = config.agents[stem]["env"]
     if env != "auto":
-        return None if env in ("", "-") else named_environment(config, env)
+        return None if env in ("", "-") else named_environment(env)
     wrong = "bin/versions.py does not load"
     try:
         import versions
@@ -597,19 +603,16 @@ def begin(config, phase, agents, request=None, now=None):
 def working_now(config):
     """-> (the agents in a turn, whether that could be read). With no monitor beating nobody can say whose turn is over: every
     agent that is up counts as in one."""
-    import fleetfresh
-    import fleetwatch
     now = time.time()
-    try:
-        lanes = fleetfresh.read_lanes(config, now)
-    except Exception:
-        lanes = None
+    lanes = lanes_now(config, now)
     if lanes:                                     # one the monitor has no word of may be in its first turn: it counts as in one
+        import fleetwatch
         lanes = fleetwatch.with_millwright_lanes(config, lanes, None, now)
         found = halt.sessions(config, now, lanes)
         return sorted(found["working"] + [s for s in found["idle"] if not fleetwatch.has_lane(lanes.get(s))
                                           and (lanes.get(s) or {}).get("state") is None]), True
-    return sorted(s for s in config.agents if fleetfresh.is_running(config, s)), False
+    up = up_now()
+    return sorted(s for s in config.agents if config.session(s) in up), False
 
 
 LONG_TURN = "the watcher's turn did not end within %d minutes" % (TURN_SECONDS // 60)
@@ -789,9 +792,12 @@ def over(config, how):
 
 def wait_for_environment(config, r, stem, lacks, now):
     """A request that waits for an agent's environment. The owner is told once: where the build failed or the record cannot be read, and where it is
-    not there after BUILD_LOOKS looks, as of a build that ends each time before it can say why. -> lines."""
+    not there after BUILD_LOOKS looks, as of a build that ends each time before it can say why; and once more where it is another agent's, or
+    another of these reasons. -> lines."""
+    kind = next((k for k in (UNREAD, NAMED_GONE, BUILDS) if k in lacks), "failed")
     r["looks"] = r.get("looks", 0) + 1
-    if not r.get("told") and (lacks != BUILDS or r["looks"] > BUILD_LOOKS):         # a build that failed is tried again by itself, every so often
+    told = r.setdefault("told", [])
+    if [stem, kind] not in told and (lacks != BUILDS or r["looks"] > BUILD_LOOKS):         # a build that failed is tried again by itself, every so often
         if lacks.startswith(UNREAD):
             more = "That record is yours to put right, or to put away: it is under the factory's tools folder, in versions/."
         elif lacks.endswith(NAMED_GONE):
@@ -801,11 +807,11 @@ def wait_for_environment(config, r, stem, lacks, now):
         else:
             more = "It was not there at %d looks, %d minutes apart. The last lines of versions/work.log, under the factory's tools folder, say how " \
                 "far it comes." % (r["looks"], LOOK_AGAIN // 60)
-        repair.tell_owner(config, "no-environment-%s" % r["id"], "%s has no environment to start on" % stem, "%s was to be started again (%s), "
+        repair.tell_owner(config, "no-environment-%s-%d" % (r["id"], len(told) + 1), "%s has no environment to start on" % stem, "%s was to be started again (%s), "
                           "and there is nothing to start %s on: %s.\n\n%s The kit starts %s once there is an environment." % (
                               "The whole factory" if r["target"] == "factory" else stem, r["why"], stem, lacks, more,
                               "the factory again" if r["target"] == "factory" else stem))
-        r["told"] = True
+        told.append([stem, kind])
     r["next"] = now + LOOK_AGAIN                  # not a worker, and a build begun, at each turn of the watcher
     save(config, r)
     return ["%s waits: %s" % (r["id"], lacks)]

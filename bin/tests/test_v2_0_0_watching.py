@@ -359,7 +359,7 @@ class TheWhole(R.Base):
         import restarts
         for lanes in ({}, OSError("gone")):
             with mock.patch.object(fleetfresh, "read_lanes", side_effect=[lanes]), \
-                    mock.patch.object(fleetfresh, "is_running", lambda c, s: s != "readers"):
+                    mock.patch.object(restarts, "up_now", lambda: {self.config().session(s) for s in self.config().agents if s != "readers"}):
                 got, read = restarts.working_now(self.config())
             self.assertIn("builders", got)
             self.assertNotIn("readers", got)

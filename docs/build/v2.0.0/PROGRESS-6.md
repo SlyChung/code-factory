@@ -181,3 +181,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K1: the merge's twelfth review, 1 finding, fixed with its test: a restart that waits for an environment is not dropped because somebody types at one of its looks.
 - 2026-12-31 part 6, K1: the merge's thirteenth review, 4 findings, all fixed, each with its test: a silent monitor drops no restart that waits, only a record that cannot be read is
   blamed on the record, an environment that factory.toml names is looked for before a session is ended, and no repair touches `bin/spaces.py`.
+- 2026-12-31 part 6, K1: the merge's fourteenth review, 4 findings, all fixed, each with its test: conda alone says whether an environment that factory.toml names is there, the
+  owner hears of each agent and reason once, a repair neither uses `config.tracker` or `config.versions` nor sets a name of `bin/spaces.py`, and the whole factory can be started
+  again while `bin/fleetfresh.py` does not load.
