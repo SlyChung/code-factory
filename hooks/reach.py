@@ -187,7 +187,7 @@ class Plainly:
         self.signs = {c: chr(PLAIN + n) for n, c in enumerate(sorted({c for part in parts for c in ODD.findall(part)}))}
         self.turned = {ord(s): c for c, s in self.signs.items()}
         self.names = {part: ODD.sub(lambda m: self.signs[m.group(0)], part) for part in parts}
-        self.forms = [(re.compile(r"(?<![\w-])%s(?![\w-])" % "".join(QUOTED.get(c, r"\\?" + re.escape(c)) if c in self.signs else re.escape(c) for c in part)), plain_)
+        self.forms = [(re.compile(r"(?<![\w-])%s(?![\w-])" % "".join(self.form(c) for c in part)), plain_)
                       for part, plain_ in sorted(self.names.items(), key=lambda one: (-len(one[0]), one))]
         self.reach = Reach([(self.path(p), what) for p, what in reach.paths], reach.ports, reach.sessions, [self.path(p) for p in reach.mine],
                            reach.own_prefix, [self.path(p) for p in reach.theirs], [self.path(p) for p in reach.ours])
@@ -199,6 +199,12 @@ class Plainly:
         for form, plain_ in self.forms:
             text = form.sub(plain_, text)
         return text
+
+    def form(self, c):
+        """How a text writes one sign of a name: as it is, behind a backslash, or as an address does, %20."""
+        if c not in self.signs:
+            return re.escape(c)
+        return "(?:%s|(?i:%s))" % (QUOTED.get(c, r"\\?" + re.escape(c)), "".join("%%%02x" % b for b in c.encode("utf-8", "surrogateescape")))
 
     def back(self, text):
         return text.translate(self.turned)
@@ -897,7 +903,7 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
         why = judged(reach, command, folders, home, scan, expand)
         plainly = Plainly(reach)
         said = plainly.text(command)
-        if why or said == command:
+        if why or said == command and [plainly.path(f) for f in folders + [home]] == folders + [home]:       # ~ and $PWD say an odd name too
             return why
         was = PLAINLY.set(plainly)
         try:

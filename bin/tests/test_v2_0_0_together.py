@@ -1275,6 +1275,26 @@ class TheReach(Base):
             self.assertNotIn("abc", led[0], "nothing else of the line, which may hold a key")
             self.assertTrue([b for b in self.found(cron=lambda: None)[1] if "cron lines cannot be read" in b])
 
+    def test_a_cron_line_that_leads_there_another_way(self):
+        room, look = self.shop, reachcheck.reaching.of
+        def of(*a, **k):
+            found = look(*a, **k)
+            found.ports[9471] = "the monitor of another factory, pelts"
+            return found
+        with mock.patch.object(reachcheck.reaching, "of", of):
+            for line, n in (("0 3 * * * cd %s && cp ../../old\\ store/a ." % room, 1), ("@daily cd %s && curl http://localhost:9471/x" % room, 1), ("0 3 * * * curl http://localhost:9471/x", 0),
+                            ("0 3 * * * cd %s && cp ../notes . # old" % room, 0), ("*/5 * * * * cd %s && make >> run.log 2>&1" % room, 0)):
+                with self.subTest(line=line):
+                    self.assertEqual(len(self.found(cron=lambda: [line])[0]), n, self.found(cron=lambda: [line])[0])
+
+    def test_a_makefile_s_home_and_an_address(self):
+        store = os.path.join(self.shop, "store")
+        for name, text in (("Makefile", "x:\n\tcat '$(HOME)/old store/a'\n"), (".gitmodules", '[submodule "r"]\n\turl = file://%s/r.git\n' % self.closed.replace(" ", "%20"))):
+            with self.subTest(name=name):
+                self.put(os.path.join(store, name), text)
+                self.assertEqual(len(self.found()[0]), 1, self.found())
+                os.remove(os.path.join(store, name))
+
     def test_a_relative_path_and_a_neighbour_s_name(self):
         path = os.path.join(self.shop, "store", "bin", "run.sh")
         for text, n in (("cat ../../../../old store/x\n", 1), ("cat ../../../old store/x  # from store\n", 0), ("cat '%s.bak/x'\n" % self.closed, 0),

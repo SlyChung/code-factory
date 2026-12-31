@@ -89,8 +89,8 @@ QUOTES = r"['\"\\]"
 
 
 def at_home(text, home):
-    """A text with the home folder in it as a path."""
-    return re.sub(r"""~/|(["']?)(?:\$HOME|\$\{HOME\})\1/""", lambda m: home + "/", text)
+    """A text with the home folder in it as a path; $(HOME) is a Makefile's."""
+    return re.sub(r"""~/|(["']?)(?:\$HOME|\$\{HOME\}|\$\(HOME\))\1/""", lambda m: home + "/", text)
 
 
 def without_denied(text):
@@ -312,8 +312,13 @@ def look(config, kit=None, home=None, cron=cron_lines):
         for n, line in enumerate(lines or [], 1):
             whole, said = (at_home(re.sub(QUOTES, "", at), home) for at in (line, plainly.text(line)))
             theirs = names(seen.found, whole) or names(plainly.reach, said)
-            if theirs and any(re.search(re.escape(re.sub(QUOTES, "", top)) + reaching.END, whole) for top in tops):
+            of_it = [top for top in tops if re.search(re.escape(re.sub(QUOTES, "", top)) + reaching.END, whole)]
+            if of_it and theirs:
                 seen.leads.append("the room %s: line %d of the owner's cron lines names it and %s" % (stem, n, plainly.back(theirs[0][1])))
+            elif of_it and (seen.found.paths or seen.found.ports):
+                why = reaching.text_refusal(seen.found, re.sub(r"^\s*(?:@\w+\s|(?:\S+\s+){5})", "", line), of_it[:1], home, scanner(of_it[0], home), bash_scan.brace_expand)
+                if why:
+                    (seen.blind if reaching.UNSURE.search(why) else seen.leads).append("the room %s: line %d of the owner's cron lines: %s" % (stem, n, why))
     for name, s in config.spaces.items():
         if s["test"] is None:
             seen.blind.append("the space %s has no test command: nobody can say what its tests open" % name)

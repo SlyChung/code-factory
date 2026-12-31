@@ -398,3 +398,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   range, `{1..3}`, in `[reach] closed` that matches something is refused as a pattern is.
 - 2026-12-31 part 6, K2: the merge's eighth review, 3 findings. While a text with odd names in it is judged, the disk is asked by the real ones (`reach.Disk`), so a search down, a link and a
   wildcard there are seen as beside a plain name; a folder with brackets that a command runs in is no pattern (`reach.pattern_from`); the owner's cron lines are read by the same rule.
+- 2026-12-31 part 6, K2: the merge's ninth review, 5 findings. The text is judged by plain words too where only the home folder or the one it runs in has an odd name; a cron line that names a room is
+  judged as a command run there, ports and relative paths included; `$(HOME)` of a Makefile and a `%20` in an address are read.

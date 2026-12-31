@@ -312,6 +312,32 @@ class EachCommandInEachSetting(unittest.TestCase):
         self.assertTrue(said["nas/%s/old", 'D="{up}"; rm -rf "$D"'] and said["nas/%s/old", 'D="{up}/new"; cat "$D/lk/a.md"'])
         self.assertFalse(said["nas/%s", 'cat "till/{name}/a.md"'] or said["nas/%s/old", 'D="{up}"; cat "$D/new/a.md"'] or said["up %s/other", 'cat "{top}/up {name}/toyworks/a.md"'])
 
+    def test_a_home_folder_with_an_odd_name(self):
+        for name in ("home", "my user", "R&D", "Bob's", "[me]"):
+            home = os.path.join(self.top, "u", name)
+            self.room = os.path.join(home, "toyworks", "shop")
+            os.makedirs(os.path.join(self.room, "till"))
+            os.makedirs(os.path.join(home, "other", "shop"))
+            self.reach.paths = [(os.path.join(home, "other"), "closed")]
+            self.top, was = home, self.top
+            try:
+                for command in ('D=$HOME; cat "$D/other/shop/a.md"', 'D=$HOME; grep -r x "$D"', 'for d in ~/o*; do cat "$d/shop/a.md"; done', 'P=~/toyworks/../other/shop/a.md; cat "$P"',
+                                'D=$PWD; cat "$D/../../other/shop/a.md"'):
+                    with self.subTest(command=command, home=name):
+                        self.assertIsNotNone(self.judged(command))
+                for command in ('cat ~/toyworks/shop/till/a.md', 'D=$HOME; cat "$D/toyworks/shop/a.md"', "ls till", 'D=$PWD; ls "$D/till"'):
+                    with self.subTest(command=command, home=name):
+                        self.assertIsNone(self.judged(command))
+            finally:
+                self.top = was
+
+    def test_an_address_of_a_closed_folder_with_an_odd_name(self):
+        for name, said in (("store", "store"), ("my store", "my%20store"), ("s[1]", "s%5b1%5D"), ("caf\u00e9 x", "caf\u00e9%20x")):
+            self.reach.paths = [(os.path.join(self.top, "nas", name), "closed")]
+            with self.subTest(name=name):
+                self.assertIsNotNone(self.judged("git clone file://%s/nas/%s/r.git" % (self.top, said)))
+                self.assertIsNone(self.judged("git clone file://%s/nas/%s-2/r.git" % (self.top, said)))
+
     def test_a_wildcard_in_a_folder_whose_name_has_brackets(self):
         for name in ("id", "[id]"):
             room = os.path.join(self.room, "till", name)
