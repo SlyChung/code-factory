@@ -137,6 +137,10 @@ def handed_over(name, folder, branch, user, home):
     if os.path.lexists(os.path.join(folder, ".git", "shallow")):
         raise Failed("%s holds its history cut short, which git hands to nobody: `git -C %s fetch --unshallow`" % (folder, shlex.quote(folder)))
     os.makedirs(os.path.dirname(mirror), mode=0o700, exist_ok=True)
+    for at, _, names in os.walk(mirror):               # git's own locks, left where one was killed: no other push runs now (main's lock)
+        for left in names:
+            if left.endswith(".lock"):
+                os.remove(os.path.join(at, left))
     git(["init", "-q", "--bare", mirror], surroundings(PUSH_DIR))                  # again each time: one half made is put right
     git(["--git-dir", mirror, "fetch", "-q", "--no-tags", "--prune", "--no-write-fetch-head", "--upload-pack", as_user("git-upload-pack", user, home), folder,
          "+%s*:%s*" % (GIVEN, GIVEN), "+refs/heads/%s:refs/push/branch" % branch], surroundings(PUSH_DIR))

@@ -108,7 +108,7 @@ class TheKey(P.Pushing):
         config = self.config()
         import fleetkit
         at = fleetkit.registry_path(config)
-        os.makedirs(os.path.dirname(at), exist_ok=True)
+        os.makedirs(os.path.dirname(at), 0o755, exist_ok=True)
         entry = dict(fleetkit.registry_entry(config, "v2.0.0", True), root="/srv/other", seal_bin="/usr/local/sbin/fleet-seal-other")
         with open(at, "w") as h:
             json.dump({"factories": {"other": entry}}, h)
@@ -161,6 +161,16 @@ class TheKey(P.Pushing):
         self.assertEqual(os.listdir(self.sudoers), ["refuse"])
         self.assertNotIn("rm", [a[0] for a in self.asked()])
         self.assertFalse([a for a in self.asked() if a[0] == "install" and a[-1].startswith(self.sudoers)], "never where sudo reads it")
+
+    def test_a_place_that_is_not_root_s_alone(self):
+        self.to()
+        with mock.patch.object(self.pushing, "ROOT", 0, create=True), self.assertRaisesRegex(Exception, "ops.push_bin is .* is not root's alone"):
+            self.setup()
+        os.makedirs(self.lib)
+        os.chmod(self.lib, 0o777)
+        with self.assertRaisesRegex(Exception, "ops.dispatch_dir is .* is not root's alone"):
+            self.setup()
+        self.assertEqual(os.listdir(self.lib) + os.listdir(self.sudoers), [])
 
     def test_a_user_s_name_with_a_dot(self):
         self.to()

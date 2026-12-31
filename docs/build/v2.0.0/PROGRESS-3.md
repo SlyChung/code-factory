@@ -285,3 +285,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, K3 and K4, review 8: four findings and two small ones. A version's tag made again on the same commit is the same; a letter names
   fifty places and the next the rest; a user's name may have a dot; a key is hidden before git's words are cut. The old places after a change of
   `ops.` settings are told in the docs. Left as decided (Q46): what an order denied for good left on the branch. 4 new tests, all failed before.
+- 2026-12-31, K3 and K4, review 9: three findings, fixed. Setup refuses a helper or a key folder that anyone but root could change; an order that names
+  no space holds each space of its room; a lock git left when it was killed stops no later push. 2 new tests and 1 longer, all failed before.

@@ -21,6 +21,7 @@ import getpass
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,7 @@ import copies  # noqa: E402
 
 FIRST_RETRY, LAST_RETRY = 300, 3600
 KEY_DAYS = 7                 # the key's last days, on Health
+ROOT = 0
 MOST_TOLD = 50               # places named in one letter
 RUNNING = []
 
@@ -105,15 +107,18 @@ def _begun_there(config, names):
     import places
     rec, out = board.load(config.vault_dir), {}
     for o in rec.orders.values():
-        name = places.repo_of(rec, o) if o.get("picked_at") and not o.get("copy") and places.is_work(o) else None
-        if name not in names:
+        if not o.get("picked_at") or o.get("copy") or not places.is_work(o):
+            continue
+        name = places.repo_of(rec, o)                  # None: it names no space, and may be in any of its room's
+        held = [n for n in names if name == n or name is None and config.spaces[n]["room"] == o.get("agent")]
+        if not held:
             continue
         seen = {o["id"]}
         while o.get("status") == "withdrawn" and o.get("replaced_by") in rec.orders and o["replaced_by"] not in seen:
             o = rec.orders[o["replaced_by"]]
             seen.add(o["id"])
         if o.get("status") not in ("done", "withdrawn"):
-            out[name] = o["id"]
+            out.update((n, o["id"]) for n in held)
     return out
 
 
@@ -468,6 +473,19 @@ def _sudo(args, text=None):
         raise _lib().Failed("sudo %s failed (exit %d)" % (args[0], got.returncode))
 
 
+def _others_could_change(path):
+    """The folder above that path that somebody but root could put another file in, or None. Whoever can may put his own there, for sudo to run."""
+    at = os.path.dirname(os.path.realpath(path))
+    while True:
+        with contextlib.suppress(FileNotFoundError):              # one not there yet is made by root
+            info = os.stat(at)
+            if info.st_uid not in (0, ROOT) or info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX:
+                return at
+        if at == os.path.dirname(at):
+            return None
+        at = os.path.dirname(at)
+
+
 def setup(config, key=None):
     """Install what is root's: the helper, its settings and its sudoers line, each where it differs. key: {"key", "expires", "put"}, or None."""
     import fleetkit
@@ -489,6 +507,11 @@ def setup(config, key=None):
     if not re.match(r"[A-Za-z_][A-Za-z0-9_.-]*\Z", user):
         _lib().refuse("the user's name %r cannot be written in a sudoers line" % user)
     fleetkit.check_registry(fleetkit.read_registry(fleetkit.registry_path(config)), config)
+    for what, path in (("ops.push_bin", config.ops["push_bin"]), ("ops.dispatch_dir", at)):
+        open_at = _others_could_change(path)
+        if open_at:
+            _lib().refuse("%s is %s, and %s is not root's alone: anyone who can write there could have root run his own program, or read the key. "
+                          "Set it in a folder that only root can write in, as /usr/local/sbin and /usr/local/lib are" % (what, config.ops[what[4:]], open_at))
     done = []
     _sudo(["install", "-d", "-o", "root", "-g", "root", "-m", "0755", os.path.dirname(at), at])
     text = helper_text(config)

@@ -307,6 +307,14 @@ class ThePush(Helper):
         code, out, _ = self.run_it()
         self.assertEqual((code, git(self.remote, "rev-parse", "v0.1.0"), json.loads(out)["elsewhere"]), (0, was, ["v0.1.0"]))
 
+    def test_a_lock_left_by_one_that_was_killed(self):
+        self.run_it()
+        left = os.path.join(self.m.PUSH_DIR, "repositories", "store.git", "refs", "push", "branch.lock")
+        open(left, "w").close()
+        tip = self.commit("two")
+        code, _, err = self.run_it()
+        self.assertEqual((code, git(self.remote, "rev-parse", "main")), (0, tip), err)
+
     def test_a_tag_made_again_on_the_same_commit_is_the_same(self):
         git(self.space, "tag", "-a", "-m", "v", "v0.1.0")
         self.run_it()

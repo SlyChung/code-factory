@@ -44,11 +44,15 @@ class Pushing(Space):
         import floor
         import pushing
         self.pushing, self.floor = pushing, floor
+        patch = mock.patch.object(pushing, "ROOT", os.getuid(), create=True)
+        patch.start()
+        self.addCleanup(patch.stop)
         self.root = os.path.realpath(self.root)
         sbin, self.lib = os.path.join(self.root, "sbin"), os.path.join(self.root, "lib")
         self.sudoers = os.path.join(self.root, "sudoers.d")
         for d in (sbin, self.sudoers):
             os.makedirs(d)
+        os.chmod(sbin, 0o755)
         with open(os.path.join(sbin, "sudo"), "w") as h:
             h.write(SUDO)
         os.chmod(os.path.join(sbin, "sudo"), 0o755)
@@ -223,6 +227,9 @@ class ThePush(Pushing):
         self.assertIn("store is not pushed until %s is over" % oid, self.health()[0][1])
         rec = self.board.load(self.vault)
         with mock.patch.object(self.board, "load", return_value=rec):
+            import places
+            with mock.patch.object(places, "repo_of", return_value=None):
+                self.assertEqual(self.pushing.work(self.config(), NOW), [], "it names no space: it may be this one")
             for status, after in (("held", None), ("stuck", None), ("withdrawn", "confirmed")):
                 rec.orders[oid].update(status=status, **({"replaced_by": "x"} if after else {}))
                 rec.orders["x"] = {"id": "x", "status": after, "copy": {"space": "store"}}
