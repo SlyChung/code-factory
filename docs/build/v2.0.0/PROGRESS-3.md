@@ -168,3 +168,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   what is asked of a clean copy. A repository committed inside the space's that is no submodule is refused at the report, and sent back at the
   merge. Where a process's words come from `ps`, three of them are read, so a space's own code is known there too. The link of a housekeeping
   run's copy to its repository is closed to writes, as an order's is.
+- 2026-12-31, K1 and K2, review 39: four findings, fixed. A repository committed as no submodule is the order's only where the order brought it: what
+  the branch holds or took out, and what a library holds upstream, sends nothing back. Work left in a submodule is seen whatever git is told to
+  ignore. Why an order came back is typed into a session with no key in it. The kit takes a space's submodules one by one, and theirs, as git does none where one stray repository is
+  committed. The submodules' tests are three files of their own.

@@ -17,7 +17,6 @@ Standard library only.
 """
 import contextlib
 import fcntl
-import json
 import os
 import re
 import shlex
@@ -33,7 +32,6 @@ import time
 sys.path[:0] = [p for p in (os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"),) if p not in sys.path]
 import names as naming  # noqa: E402
 import order_copies  # noqa: E402
-import spaces  # noqa: E402
 
 LIVE = ("held", "open", "picked", "reported", "confirmed", "stuck")       # an order that is not over may need its copy
 FIRST_PORT, PORTS = 21000, 20             # an order's block: FIRST_PORT + its slot * PORTS, and the PORTS after it
@@ -115,7 +113,7 @@ def dirty(folder, *more):
     """What a work tree holds that nobody committed, as git status says it; its own words where it cannot, so that no such tree passes for clean."""
     got = git(folder, "status", "--porcelain", *more)
     if not more and not got.returncode and not got.stdout.strip() and os.path.exists(os.path.join(folder, ".gitmodules")):
-        got = git(folder, "status", "--porcelain", "--ignore-submodules=dirty")        # a submodule at another commit, whatever .gitmodules has git ignore
+        got = git(folder, "status", "--porcelain", "--ignore-submodules=untracked")        # a submodule changed or at another commit, whatever .gitmodules has git ignore
     return got.stdout.strip() or (got.returncode and "git status fails there: %s" % (" ".join(got.stderr.split())[-200:] or "exit %d" % got.returncode)) or ""
 
 
@@ -212,8 +210,12 @@ def moved_on(where, before, after):
     return out
 
 
-def no_submodule(at, before, after):
-    """What is wrong with a repository committed inside this one that .gitmodules does not name, or None: git keeps a number of it and no more."""
+def no_submodule(at, branch, after):
+    """What is wrong with a repository committed inside this one that .gitmodules does not name, or None: git keeps a number of it and no more.
+    Of what `after` has since it left the branch: what the branch did since, or had then, is no order's."""
+    before = git(at, "merge-base", branch, after).stdout.strip()
+    if not before:
+        return None
     named = git(at, "config", "--blob", after + ":.gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout
     named = {line.partition(" ")[2] for line in named.splitlines()}
     for path, _, _ in moved_on(at, before, after):
@@ -222,29 +224,56 @@ def no_submodule(at, before, after):
                 "(`git rm --cached %s`), or make it a submodule" % (path, shlex.quote(path))
 
 
+def _named(at):
+    """{path: the start of its settings' keys} of what .gitmodules names. Read as a file: no repository's settings are asked."""
+    file = os.path.realpath(os.path.join(at, ".gitmodules"))
+    if not os.path.isfile(file):
+        return {}
+    said = subprocess.run(["git", "config", "--file", file, "-z", "--get-regexp", r"^submodule\..*\.path$"], cwd="/", stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, errors="surrogateescape").stdout
+    return {path: key[:-len("path")] for key, _, path in (one.partition("\n") for one in said.split("\0") if one)}
+
+
+def _submodules_of(at):
+    """[(path, the start of its settings' keys, the commit it is to be at)] of the submodules of a work tree: what is committed as a repository
+    at a path .gitmodules names."""
+    named = _named(at)
+    if not named:
+        return []
+    held = dict(reversed(line.split()[1:2] + [line.split("\t", 1)[1]]) for line in git(at, "ls-files", "-sz").stdout.split("\0") if line.startswith("160000 "))
+    return [(path, key, held[path]) for path, key in named.items() if path in held]
+
+
 def submodule_paths(at):
     """The submodules checked out in a work tree, by their paths in it."""
-    if not os.path.exists(os.path.join(at, ".gitmodules")):
-        return []
-    said = git(at, "config", "--file", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout
-    return [path for path in (line.partition(" ")[2] for line in said.splitlines()) if os.path.exists(os.path.join(at, path, ".git"))]
+    return [path for path, _, _ in _submodules_of(at) if os.path.exists(os.path.join(at, path, ".git"))]
+
+
+def submodule_folders(at):
+    """The folders of the submodules checked out in a work tree, and of theirs."""
+    for path in submodule_paths(at):
+        yield os.path.join(at, path)
+        yield from submodule_folders(os.path.join(at, path))
 
 
 def submodules(at, *sources):
-    """`git submodule update`: the submodules of a work tree as its commit has them, from the first of these folders that holds the commit, so that no network is asked. The
+    """The submodules of a work tree, and theirs, as its commit has them, from the first of these folders that holds the commit, so that no network is asked. One
+    after another: git does none where a repository is committed that .gitmodules does not name, though somebody else's library may well hold one. The
     addresses are given to the one command: the settings are the space's own, shared by each of its copies. -> what git said against it, or None"""
-    if not os.path.exists(os.path.join(at, ".gitmodules")):
-        return None
-    said = git(at, "config", "--file", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout
-    urls = []
-    for key, _, path in (line.partition(" ") for line in said.splitlines()):
-        asked = git(at, "rev-parse", "-q", "--verify", "HEAD:" + path).stdout.strip()
-        have = [f for f in (os.path.join(s, path) for s in sources) if os.path.exists(os.path.join(f, ".git"))]
-        have = [f for f in have if asked and commit(f, asked)] or have
-        if have:
-            urls += ["-c", "%surl=%s" % (key[:-len("path")], have[0])]
-    got = git(at, "-c", "protocol.file.allow=always", *urls, "submodule", "update", "-q", "--init", "--recursive")
-    return (got.stderr or got.stdout).strip()[-300:] or "git submodule update failed" if got.returncode else None
+    for path, key, asked in _submodules_of(at):
+        lib = os.path.join(at, path)
+        if not os.path.exists(os.path.join(lib, ".git")) or commit(lib) != asked:
+            have = [f for f in (os.path.join(s, path) for s in sources) if os.path.exists(os.path.join(f, ".git"))]
+            have = [f for f in have if commit(f, asked)] or have
+            url = ["-c", "%surl=%s" % (key, have[0])] if have else []
+            got = git(at, "-c", "protocol.file.allow=always", *url, "submodule", "update", "-q", "--init", "--", path)
+            if got.returncode:
+                return (got.stderr or got.stdout).strip()[-300:] or "git submodule update failed"
+        if os.path.exists(os.path.join(lib, ".git")):
+            why = submodules(lib, *(os.path.join(s, path) for s in sources))
+            if why:
+                return why
+    return None
 
 
 def _slot(rec):
@@ -344,7 +373,7 @@ def to_report(config, o, said, tests=()):
             said, name, (newest or "gone")[:12]))
     if got == o["copy"]["base"] and o.get("covers") and not (o.get("kind") == "code" and o.get("frozen")) and not _all_there(at, tests):
         raise Refused("%s is the commit its copy began from: nothing is committed there yet" % got[:12])
-    lost = no_submodule(at, o["copy"]["base"], got)
+    lost = no_submodule(at, "refs/heads/" + config.spaces[o["copy"]["space"]]["branch"], got)
     if lost:
         raise Refused(lost)
     begun = [what for what in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")

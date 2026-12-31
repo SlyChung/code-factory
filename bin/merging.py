@@ -27,8 +27,6 @@ import fnmatch
 import json
 import os
 import re
-import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -302,12 +300,11 @@ def _scan_in(where, before, after, since, shapes, allows, top):
         if kind:
             path += place or ""
             out.append(("%s%s (commit %s)" % (top, path, sha[:12]), kind))
-    lost = copies.no_submodule(where, before, after)
-    if lost:
-        raise Back("submodule", (top and "in %s: " % top.rstrip("/")) + lost)
     for path, had, has in copies.moved_on(where, before, after):            # what no remote of its own has yet is the order's, and goes into the space's
         lib = os.path.join(where, path)
         if path not in copies.submodule_paths(where) or copies.commit(lib, has) is None:
+            if top:                                   # a library's own: what is not in the copy goes into nothing from it
+                continue
             raise WaitsAlone("the submodule %s is not in its copy at the commit it is moved to, so what that holds cannot be scanned" % (top + path))
         had = had if had and copies.commit(lib, had) else None
         out += _scan_in(lib, had or NOTHING, has, [had] * bool(had) + ["--remotes"], shapes, allows, top + path + "/")
@@ -402,10 +399,10 @@ def _copy_at(config, o, commit):
 def _clean_submodules(at, how):
     """git cleans a work tree and never the submodules in it."""
     import outgoing
-    if os.path.exists(os.path.join(at, ".gitmodules")):
-        copies.git(at, "submodule", "foreach", "-q", "--recursive", "git ls-files -z | git update-index --no-skip-worktree -z --stdin; "
-                   "git ls-files -z | git update-index --no-assume-unchanged -z --stdin; git reset -q --hard; git clean %s %s" % (
-            how, " ".join(shlex.quote("--exclude=" + n) for n in outgoing.ENV_FILES)))
+    for lib in copies.submodule_folders(at):
+        copies.unhide(lib)
+        copies.git(lib, "reset", "-q", "--hard")
+        copies.git(lib, "clean", how, *("--exclude=" + n for n in outgoing.ENV_FILES))
 
 
 PENDING = "pending-requirements.txt"                  # testing/factory_req.py's list: every tests order adds to it, every code order takes from it
@@ -716,6 +713,11 @@ def _is_red(rec, x):
         x["merge"] = dict(x.get("merge") or {}, red=True)
 
 
+def _printable(text):
+    """What is typed into a session: a file's name may hold any key."""
+    return "".join(c if c.isprintable() else "?" for c in text)
+
+
 def _on_its_branch(config, o):
     """The copy is its room's again: on the order's branch, and its submodules where that has them."""
     at = copies.path(config, o)
@@ -732,28 +734,28 @@ def _back(config, o, problem, now):
     if result and result != confirmed and copies.commit(at, "refs/heads/" + name) == confirmed:
         copies.git(at, "branch", "-q", "-f", name, result)       # the room goes on from the merge, which was clean
     _on_its_branch(config, o)
-    out = {}
+    out, why = {}, _printable(" / ".join(str(problem).splitlines()))
 
     def apply(rec, x):
         m = x.get("merge") or {}
         n = (m.get("back") or 0) + 1
-        x["merge"] = {"back": n, "kind": problem.kind, "why": str(problem), "at": now, "confirmed": confirmed, "from": m.get("from") or 0,
+        x["merge"] = {"back": n, "kind": problem.kind, "why": why, "at": now, "confirmed": confirmed, "from": m.get("from") or 0,
                       **({"result": result} if result and result != confirmed else {})}
         times = n - (m.get("from") or 0)       # since the owner last freed it
         if times >= most:
             board._move(x, "stuck", "merge", now)
-            x["stuck"], x["stuck_by"] = "came back from its merge %d times; the last: %s" % (times, problem), "merge"
+            x["stuck"], x["stuck_by"] = "came back from its merge %d times; the last: %s" % (times, why), "merge"
         else:
             board._move(x, "open", "merge", now)
         out["said"] = "stuck" if x["status"] == "stuck" else "sent back"
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge back", apply)
-    return "%s: %s" % (out["said"], problem)
+    return "%s: %s" % (out["said"], why)
 
 
 def _found(config, o, found, now):
     """What the scan found stops the order: its place and its kind, to the vault and the owner."""
     import board
-    found = [("".join(c if c.isprintable() else "?" for c in place), kind) for place, kind in found]        # typed into a session: a file's name may hold any key
+    found = [(_printable(place), kind) for place, kind in found]
     what = "; ".join("%s: %s" % f for f in found[:10]) + (" and %d more" % (len(found) - 10) if len(found) > 10 else "")
 
     def apply(rec, x):
