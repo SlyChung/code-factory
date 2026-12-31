@@ -268,6 +268,9 @@ class ThePush(Pushing):
         with mock.patch.object(halt, "door", return_value="halted"):
             self.assertEqual(self.pushing.work(self.config(), NOW), [])
             self.assertEqual(self.pushing.pushing_pass(self.config(), NOW, start=lambda c: self.fail("halted")), [])
+        with mock.patch.object(halt, "door", side_effect=[None, "halted while it scanned"]):
+            self.assertEqual(self.pushing.work(self.config(), NOW), [("store", "not pushed: the factory is halted")])
+        self.assertEqual((self.there(), self.health()), (None, []))
 
 
 if __name__ == "__main__":

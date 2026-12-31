@@ -249,6 +249,7 @@ def through_helper(config, name):
 
 def push(config, name, tip, now):
     """Push one space, at the commit scanned here: what its branch gets meanwhile goes with the next. -> what became of it."""
+    import halt
     import merging
     state = read_state(config)
     had = (state.get("spaces") or {}).get(name) or {}
@@ -275,6 +276,8 @@ def push(config, name, tip, now):
             if unsaid and _tell(config, name, unsaid):
                 told |= set(unsaid[:MOST_TOLD])          # the rest are named in the next letter
             return _failed(config, name, tip, why, now, found=True, told=sorted(told))
+    if halt.door(config):                              # said while it was scanned: it stays owed, and nothing failed
+        return "not pushed: the factory is halted"
     why = _hand_over(s["dir"], tip, mine)
     done, why = (None, why) if why else through_helper(config, name)
     if done is not None and done["branch"] != tip:
@@ -475,15 +478,19 @@ def _sudo(args, text=None):
 
 def _others_could_change(path):
     """The folder above that path that somebody but root could put another file in, or None. Whoever can may put his own there, for sudo to run."""
-    at = os.path.dirname(os.path.realpath(path))
-    while True:
-        with contextlib.suppress(FileNotFoundError):              # one not there yet is made by root
-            info = os.stat(at)
-            if info.st_uid not in (0, ROOT) or info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX:
-                return at
-        if at == os.path.dirname(at):
-            return None
-        at = os.path.dirname(at)
+    above, look = set(), [os.path.normpath(path)]
+    while look:                                       # as it is written, and where each link on the way leads
+        at = os.path.dirname(look.pop())
+        while at not in above:
+            above.add(at)
+            if os.path.islink(at):
+                look.append(os.path.join(os.path.normpath(os.path.join(os.path.dirname(at), os.readlink(at))), "x"))
+            with contextlib.suppress(FileNotFoundError):              # one not there yet is made by root
+                info = os.stat(at)
+                if info.st_uid not in (0, ROOT) or info.st_mode & 0o022 and not info.st_mode & stat.S_ISVTX:
+                    return at
+            at = os.path.dirname(at)
+    return None
 
 
 def setup(config, key=None):

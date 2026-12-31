@@ -166,6 +166,13 @@ class TheKey(P.Pushing):
         self.to()
         with mock.patch.object(self.pushing, "ROOT", 0, create=True), self.assertRaisesRegex(Exception, "ops.push_bin is .* is not root's alone"):
             self.setup()
+        theirs = os.path.join(self.root, "theirs")
+        os.makedirs(theirs)
+        os.chmod(theirs, 0o777)
+        os.symlink(os.path.join(self.root, "sbin"), os.path.join(theirs, "sbin"))
+        self.assertEqual(self.pushing._others_could_change(os.path.join(theirs, "sbin", "fleet-push-toyworks")), theirs, "a link they could turn")
+        os.symlink(theirs, os.path.join(self.root, "sbin", "far"))
+        self.assertEqual(self.pushing._others_could_change(os.path.join(self.root, "sbin", "far", "fleet-push-toyworks")), os.path.join(self.root, "sbin", "far"))
         os.makedirs(self.lib)
         os.chmod(self.lib, 0o777)
         with self.assertRaisesRegex(Exception, "ops.dispatch_dir is .* is not root's alone"):
