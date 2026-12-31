@@ -741,10 +741,14 @@ class TheReport(R.Base):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
         for said in (r'x = "C:\\Users\\quill\\orders.csv"', r'x = "D:\\shops\\pelts\\orders.csv"', r"at d:\shops\pelts", r'"d:\\shops\\pelts"', r"\\nas01\pelts", r'"\\\\nas01\\pelts"',
-                     "the environment marshfen-gis was gone", "brakk_wright hangs", "mail to peltfolk is lost", "marrowmen", "oldmarrow has mail"):
+                     "the environment marshfen-gis was gone", "brakk_wright hangs", "mail to peltfolk is lost", "marrowmen", "oldmarrow has mail",
+                     r'+    text = "lost\n10.20.30.40 is down"', r'+    x = "at\n/%s/quill/pelts/orders.csv"' % "home", r'+    x = "to:\nmarrowmen: hello"', r'+    x = "\\tmarrowmen"',
+                     "http://localhost.pelts.lan/x", "https://example.pelts-store.com/x", "at x@example.pelts-store.com"):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
         self.assertIsNone(self.refusal(r'+    self.assertRegex(said, r"\d\d:\d\dZ") in the store'), "a word of the kit's own, though a prefix")
+        for said in ("http://localhost:8080/x", "https://example.com/x", '"http://127.0.0.1:1"', "http://a.invalid/x"):
+            self.assertIsNone(self.refusal(said), said)
         self.assertIsNone(self.refusal(r'+    print("%s:\nfor %s:\nit" % (a, b), re.sub(r"\\d+\\s", "", c), "a\\n\\n")'))
         for said in ("t4-r2 of wo7 is met twice, p3 stays open", "took = t1_end - t1_start", "at 2026-12-30-14", "on 2026-12-30T14:05Z", "bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
                      "a turn of 3/4 and self.config.local(x), a / b"):
@@ -783,6 +787,15 @@ class TheReport(R.Base):
             json.dump({"kind": "version", "change": {"libraries": {"quillwort-gears": "0.1.0"}, "space": "store"}}, h)
         with open(os.path.join(orders, "b.json"), "w") as h:
             h.write("{")
+        tasks = os.path.join(os.path.dirname(orders), "tasks")               # of an agent the owner retired
+        os.makedirs(tasks, exist_ok=True)
+        with open(os.path.join(tasks, "a.json"), "w") as h:
+            json.dump({"front": {"component": "tannery-store"}}, h)
+        with open(os.path.join(orders, "c.json"), "w") as h:
+            json.dump({"kind": "merge", "agent": "bristlers", "repo": "tannery-app"}, h)
+        os.makedirs(os.path.join(self.config().correspondence, self.config().layout["frozen"], "hoofmen"))
+        for said in ("it still shows bristlers", "from tannery-store", "in tannery_app", "mail of hoofmen"):
+            self.assertIn("name", self.refusal(said) or "", said)
         for more in ({}, {"side_effect": ValueError("damaged")}):
             with mock.patch.object(versions, "in_use", **more or {"wraps": versions.in_use}):
                 self.assertIn("library", self.refusal("the change to quillwort-gears 0.1.0 waits") or "", "not built yet, and one order is damaged")

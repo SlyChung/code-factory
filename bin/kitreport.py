@@ -27,10 +27,14 @@ AGAIN_MOST = 6 * 3600
 DATA = (".json", ".jsonl", ".csv", ".tsv", ".md", ".txt", ".toml")
 SHORTEST = 3                  # a name shorter than this says nothing by itself
 
+# a string's own escape, whose letter would pass for the start of the word after it: "at\\n10.2.3.4"
+ESCAPE = re.compile(r"\\+(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|[0-7]{1,3}|[abfnrtv])")
+HARMLESS = r"(?:localhost|127\.0\.0\.1|(?:[\w-]+\.)*example(?:\.(?:com|org|net))?|[\w.-]*\.invalid)(?![\w-]|\.\w)"
+
 SHAPES = (
-    ("an e-mail address", re.compile(r"[\w.+-]+@(?!example\.|[\w-]+\.invalid\b|localhost\b)[\w-]+\.[\w.-]+")),
+    ("an e-mail address", re.compile(r"[\w.+-]+@(?!" + HARMLESS + r")[\w-]+\.[\w.-]+")),
     ("a network address", re.compile(r"\b(?!127\.0\.0\.1\b|0\.0\.0\.0\b)(?:\d{1,3}\.){3}\d{1,3}\b"
-                                     r"|://(?!localhost\b|127\.0\.0\.1\b|example\.|[\w.-]*\.invalid\b)\w", re.I)),
+                                     r"|://(?!" + HARMLESS + r")\w", re.I)),
     ("a path outside the kit", re.compile(r"(?<![\w.-])/(?:home|Users|mnt|media|srv|Volumes)/[^\s/]|\b[A-Za-z]:\\+(?i:users)\\|\b[A-Z]:\\+[A-Za-z]{2}"
                                           r"|(?<![%\w\\])[a-z]:(?:\\\\+|\\[\w.-]+\\)[\w.-]{2}")),              # not "%s:\nfor" or \d:\d\d
     ("a path outside the kit", re.compile(r"(?<![\\\w])\\\\+[A-Za-z0-9][\w.-]{2,}\\+[\w$][\w.$-]+")),            # \\host\share, as code writes it too
@@ -47,8 +51,7 @@ IPV6 = re.compile(r"(?<![\w:.])[0-9A-Fa-f:]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*")
 
 
 def own_libraries(config):
-    """The project's own libraries, built from a space and named as it likes: those in use, and those asked for, made or not. What cannot be read is
-    passed over where the rest can say it: the damage may be the very fault a report tells."""
+    """The project's own libraries, built from a space and named as it likes: those in use."""
     try:
         import versions
         own = list(versions.in_use(config)["own"])
@@ -57,14 +60,25 @@ def own_libraries(config):
             own = list(versions.read_list(versions.list_path(config))["own"])
         except Exception as problem:
             raise CannotTell("the project's list of versions cannot be read (%s)" % type(problem).__name__) from None
-    for path in glob.glob(os.path.join(glob.escape(config.vault_dir), "Board", "record", "orders", "*.json")):
+    return own
+
+
+def on_the_board(config):
+    """(a word, what it names) of the board's own files: agents and repositories the settings may name no more (`factory retire`), and libraries
+    asked for, made or not. A file that cannot be read is passed over: it may be the very fault that a report tells."""
+    record = os.path.join(glob.escape(config.vault_dir), "Board", "record")
+    for path in glob.glob(os.path.join(record, "orders", "*.json")) + glob.glob(os.path.join(record, "tasks", "*.json")):
         try:
             with open(path, encoding="utf-8") as h:
-                change = json.load(h).get("change")
-            own += list(change["libraries"]) if change and change.get("space") else []
+                item = json.load(h)
+            change = item.get("change")
+            for name in list(change["libraries"]) if change and change.get("space") else ():
+                yield name, "a library of the project's own"
+            yield item.get("agent"), "an agent's name"
+            yield os.path.basename(str(item.get("repo") or "")), "a repository's name"
+            yield str((item.get("front") or {}).get("component") or "").strip("[]"), "a repository's name"
         except (OSError, ValueError, AttributeError, KeyError, TypeError):
             continue
-    return own
 
 
 def names(config):
@@ -101,6 +115,11 @@ def names(config):
             out.setdefault(word.lower(), "a space's name")
     for name in own_libraries(config):
         out.setdefault(name.lower(), "a library of the project's own")
+    for name, what in on_the_board(config):       # whole: a word of one, "export", says nothing by itself
+        out.setdefault(str(name or "").lower(), what)
+    frozen = os.path.join(config.correspondence, config.layout["frozen"])
+    for box in os.listdir(frozen) if os.path.isdir(frozen) else ():      # of the agents retired
+        out.setdefault(box.lower(), "an agent's name")
     try:
         import spaces
         for repo, _ in spaces.unlisted(config):       # the settings name none of these
@@ -199,7 +218,6 @@ def refusal(config, text, kit=KIT):
     if subprocess.run(["git", "-C", kit, "cat-file", "-e", "HEAD^{commit}"], capture_output=True).returncode:
         raise CannotTell("git cannot say what the release holds")
     lines = not_the_kits(text.split("\n"), kit)
-    said = "\n".join(lines)
     try:
         import closing
         import names as shapes                    # hooks/names.py: beside closing's, on its path
@@ -209,6 +227,9 @@ def refusal(config, text, kit=KIT):
         import outgoing
     except Exception as problem:
         raise CannotTell("the factory's own scan of what leaves it cannot be loaded (%s)" % type(problem).__name__)
+    # each line as it stands, and once more with its strings' escapes read as the signs between words that they are
+    twice = [(n, form) for n, line in enumerate(lines, 1) for form in dict.fromkeys((line, ESCAPE.sub(" ", line)))]
+    said = "\n".join(form for _, form in twice)
     if closing.SECRET_RE.search(said):
         return "it holds what looks like a password, a key or a token"
     try:
@@ -221,7 +242,7 @@ def refusal(config, text, kit=KIT):
         return why
     if outgoing.rows("\n".join(no_code(text.split("\n"), lines))):
         return "it holds rows of data"
-    for n, line in enumerate(lines, 1):
+    for n, line in twice:
         for what, shape in SHAPES:
             if shape.search(line):
                 return "line %d holds %s" % (n, what)

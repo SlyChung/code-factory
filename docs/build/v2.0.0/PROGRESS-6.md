@@ -188,3 +188,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   project's own environments and prefixes, and a restart of the whole factory whose agent lacks an environment once the turns have ended waits, as at the first look.
 - 2026-12-31 part 6, K1: the merge's sixteenth review, 5 findings, all fixed, each with its test: a prefix is looked for as its word alone, a time's pattern is no Windows path, a
   report is refused for an agent's old names, and neither a `theloop.py` nor a `fleetfresh.py` that does not load keeps the factory or the monitor from being started again.
+- 2026-12-31 part 6, K1: the merge's seventeenth review, 3 findings, all fixed, each with its test: a report is read once more with its strings' escapes taken as spaces, it is
+  refused for the agents and repositories that only the board or a frozen mailbox still names, and a host is harmless whole or not at all.
