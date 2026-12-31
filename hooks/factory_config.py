@@ -291,7 +291,7 @@ DEFAULTS = {
         "score_starts": 0,
         "score_frees_now": 3,
         "score_frees_later": 1,
-        # v21.2 (K2): the reports the inspector rules at once, one to a repository, the longest waiting first, on the
+        # v21.2 (K2): the reports the inspector rules at once, as many to a space as it takes orders, the longest waiting first, on the
         # place each report's order already holds (a factory with extra places; unset ceiling: one at a time, as v20.6)
         # v22.2 (K2): unset, every place holding a report is ruled on at once, up to the CLI's own limit on subagents
         # (cli_subagents); a number written here caps it

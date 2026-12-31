@@ -545,7 +545,8 @@ def rulings_cap(config):
 
 def to_rule_now(config, rec, stem=None, now=None):
     """v21.2 (K2): -> (the reports the inspector is to rule now, how many are queued past its limit, the rest). Up to
-    rulings_limit at once, one to a repository (an unknown repository is every repository), the longest waiting first;
+    rulings_limit at once, one to a repository (an unknown repository is every repository) or, where each has a copy of its own, as many as
+    the space takes, the longest waiting first;
     the rest wait their turn: a second report of a repository told is ruled after it, and a report of a repository past
     the limit is queued, its place parked (counted by repository, as the inspector rules them)."""
     waiting = [o for o in to_rule(rec) if stem is None or o.get("agent") != stem or o.get("kind") == "met"]

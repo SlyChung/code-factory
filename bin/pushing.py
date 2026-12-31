@@ -18,6 +18,7 @@ import contextlib
 import datetime
 import fcntl
 import getpass
+import hashlib
 import json
 import os
 import re
@@ -253,13 +254,24 @@ def pushed(config):
     return {n: had["pushed"] for n, had in (read_state(config).get("spaces") or {}).items() if had.get("pushed")}
 
 
+def _looked_for(config, name):
+    """What a scan goes by, as one word: what the space allows, and the factory's files of secrets as they are on the disk."""
+    import outgoing
+    files = []
+    for path in sorted(outgoing.secret_files(config)):
+        with contextlib.suppress(OSError):
+            info = os.stat(path)
+            files.append([path, info.st_mtime_ns, info.st_size])
+    return hashlib.sha256(json.dumps([config.spaces[name]["scan_allows"], files]).encode()).hexdigest()
+
+
 def _since(config, name, had):
     """The commit scanned last for that remote and found clean, or else the one pushed there last, where the branch still holds it; None: then
     all of it is scanned. What the repository says of
     `origin` is not asked: that may be old, and anything that runs in a copy can write it."""
     s = config.spaces[name]
     clean = had.get("clean") or {}
-    for said in (clean.get("at") if clean.get("for") == s["remote"] else None, had.get("pushed") if had.get("remote") == s["remote"] else None):
+    for said in (clean.get("at") if clean.get("for") == s["remote"] and clean.get("under") == _looked_for(config, name) else None, had.get("pushed") if had.get("remote") == s["remote"] else None):
         sha = copies.commit(s["dir"], said) if said else None
         if sha and copies.git(s["dir"], "merge-base", "--is-ancestor", sha, "refs/heads/" + s["branch"]).returncode == 0:
             return sha
@@ -294,7 +306,7 @@ def push(config, name, tip, now):
         return _failed(config, name, tip, "its branch %s cannot be read in %s: `branch` in factory.toml is wrong, or git cannot open the folder" % (s["branch"], s["dir"]), now)
     if copies.git(s["dir"], "rev-parse", "--is-shallow-repository").stdout.strip() != "false":           # what is cut off would be scanned by nobody
         return _failed(config, name, tip, "%s holds its history cut short, or git cannot say: `git -C %s fetch --unshallow`" % (s["dir"], shlex.quote(s["dir"])), now)
-    before = _since(config, name, had)
+    before, under = _since(config, name, had), _looked_for(config, name)          # as it is before the scan reads it
     lfs = copies.git(s["dir"], "grep", "-qE", r"(^|\s)filter=lfs(\s|$)", tip, "--", ".gitattributes", "*/.gitattributes")
     if lfs.returncode != 1:
         return _failed(config, name, tip, "it keeps files in Git LFS, which the kit's push does not carry: push it yourself, and take its remote out" if lfs.returncode == 0 else
@@ -319,7 +331,7 @@ def push(config, name, tip, now):
             return _failed(config, name, tip, why, now, found=True, told=sorted(told))
     if before != tip:                                  # a push that fails now is tried again without another scan
         with changed(config) as state:
-            _of(state, name)["clean"] = {"at": tip, "for": s["remote"]}
+            _of(state, name)["clean"] = {"at": tip, "for": s["remote"], "under": under}
     if halt.door(config):                              # said while it was scanned: it stays owed, and nothing failed
         return "not pushed: the factory is halted"
     why = _hand_over(s["dir"], tip, mine)
@@ -395,12 +407,14 @@ def _tell(config, name, found):
     return True
 
 
-def _settle(config, name):
+def _settle(config, name, now):
     """Only with only_one's lock: a try that began and never said how it ended was killed, and has failed. A space that owes nothing now (its
     branch put back to what was pushed) has no failure to show, and one whose remote is another now, or gone, has none there yet."""
     had = (read_state(config).get("spaces") or {}).get(name) or {}
     if had.get("begun"):
         _failed(config, name, had["begun"]["tip"], "the last try ended before it could say how: see %s" % os.path.join(folder(config), "log"), had["begun"]["at"])
+        with changed(config) as state:                 # when it ended nobody knows: the wait is from here
+            _of(state, name)["ended"] = now
     state = read_state(config)
     had = (state.get("spaces") or {}).get(name) or {}
     if had.get("why") and (had.get("remote_tried") != config.spaces[name]["remote"] or name not in [n for n, _, _ in owed(config, state)]):
@@ -416,8 +430,8 @@ def work(config, now=None, clock=time.time, only=None):
         with only_one(config, name) as mine:
             if not mine:
                 continue
-            _settle(config, name)
             at = clock() if now is None else now
+            _settle(config, name, at)
             tip = next(([tip] for n, tip, _ in due(config, at) if n == name), None)
             if tip is None or halt.door(config):
                 continue
@@ -507,7 +521,7 @@ def pushing_pass(config, now, start=None):
     for name in config.spaces:
         with only_one(config, name) as mine:
             if mine:
-                _settle(config, name)
+                _settle(config, name, now)
     state, out = read_state(config), []
     if not wanted(config) and not _kept_back(config):
         if not state.get("said") and os.path.exists(os.path.join(merging.folder(config), "merged.jsonl")):      # once: a factory works with none

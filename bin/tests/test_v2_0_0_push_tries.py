@@ -62,6 +62,34 @@ class Tries(P.Pushing):
         self.assertRegex(self.pushing.work(self.config(), NOW + 25 * HOUR)[0][1], "^pushed")
         self.assertEqual(self.health(NOW + 25 * HOUR), [])
 
+    def test_one_killed_after_long_waits_from_when_it_is_found(self):
+        self.to()
+        self.setup()
+
+        class Killed(BaseException):
+            pass
+        with mock.patch.object(self.pushing, "through_helper", side_effect=Killed), self.assertRaises(Killed):
+            self.pushing.work(self.config(), NOW)
+        self.health(NOW + 2 * HOUR)
+        self.assertEqual(self.pushing.due(self.config(), NOW + 2 * HOUR + 290), [])
+        self.assertEqual(len(self.pushing.due(self.config(), NOW + 2 * HOUR + 301)), 1)
+
+    def test_what_was_clean_under_other_rules_is_scanned_again(self):
+        import merging
+        self.to(scan_allows=["conf.py"])
+        self.setup()
+        self.planted()
+        with mock.patch.object(self.pushing, "through_helper", return_value=(None, "no way there")):
+            self.assertIn("no way there", self.pushing.work(self.config(), NOW)[0][1])
+        self.to(scan_allows=[])
+        self.assertIn("the scan found", self.pushing.work(self.config(), NOW + HOUR)[0][1])
+        self.to(scan_allows=["conf.py"])
+        with mock.patch.object(self.pushing, "through_helper", return_value=(None, "no way there")), mock.patch.object(merging, "scan", wraps=merging.scan) as scan:
+            self.pushing.work(self.config(), NOW + 3 * HOUR)
+            self.write(self.root, {"builders/.env": "SHOP_PASSWORD=kettle-and-lamp\n"})
+            self.pushing.work(self.config(), NOW + 5 * HOUR)
+            self.assertEqual(scan.call_count, 1, "the rules it was found clean under first; a file of secrets written since asks again")
+
     def test_a_slow_push_holds_no_other_space_back(self):
         self.to()
         far = os.path.join(self.root, "remotes", "parts.git")
