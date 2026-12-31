@@ -126,10 +126,59 @@ class ThePlan(Base):
         plan = self.plan(rooms='[rooms.shop]\n[rooms.dock]\nenv = "mine"\n')
         prefix = os.path.join(self.tmp, "envs", "mine")
         os.makedirs(os.path.join(prefix, "bin"))
-        said = lambda: [w for w in together.refusals(plan, sessions=set(), free=lambda port: True, envs={"mine"}) if w.startswith("the environment")]    # noqa: E731
+        import restarts
+        self.gone = None
+
+        def said():
+            with mock.patch.object(restarts, "no_conda", lambda: None), mock.patch.object(restarts, "named_environment", lambda env: self.gone):
+                return [w for w in together.refusals(plan, sessions=set(), free=lambda port: True, envs={"mine"}) if w.startswith("the environment")]
         self.assertIn("has no Python in it", said()[0])
         open(os.path.join(prefix, "bin", "python"), "w").close()
         self.assertEqual(said(), [])
+        self.gone = "mine: conda has none of that name"       # another conda's, which its JSON list has all the same: no start finds it
+        self.assertIn(self.gone, said()[0])
+
+    def neighbour(self, text):
+        other = os.path.join(self.tmp, "other")
+        os.makedirs(other, exist_ok=True)
+        with open(os.path.join(other, "factory.toml"), "w") as h:
+            h.write('[project]\nname = "Other"\nroot = "."\n' + text)
+        with open(os.path.join(self.lib, "factories.json"), "w") as h:
+            json.dump({"factories": {"other": {"root": other, "config": os.path.join(other, "factory.toml")}}}, h)
+
+    def test_an_environment_another_factory_built(self):
+        self.neighbour('[agents.shop]\ntype = "trade"\n')
+        for env, theirs in (("other_shop__3", True), ("other_shop", True), ("other_till__3", False)):
+            said = " ".join(self.refusals(self.plan(rooms='[rooms.shop]\n[rooms.dock]\nenv = "%s"\n' % env)))
+            self.assertEqual("another factory's (other)" in said, theirs, env)
+
+    def test_a_neighbour_s_folder_behind_a_variable(self):
+        self.neighbour('[layout]\nvault = "$WORK/vault"\n')
+        config = self.config()
+        with mock.patch.dict(os.environ, WORK="/srv/work"):
+            self.assertIn("names $WORK/vault in its factory.toml", " ".join(self.refusals(self.plan())), "also where this shell knows it")
+            self.assertTrue(reach.of(config, KIT).holding("/srv/work/vault/Home.md"))
+        with mock.patch.dict(os.environ):
+            os.environ.pop("WORK", None)
+            with self.assertRaisesRegex(ValueError, "that variable is not set here"):
+                reach.of(config, KIT)
+
+    def test_a_closed_path_behind_a_variable(self):
+        import factory_config
+        with mock.patch.dict(os.environ, OLD="/srv/old"):
+            path = self.plan(more='[settings.reach]\nclosed = ["$OLD/store"]\n').path
+            with open(path) as h:
+                text = h.read()
+            with open(path, "w") as h:
+                h.write(re.sub(r"(?m)^\[closed\]\npaths.*\n", "", text))
+            plan = together.Plan(path)
+            self.assertIn("a closed path begins with a variable", " ".join(self.refusals(plan)))
+        with mock.patch.dict(os.environ):
+            os.environ.pop("OLD", None)
+            with self.assertRaisesRegex(factory_config.ConfigError, "that variable is not set here"):
+                factory_config.Config(plan.config.raw, plan.toml)
+        import restarts
+        self.assertIn("OLD", restarts.env_kept(mock.Mock(raw={"reach": {"closed": ["$OLD"]}})))
 
     def test_a_room_with_a_name_of_the_factory_s_own(self):
         for name, words in (("watch", "the name of the watcher's"), ("monitor", "the name of the monitor's"), ("mcp", "the name of the MCP server's"),
@@ -796,15 +845,20 @@ class TheList(Base):
 
     def test_each_room_s_environment_is_made_and_read_back(self):
         import fleetagent
+        import restarts
         config = self.config(rooms='[rooms.shop]\n[rooms.dock]\nenv = "mine"\n')
         elsewhere = os.path.join(self.tmp, "miniforge", "mine")
-        with mock.patch.object(fleetagent, "conda_folders", lambda: {"mine": elsewhere}):
+        gone = []
+        with mock.patch.object(fleetagent, "conda_folders", lambda: {"mine": elsewhere}), mock.patch.object(restarts, "no_conda", lambda: None), \
+                mock.patch.object(restarts, "named_environment", lambda env: gone[0] if gone else None):
             self.assertIn("environment of dock is not whole", self.environments(config, {}, ("shop",)))
             os.makedirs(os.path.join(elsewhere, "bin"))
             open(os.path.join(elsewhere, "bin", "python"), "w").close()
             self.assertIn("(shop)", self.environments(config, {}, ("shop",))[0], "one the owner named is where conda has it")
             self.assertEqual([a for a, _ in self.ran], [["envs", "--create", "shop"], ["envs", "--create", "dock"]])
             self.assertIn("environment of shop is not whole", self.environments(config, {}, ()))
+            gone.append("mine: conda has none of that name")
+            self.assertIn("dock: mine: conda has none of that name", self.environments(config, {}, ("shop",)), "as a start asks it")
 
     def test_the_first_room_has_the_time_of_all_that_lack_one(self):
         import restarts

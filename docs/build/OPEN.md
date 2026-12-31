@@ -560,6 +560,8 @@ K2, putting a factory together:
   the rule for the rest, and `factory check reach` reads what is on the disk.
 - **The fence refuses a command that names a folder above something closed, and a variable or `$(...)` with it.** It cannot tell where the
   two lead together. An agent writes the path out, or starts from a folder with nothing closed in it.
+- **A closed path is written out, with no variable an agent's session may lack.** So is a neighbouring factory's folder: a new factory is not put beside one whose
+  `factory.toml` names a folder by a variable, and the fence lets nothing through where it meets one.
 - **A folder two factories both name in their settings is closed to neither.** Listing it in `[reach] closed` closes it.
 - **The MCP server's secret is made by the owner's command,** in a file only they read (`[mcp] secret_file`), where there is none.
 - **A `CLAUDE.md` that came with a room's folder is kept,** with the line that loads the agent's rules put on top, unasked: without it the

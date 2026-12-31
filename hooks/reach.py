@@ -198,18 +198,27 @@ def session_names(slug, data):
         s for s in own if isinstance(s, str) and s]
 
 
+def named_folders(data):
+    """Each folder another factory's settings name, as it is written there."""
+    folders = [v for v in list(table(data, "layout").values()) + [table(data, "project").get("data_dir")] if isinstance(v, str)]
+    for name in ("agents", "spaces"):
+        for a in (a for a in table(data, name).values() if isinstance(a, dict)):
+            also = a.get("also_dirs") if isinstance(a.get("also_dirs"), list) else []
+            folders += [d for d in [a.get("dir")] + also if isinstance(d, str)]
+    return folders
+
+
 def places(slug, entry, data):
     """[(path, what)] of one other factory: its folder, and each its settings name outside it, read as its own reader does."""
     root, what = os.path.normpath(entry["root"]), "the folder of another factory, %s" % slug
     out = [(root, what)]
     if isinstance(entry.get("config"), str):
         out.append((os.path.dirname(entry["config"]), what))
-    folders = [v for v in list(table(data, "layout").values()) + [table(data, "project").get("data_dir")] if isinstance(v, str)]
-    for name in ("agents", "spaces"):
-        for a in (a for a in table(data, name).values() if isinstance(a, dict)):
-            also = a.get("also_dirs") if isinstance(a.get("also_dirs"), list) else []
-            folders += [d for d in [a.get("dir")] + also if isinstance(d, str)]
+    folders = named_folders(data)
     whole = [os.path.normpath(os.path.join(root, os.path.expanduser(os.path.expandvars(f)))) for f in folders]
+    unset = [f for f, p in zip(folders, whole) if "$" in p]
+    if unset:                                 # where it is only that factory's own shell can say: nothing is let through on a guess
+        raise ValueError("another factory, %s, names %s, and that variable is not set here: write the path out in its factory.toml" % (slug, ", ".join(unset)))
     return out + [(p, what) for p in whole if not under(p, root)]
 
 

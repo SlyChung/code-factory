@@ -62,7 +62,7 @@ ENV_KEPT = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMUX_TMPDIR", "CLAUDE_CONFIG_
             "XDG_RUNTIME_DIR", "TMPDIR")
 
 
-PATHS = ("layout", "agents", "spaces", "ops", "versions", "fence", "gate", "file_roots")      # tables of factory.toml whose texts are paths
+PATHS = ("layout", "agents", "spaces", "ops", "versions", "fence", "gate", "file_roots", "reach")      # tables of factory.toml whose texts are paths
 
 
 def env_kept(config):

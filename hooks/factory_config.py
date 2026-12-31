@@ -1337,6 +1337,9 @@ class Config:
         if not isinstance(closed, list) or not all(isinstance(p, str) and p.strip() for p in closed):
             raise ConfigError('%s: reach.closed is a list of paths, like ["~/old-store", "/srv/other"], not %r' % (self.path, closed))
         out = [self.at_root(p) for p in closed]
+        unset = [p for p, at in zip(closed, out) if "$" in at]
+        if unset:                                 # it would close a folder of that very name, and nothing else
+            raise ConfigError("%s: reach.closed names %s, and that variable is not set here: write the path out" % (self.path, ", ".join(unset)))
         own = {"the factory's folder": self.root, "the vault": self.vault_dir, "the mail folder": self.correspondence,
                "factory.toml": self.path, "the tools folder": self.at_root(self.layout["tools_dir"])}
         own = list(own.items()) + [("the data folder", self.at_root(self.data_dir))] + [

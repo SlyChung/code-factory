@@ -451,6 +451,13 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
         if taken:
             out.append("a factory is registered as %s already, at %s: give the plan another project.slug" % (config.slug, taken.get("root")))
         out += session_clash(config, rehearsal.tmux_sessions() if sessions is None else sessions)
+        for slug, entry in reach.others(config):              # this shell may know the variable: an agent's session does not, and its fence lets nothing through then
+            named = [f for f in reach.named_folders(reach.settings_of(entry)) if "$" in f]
+            if named:
+                out.append("another factory, %s, names %s in its factory.toml, and no other factory's fence can tell where that is: write the path out there" % (
+                    slug, ", ".join(named)))
+        if any("$" in p for p in reach.table(config.raw, "reach").get("closed", [])):
+            out.append("a closed path begins with a variable, which an agent's session does not know: write it out, or name it in the plan's [closed] paths")
         closed = reach.of(config, kit, planned=True)
         for what, path in [("the folder", plan.root), ("the kit", kit), ("the vault", config.vault_dir), ("the mail", config.correspondence),
                            ("factory.toml", plan.toml), ("the tools folder", config.at_root(config.layout["tools_dir"])),
@@ -470,13 +477,14 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
     for stem in config.agents:
         spec = config.agents[stem]["env"]
         env = config.naming["env_prefix"] + stem if spec == "auto" else config.env_name(stem)      # no list of versions is there yet to say which
-        if env and (env in theirs or env in there and config.agents[stem]["env"] == "auto"):
+        whose = theirs.get(env) or theirs.get(re.sub(r"__\d+$", "", env or ""))       # a built one has a number after its room's (bin/versions.py)
+        if env and (whose or env in there and spec == "auto"):
             out.append("the environment %s, which %s would have, is there already%s: name another in its room's `env`" % (
-                env, stem, ", another factory's (%s)" % theirs[env] if env in theirs else ""))
-        elif env and env in there:
-            python = named_python(config, env)
-            if not os.path.isfile(python):
-                out.append("the environment %s, which the room %s names, has no Python in it (%s): no agent could work there" % (env, stem, python))
+                env, stem, ", another factory's (%s)" % whose if whose else ""))
+        elif env and spec != "auto":
+            why = named_wrong(config, env)
+            if why:
+                out.append("the environment of the room %s: %s" % (stem, why))
     ports = {}
     for service in ("monitor", "mcp"):
         if getattr(config, service).get("enabled"):
@@ -522,10 +530,15 @@ def closed_ports(config):
     return {port: "another factory's, %s" % slug for slug, entry in reach.others(config) for _, port in reach.served(reach.settings_of(entry))}
 
 
-def named_python(config, env):
-    """The Python of an environment that a room names: where conda has it, which may be past `ops.conda_envs_dir`."""
+def named_wrong(config, env):
+    """Why no agent could work in an environment that a room names, or None: asked as a start asks it, and it needs a Python, wherever conda has it."""
     import fleetagent
-    return os.path.join(fleetagent.conda_folders().get(env) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), env), "bin", "python")
+    import restarts
+    why = restarts.no_conda() or restarts.named_environment(env)
+    if why:
+        return why
+    python = os.path.join(fleetagent.conda_folders().get(env) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), env), "bin", "python")
+    return None if os.path.isfile(python) else "%s has no Python in it (%s)" % (env, python)
 
 
 def folder_refusals(plan):
@@ -1052,7 +1065,10 @@ def step_environments(config):
             failed[stem] = said
     for stem in rooms:                             # read back, whatever its making said
         if stem not in auto:
-            bad += [] if os.path.isfile(named_python(config, config.env_name(stem))) else [stem]
+            why = named_wrong(config, config.env_name(stem))
+            if why:
+                bad.append(stem)
+                failed.setdefault(stem, why)
             continue
         r = subprocess.run([sys.executable, os.path.join(BIN, "versions.py"), "built", stem], capture_output=True, text=True, stdin=subprocess.DEVNULL,
                            env=dict(os.environ, FACTORY_TOML=config.path))
