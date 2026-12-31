@@ -98,6 +98,8 @@ NEVER = (
     ("bin/fleetmodels.py", "what writes an agent's settings"),
     ("bin/kitskills.py", "what writes an agent's skills"),
     ("bin/merging.py", "what brings an order into a space's branch, and the scan of what must not enter git"),
+    ("bin/inspections.py", "what is inspected and how, and which paths the scan of a merge lets through"),
+    ("bin/housekeep.py", "which of the housekeeping's commits are merged, with no order and no inspection"),
     ("bin/copies.py", "what an order's own copy is, and what a run in it may reach"),
     ("bin/witness/", "what tells where a run in an order's copy loaded its code from"),
     ("bin/pushing.py", "what pushes a space's branch, and a command that is the owner's alone"),
@@ -133,7 +135,7 @@ NEVER = (
 )
 # The modules above whose code acts for the owner or holds a limit: no other file is made to call one. Those of NEVER that are left out are
 # read all over the kit, or start nothing by being asked, and what matters in them is named by its function below (the test of the list says which).
-_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "projectversion", "versions", "merging", "pushing", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
+_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "projectversion", "versions", "merging", "pushing", "inspections", "housekeep", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
                      "outgoing", "spacecode", "kitreport", "presence", "standing", "fleetruns", "fleetconsole", "monitordevices", "factorycli", "fleetkit", "wayback",
                      "typist", "usagecheck", "own_factory", "factory_up_settings", "fleetsettings", "fleetmodels", "kitskills", "devices", "mail_source", "collector"))
 # ... and, in any other file, the code that asks one of these: a changed line that names one, or a line inside a function
@@ -142,7 +144,8 @@ SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace
                        r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
                        r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor|Settled|answered_by|settled_by|gap_section_limit|_settle\(vault|_approve|signed_by|closing_items|owner_mailbox|anyway|file_letter|owner_sender|edit_config)\b|\b(?:may_sign|resolve_static|SECRET_RE|reads_as_secret|LONG_RE|ADDRESS_RE)\b|\bclosing\.[A-Z_]+\s*=|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
-                       r"[\"'](?:owners?|approved)[\"']|\bdef\s+opening\b|\bconfig\.owner\b|\bconfig\.(?:gate|halt|repair|tracker|versions)\b|\bspaces\.\w+\s*=(?!=)|\bsetattr\(\s*spaces\b|\[[\"']may[\"']\]|"
+                       r"[\"'](?:owners?|approved)[\"']|\bdef\s+opening\b|\bconfig\.owner\b|\bconfig\.(?:gate|halt|repair|tracker|versions)\b|\b(?:spaces|copies|order_copies)\.\w+\s*=(?!=)|\bsetattr\(\s*(?:spaces|copies|order_copies)\b|"
+                       r"\b(?:scan_allows|own_copies|push_bin|sudoers_dir|dispatch_dir)\b|\[[\"']may[\"']\]|"
                        r"\bfrom\s+(?:" + _MODULES + r")\s+import\b|"
                        r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:" + _MODULES + r")\b|"
                        r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:" + _MODULES + r")\b|"
@@ -529,7 +532,8 @@ def never(rel, kit=KIT):
 
 # what a repair's own test may not do: put itself out of the reach of the check that it is not the owner
 LEAVES = re.compile(r"FACTORY_REPAIR_TESTS|\bsetsid\b|\bstart_new_session\b|\bprocess_group\b|\bpreexec_fn\b|\bos\.fork|\bforkpty\b|\bnohup\b|"
-                    r"\bdisown\b|\bset(?:pgid|pgrp)\b|\bdetached\b|\bset\s+-\w*m|\bset\s+-o\s+monitor\b|\brun_detached\b|\bdaemon\b|\bsystemd-run\b|\bcrontab\b|\bnew-session\b")
+                    r"\bdisown\b|\bset(?:pgid|pgrp)\b|\bdetached\b|\bset\s+-\w*m|\bset\s+-o\s+monitor\b|\brun_detached\b|\bdaemon\b|\bsystemd-run\b|\bcrontab\b|\bnew-session\b|"
+                    r"\bsudo\b|\bfleet-push\b")                   # nor what runs as root, which sees less of who calls it
 
 
 def refuse_never(files, kit=KIT):

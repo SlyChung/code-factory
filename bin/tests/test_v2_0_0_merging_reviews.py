@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -139,6 +140,40 @@ class Settings(Space):
                 contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(self.merging.main(["work", "store"]), 2)
         work.assert_not_called()
+
+    def test_neither_a_merge_nor_a_push_begins_while_the_kit_s_files_change(self):
+        import pushing
+        import repair
+        import restarts
+        import versions
+        config, long_ago = self.config(), time.time() + 3600
+        for module in (self.merging, pushing):
+            def begun(*at):
+                with mock.patch.object(versions, "in_a_session", return_value=None), mock.patch.object(module, "work", return_value=[]) as work, \
+                        mock.patch.object(pushing, "wanted", return_value={"store": {}}), contextlib.redirect_stdout(io.StringIO()) as out, \
+                        mock.patch.object(restarts.time, "time", return_value=long_ago), mock.patch.object(restarts.agentup, "lock", *at or [restarts.agentup.lock]):
+                    self.assertEqual(module.main(["work", "store"]), 0)
+                self.assertEqual("not begun" in out.getvalue(), not work.called)
+                return work.called
+            with self.subTest(module.__name__):
+                self.assertTrue(begun())
+                self.assertFalse(begun(lambda fd, wait: False), "a repair, a restart or an install has the lock")
+                repair.write_json(repair.applying_path(config), {"repair": "x"})
+                self.assertFalse(begun(), "one stopped half way")
+                os.remove(repair.applying_path(config))
+                long_ago = 0.0
+                self.assertFalse(begun(), "a file is newer than the process")
+                long_ago = time.time() + 3600
+
+    def test_what_a_merge_and_a_push_run_on_is_all_read_as_they_begin(self):
+        import restarts
+        for name in ("merging", "pushing"):
+            got = subprocess.run([sys.executable, "-c", "import sys, time; sys.path[:0] = %r; import restarts; at = time.time; restarts.time.time = lambda: at() + 3600; import fleetlib\n"
+                                  "print(restarts.read_whole(fleetlib.config(), %r)); had = set(sys.modules)\n"
+                                  "import board, closing, floor, halt, housekeep, inspections, merging, pushing, theloop, versions; print(sorted(set(sys.modules) - had))" % (
+                                      [os.path.join(restarts.repair.KIT, "bin"), os.path.join(restarts.repair.KIT, "hooks")], name)],
+                                 capture_output=True, text=True, env=dict(os.environ, FACTORY_TOML=self.config().path))
+            self.assertEqual((got.stdout, got.stderr), ("None\n[]\n", ""))
 
     def test_a_change_of_version_waits_for_a_merge_and_goes_before_the_next(self):
         import threading

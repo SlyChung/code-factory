@@ -1103,6 +1103,11 @@ def main(argv):
         print("merging.py: refused: a merge is the kit's to make: %s" % why, file=sys.stderr)
         return 2
     config = fleetlib.config()
+    import restarts
+    why = restarts.read_whole(config, "merging")
+    if why:
+        print("merging.py: not begun: %s; the watcher begins it again" % why, flush=True)
+        return 0
     with copies.cleaned_up():
         for oid, what in work(config, argv[1]):
             print("%s: %s" % (oid, what), flush=True)

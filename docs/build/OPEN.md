@@ -535,7 +535,11 @@ K1, what the millwright may do:
   The names looked for are those that the settings, the list of versions, the board and the frozen mailboxes hold; one that stands nowhere there (a customer's,
   a person's) the kit cannot know, and the second reader is what stops it.
 - **After the machine's start the kit builds an environment with pip's and conda's own settings files,** not with what a shell's variables said
-  (`PIP_INDEX_URL`, a proxy), which may hold a password and so are kept nowhere: say them in `pip.conf` and `.condarc`.
+  (`PIP_INDEX_URL`), which may hold a password and so are kept nowhere: say them in `pip.conf` and `.condarc`. A proxy and the certificates' files are
+  kept, as the spaces' suites need them, but for a proxy with a password in it: set that one where the machine starts.
+- **No merge and no push begins while the kit's files change** (a repair being tested, an install, a restart), and each reads all of the kit it could use as it begins. One under way goes on as it began: neither a repair nor an
+  install waits for it.
+- **`bin/inspections.py` and `bin/housekeep.py` are off limits to a repair whole,** as part of what lets a commit into a space's branch with no inspection is in them.
 - **What brings the factory back after the machine's start keeps the variables that a path of `factory.toml` begins with, or is** (`$WORK/envs`, `$VAULT`), and no other of
   the settings': one in a command may be a password. `layout.tools_dir`, where they are kept, has to be written out: the timer's log says so if not.
 - **An agent whose room has no environment is not started, and its session is not ended:** its restart waits for the build, the owner is told once

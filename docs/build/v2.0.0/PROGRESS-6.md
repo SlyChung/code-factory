@@ -241,3 +241,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   is listed, with why: it tells whether a turn is over now, and waits for nothing. No code changed.
 - 2026-12-31 part 6, K1: PRs 87 (own copies and merging) and 88 (the push) taken in from `v2-dev`. A repair touches neither the merges, the copies, the pushes nor the helper that runs as root (3 tests failing
   before); under a shut gate the watcher pushes what was merged inside its turn's lock; `how-the-factory-works.md` says the millwright's part in 6 words fewer, to stay under its cap. The fence's suite: 3,981 checks.
+- 2026-12-31 part 6, K1: the first review of that merge, 5 findings, all fixed, 13 checks of 7 tests failing on the code before. The push helper refuses a repair's tests, which it tells by their callers' environment, and a
+  repair's test names neither `sudo` nor the helper. No merge and no push begins while the kit's files change, and each reads every module it can come to as it begins (`restarts.read_whole`), so none runs on a file still
+  under test, nor half on older ones. What the merges and pushes go by is off limits to a repair, `inspections.py` and `housekeep.py` too, as is setting anything in `copies`. The timer that brings the factory back after
+  the machine stopped keeps the proxy and the certificates the owner's shell had, except a proxy with a password in it: that one is the owner's to set where the machine starts.

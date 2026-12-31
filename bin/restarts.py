@@ -59,7 +59,10 @@ TOLD_TRIES = 2
 GO_ON = ("Your session was started again by the kit. %s is still picked by you. Go on with it where it was left: `factory board "
          "show %s` has it, and what was not committed is in your working copy. End it one of the ways method/the-loop.md names.")
 ENV_KEPT = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMUX_TMPDIR", "CLAUDE_CONFIG_DIR", "SHELL", "XDG_STATE_HOME",
-            "XDG_RUNTIME_DIR", "TMPDIR")
+            "XDG_RUNTIME_DIR", "TMPDIR") + tuple(
+    # the way out, which a space's suite and an environment's build need: a merge would find every order red without it
+    form(k) for k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY") for form in (str, str.lower)) + (
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO")
 
 
 PATHS = ("layout", "agents", "spaces", "ops", "versions", "fence", "gate", "file_roots")      # tables of factory.toml whose texts are paths
@@ -95,6 +98,31 @@ def worker(config, kind="repairs", wait=0):
             if got:
                 with contextlib.suppress(OSError):         # a filesystem that takes no locks (agentup.lock)
                     fcntl.flock(h, fcntl.LOCK_UN)
+
+
+def read_whole(config, name):
+    """For work that goes on for hours beside repairs and installs, a merge or a push: every module of the kit it could come to is read now, while
+    nobody changes the kit's files, so it runs on no file that is still being tested, and on none that changed half way. -> why not, or None"""
+    import ast
+    import importlib
+    why, began = "the kit's files are being changed, or something is started again", time.time()
+    with worker(config, "restarts", wait=15) as alone:         # a repair and an install hold it; an undo says so in applying.json
+        if not alone or os.path.lexists(repair.applying_path(config)):
+            return why
+        look, seen = [name], set()
+        while look:
+            stem = look.pop()
+            path = next((p for p in (os.path.join(repair.KIT, top, stem + ".py") for top in ("bin", "hooks")) if os.path.isfile(p)), None)
+            if path is None or stem in seen:
+                continue
+            seen.add(stem)
+            if os.stat(path).st_ctime > began - 5:             # changed since this process began, which had read some before it came here
+                return why
+            importlib.import_module(stem)
+            with open(path, encoding="utf-8") as h:
+                for node in ast.walk(ast.parse(h.read())):
+                    look += [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) and node.module else []
+        return why if os.path.lexists(repair.applying_path(config)) else None
 
 
 # ---------------------------------------------------------------- what the owner stopped, and what was running
@@ -166,7 +194,7 @@ def note_running(config, now, sessions=None, loop=True):
     before = was_running(config) or {}
     want = {s for s in config.agents if config.session(s) in sessions} | set(before.get("agents") or [])
     want = sorted(s for s in want if s in config.agents and s not in config.for_one_job() and not stopped(config, s))
-    now_env = {k: os.environ[k] for k in env_kept(config) if os.environ.get(k)}
+    now_env = {k: os.environ[k] for k in env_kept(config) if os.environ.get(k) and not re.search(r"://[^/\s]*@", os.environ[k])}      # no password: a file holds it
     new = {"agents": want, "boot": boot_id(), "env": now_env, "pid": os.getpid()}
     if loop and {k: before.get(k) for k in new} != new:
         repair.write_json(running_path(config), dict(new, since=now))

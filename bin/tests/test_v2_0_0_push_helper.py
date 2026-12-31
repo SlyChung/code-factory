@@ -163,10 +163,17 @@ class WhatItTakes(Helper):
                 h.write(argv)
             with open(os.path.join(proc, str(pid), "stat"), "w") as h:
                 h.write("%d (%s) S %d 1" % (pid, comm, parent))
+            with open(os.path.join(proc, str(pid), "environ"), "wb") as h:
+                h.write(b"HOME=/x\0")
         self.assertTrue(self.m.an_agent(50, proc))
         with open(os.path.join(proc, "30", "cmdline"), "wb") as h:
             h.write(b"/usr/bin/cron")
         self.assertFalse(self.m.an_agent(50, proc))
+        with open(os.path.join(proc, "30", "environ"), "wb") as h:
+            h.write(b"HOME=/x\0FACTORY_REPAIR_TESTS=/x/factory.toml\0")
+        self.assertTrue(self.m.an_agent(50, proc), "a repair's tests are an agent's, whatever they start drops of their environment")
+        with open(os.path.join(proc, "30", "environ"), "wb") as h:
+            h.write(b"")
         with open(os.path.join(proc, "1", "cmdline"), "wb") as h:
             h.write(b"claude")
         self.assertTrue(self.m.an_agent(50, proc), "a container that runs nothing but a session")
@@ -179,6 +186,8 @@ class WhatItTakes(Helper):
                 h.write(argv)
             with open(os.path.join(proc, str(pid), "stat"), "w") as h:
                 h.write("%d (%s) S %d 1" % (pid, comm, parent))
+            with open(os.path.join(proc, str(pid), "environ"), "wb"):
+                pass
         self.assertTrue(self.m.an_agent(50, proc), "the kit runs what an agent wrote there")
 
     def test_callers_it_cannot_tell_are_refused(self):

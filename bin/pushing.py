@@ -721,6 +721,11 @@ def main(argv):
     config = _lib().config()
     if argv[1] not in wanted(config):
         return 0
+    import restarts
+    why = restarts.read_whole(config, "pushing")
+    if why:
+        print("pushing.py: not begun: %s; the watcher begins it again" % why, flush=True)
+        return 0
     for name, what in work(config, only=argv[1]):
         print("%s %s: %s" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), name, what), flush=True)
     return 0

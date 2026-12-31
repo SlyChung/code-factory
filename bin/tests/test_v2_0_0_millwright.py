@@ -12,6 +12,7 @@ and who watches whom, are test_v2_0_0_watching.py's; a repair stopped half way i
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_millwright.py'
 """
+import ast
 import contextlib
 import difflib
 import io
@@ -68,7 +69,7 @@ class TheList(R.Base):
     def test_every_file_the_list_names_is_in_the_kit_or_a_later_part_s(self):
         later = {"upgrades/", "skills/", ".git/"}          # no release has a manifest yet; the git folder may be a file
         for rel in ("bin/versions.py", "bin/desk.py", "bin/owneranswers.py", "bin/rulings.py", "bin/letterfile.py", "bin/spaces.py", "bin/spacecode.py", "bin/trackermcp.py", "bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js",
-                    "bin/merging.py", "bin/pushing.py", "bin/fleet-push", "bin/copies.py", "bin/witness/sitecustomize.py"):
+                    "bin/merging.py", "bin/pushing.py", "bin/fleet-push", "bin/copies.py", "bin/inspections.py", "bin/housekeep.py", "bin/witness/sitecustomize.py"):
             self.assertIsNotNone(repair.never(rel, KIT), "%s: the owner's own word goes through it" % rel)
         for rel, _ in repair.NEVER:
             if rel not in later:
@@ -80,7 +81,7 @@ class TheList(R.Base):
                       "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
-                     "import versions", "import merging", "pushing.push(config, name, tip, now)", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "fleetagent.file_letter(config, v, 'ruling', s, a, b)", "lib.owner_sender(config)", "import devices", "who = config.owner", "import presence; presence.poke_agent(config, stem, now, True)", "standing.approve(config, cid)", "from fleetruns import run_one", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
+                     "copies.on = lambda c, n: False", "setattr(copies, 'on', x)", "s['scan_allows'].append('./')", "order_copies.WHERE = 1", "import versions", "import merging", "pushing.push(config, name, tip, now)", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "fleetagent.file_letter(config, v, 'ruling', s, a, b)", "lib.owner_sender(config)", "import devices", "who = config.owner", "import presence; presence.poke_agent(config, stem, now, True)", "standing.approve(config, cid)", "from fleetruns import run_one", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
                      "sender = config.owner_mailbox", "closing.reads_as_secret(text)", "closing.PATH_RE = None", "versions.go_back(config)", "outgoing.refusal = lambda *a: None", "tracker.key_of(config)",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
@@ -99,6 +100,18 @@ class TheList(R.Base):
                     if stem in ("collector", "standing") and line.startswith("x"):
                         continue                  # told by its import, and a standing by what is asked of it: the word is another's too
                     self.assertRegex(line % stem, repair.SENSITIVE)
+
+    def test_what_the_merges_and_the_pushes_go_by_is_off_limits_or_is_named_here(self):
+        # what is still a repair's to mend: the board and the floor, whose functions that answer for the owner are found by their words; the inspector's
+        # loop, which makes an order of a merge; and a factory's own tables
+        open_ = {"board", "floor", "theloop", "factorytable"}
+        for name in ("merging", "pushing", "copies"):
+            with open(os.path.join(KIT, "bin", name + ".py"), encoding="utf-8") as h:
+                asked = {a.name for node in ast.walk(ast.parse(h.read())) if isinstance(node, ast.Import) for a in node.names}
+            for stem in asked - open_:
+                for rel in ("bin/%s.py" % stem, "hooks/%s.py" % stem):
+                    if os.path.exists(os.path.join(KIT, rel)):
+                        self.assertIsNotNone(repair.never(rel, KIT), rel)
 
     def test_an_ordinary_function_is_open_whatever_it_shares_a_word_with(self):
         for rel, names in (("monitor/collector/history_store.py", ("HistoryStore.observe", "HistoryStore._settle", "HistoryStore.add_checks")),
@@ -356,7 +369,7 @@ class ItsTest(R.Base):
             os.kill(int(h.read()), signal.SIGCONT)
 
     def test_one_that_leaves_its_parents_is_refused(self):
-        for line in ("subprocess.Popen(x, start_new_session=True)", "os.setpgid(0, 0)", "spawn('sh', [], {detached: true})", "sh('set -m; x &')", "os.environ.pop('FACTORY_REPAIR_TESTS')", "sh('setsid x &')",
+        for line in ("subprocess.Popen(x, start_new_session=True)", "run(['sudo', '-n', x])", "x = 'fleet-push-toy'", "os.setpgid(0, 0)", "spawn('sh', [], {detached: true})", "sh('set -m; x &')", "os.environ.pop('FACTORY_REPAIR_TESTS')", "sh('setsid x &')",
                      "run([sys.executable, 'tests/run_detached.py', 'x'])"):
             with self.subTest(line=line), self.assertRaises(repair.Refused) as got:
                 self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_more.py\n@@ -0,0 +1,1 @@\n+%s\n" % line)
