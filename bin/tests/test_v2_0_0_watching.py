@@ -69,6 +69,18 @@ class TheWhole(R.Base):
                 if not theirs:
                     self.assertIn("all of it hangs", told.call_args[0][3])
 
+    def test_a_stop_before_it_is_on_record_leaves_no_old_reason(self):
+        import restarts
+        config = self.config()
+        with World(self) as w, mock.patch.object(restarts, "factory_up", w.run), mock.patch.object(restarts, "working_now", lambda c: ([], True)), \
+                mock.patch.object(restarts, "cannot_start_again", lambda c: ("builders", "it waits")):
+            restarts.begin(config, "settle", ["builders"], "r1")
+            with mock.patch.object(restarts, "over", side_effect=OSError("the disk is full")), self.assertRaises(OSError):
+                restarts.go_on(config, run=w.run)
+            self.assertNotIn("stays", restarts.under_way(config))
+            restarts.go_on(config, run=w.run)
+            self.assertEqual(restarts.under_way(config)["stays"], ["builders", "it waits"])
+
     def test_a_down_typed_while_the_environments_are_looked_at_ends_it(self):
         import restarts
         config = self.config()

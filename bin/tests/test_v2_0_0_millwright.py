@@ -793,8 +793,8 @@ class TheReport(R.Base):
         with self.assertRaises(repair.Refused):
             self.proposal(fault="the Pelican list is empty")
         with open(self.toml, "a") as h:
-            h.write('\n[spaces.quillwort-inks]\nroom = "builders"\ndir = "builders/marshlands"\n')
-        for said in ("the merge fails on quillwort-inks", "in marshlands"):
+            h.write('\n[spaces.quillwort-inks]\nroom = "builders"\ndir = "builders/fenlands"\n')
+        for said in ("the merge fails on quillwort-inks", "in fenlands", "+class FenlandsImport(unittest.TestCase):", "+    fenlandsdb = 1", "+QuillwortInksTest"):
             self.assertIn("a space's name", self.refusal(said) or "")
         import kitreport
         import versions

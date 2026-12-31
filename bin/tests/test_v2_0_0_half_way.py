@@ -281,6 +281,10 @@ class HalfWay(R.Base):
         waiting = restarts.requests(config)[0]
         with mock.patch.object(restarts, "agent_down", lambda *a: (None, False)), mock.patch("fleetfresh.read_lanes", lambda *a: {}):
             self.assertIn("waits: builders is not down as far as can be told", restarts.do(config, dict(waiting))[0])
+            config.monitor["enabled"] = False                  # none will ever say it: over, not asked again for good
+            with mock.patch.object(repair, "tell_millwright"):
+                self.assertIn("refused: builders is not down", restarts.do(config, dict(waiting))[0])
+            config.monitor["enabled"] = True
         for target in ("builders", "factory"):                 # somebody looks into a session meanwhile
             r = dict(waiting, target=target, next=0)
             with mock.patch("typist.typing", lambda *a: True), mock.patch.object(restarts, "in_use", lambda c: "somebody is typing"), \

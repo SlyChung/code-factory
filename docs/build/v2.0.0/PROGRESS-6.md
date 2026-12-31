@@ -199,3 +199,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K1: the merge's twenty-first review, 3 findings, all fixed, each with its test: a report is refused for a server's name of one word, for each word of a name
   whatever sign stands beside it, and for a repository that only a signed version still names.
 - 2026-12-31 part 6, K1: the merge's twenty-second review, 1 finding, fixed with its test: a server's name of one word is looked for as a word, not inside another.
+- 2026-12-31 part 6, K1: the merge's twenty-third review, 3 findings, all fixed, each with its test: with the monitor switched off no restart waits for its word, every name of the
+  project's is looked for inside a longer word too, and why a whole restart waits is on record with its end or not at all.

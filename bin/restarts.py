@@ -314,7 +314,7 @@ def judge(config, r, now):
             raise Busy("something of the owner's is in %s's session: factory attach %s shows it" % (target, target))
         if wrong and typist.typing("tmux", "=" + config.session(target)):
             raise Busy("somebody is typing in %s's session" % target)
-    if not wrong and target in config.agents and not lanes_now(config, now):
+    if not wrong and target in config.agents and config.monitor.get("enabled") and not lanes_now(config, now):
         raise Busy("%s is not down as far as can be told: the monitor says nothing now" % target)
     if not wrong:
         raise repair.Refused("%s is not down: only what is down is started again" % target)
@@ -704,9 +704,8 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
         if j["phase"] == "settle":                # looked at here alone: from the next step on, sessions may be ended already
             stays = cannot_start_again(config) if ended() is None else None
             if stays:
-                j["stays"] = list(stays)          # whole() has the request wait for it
-                repair.write_json(restart_path(config), j)
-                return over(config, ("failed", "nothing was ended, as %s could not be started again: %s" % stays))
+                j["stays"] = list(stays)          # whole() has the request wait for it; on record with how it ended, or not at all
+                return over(config, ("failed", "nothing was ended, as %s could not be started again: %s" % stays), stays=list(stays))
             to("stop")
         if j["phase"] == "stop":
             how = ended()
@@ -796,13 +795,13 @@ def held_up(config):
     return bool(halt.door(config) or stopped(config))
 
 
-def over(config, how):
+def over(config, how, **more):
     """One that was asked for stays on the record, with how it ended, until its request is finished (whole)."""
     if how == "held":
         return None
     j = under_way(config) or {}
     if j.get("request"):
-        repair.write_json(restart_path(config), dict(j, over=list(how)))
+        repair.write_json(restart_path(config), dict(j, over=list(how), **more))
     else:
         os.remove(restart_path(config))
     return how

@@ -174,9 +174,10 @@ def names(config):
     return {w: what for w, what in out.items() if len(w) >= SHORTEST}
 
 
-def inside_another(word, text):
-    """The longer words of the text that hold this one."""
-    return {w.lower() for w in re.findall(r"[A-Za-z0-9]+", text) if word in w.lower() and word != w.lower()}
+def inside_another(word, longer):
+    """Of the text's words, in small letters, those that hold this one and more: PeltsImport, peltsdb."""
+    word = re.sub(r"[\W_]+", "", word)
+    return {w for w in longer if word in w and word != w}
 
 
 class CannotTell(Exception):
@@ -292,10 +293,15 @@ def refusal(config, text, kit=KIT):
         for name in shapes.labelled(line):
             if not of_the_kit(name, kit):
                 return "line %d holds the project's own name for a part of its work, %r" % (n, name)
-    for word, what in sorted(names(config).items()):
+    words = {w.lower() for w in re.findall(r"[^\W_]+", said)}
+    known = sorted(names(config).items())
+    for word, what in known:
         if says_it(word, said, what == HOST) and not of_the_kit(word, kit):
             return "it holds %s, %r" % (what, word)
-        longer = sorted(w for w in inside_another(word, said) if not of_the_kit(w, kit)) if what == "the project's name" else []
+    for word, what in known:
+        own = what == "the project's name"        # another's is looked for in a longer word where the kit has no such word itself
+        longer = inside_another(word, words) if own or what != HOST and len(word) > SHORTEST else ()
+        longer = sorted(w for w in longer if not of_the_kit(w, kit)) if longer and (own or not of_the_kit(word, kit)) else ()
         if longer:
             return "it holds %s, in %r" % (what, longer[0])
     return None
