@@ -31,8 +31,7 @@ def table(config, old, project, name=None):
     m = config.mcp
     lines = ["[mcp]", "host = %s" % _toml(old.get("host", m["host"])), "port = %s" % _toml(old.get("port", m["port"])),
              "public_hosts = %s" % _toml(old.get("public_hosts", m["public_hosts"]))]
-    for key in ("senders", "poke_skip", "vault_exclude"):
-        lines.append("%s = %s" % (key, _toml(m[key])))
+    lines.append("vault_exclude = %s" % _toml(m["vault_exclude"]))
     if name != config.slug:          # v19 (K1): the chats keep calling it by the name they use
         lines.append("name = %s" % _toml(name))
     roots = dict(m["file_roots"])

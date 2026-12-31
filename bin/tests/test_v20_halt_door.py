@@ -76,13 +76,10 @@ EXEMPT = {
                                        "a stopped one halted or not (the first-day faults brief, K1)"),
     ("bin/typist.py", "_keys"): ("v20.3 (K1): the kit's one `tmux send-keys`, called only inside typist.py; the door is "
                                  "in front of send and settle, and the raw forms (line, key, shell) are named here"),
-    ("factory_mcp/server.py", "_poke"): ("the explicit project form only (a project with no factory.toml is no kit "
-                                        "factory and has no halt record); a factory's project goes through _kit_poke, "
-                                        "which asks the door, then fleetagent.poke"),
 }
-# fleetagent.poke's callers, by module: each goes through poke's door. The rulings' "eight callers".
+# fleetagent.poke's callers, by module: each goes through poke's door.
 POKE_CALLERS = {"bin/floor.py", "bin/fleetkit.py", "bin/fleetruns.py", "bin/presence.py", "bin/fleetwatch.py",
-                "bin/fleetagent.py", "bin/together.py", "monitor/collector/collector.py", "factory_mcp/server.py"}
+                "bin/fleetagent.py", "bin/together.py", "monitor/collector/collector.py"}
 
 
 SCANNED = ("bin", "factory_mcp", "hooks", "monitor")
@@ -372,7 +369,7 @@ class Typists(unittest.TestCase):
                     ("monitor/tools/serve_more.py", "tell_new")):
             self.assertIn(key, found)
 
-    def test_the_pokes_eight_callers_go_through_its_door(self):
+    def test_the_pokes_callers_go_through_its_door(self):
         self.assertEqual(sorted(poke_callers()), sorted(POKE_CALLERS),
                          "a new caller of fleetagent.poke: name it here (it goes through poke's door)")
         self.assertTrue(found_python()[("bin/fleetagent.py", "poke")][1])
@@ -537,34 +534,6 @@ class Poke(Halted):
         said = collector.reply_poke_of(self.config())("readers", "x.md")
         self.assertIn("halted since", said)
         self.assertEqual(self.keys_sent(), [])
-
-    def test_the_mcp_servers_poke_types_nothing(self):
-        if "mcp" not in sys.modules and importlib.util.find_spec("mcp") is None:   # its own stand-in (package 22)
-            sys.path.insert(0, os.path.join(KIT, "tests"))
-            import test_factory_mcp
-            test_factory_mcp.stub_mcp()
-        spec = importlib.util.spec_from_file_location("factory_mcp_halt", os.path.join(KIT, "factory_mcp", "server.py"))
-        server = importlib.util.module_from_spec(spec)
-        sys.modules["factory_mcp_halt"] = server
-        self.addCleanup(sys.modules.pop, "factory_mcp_halt", None)
-        saved = os.environ.get("FACTORY_TOML")
-        os.environ["FACTORY_TOML"] = self.toml
-        try:
-            spec.loader.exec_module(server)
-        finally:
-            if saved is None:
-                os.environ.pop("FACTORY_TOML", None)
-            else:
-                os.environ["FACTORY_TOML"] = saved
-        from pathlib import Path
-        p = server.Project(name="toy", root=Path(self.config().correspondence), senders=["*"], factory=self.toml)
-        self.assertTrue(server._poke(p, "readers", "New mail: x.md").startswith("poked"), "the control")
-        n = len(self.keys_sent())
-        self.halt()
-        server._FACTORIES.clear()
-        said = server._poke(p, "readers", "New mail: x.md")
-        self.assertIn("halted since", said)
-        self.assertEqual(len(self.keys_sent()), n)
 
     def test_the_probe_refuses_and_runs_no_cli(self):
         import fleetprobe

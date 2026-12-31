@@ -73,6 +73,65 @@ released and is part of it.
 | The branch a space's merges are seen on | `spaces.<name>.branch` | `main` |
 | A space's folder | `spaces.<name>.dir` | its room's folder and its name |
 
+### One set of versions, one environment for each room (part 2, K2)
+
+- **One file lists every library of the project, its own shared ones too, each at one version** (`versions.file`), and which rooms
+  have it. Each room's environment is built from it (`bin/versions.py`). The kit writes the file. `factory check` names a repository
+  whose own declaration does not allow the list's version, and a list changed by hand; a change is judged by the suites alone.
+- **A change of version is an order of its own, and the kit works it:** `factory board add version <library>==<version> ... --why
+  "<why>"`, the planner's, or a trade's for its own room. A new environment is built beside the one in use for each room that has
+  the library; the suite of every space in those rooms runs on it; all green, the new ones take over in one write. Any red, nothing
+  changes, and the order goes back to the planner naming each space that failed. One change at a time; one the kit was stopped in is
+  cleared away and made again; with no room on the disk it waits, and Health says so.
+- **Work under way is not disturbed.** An order ends on the environment it began on (`env` on the order; the inspector's brief names
+  it); one put down goes on on the new one when it is picked again. Its room takes no new order until then, and the kit starts the session again on the new one. An old environment goes once
+  nothing uses it and it is not the set before.
+- **`factory versions back` puts the set before in use again,** the whole product at once. `factory versions` shows what is in use and
+  each library new today, with who asked and why (`<tools_dir>/versions/news.jsonl`, for the front desk's day).
+- **No agent installs into an environment** (the fence's INSTALLS): pip, conda, `uv`, poetry and the like are refused, with the order
+  to ask for instead, and so is one whose verb the text does not say. The scanner reads the command after `time -p` too (it took `-p`
+  for its name), the one `flock` runs, and what `conda run`, `uv run`, `poetry run`, `pdm run`, `pipenv run` and `pixi run` run, which every lane rule now judges (one with an option the fence does not know is refused, as what it runs is not known); its pin moves with it, to `76bcc2e4ce46b6f4`.
+  A suite or a library's build the kit runs is nobody in the factory (`bin/spacecode.py`): a `factory` command in it is refused, and nothing it starts outlives it.
+  **What the fence does not see:** it reads the usual ways to write these commands, not every one, and a script or a tool may install by
+  a way its text does not show. So each environment is closed as it is made: nothing in it can be written until the kit takes it away.
+  **What it does not stop:** a suite is the owner's user, so one written to break out (it kills the kit's process above it, say) can; on
+  macOS one that detaches itself is not seen. The fence reads command text, so a script that installs is not seen; an environment in use is
+  also closed to writing, and what a change builds never starts from it. A throwaway environment's own pip, called by its path,
+  passes.
+- **The project's own shared libraries are installed at a version,** from a commit of their space (`--space <space>`), tagged
+  `<library>-<version>` once in use. Never from a working folder.
+- **Gone:** `factory env-promote` (`fleet-env-promote`), `ops.rebuild_script`, `ops.rebuild_python`, `launcher.env_stamp`,
+  `launcher.env_log_dir`, and `factory envs --repair`: an environment is built whole or not at all.
+- **The machine's managed settings do not change,** so an older factory on the same machine still passes its own `factory verify`. An
+  agent's `factory versions` is refused by the write fence, and by the command itself however it is run.
+
+**Defaults one edit can undo**
+
+| What | Where | Default |
+| --- | --- | --- |
+| Where the list is | `versions.file` | `versions.toml` in the project's root |
+| What a change leaves free on the disk | `versions.free_gb` | 5 |
+| How long one space's suite may take | `versions.test_minutes` | 60 |
+| How often a waiting change is tried again | `versions.retry_minutes` | 10 |
+| How many earlier sets are kept to go back to | `bin/versions.py`, the state's `before` | 1 |
+| Who asks for a change | `board.may`, `add version` | the planner and the trades |
+
+### A space's page (part 2, K3)
+
+- **Each space has a page, its repository's `CLAUDE.md`:** what it does, what others rely on, what is forbidden, how to test it,
+  known traps, in 600 words at most. `factory check` names a space with none, one past the cap and one with the template's blanks
+  still in it. `factory repo-new` makes it from the template.
+- **`factory board brief <wo>` prints what a subagent needs for an order in work:** the order, its requirements with where each
+  one's section is, the tests accepted, and the space's page whole. Before, it answered for a reported order only.
+- **An order that makes the page untrue changes it in the same commit.** The inspection reads the page as the commit has it, and may
+  deny for one left false (`page false`). One that could merely say more is no fault.
+
+**Defaults one edit can undo**
+
+| What | Where | Default |
+| --- | --- | --- |
+| The words a space's page may run to | `board.page_words` | 600 |
+
 ### Substantial completion
 
 From the owner's brief of 2026-12-23
@@ -258,6 +317,86 @@ anywhere else.
 - **A test is frozen once an inspector confirmed an order for a requirement it is tagged with,** and so is one the repository had before the
   factory's first order there. Until then it is anybody's to mend: a denied order's test may be in the branch by then.
 
+### The owner's tracker (part 5, K1)
+
+- **The tracker is a setting.** `factory.toml`'s `[tracker]` says where the owner's is and which of its tools does each of
+  six things: post progress, put up a notice, take one down, list the deliveries waiting, fetch one, close one. The kit
+  names none. One adapter: an MCP server over HTTP (`docs/tracker.md`). Nothing posts to it yet: the desk will (K2).
+- **Nothing waits on it, and nothing is knowingly sent twice.** A process of its own beside the watcher sends what waits. A
+  tracker that is down is tried every 5 minutes; a notice waiting past half an hour goes to the owner's mailbox instead; one
+  whose answer was lost is looked for, or he is told it may be up. Health says since when. With no tracker, all go to his
+  mailbox.
+- **`factory tracker key | check | status | afresh`,** the owner's, from his own shell.
+- **What leaves is read first** (`bin/outgoing.py`): a secret, a person's or a host's address, a path into this machine or
+  rows of data keep a notice in the factory.
+- **Limits.** The key's file is refused every agent by the read hook, in what a hook can read: agents run as the owner's
+  user, and a program one starts by a way no hook sees could open it. `method/how-the-factory-works.md` carries the
+  rule for the rest: the owner's keys and records are never opened. The scan reads shapes and the factory's own secret
+  files: a secret in plain words passes. A tracker that only takes a browser sign-in is not supported.
+
+### The MCP server only reads (part 5, K5)
+
+- **`send_letter`, `handled`, `rule` and `propose` are gone.** No tool changes a file, files a letter or answers a question: a
+  test runs every tool the server has against a toy factory and compares the whole tree. What it reads stays: the
+  factory's mail, spec, board, open questions, goals and plans, figures and listed files.
+- **It is named `<project> factory`,** from `[project] name`, wherever a client shows a name, and its instructions say it in
+  their first line, with where a change is sent instead.
+- **The fence refuses a letter to a folder that is no mailbox of the factory's** (`MAILBOX_NOBODYS`), an old design session's among them.
+- **No mailbox belongs to anyone outside the factory.** `factory mailbox new` is gone, and `[mcp] senders` and `poke_skip` are
+  read by nothing: a file that names them is told to take them out. Letters still in a design session's old mailbox stay
+  where they are, and `factory check mail` names it.
+- **A design session's decision reaches the vault through the owner:** his answer on the board (below), his ruling, or a
+  change order he sends (`method/change-orders.md`). A decision made provisionally is confirmed or overturned the same way.
+
+### The owner answers on the board (part 5, K3)
+
+- **The dashboard's Board shows each question that waits for him** ("To answer"): one put to him, a gap the vault raised, an
+  open question note; with what it holds up, the asker's choices and default. He picks one or writes his own.
+- **His answer is written as `factory board answer` writes it,** and the order goes on. A gap's answer (`factory board gap
+  answer`, new) makes it the vault's again, his words on it; a note's answer is one ruling letter to the vault.
+- **What is settled stays settled.** A second answer, from another window or after a withdrawal, is refused with what stands.
+- **The same sign-in and checks as a mail reply,** and no word of an answer in the run log or the monitor's. Run requests are still his to run or
+  deny in his terminal: no route runs a command.
+- **The vault may reply once to each letter of his that waits in its mailbox** (a change order refused, a ruling it cannot place),
+  its digest sent or not: before, the fence took that reply for a second letter that day, and he might not have heard.
+- **A dashboard started on a copy of the vault or the mail folder** (`--vault`, `--correspondence`) takes no answers.
+- **A new file in the mail folder is made with the Write tool or a plain Bash write,** never by an Edit or a command that changes a
+  file: that is how a letter's name says who wrote it. The fence reads a command's text, so a script that writes one is past it, as
+  before.
+- **An asker offers choices** with `--choices "<one> | <another>"` on `ask` and `gap escalate` (two to six, 200 characters each).
+
+### The desk (part 5, K2)
+
+- **What waits on the owner is a notice on his tracker,** one for each thing, and taken down once it is settled: a run request, a
+  question, a gap raised to him, an open question of the vault's that no default settles, a document from someone else. It
+  says what is wanted and why, what it holds up, the choices with the asker's default, and where to answer. One settled
+  within two minutes never goes up. With no tracker, all of it goes to his mailbox.
+- **A line of progress once a day, and when a goal or a phase finishes:** what finished, each library new to the project with who asked and why, what is under way, what is next, and the
+  phase's figures from the board. None without a tracker.
+- **A new type of agent, `desk`, words them** (`agents/desk/`). A factory has one when its `factory.toml` names it, like the
+  millwright. The kit starts it when there is something to word, on the cheapest model, and stops it after; it has no mail
+  and no standing session. It sees the board's facts and nothing else (`factory desk jobs`).
+- **The kit holds it to that.** The read hook lets it open no file and run only `factory desk jobs | notice | progress | idle`; the
+  fence lets it write none, and gives it no tool but Bash, whatever servers its session has. Its words are refused when they hold a number the board does not, or anything `bin/outgoing.py`
+  keeps in. What a notice holds up, its choices, where to answer and the phase's figures are the kit's lines, never its.
+- **Without a desk the kit's own words go out,** and so they do when it has none within the hour or the usage gate is shut.
+- **Limits.** Whether its sentence is a fair account of the facts is its charter's to keep: the kit checks numbers and secrets, not
+  meaning. Words that others wrote are among those facts, marked as such; the most a text there could do is spoil one notice's wording.
+
+### A document delivered to the vault (part 5, K4)
+
+- **The owner leaves a document on his tracker, and the vault gets it as he posted it,** byte for byte, its digest in the letter's
+  text. The kit does it, not the desk: no agent sees the document before the vault does, and its text gives nobody orders.
+- **Who posted it decides.** A name in `tracker.owners` is his; any other, or none, waits for his word on the Board or by `factory
+  desk accept | decline`. With no names listed every document waits. One changed after he was asked is asked about again.
+- **The vault says it has it** (`factory desk took`, or it files the letter), and the kit closes the task with the day and the change order; or it says what
+  is wrong with its form (`refuse`), and its words go back on the task, which stays open. The same text is not delivered twice;
+  a text he changed after that is a delivery of its own (`d2`), and its letter names the one before.
+- **A change order the vault writes from it counts as the owner's** (`**Delivery:** d1`, `method/change-orders.md`): no limit of
+  sections, and it settles what was escalated to him. One already in the form is applied as it came.
+- **Whole or not at all.** A document the tracker gives in parts, or over 4 MB, is not taken, and he is told.
+- **Limits.** The name is the tracker's word for who posted: whoever can post there as him is him to the factory. Give a tracker
+  that shows no names no list, and answer for each.
 ### Repairs and restarts (part 6, K1)
 
 - **The millwright files a repair of the kit and the kit applies it:** one diff with a test that fails without it, read by a second reader,
@@ -376,6 +515,20 @@ Nothing else here reaches a factory: the rest is the kit's own tests.
 | How long after its writing a file of the board is read again regardless | `bin/board.py` `SETTLED_NS` | 2 s |
 | How often the monitor's cost figures read the picked orders again when the board's log has not moved | `monitor/collector/order_costs.py` `AGAIN` | 2 s |
 | What GitHub runs | `.github/workflows/ci.yml` | quick on Python 3.12 for a pull request, with the MCP server's tests on the real server; full on both Pythons on a push to `main` or by hand; history and secrets always |
+| A tracker is tried again, and a lost post looked for | `bin/tracker.py` `RETRY`, `LOOK_AFTER` | 5 and 10 minutes |
+| The tracker's answer is waited for | `tracker.timeout_seconds` | 90 |
+| A notice waiting goes to the owner's mailbox | `tracker.mail_after_minutes` | 30 |
+| The day's line of progress, and its hour | `desk.day_line` | `"18:00"`, the project's time; `""` for none but at a finish |
+| The desk | `[agents.desk]` | none: the kit's own words go out |
+| The desk's model and context | `agents.desk.model`, `.context` | `haiku`, 200,000 |
+| A thing waits this long before the owner is told | `desk.settle_minutes` | 2 |
+| A notice waits this long for the desk's words | `desk.wait_minutes` | 60 |
+| A session of the desk runs at most | `desk.session_minutes` | 15 |
+| Who may post a document for the vault without his word | `tracker.owners` | nobody |
+| The tracker is looked at for documents | `bin/tracker.py` `LOOKS` | every 5 minutes |
+| A close the tracker refuses is tried | `bin/desk.py` `CLOSES` | 5 times, then he is told, and on at every look |
+| The owner's answers on the dashboard | `monitor.handled` (the mail replies' switch) | as it is set |
+| The choices an asker may offer, and an answer's length | `bin/board.py` `CHOICES_MAX`, `CHOICE_CHARS`; `bin/rulings.py` `MAX_ANSWER` | 6 of 200 characters; 8,000 |
 
 ### Limits
 

@@ -22,11 +22,12 @@ DOC = os.path.join(REPO, "docs", "build", "factory.toml.md")
 # a setting whose default is "unset" takes one kind of value when set
 WHEN_SET = {
     ("fence", "bash_scan_sha256_prefix"): str, ("caps", "letter_cutoff"): str, ("caps", "spec_tier"): str,
-    ("ops", "rebuild_script"): str, ("monitor", "status_cmd"): str, ("monitor", "public_host"): str,
+    ("monitor", "status_cmd"): str, ("monitor", "public_host"): str,
     ("fresh", "agents"): list, ("watch", "alarm_cmd"): list, ("board", "order_budget"): dict,
     ("runs", "notice_cmd"): list, ("board", "extra_places_max"): int,      # v21 (K1)
     ("board", "inspector_rulings"): int,      # v22.2 (K2)
     ("board", "phase_check_where"): str,      # v22.3 (K6)
+    ("tracker", "adapter"): str, ("tracker", "url"): str,      # v2.0.0 (part 5, K1)
 }
 
 

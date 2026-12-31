@@ -16,7 +16,7 @@ TITLE = "# p1-clock2 · The store commits each tick\n"
 
 class OwnerOnTheCard(Board):
     def with_steps(self):
-        self.edit(G2, TITLE, TITLE + "\nsetup::\n  - environment: ledger\n"
+        self.edit(G2, TITLE, TITLE + "\nsetup::\n  - unit: ledger-sync · ledger\n"
                   "  - owner: a copy of last year's ledger in the store · ledger-copy\n"
                   "  - owner: an account at the bank · bank-account · done 2026-10-20\n")
 

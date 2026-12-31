@@ -486,8 +486,9 @@ def poke(config, to, subject, path, line=None, plain=False, now=None):
     refused = halt.door(config)
     if refused:
         return "not poked: " + refused
-    if (config.agents.get(to) or {}).get("type") == "planner":
-        return "not poked: the planner is never typed to (one job a session, started by the kit: method/planning.md)"
+    if (config.agents.get(to) or {}).get("type") in ("planner", "desk"):
+        return "not poked: the %s is never typed to (one job a session, started by the kit%s)" % (
+            config.agents[to]["type"], ": method/planning.md" if config.agents[to]["type"] == "planner" else "")
     import restarts                           # v2.0.0 (part 6, K1): a turn begun now would be ended half way
     if restarts.quiet(config):
         return ("%s: not sent: %s" if plain else "poke owed to %s (%s)") % (to, "the kit is starting the whole factory again")
@@ -583,7 +584,6 @@ def plan_new(config, kind, stem, directory, adopt, model, context, which=None):
                    ) if kind == "trade" else sorted(d for d in (os.path.join(directory, n) for n in (os.listdir(directory) if os.path.isdir(directory) else []))
                    if os.path.isdir(os.path.join(d, ".git")) and not os.path.exists(os.path.join(d, "CLAUDE.md")))
     mailbox = os.path.join(config.correspondence, stem)
-    env = config.naming["env_prefix"] + stem
     rel_dir = os.path.relpath(directory, config.root)
     steps = []
 
@@ -667,15 +667,10 @@ def plan_new(config, kind, stem, directory, adopt, model, context, which=None):
         stem, "; " + ", ".join("[spaces.%s]%s" % (n, " (branch %s)" % b if b else "") for n, (_, b) in own.items()) if own else ""),
                   lambda: edit_config(config, with_it), has_agent))
     declared = [d for d in DECLARATIONS if os.path.exists(os.path.join(directory, d))]
-    if declared and shutil.which("conda"):
-        def make_env():
-            r = subprocess.run(["conda", "create", "-y", "-n", env, "python=%s" % config.naming["python"]], capture_output=True, text=True)
-            if r.returncode != 0:
-                raise lib().Failed("conda create %s failed: %s" % (env, r.stderr.strip()[-300:]))
-        steps.append(("9  environment %s at Python %s (declared: %s)" % (env, config.naming["python"], ", ".join(declared)),
-                      make_env, lambda: None if env in conda_envs() else "missing"))
-    else:
-        steps.append(("9  environment %s: not yet (%s)" % (env, "no conda" if declared else "no code and declaration yet"), lambda: None, lambda: None))
+    if kind == "trade":
+        steps.append(("9  its environment: `factory up %s` builds it from the list of versions, %s%s" % (
+            stem, config.versions["file"], "; what %s declares goes on the list by `factory board add version`" % ", ".join(declared) if declared else ""),
+                      lambda: None, lambda: None))
     letters = []
     if any(a["type"] == "vault" for a in config.agents.values()):
         vault_stem = next(s for s, a in config.agents.items() if a["type"] == "vault")
@@ -952,8 +947,9 @@ def plan_init(config, stems=None):
             steps.append(("%s: .claude/settings.json" % stem, write_settings, lambda p=settings_file: exists(p)))
         for path, text in definitions(config, stem):
             file_step("%s: %s" % (stem, os.path.relpath(path, directory)), path, text)
-        folder_step("%s: mailbox %s with %s/" % (stem, config.mailbox(stem), config.layout["handled"]),
-                    os.path.join(config.correspondence, config.mailbox(stem), config.layout["handled"]))
+        if kind != "desk":                        # v2.0.0: nobody writes to the desk
+            folder_step("%s: mailbox %s with %s/" % (stem, config.mailbox(stem), config.layout["handled"]),
+                        os.path.join(config.correspondence, config.mailbox(stem), config.layout["handled"]))
         file_step("%s: overlay" % stem, os.path.join(config.roots, stem + ".md"), fill_text(overlay_template(kind), values))
     return steps, kept
 

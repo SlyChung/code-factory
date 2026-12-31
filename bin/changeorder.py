@@ -220,7 +220,7 @@ def parse(text):
                  if naming.number_in("gaps", g) is None]
     if problems:
         raise Refused(problems)
-    return {"subject": h.get("subject") or "", "from": h.get("from") or "", "sections": sections,
+    return {"subject": h.get("subject") or "", "from": h.get("from") or "", "sections": sections, "delivery": h.get("delivery"),
             "gaps": list(dict.fromkeys(gaps))}
 
 
@@ -580,10 +580,18 @@ def digest(text):
     return hashlib.sha256("\n".join(l.rstrip() for l in body.strip().split("\n")).encode("utf-8")).hexdigest()[:16]
 
 
+def called(rel):
+    """A change order's name: its letter's, or for a document delivered (part 5, K4), all named alike, its package's."""
+    import desk
+    if rel.endswith("/" + desk.DOCUMENT) and rel.count("/") > 1:
+        rel = os.path.dirname(rel)
+    return os.path.basename(rel[:-3] if rel.endswith(".md") else rel)
+
+
 def message(order, rel, result, digested=None):
     def line(key, ids):
         return "%s: %s" % (key, ", ".join(ids) if ids else "none")
-    subject = " ".join((order["subject"] or os.path.basename(rel)).split())[:60]
+    subject = " ".join((order["subject"] or called(rel)).split())[:60]
     return "\n".join(["spec: change order, %s" % subject, "",
                       "From %s; applied whole by `factory spec apply` (method/change-orders.md)." % (
                           order["from"] or "its sender"), "",
@@ -646,6 +654,12 @@ def apply(config, name, now=None, dry=False):
         order = parse(text)
     except Refused as why:
         raise Refused(refusal(rel, why.args[0]))
+    import desk
+    if desk.owners_words(config, rel, order["delivery"], order["from"]):      # v2.0.0 (part 5, K4): a document delivered, or written from one
+        order.update({"from": config.owner_mailbox, "owners": True})
+    elif order["delivery"]:
+        raise Refused(refusal(rel, "**Delivery:** %s names no document the kit delivered to you, or one that another change order was applied from: it is for a "
+                                   "change order the vault writes from that document" % order["delivery"]))
     if not os.path.isdir(os.path.join(vault, ".git")):
         raise Refused(refusal(rel, "the vault has no git repository to commit the change order in"))
     import board
@@ -662,7 +676,7 @@ def apply(config, name, now=None, dry=False):
                                         for p in dirty]))
         try:
             texts, result, warnings = plan(vault, order, config.spec["requirement_form"],
-                                           os.path.basename(rel)[:-3] if rel.endswith(".md") else os.path.basename(rel))
+                                           called(rel))
             result["gaps"] = gap_check(config, board.load(vault), order, result)        # v19.3 (K8)
         except Refused as why:
             raise Refused(refusal(rel, why.args[0]))
@@ -695,6 +709,8 @@ def apply(config, name, now=None, dry=False):
             raise
         result["commit"] = _git(vault, "rev-parse", "HEAD").stdout.strip()
         close_gaps(config, order, rel, result, now)
+    if order.get("owners"):                      # not under the board's lock: the watcher takes the two the other way round
+        desk.applied(config, rel, order["delivery"])
     if result.get("gaps"):
         import resolutions
         resolutions.write(config, now)
@@ -715,7 +731,7 @@ def gap_check(config, rec, order, result):
             problems.append("**Gap:** %s closed already (by %s)" % (gid, g.get("closed_by") or "-"))
     limit = config.vault["gap_section_limit"]
     # the review of #45 (spec 8): a gap not escalated is the vault's to settle, whatever the letter's From says
-    own = [g for g in gaps if g in rec.gaps and not rec.gaps[g].get("escalated")]
+    own = [g for g in gaps if g in rec.gaps and not rec.gaps[g].get("escalated") and not order.get("owners")]
     if own and len(result["sections"]) > limit:
         problems.append("it touches %d spec sections (%s) to close %s, past vault.gap_section_limit (%d): a change that "
                         "large is the owner's. Escalate it: %s" % (
@@ -734,7 +750,8 @@ def close_gaps(config, order, rel, result, now):
         return
     rec = board.load(config.vault_dir)
     items = [("gaps", dict(rec.gaps[g], closed=now, closed_by="change order " + rel,
-                           settled_by=(order.get("from") or "-") if rec.gaps[g].get("escalated")
+                           settled_by=rec.gaps[g].get("answered_by")        # the owner's, whoever writes it in
+                           or (order.get("from") or "-") if rec.gaps[g].get("escalated") or order.get("owners")
                            else config.vault_stem)) for g in result["gaps"]]
     board._save_many(config.vault_dir, rec, items, "kit", now, "gap close",
                      {"gaps": result["gaps"], "by": rel})
@@ -807,32 +824,3 @@ def spec_body(argv, ctx):
         print("%s: %s" % (key, ", ".join(got[key]) or "none"))
     for w in got["warnings"]:
         print("warn: " + w)
-
-
-# ---------------------------------------------------------------- writing one (the design tool `propose`)
-
-def render(subject, sections, intro=""):
-    """A change order's text, below its letter's header, from [{page, block, new, heading, added: [item text],
-    changed: [{old, new}], removed: [item text], prose: [{old, new}]}]; parse() reads it back."""
-    out = ["# Change order", ""]
-    if intro.strip():
-        out += [intro.strip(), ""]
-    for s in sections:
-        out += ["## %s#^%s%s" % (s.get("page", ""), s.get("block", ""), " (new)" if s.get("new") else ""), ""]
-        if s.get("new"):
-            out += ["### Heading", "", s.get("heading") or "", ""]
-        if s.get("added"):
-            out += ["### Added", ""] + [str(i).rstrip() for i in s["added"]] + [""]
-        if s.get("changed"):
-            out += ["### Changed", ""]
-            for c in s["changed"]:
-                out += ["Old:", "", str(c.get("old", "")).rstrip(), "", "New:", "", str(c.get("new", "")).rstrip(), ""]
-        if s.get("removed"):
-            out += ["### Removed", ""] + [str(i).rstrip() for i in s["removed"]] + [""]
-        if s.get("prose"):
-            out += ["### Prose", ""]
-            for p in s["prose"]:
-                if p.get("old"):
-                    out += ["Old:", "", str(p["old"]).rstrip(), ""]
-                out += ["New:", "", str(p.get("new") or "").rstrip(), ""]
-    return "\n".join(out).rstrip() + "\n"

@@ -50,10 +50,13 @@ kinds and old names are the `[agents.*]` tables (the millwright is left out); th
 `GET /`, `/static/...`, `/api/snapshot`, `/api/mail/{id}` (full text of one letter), `/api/data-stack` (the document, or 503 with the source error),
 `/api/history?from=ISO&to=ISO&bin=N` (below), `/api/health[?from=YYYY-MM-DD&to=YYYY-MM-DD]` (mail health, below), `/events` (SSE; `: ping` every 15 s). `POST /api/mail/{id}/handled` (v15.2) answers 403 when `monitor.handled` is off (it is on by default;
 `--enable-handled` turns it on whatever the setting); on, `{"handled": true}` moves the owner's letter, and its package
-folder if it has one, to his `handled/`, as the MCP server's `handled()` does, and answers the updated message: 404 for
+folder if it has one, to his `handled/`, and answers the updated message: 404 for
 an id that is no letter at his mailbox's root (a link, a dotfile, anything that escapes it), 409 `already handled` when
 `handled/` holds it, 400 for `{"handled": false}` (a handled letter stays handled) or a bad body; a cross-origin
-`Origin` gets 403. Everything else is 404/405. No CORS headers.
+`Origin` gets 403. `GET /api/answers` (v2.0.0) lists what waits for the owner's answer: a question put to him, a gap raised to
+him, an open question note, each with its choices, default and what it holds. `POST /api/answers` `{"kind": "question" |
+"gap" | "vault", "id": "...", "answer": "..."}` writes one as `factory board answer` does, under the same switch and checks as a
+mail reply; 409, with what stands, when it is settled already. Everything else is 404/405. No CORS headers.
 A slow SSE client whose queue overflows is disconnected, so the page re-syncs from the snapshot.
 
 ## Sign-in

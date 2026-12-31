@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BIN = os.path.dirname(HERE)
@@ -426,6 +427,36 @@ class OncePass(Watch):
         self.assertEqual((code, ran), (0, [("fresh", True)]))
         self.assertIn("mail and open passes: no dry run, not run", out)
 
+
+    def test_a_halt_that_comes_while_a_desk_starts_stops_the_passes_after_it(self):
+        import fleetwatch
+        import halt
+
+        class Over(BaseException):
+            pass
+        clock = [1000.0]
+        for args in ((), ("--once",)):
+            for comes in (False, True):
+                state, seen = [None], []
+
+                def desk(config, now):
+                    clock[0] += 90
+                    state[0] = {"at": now} if comes else None
+                    return []
+                fakes = {"monitor_pass": lambda c, now: [], "repair_pass": lambda c, now, **k: [], "tracker_pass": lambda c, now: [], "desk_pass": desk,
+                         "turn": lambda c, now: seen.append(("turn", now)) or [], "check_pass": lambda c, now: seen.append(("check", now)) or ([], False),
+                         "take_config": lambda now: fleetwatch.lib().config(), "status_written": lambda *a: None, "beat": lambda *a: None,
+                         "mark_loop_started": lambda *a: None, "the_one_watcher": lambda say: (fleetwatch.lib().config(), True)}
+                with self.subTest(args=args, comes=comes), mock.patch.multiple(fleetwatch, **fakes), \
+                        mock.patch.object(halt, "read", lambda c: state[0]), \
+                        mock.patch.object(fleetwatch.time, "time", lambda: clock[0]), mock.patch.object(fleetwatch.time, "sleep", side_effect=Over()):
+                    began = clock[0]
+                    try:
+                        self.once(*args)
+                    except Over:
+                        pass
+                    self.assertEqual([n for n, _ in seen], ["turn"] if comes else ["check", "turn"])
+                    self.assertEqual({t for _, t in seen}, {began + 90}, "the time after the start, not before it")
 
     def test_the_gate_shut_runs_no_pass(self):
         self.gate_shut = True

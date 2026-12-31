@@ -277,3 +277,100 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the list lies still is counted from the millwright's last start, whoever started it.
 - 2026-12-30 part 6, K2, review 43: 2 findings, both fixed, each test failing first. The owner hears of a list that lies still also where the millwright's session
   takes no line, and whether the MCP server's Python has its package is asked away from the folder the owner is in.
+- 2026-12-31 part 6, K1: `v2-dev` taken in with parts 1 (whole), 2 (spaces, versions) and 5's K1 (the tracker). The watcher's tracker pass stands in the turn a restart waits for.
+  `bin/versions.py` and `bin/trackermcp.py` are on the list no repair may touch, in the place of the promote command, which is gone. A report to kit development now meets
+  the real scan of what leaves the factory: as code, where a slice is no address and arguments no rows of data; and the tracker reads it as the report's own reading does, so that
+  the kit's own public lines in a diff do not hold it back.
+- 2026-12-31 part 6, K1: the merge's first review, 6 findings where the parts meet, all fixed, each with its test: `bin/spacecode.py` is on the list no repair may touch; a
+  repair's tests are not the owner to the tracker's commands; a report's own reading alone judges addresses and paths, so 127.0.0.1 in a repair's line passes; a space's name
+  leaves in no report; an agent whose room has no environment is started once it is built, its session left open until then; the worker is not told of the session tmux's server began in.
+- 2026-12-31 part 6, K1: the merge's second review, 6 findings, all fixed, each with its test: paths into another's home folder and the project's own libraries leave in no
+  report; a repair names none of the modules parts 2 and 5 brought that no repair may touch; an agent with an order under way starts on the environment it began on; one whose
+  environment is still being built as the whole factory starts comes up by the kit's own request after it; a start that had nothing to start on costs no try.
+- 2026-12-31 part 6, K1: the merge's third review, 5 findings, all fixed, each with its test. A restart that has nothing to start on waits, whether the build goes on or failed: the
+  build is tried again by itself, the owner is told once, no try is counted. A board that cannot be read keeps no agent down. A report's rows of data are looked for outside hunks of code.
+- 2026-12-31 part 6, K1: the merge's fourth review, 5 findings, all fixed, each with its test: after a whole restart every agent with no environment is waited for, whether its build
+  goes on or failed, and one that then does not start is told to the owner; a report names no path after `file://` or a colon, no user with a hyphen, and no library
+  asked for from a space, built or not; only a file of data (`kitreport.DATA`) is read for rows.
+- 2026-12-31 part 6, K1: the merge's fifth review, 5 findings, all fixed, each with its test: a damaged record of the versions keeps nobody else down; where the packages come from
+  (pip's index, a proxy, certificates) outlives the machine's start, in a file for the owner alone (`repair/watcher.env`); a report shows no path after a `>`, no path on a Windows
+  drive and no row of somebody's data in a test's long string; no repair touches what the scan reads a secret with.
+- 2026-12-31 part 6, K1: the merge's sixth review, 6 findings. `watcher.env` of the fifth is out again: a password in one more place was four of the six, and pip's own settings file does
+  it (a limit in OPEN Q45). An agent whose record of versions cannot be read waits, its session open. The rest are limits of a scan that reads text: the second reader is now told
+  to look for what the public may not see.
+- 2026-12-31 part 6, K1: the merge's seventh review, 4 findings, all fixed, each with its test: a restart of the whole factory ends nothing while an agent at work could not be started
+  again; the owner is told when a record is theirs to put right; a damaged board or record of versions holds no report back, and the status says why one waits; a
+  data file is known by its name though a diff puts the time after it.
+- 2026-12-31 part 6, K1: the merge's eighth review, 5 findings, all fixed, each with its test: whether each agent at work could be started again is asked before anybody waits, and
+  again of all that are up before the first is ended; with a board that cannot be read an agent starts on what it ran on; a library's name with a dot is the same name; a report
+  whose answer was lost says so.
+- 2026-12-31 part 6, K1: the merge's ninth review, 3 findings, all fixed, each with its test: neither a `board.py` nor a `fleetfresh.py` that does not load keeps anybody down, and a
+  restart that waits for an environment is looked at every 5 minutes, not at each turn.
+- 2026-12-31 part 6, K1: the merge's tenth review, 2 findings, both fixed with a test: where `bin/versions.py` or `bin/spaces.py` does not load, a report waits to be judged and the
+  millwright's commands go on.
+- 2026-12-31 part 6, K1: the merge's eleventh review, 3 findings, all fixed, each with its test: a restart of the whole factory waits for an environment as an agent's does and the
+  owner is told, a build that is not done after 12 looks (an hour) is told to the owner, and lines of a stylesheet are no rows of data.
+- 2026-12-31 part 6, K1: the merge's twelfth review, 1 finding, fixed with its test: a restart that waits for an environment is not dropped because somebody types at one of its looks.
+- 2026-12-31 part 6, K1: the merge's thirteenth review, 4 findings, all fixed, each with its test: a silent monitor drops no restart that waits, only a record that cannot be read is
+  blamed on the record, an environment that factory.toml names is looked for before a session is ended, and no repair touches `bin/spaces.py`.
+- 2026-12-31 part 6, K1: the merge's fourteenth review, 4 findings, all fixed, each with its test: conda alone says whether an environment that factory.toml names is there, the
+  owner hears of each agent and reason once, a repair neither uses `config.tracker` or `config.versions` nor sets a name of `bin/spaces.py`, and the whole factory can be started
+  again while `bin/fleetfresh.py` does not load.
+- 2026-12-31 part 6, K1: the merge's fifteenth review, 3 findings, all fixed, each with its test: a report is refused for a Windows path or a share as code writes them and for the
+  project's own environments and prefixes, and a restart of the whole factory whose agent lacks an environment once the turns have ended waits, as at the first look.
+- 2026-12-31 part 6, K1: the merge's sixteenth review, 5 findings, all fixed, each with its test: a prefix is looked for as its word alone, a time's pattern is no Windows path, a
+  report is refused for an agent's old names, and neither a `theloop.py` nor a `fleetfresh.py` that does not load keeps the factory or the monitor from being started again.
+- 2026-12-31 part 6, K1: the merge's seventeenth review, 3 findings, all fixed, each with its test: a report is read once more with its strings' escapes taken as spaces, it is
+  refused for the agents and repositories that only the board or a frozen mailbox still names, and a host is harmless whole or not at all.
+- 2026-12-31 part 6, K1: the merge's eighteenth review, 4 findings, all fixed, each with its test: an inspector with a phase check comes up again though `bin/theloop.py` does not
+  load, a diff whose headers hold a time is judged as any other, and a report is refused for a retired agent's mailbox and for a space that only the versions still name.
+- 2026-12-31 part 6, K1: the merge's nineteenth review, 3 findings, all fixed, each with its test: a report is refused for the host of the owner's tracker and for every folder on
+  the way to a repository, and an owner's `factory down` typed while a restart of the whole factory is looked at ends it.
+- 2026-12-31 part 6, K1: the merge's twentieth review, 5 findings, all fixed, each with its test: a report is held against every key and text of `factory.toml`, not a list of some,
+  and against each folder outside the project's own too; a server's address is matched as written, a script's line ends are no share, and conda's own failure is told as that.
+- 2026-12-31 part 6, K1: the merge's twenty-first review, 3 findings, all fixed, each with its test: a report is refused for a server's name of one word, for each word of a name
+  whatever sign stands beside it, and for a repository that only a signed version still names.
+- 2026-12-31 part 6, K1: the merge's twenty-second review, 1 finding, fixed with its test: a server's name of one word is looked for as a word, not inside another.
+- 2026-12-31 part 6, K1: the merge's twenty-third review, 3 findings, all fixed, each with its test: with the monitor switched off no restart waits for its word, every name of the
+  project's is looked for inside a longer word too, and why a whole restart waits is on record with its end or not at all.
+- 2026-12-31 part 6, K1: the merge's twenty-fourth review, 1 finding: `mcp.name` and the senders were looked for already, as every text of the settings is; each word of the
+  monitor's title and a sender's name before its `*` are now too, with their test.
+- 2026-12-31 part 6, K1: the merge's twenty-fifth review, 4 findings, all fixed, each with its test: each word of a text in the settings is looked for, and the tasks where the board
+  keeps them; no session is ended while conda does not answer; a whole restart that waited for an environment is not dropped because somebody types once the turns have ended.
+- 2026-12-31 part 6, K1: the merge's twenty-sixth review, 2 findings, both fixed, each with its test: an agent the owner stops while it is started again is no failure and no letter,
+  and the variables that a path of `factory.toml` begins with are kept for the start after the machine's.
+- 2026-12-31 part 6, K1: the merge's twenty-seventh review, 3 findings, all fixed, each with its test: an owner's down met at any step of a restart ends it with no letter, and the
+  timer has the kept variables before it reads the settings, one that is a path by itself (`$VAULT`) too.
+- 2026-12-31 part 6, K1: the merge's twenty-eighth review, 3 findings, all fixed, each with its test: a restart of the whole factory that waited is done once the machine's start
+  brought it all back, every table of paths has its variables kept, and a monitor that fails to start is told as that whatever the owner stops meanwhile.
+- 2026-12-31 part 6, K1: the merge's twenty-ninth review, 4 findings, all fixed, each with its test: the timer has its variables before it asks who calls it, a request that waited
+  ends as the machine's start did, an agent the owner stops in a whole restart is no failure whatever its start says, and the monitor's socket is a path too.
+- 2026-12-31 part 6, K1: `v2-dev` taken in with part 5 (pull requests 83 and 86). No desk is started while the kit starts the whole factory again; the desk, the owner's
+  answers and the rulings (bin/desk.py, bin/owneranswers.py, bin/rulings.py) are off limits to a repair; a repair in factory_mcp/ starts the MCP server alone again, as the
+  monitor reads nothing there now; a notice's uncut text is read beside a report's own, stricter reading. The full run on the commit before (277312ef): 11,738 run, 1 error
+  (a start of an agent the settings do not name), 5 skipped; the error is mended.
+- 2026-12-31 part 6, K1: the first review of that merge, 2 findings, both fixed, each with its test: while the whole factory is started again a desk that has said it is idle is
+  still ended (none is started), so the wait for the turns under way ends; and the functions that write down the owner's answers (the board's, a gap's, a change order's, the
+  dashboard's) and the letters' writer are off limits to a repair.
+- 2026-12-31 part 6, K1: the second review of that merge, 5 findings, all fixed, each with its test: no repair changes code that acts in the owner's name (that says "owner",
+  writes a letter by itself, or is what the owner's browser sends), and a page's script is judged by the whole function a change is in; a restart of the whole factory knows the
+  desk's turn is over by its quiet pane.
+- 2026-12-31 part 6, K1: the third review of that merge, 3 findings, all fixed by one simpler rule in place of the second review's reading of a script by its functions: the
+  dashboard's files that take or send the owner's own word, and bin/presence.py, are off limits to a repair whole.
+- 2026-12-31 part 6, K1: the fourth review of that merge, 3 findings, all fixed: the dashboard's pages are off limits to a repair whole, the drawing ones too, as every script of
+  a page can send what the owner's browser may send; and so is code that says a change order is the owner's.
+- 2026-12-31 part 6, K1: the fifth review of that merge, 2 findings, both fixed, each with its test: no other file is made to call a module that acts for the owner (one list, held
+  to `NEVER` by its test); an agent the kit starts for one job is never kept up, the floor pass on or off.
+- 2026-12-31 part 6, K1: the sixth review of that merge, 4 findings, all fixed, each with its test: code that files a letter by the kit's own filer, calls what signs a device in or
+  files the owner's letters, and what starts the monitor (monitor/tools/) are off limits to a repair; with the floor pass off a trade that does not stand is kept up as before.
+- 2026-12-31 part 6, K1: the seventh review of that merge, 1 finding, fixed with its test: what a bare `factory up` starts is what a restart brings back, by one rule for both; with
+  the floor pass off that is every agent but the desk, which `factory up` no longer starts with nothing to do.
+- 2026-12-31 part 6, K1: the eighth review of that merge, 2 findings, both fixed, each with its test: bin/monitorwatch.py, which starts the monitor, is off limits to a repair; and
+  an ordinary function is no longer refused for a word it shares with the list (the monitor's history, a file named in a comment).
+- 2026-12-31 part 6, K1: the ninth review of that merge, 1 small finding, fixed with its test: what writes down the owner's approval of a phase's lists, and their signature of a
+  phase, is off limits to a repair.
+- 2026-12-31 part 6, K1: the full run on that merge failed one test: the desk's quiet pane (`restarts.with_desk`) is a clock the list of clocks a halt does not stretch had no word of. It
+  is listed, with why: it tells whether a turn is over now, and waits for nothing. No code changed.
+- 2026-12-31 part 6, K2: K1 as it now stands taken in, with parts 1 (whole), 2 (spaces, versions) and 5; sixteen files conflicted. A room's environment is made by `factory-up envs
+  --create` alone, which builds a half made one again, and read back by `versions.py built`; one the owner names needs a Python in it, no longer a mark. `together`, `reach` and `reachcheck`
+  are among the modules no repair may call. A first install's restore point is made under the versions' lock. The example plan names `[tracker]` again. Fence suite 4,143.

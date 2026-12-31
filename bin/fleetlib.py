@@ -1,4 +1,4 @@
-"""Shared helpers for the owner's fleet-* commands (apply, repo-new, env-promote). Standard library only.
+"""Shared helpers for the owner's fleet-* commands (apply, repo-new). Standard library only.
 
 Every value that differs between factories comes from the factory's factory.toml, read through the kit's
 hooks/factory_config.py ($FACTORY_TOML, else factory.toml beside the kit): the root, the registry, the run
@@ -237,6 +237,28 @@ def _is_claude(comm, argv):
     return "claude" in names or any("@anthropic-ai/claude-code" in a for a in argv[:2])
 
 
+def _of_a_space(argv):
+    """Raises AncestryUnknown for the process the kit runs a space's own code under (v2.0.0, part 2, K2: spacecode.py)."""
+    if "spacecode.py" in {os.path.basename(a) for a in argv[:2]}:
+        raise AncestryUnknown("a space's own code, run by the kit, is among them")
+
+
+def under_a_space():
+    """Whether a space's own code, run by the kit, asks: it says CLAUDECODE, and could stand in any agent's folder."""
+    pid, seen, read = os.getpid(), set(), lambda p: _proc_entry(p, "/proc") or _ps_entry(p, "ps")
+    while pid > 0 and pid not in seen and len(seen) < 256:
+        seen.add(pid)
+        entry = read(pid)
+        if entry is None:
+            return False
+        try:
+            _of_a_space(entry[2])
+        except AncestryUnknown:
+            return True
+        pid = entry[0]
+    return False
+
+
 def _proc_entry(pid, proc):
     """-> (ppid, comm, argv, uid) from /proc, or None when the process cannot be read."""
     try:
@@ -287,6 +309,7 @@ def claude_ancestor(pid=None, proc="/proc", uid=None, ps="ps"):
         if entry is None:
             return None
         ppid, comm, argv, owner = entry
+        _of_a_space(argv)
         if _is_claude(comm, argv):
             return "%s, process %d" % (" ".join(argv[:2]) or comm, current)
         current = ppid
@@ -313,6 +336,7 @@ def claude_session(pid=None, proc="/proc", ps="ps", lsof="lsof"):
         if entry is None:
             return None
         ppid, comm, argv, _ = entry
+        _of_a_space(argv)
         if _is_claude(comm, argv):
             return current, _folder(current, proc, lsof)
         current = ppid
@@ -387,6 +411,9 @@ def run_script(script, argv, body, agents_run_it=False, log_args=None):
     """
     ctx = Context()
     logged = log_args(argv) if log_args else argv     # the second review of #43: free text summarised, never kept
+    if "CLAUDECODE" in os.environ and agents_run_it and under_a_space():
+        print("%s: refused: a space's own code, run by the kit, asks: it is nobody in the factory" % script, file=sys.stderr)
+        return EXIT_REFUSED
     if "CLAUDECODE" in os.environ and isinstance(agents_run_it, (tuple, list)):
         # the review of #42: the command says who may run it, not the fence alone: an agent of one of these types,
         # in its own folder; a session in no agent's folder, or of another type, is refused (fails closed)

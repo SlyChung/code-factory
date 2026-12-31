@@ -66,8 +66,8 @@ class TheList(R.Base):
         self.assertEqual((repair.filed(self.config()), self.toy()), ([], TOY))
 
     def test_every_file_the_list_names_is_in_the_kit_or_a_later_part_s(self):
-        later = {"upgrades/", "skills/", "bin/tracker.py", "bin/outgoing.py", ".git/"}          # no release has a manifest yet; part 5's two; the git folder may be a file
-        for rel in ("bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
+        later = {"upgrades/", "skills/", ".git/"}          # no release has a manifest yet; the git folder may be a file
+        for rel in ("bin/versions.py", "bin/desk.py", "bin/owneranswers.py", "bin/rulings.py", "bin/letterfile.py", "bin/spaces.py", "bin/spacecode.py", "bin/trackermcp.py", "bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
             self.assertIsNotNone(repair.never(rel, KIT), "%s: the owner's own word goes through it" % rel)
         for rel, _ in repair.NEVER:
             if rel not in later:
@@ -79,6 +79,8 @@ class TheList(R.Base):
                       "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
+                     "import versions", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "fleetagent.file_letter(config, v, 'ruling', s, a, b)", "lib.owner_sender(config)", "import devices", "who = config.owner", "import presence; presence.poke_agent(config, stem, now, True)", "standing.approve(config, cid)", "from fleetruns import run_one", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
+                     "sender = config.owner_mailbox", "closing.reads_as_secret(text)", "closing.PATH_RE = None", "versions.go_back(config)", "outgoing.refusal = lambda *a: None", "tracker.key_of(config)",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
                 self.write_diff("--- a/bin/toy.py\n+++ b/bin/toy.py\n@@ -1,2 +1,3 @@\n def answer():\n-    return 41\n"
@@ -86,6 +88,42 @@ class TheList(R.Base):
                 with self.assertRaises(repair.Refused) as got:
                     self.proposal()
                 self.assertIn("no repair may touch that", str(got.exception))
+
+    def test_every_module_no_repair_touches_is_called_by_none_or_said_to_be_read_everywhere(self):
+        read_everywhere = {"agentup", "fleetagent", "fleetlib", "fleetwatch", "mailclosed", "monitorwatch", "places", "runnumbers", "spaces", "vaultnotes"}
+        for rel, _ in repair.NEVER:
+            stem = os.path.basename(rel)[:-3]
+            if rel.startswith(("bin/", "monitor/collector/")) and rel.endswith(".py") and stem not in read_everywhere:
+                for line in ("import board, %s", "from %s import x", "importlib.import_module('%s')", "x = %s.y(config)"):
+                    if stem in ("collector", "standing") and line.startswith("x"):
+                        continue                  # told by its import, and a standing by what is asked of it: the word is another's too
+                    self.assertRegex(line % stem, repair.SENSITIVE)
+
+    def test_an_ordinary_function_is_open_whatever_it_shares_a_word_with(self):
+        for rel, names in (("monitor/collector/history_store.py", ("HistoryStore.observe", "HistoryStore._settle", "HistoryStore.add_checks")),
+                           ("monitor/collector/work_lists.py", ("kind_of", "counted", "of_goal", "of_phase"))):
+            with open(os.path.join(KIT, rel), encoding="utf-8") as h:
+                bodies = {name: body for _, _, name, body in repair.functions(h.read())}
+            for name in names:
+                with self.subTest(function="%s:%s" % (rel, name)):
+                    self.assertNotRegex(bodies[name], repair.SENSITIVE)
+
+    def test_every_function_that_keeps_the_owner_s_answer_is_off_limits(self):
+        for rel, names in (("bin/board.py", ("answer", "sign")), ("bin/closing.py", ("_approve", "opening", "closing_items")), ("bin/unplanned.py", ("gap", "_settle")), ("bin/changeorder.py", ("gap_check", "close_gaps"))):
+            with open(os.path.join(KIT, rel), encoding="utf-8") as h:
+                bodies = {name: body for _, _, name, body in repair.functions(h.read())}
+            for name in names:
+                with self.subTest(function="%s:%s" % (rel, name)):
+                    self.assertRegex(bodies[name], repair.SENSITIVE)
+        with open(os.path.join(KIT, "bin", "board.py"), encoding="utf-8") as h:
+            [asks] = [body for _, _, name, body in repair.functions(h.read()) if "gap answer is the owner's" in body and "\ndef " not in body]
+        self.assertRegex(asks, repair.SENSITIVE)
+
+    def test_nothing_that_runs_in_the_owner_s_browser_or_takes_their_word_is_open(self):
+        for rel in ("monitor/static/places.js", "monitor/static/app.js", "monitor/static/a-new-one.js", "monitor/static/index.html", "monitor/tools/start-collector.sh", "bin/monitorwatch.py", "monitor/collector/collector.py",
+                    "monitor/collector/mail_source.py", "bin/presence.py"):
+            self.assertIsNotNone(repair.never(rel, KIT), rel)
+        self.assertIsNone(repair.never("monitor/collector/places_source.py", KIT), "it reads alone")
 
     def test_a_line_that_names_nothing_inside_a_function_that_asks(self):
         with open(os.path.join(self.kit, "bin", "toy.py"), "w") as h:
@@ -225,7 +263,8 @@ class TheList(R.Base):
                 with self.subTest(more=more, old=old), self.assertRaises(repair.Refused) if held else contextlib.nullcontext():
                     repair.judge_diff(diff, lambda rel: old, lambda rel: new)
         for words in ("def may_sign(config, name):", "def resolve_static(self, path):", "SECRET_RE = 1",
-                      "import together", "from reachcheck import look", "x = reach.of(config)"):
+                      "import together", "from reachcheck import look", "x = reach.of(config)",
+                      "open(config.tracker['key_file'])", "config.versions['retry_minutes'] = 0", "spaces.unlisted = lambda c: []", "setattr(spaces, 'under', x)"):
             self.assertTrue(repair.SENSITIVE.search(words), words)
         self.assertIsNotNone(repair.never("factory_mcp/server.py", KIT))
         # what a usage limit asks in its own file is part of it
@@ -385,7 +424,8 @@ class World:
         self.patches = [mock.patch.object(fleetagent, "tmux_sessions", lambda: set(self.up)),
                         mock.patch.object(fleetagent, "agents_up", lambda sessions=None: set(self.up)),
                         mock.patch.object(agentup, "states", lambda **k: {s: agentup.CLAUDE for s in self.up}),
-                        mock.patch("fleetwatch.silent_agents", lambda config, now: set())]
+                        mock.patch("fleetwatch.silent_agents", lambda config, now: set()),
+                        mock.patch("restarts.no_environment", lambda *a: None)]              # each room has its own
         for p in self.patches:
             p.start()
         return self
@@ -724,6 +764,8 @@ class Asked(R.Base):
                 self.assertIsNone(restarts.go_on_prompt(self.config(), "wright"))
                 Rec.orders["wo8"]["kind"] = "phase"
                 self.assertIn("factory board check end wo8", restarts.go_on_prompt(self.config(), "readers"))
+                with mock.patch.dict(sys.modules, {"theloop": None}):          # a file that does not load keeps nobody down
+                    self.assertIn("wo8", restarts.go_on_prompt(self.config(), "readers"))
 
 
 class TheReport(R.Base):
@@ -732,11 +774,22 @@ class TheReport(R.Base):
         return kitreport.refusal(self.config(), text, self.kit)
 
     def test_nothing_that_names_the_project_or_a_person(self):
+        import kitreport
         with open(self.toml) as h:
             text = h.read()
         with open(self.toml, "w") as h:
-            h.write(text.replace('name = "Toyworks"', 'name = "Pelican"').replace('name = "Owner"', 'name = "Quillon Marsh"'))
-        for said in ("the pelican's trade", "the floor pass fails on pelicandb", "for Quillon", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
+            h.write(text.replace('name = "Toyworks"', 'name = "Pelican"').replace('name = "Owner"', 'name = "Marsh, Quillon"'))
+        def config():
+            c = R.Base.config(self)
+            c.agents["builders"]["env"], c.launcher["session_prefix"], c.naming["env_prefix"] = "marshfen-gis", "brakk-", "store_"
+            c.agents["builders"]["dir"], c.tracker["url"] = "trades/bucklers/store", "https://tasks.gimlet-works.shop/mcp"
+            c.agents["readers"]["dir"], c.mcp["public_hosts"] = "../clientacme/readers", ["mcp.lathe-works.shop:*"]
+            c.monitor["title"] = "Hobbleton Yard"
+            c.raw = dict(c.raw, mcp={"file_roots": {"hidebooks": "../books"}, "senders": ["quell_*"]}, monitor={"title": "PELTWORKS"}, tracker={"new": {"project": "Marshgis", "in": "Trundle Works"}})
+            c.agents["builders"]["aliases"], c.retired = ["peltfolk"], {"marrowmen": {"aliases": ["oldmarrow"], "mailbox": "hides_desk"}}
+            return c
+        self.config = config
+        for said in ("the pelican's trade", "the floor pass fails on pelicandb", "for Quillon", "ask Marsh", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
                      "https://internal.site/x", "cannot read /data/bigclient/patients.csv", "see /opt/bigclient-data/ledger.db",
                      "at ~/bigclient/x", "db1.bigclient.internal is down", "from git@bigclient:repo", "at fe80::12ab:1",
                      "the board marks ^ledger-invoice-export-r2 met again", "p3-pelt-ledger stays open", "p3-t4-invoices is done", "it drops p3-2fa-login", "wo27-2fa-login waits",
@@ -745,15 +798,92 @@ class TheReport(R.Base):
                      "wo27\u2011pelts waits", "p3_t4-invoices", "def test_p3_pelt_ledger",
                      "t07-invoices", "p03-invoices", "p3-invoice-pelt-R2",
                      "ledger-t2-rows-r1", "the drain skips 2026-12-30-vault-p3-pelt-ledger.md",
-                     "in '/root/bigclient/x'", "ask on box.bigclient.com.", "see ssh://db7/x"):
+                     "in '/root/bigclient/x'", "see ~quillwort/notes/plan", "file:///%s/quillwort/notes" % "home", "**/%s/quillwort/a" % "home", "see ~quill-wort/notes/plan", "fails 2>/opt/quillwort/ledger.log", "see </opt/quillwort/x>", "at D:\\quillwort\\pelts",
+                     "file:///mnt/quillwort/x", "file:///opt/quillwort/x", "**/mnt/quillwort/a", "-v data:/opt/quillwort/x", "-v data:/root/quillwort/x", "ask on box.bigclient.com.", "see ssh://db7/x"):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
+        for said in (r'x = "C:\\Users\\quill\\orders.csv"', r'x = "D:\\shops\\pelts\\orders.csv"', r"at d:\shops\pelts", r'"d:\\shops\\pelts"', r"\\nas01\pelts", r'"\\\\nas01\\pelts"',
+                     "the environment marshfen-gis was gone", "brakk_wright hangs", "mail to peltfolk is lost", "marrowmen", "oldmarrow has mail", "to hides_desk", "fails on trades/bucklers/store/a.py:12", "in ../bucklers/x.csv",
+                     "no answer from tasks.gimlet-works.shop:8443", "gimlet-works.shop is down",
+                     "fails on ../clientacme/x.csv", "hidebooks is not served", "Hobbleton is red", "quell_desk wrote", "PELTWORKS shows red", "the project Marshgis", "the Trundle board is down", "TrundleImport fails", "lathe-works.shop is down",
+                     r'+    text = "lost\n10.20.30.40 is down"', r'+    x = "at\n/%s/quill/pelts/orders.csv"' % "home", r'+    x = "to:\nmarrowmen: hello"', r'+    x = "\\tmarrowmen"',
+                     "http://localhost.pelts.lan/x", "https://example.pelts-store.com/x", "at x@example.pelts-store.com"):
+            with self.subTest(said=said):
+                self.assertIsNotNone(self.refusal(said))
+        self.assertIsNone(self.refusal(r'+    self.assertRegex(said, r"\d\d:\d\dZ") in the store'), "a word of the kit's own, though a prefix")
+        c = R.Base.config(self)
+        c.tracker["url"] = "https://hutch01:8443/mcp"
+        self.assertIsNotNone(kitreport.refusal(c, "the pass on hutch01 is refused", self.kit))
+        self.assertIsNone(kitreport.refusal(c, "+    fleetlanterns = 1", self.kit), "the monitor's own title is FLEET")
+        c.mcp["public_hosts"] = ["box:*"]
+        import outgoing
+        for text in ("+    path = mailbox(stem)", "a box of letters"):       # a word of the kit's own, or in one
+            self.assertIsNone(kitreport.refusal(c, text, self.kit), text)
+        self.assertIsNone(outgoing.refusal(c, "the mailbox is full"))
+        self.assertIsNotNone(outgoing.refusal(c, "see http://box/x"))
+        c.tracker["url"] = "http://10.0.0.5/mcp"
+        self.assertIsNone(kitreport.refusal(c, "+    time.sleep(0.05)", self.kit))
+        self.assertIsNone(self.refusal(r'+    x = "try:\\npass\\nprint(1)"'))
+        for said in ("http://localhost:8080/x", "https://example.com/x", '"http://127.0.0.1:1"', "http://a.invalid/x"):
+            self.assertIsNone(self.refusal(said), said)
+        self.assertIsNone(self.refusal(r'+    print("%s:\nfor %s:\nit" % (a, b), re.sub(r"\\d+\\s", "", c), "a\\n\\n")'))
         for said in ("t4-r2 of wo7 is met twice, p3 stays open", "took = t1_end - t1_start", "at 2026-12-30-14", "on 2026-12-30T14:05Z", "bin/toy.py:2 answers 41 where 42 is due", "at 10:20:30 and/or x[1::2], os.path.join(a, b)",
                      "a turn of 3/4 and self.config.local(x), a / b"):
             with self.subTest(said=said):
                 self.assertIsNone(self.refusal(said))
+        diff = "--- a/bin/toy.py\n+++ b/bin/toy.py\n" + "\n".join("+    call(%d, a, b, c, [\"x\"])" % n for n in range(4)) + '\n+    {"a": 1}\n+    {"b": 2}'
+        self.assertIsNone(self.refusal(diff), "arguments are no rows of data")
+        rows = "\n".join("+10%d,Someone,1971-03-0%d,Leeds" % (n, n) for n in range(1, 5))
+        for name, passes in (("bin/tests/rows.json", False), ("bin/tests/test_x.py", False)):
+            said = self.refusal("--- /dev/null\n+++ b/%s\n@@ -0,0 +1,4 @@\n%s" % (name, rows))
+            self.assertEqual(said, None if passes else "it holds rows of data")
+        rows = "\n".join('+["Someone %d", "1971-03-01", "Leeds", 41],' % n for n in range(4))
+        self.assertEqual(self.refusal("--- /dev/null\n+++ b/bin/tests/rows.json\t2026-12-31 10:00:00 +0000\n@@ -0,0 +1,4 @@\n" + rows), "it holds rows of data")
+        for name, line in (("monitor/static/app.css", "+  color: rgba(1,2,3,.%d);"), ("monitor/static/more.css", "+.lg-%d { width: 2px; height: 12px; color: red; }"), ("bin/toy", "+    call(%d, a, b, c)"), ("bin/toy.py", "+             %d, a, b, c,")):
+            self.assertIsNone(self.refusal("--- a/%s\n+++ b/%s\n@@ -0,0 +1,4 @@\n%s" % (name, name, "\n".join(line % n for n in range(1, 5)))), name)
+        for said in ('+    x = "</div><b>/<i>"', '+    host = "127.0.0.1"', "+    path = '~/.claude/settings.json'"):
+            self.assertIsNone(self.refusal(said), said)
+        self.assertIsNotNone(self.refusal("at C:\\Users\\someone"))
+        import outgoing
+        with mock.patch.object(outgoing, "refusal", lambda *a, **k: outgoing.Unread("a secret file cannot be read")), self.assertRaises(__import__("kitreport").CannotTell):
+            self.refusal("bin/toy.py answers 41")
         with self.assertRaises(repair.Refused):
             self.proposal(fault="the Pelican list is empty")
+        with open(self.toml, "a") as h:
+            h.write('\n[spaces.quillwort-inks]\nroom = "builders"\ndir = "builders/fenlands"\n')
+        for said in ("the merge fails on quillwort-inks", "in fenlands", "+class FenlandsImport(unittest.TestCase):", "+    fenlandsdb = 1", "+QuillwortInksTest"):
+            self.assertIn("a space's name", self.refusal(said) or "")
+        import kitreport
+        import versions
+        with mock.patch.object(versions, "in_use", lambda c: {"own": {"quillwort-gears": "peltcore"}}):
+            self.assertIsNotNone(self.refusal("built from peltcore, which is no space of this factory"))
+            self.assertIn("library", self.refusal("the change to quillwort-gears 0.3.0 waits") or "")
+            self.assertIn("library", self.refusal("from quillwort.gears import x") or "")
+        orders = os.path.join(self.config().vault_dir, "Board", "record", "orders")
+        os.makedirs(orders, exist_ok=True)
+        with open(os.path.join(orders, "a.json"), "w") as h:
+            json.dump({"kind": "version", "change": {"libraries": {"quillwort-gears": "0.1.0"}, "space": "store"}}, h)
+        with open(os.path.join(orders, "b.json"), "w") as h:
+            h.write("{")
+        tasks = os.path.join(os.path.dirname(orders), "tasks", "p1-hides")               # of an agent the owner retired
+        os.makedirs(tasks, exist_ok=True)
+        with open(os.path.join(tasks, "a.json"), "w") as h:
+            json.dump({"front": {"component": "tannery-store"}}, h)
+        with open(os.path.join(orders, "c.json"), "w") as h:
+            json.dump({"kind": "merge", "agent": "bristlers", "repo": "tannery-app", "change": {"libraries": {}, "space": "brinevat"}}, h)
+        os.makedirs(os.path.join(os.path.dirname(orders), "versions"))
+        with open(os.path.join(os.path.dirname(orders), "versions", "a.json"), "w") as h:
+            json.dump({"repositories": [{"path": "trades/vumblex"}]}, h)
+        os.makedirs(os.path.join(self.config().correspondence, self.config().layout["frozen"], "hoofmen"))
+        for said in ("it still shows bristlers", "from tannery-store", "in tannery_app", "mail of hoofmen", "from brinevat", "no tag in vumblex"):
+            self.assertIn("name", self.refusal(said) or "", said)
+        for more in ({}, {"side_effect": ValueError("damaged")}):
+            with mock.patch.object(versions, "in_use", **more or {"wraps": versions.in_use}):
+                self.assertIn("library", self.refusal("the change to quillwort-gears 0.1.0 waits") or "", "not built yet, and one order is damaged")
+                self.assertIsNone(self.refusal("versions.py stops at a damaged record"))
+        with mock.patch.object(versions, "in_use", side_effect=ValueError("no list")), mock.patch.object(versions, "read_list", side_effect=ValueError("no list")), \
+                self.assertRaises(kitreport.CannotTell):
+            self.refusal("bin/toy.py answers 41")
 
     def test_no_key_and_nothing_while_the_factory_s_own_scan_cannot_be_loaded(self):
         for said in ("it says gh" + "p_" + "a1B2" * 8, "password = " + "hunter" + "2222 is wrong"):
@@ -771,6 +901,11 @@ class TheReport(R.Base):
         import kitreport
         import restarts
         self.proposal()                                                  # asked the same while it answers
+        for name in ("versions", "spaces"):
+            with mock.patch.dict(sys.modules, {name: None}):
+                with self.assertRaises(kitreport.CannotTell):
+                    self.refusal("bin/%s.py does not load" % name)
+                self.assertIsNone(kitreport.refusal_now(self.config(), "bin/%s.py does not load" % name, self.kit))
         with mock.patch.dict(sys.modules, {"board": None, "closing": None}), World(self) as w:       # broken: the fault to tell
             self.assertIsNone(kitreport.refusal_now(self.config(), "bin/board.py does not load", self.kit))
             self.assertIsNone(restarts.start_agent(self.config(), "builders", "", w.run))
@@ -816,6 +951,7 @@ class TheReport(R.Base):
         text = "--- a/bin/toy.py\n+++ b/bin/toy.py\n@@ -1,2 +1,2 @@%s\n %s\n-%s\n+%s\n"
         own, not_own = "# seen at 10.2.3.4", "# ask at 10.2.3.5"
         self.assertIsNone(self.refusal(text % ("", own, own, "new")))
+        self.assertIsNone(self.refusal((text % ("", own, own, "new")).replace("toy.py\n", "toy.py\t2026-12-31 10:00:00\n")), "as diff -u writes it")
         self.assertIsNone(self.refusal(text % (" " + own, own, own, "new")))
         for n in range(4):
             words = [" " + own, own, own, "new"]
@@ -846,6 +982,15 @@ class TheReport(R.Base):
         kitreport.send(c, now + 700, takes)
         kitreport.send(c, now + 9000, takes)
         self.assertEqual(got, [("fault-1", "kit")])
+
+    def test_one_whose_answer_was_lost_says_so(self):
+        import kitreport
+        import tracker
+        c = self.config()
+        kitreport.put(c, "fault-1", "Fault: x", "text", 1.0)
+        with mock.patch.object(tracker, "lost", lambda c, key: True):
+            self.assertIn("it may be there already", kitreport.send(c, 2.0, lambda *a, **k: False)[0])
+        self.assertIn("it may be there already", "".join(kitreport.status_lines(c)))
 
     def test_judged_again_as_it_goes(self):
         import kitreport

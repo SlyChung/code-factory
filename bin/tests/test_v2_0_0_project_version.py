@@ -139,6 +139,12 @@ class TheClose(Versions):
         self.no("the folder of the space cases is missing", "owner", "sign", "3", "close")
         self.assertNotIn("0.3.0", self.rec().versions)
 
+    def test_a_repository_that_is_no_space_is_named_to_the_owner(self):
+        del self.spaces["cases"]
+        self.write_config(self._extra)
+        for said in (self.close("3"), self.cmd("owner", "sign", "1.0.0")):
+            self.assertRegex(said, r"not in it: (\S+, )*smiths/cases, which no \[spaces.<name>\] of factory.toml names")
+
     def test_a_repository_whose_work_is_on_another_branch_refuses_the_close(self):
         self.git("cases", "branch", "-m", "main", "stable")
         self.cmd("owner", "add", "phase", "3")

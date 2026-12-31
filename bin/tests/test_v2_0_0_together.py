@@ -125,10 +125,10 @@ class ThePlan(Base):
     def test_an_environment_the_owner_has_already(self):
         plan = self.plan(rooms='[rooms.shop]\n[rooms.dock]\nenv = "mine"\n')
         prefix = os.path.join(self.tmp, "envs", "mine")
-        os.makedirs(prefix)
+        os.makedirs(os.path.join(prefix, "bin"))
         said = lambda: [w for w in together.refusals(plan, sessions=set(), free=lambda port: True, envs={"mine"}) if w.startswith("the environment")]    # noqa: E731
-        self.assertIn("touch %s" % os.path.join(prefix, ".factory-env-complete"), said()[0])
-        open(os.path.join(prefix, ".factory-env-complete"), "w").close()
+        self.assertIn("has no Python in it", said()[0])
+        open(os.path.join(prefix, "bin", "python"), "w").close()
         self.assertEqual(said(), [])
 
     def test_a_room_with_a_name_of_the_factory_s_own(self):
@@ -777,32 +777,27 @@ class TheList(Base):
         self.assertEqual(together.subprocess.run(["git", "-C", store, "log", "--oneline"], capture_output=True).returncode, 0)
         self.assertEqual(os.listdir(os.path.dirname(store)), ["store"])
 
-    def test_a_half_built_environment_is_built_again(self):
-        import fleetagent
+    def environments(self, config, made, built):
+        """step_environments with a stand-in for factory-up (made: {room: what its making ends with}) and for `versions.py built`."""
         import restarts
-        config = self.config(rooms='[rooms.shop]\n[rooms.dock]\nenv = "mine"\n')
         ran = []
-        with mock.patch.object(restarts, "factory_up", lambda c, args, env=None: ran.append(args) or (0, "")), \
-                mock.patch.object(fleetagent, "conda_envs", lambda: {config.env_name(s) for s in config.agents}), \
-                mock.patch.object(together.subprocess, "run", lambda *a, **k: mock.Mock(returncode=0, stdout="")):
-            together.step_environments(config)
-        self.assertEqual(ran, [["envs", "--create", "shop"], ["envs", "--create", "dock"], ["envs", "--repair", "shop"]],
-                         "each has the time of one agent's start, and an environment the owner named is theirs")
+        with mock.patch.object(restarts, "factory_up", lambda c, args, env=None: ran.append(args) or made.get(args[-1], (0, ""))), \
+                mock.patch.object(together.subprocess, "run", lambda args, **k: mock.Mock(returncode=0 if args[-1] in built else 1, stdout="")):
+            try:
+                return ran, together.step_environments(config)
+            except together.Wrong as problem:
+                return ran, str(problem)
+
+    def test_each_room_s_environment_is_made_and_read_back(self):
+        config = self.config(rooms='[rooms.shop]\n[rooms.dock]\nenv = "mine"\n')
+        ran, said = self.environments(config, {}, ("shop", "dock"))
+        self.assertEqual(ran, [["envs", "--create", "shop"], ["envs", "--create", "dock"]], "each has the time of one agent's start")
+        self.assertIn("(shop)", said[0])
+        self.assertIn("environment of shop is not whole", self.environments(config, {}, ("dock",))[1])
 
     def test_what_a_room_s_environment_failed_on_is_said(self):
-        import fleetagent
-        import restarts
-        config = self.config()
-        with mock.patch.object(restarts, "factory_up", lambda c, args, env=None: (0, "") if "--repair" in args or "dock" in args else (124, "did not end")), \
-                mock.patch.object(fleetagent, "conda_envs", lambda: {config.env_name("dock")}), \
-                mock.patch.object(together.subprocess, "run", lambda *a, **k: mock.Mock(returncode=0, stdout="shop x missing\ndock y complete\n")):
-            with self.assertRaisesRegex(together.Wrong, "environment of shop is not whole: shop: did not end"):
-                together.step_environments(config)
-        with mock.patch.object(restarts, "factory_up", lambda c, args, env=None: (124, "did not end") if "shop" in args else (0, "")), \
-                mock.patch.object(fleetagent, "conda_envs", lambda: {config.env_name(s) for s in config.agents}), \
-                mock.patch.object(together.subprocess, "run", lambda *a, **k: mock.Mock(returncode=0, stdout="")):
-            with self.assertRaisesRegex(together.Wrong, "shop: did not end"):
-                together.step_environments(config)
+        for built in ((), ("shop", "dock")):
+            self.assertRegex(self.environments(self.config(), {"shop": (124, "did not end")}, built)[1], "not whole: shop: did not end")
 
     def test_a_page_that_came_with_a_folder_loads_the_rules(self):
         import fleetagent
@@ -1013,7 +1008,10 @@ class TheList(Base):
                      sessions={"toyworks-millwright"})
         self.assertEqual(begun, ["together"])
         with mock.patch.dict(os.environ):
-            lookout.take_env(config)
+            os.makedirs(os.path.dirname(config.path), exist_ok=True)
+            with open(config.path, "w") as h:
+                h.write('[project]\nroot = "%s"\n[layout]\ntools_dir = "%s"\n' % (config.root, config.layout["tools_dir"]))
+            lookout.take_env(config.path)
             self.assertEqual(os.environ["PATH"], "/a/place:/bin", "as the owner's command found it, which has conda and claude")
 
 

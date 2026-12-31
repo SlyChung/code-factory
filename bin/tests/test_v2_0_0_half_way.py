@@ -8,6 +8,7 @@ import functools
 import os
 import shutil
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -239,6 +240,205 @@ class HalfWay(R.Base):
             with restarts.worker(self.config()) as two:
                 self.assertEqual((one, two), (True, False))
             self.assertFalse(restarts.spawn(self.config(), "repairs"))
+
+    def test_the_worker_is_not_told_of_the_session_tmux_was_first_started_in(self):
+        import restarts
+        with mock.patch.dict(os.environ, CLAUDECODE="1"), mock.patch.object(restarts.subprocess, "Popen") as began:
+            self.assertTrue(restarts.spawn(self.config(), "repairs"))
+        self.assertNotIn("CLAUDECODE", began.call_args.kwargs["env"])
+
+    def test_an_agent_with_no_environment_waits_for_it_with_its_session_open(self):
+        import restarts
+        config, ran = self.config(), []
+        restarts.ask(config, "builders", "it hangs", by="wright")
+        r = restarts.requests(config)[0]
+        with mock.patch.object(restarts, "factory_up", lambda *a, **k: ran.append(a) or (0, "")), mock.patch.object(
+                restarts, "no_environment", lambda *a: restarts.BUILDS):
+            self.assertIn("waits: its environment is being built", restarts.do(config, r)[0])
+            self.assertEqual((restarts.requests(config)[0]["state"], ran), ("asked", []))
+            now = time.time()
+            self.assertEqual((restarts.pending(config, now + 60), restarts.pending(config, now + restarts.LOOK_AGAIN + 9)), ([], ["restarts"]))
+            self.assertEqual(restarts.start_agent(config, "builders", ""), restarts.BUILDS)
+        with mock.patch.object(restarts, "factory_up", lambda *a, **k: ran.append(a) or (0, "")), mock.patch.object(
+                restarts, "no_environment", lambda *a: "the change waits: no such version"), mock.patch.object(repair, "tell_owner") as told:
+            for _ in range(2):
+                self.assertIn("waits: the change waits", restarts.do(config, restarts.requests(config)[0])[0])
+        self.assertEqual((restarts.requests(config)[0]["state"], ran, told.call_count), ("asked", [], 1), "it goes on once it is built")
+        self.assertEqual(sum(repair.tried(config, [restarts.cause("builders")]).values()), 0, "nothing was started")
+
+    def test_the_owner_hears_of_a_build_that_never_ends(self):
+        import restarts
+        config = self.config()
+        restarts.ask(config, "builders", "it hangs", by="wright")
+        with mock.patch.object(restarts, "no_environment", lambda *a: restarts.BUILDS), mock.patch.object(repair, "tell_owner") as told:
+            for _ in range(restarts.BUILD_LOOKS):
+                restarts.do(config, restarts.requests(config)[0])
+            self.assertEqual(told.call_count, 0)
+            for _ in range(2):
+                restarts.do(config, restarts.requests(config)[0])
+        self.assertEqual(told.call_count, 1)
+        self.assertIn("work.log", told.call_args.args[3])
+        waiting = restarts.requests(config)[0]
+        with mock.patch.object(restarts, "agent_down", lambda *a: (None, False)), mock.patch("fleetfresh.read_lanes", lambda *a: {}):
+            self.assertIn("waits: builders is not down as far as can be told", restarts.do(config, dict(waiting))[0])
+            config.monitor["enabled"] = False                  # none will ever say it: over, not asked again for good
+            with mock.patch.object(repair, "tell_millwright"):
+                self.assertIn("refused: builders is not down", restarts.do(config, dict(waiting))[0])
+            config.monitor["enabled"] = True
+        for target in ("builders", "factory"):                 # somebody looks into a session meanwhile
+            r = dict(waiting, target=target, next=0)
+            with mock.patch("typist.typing", lambda *a: True), mock.patch.object(restarts, "in_use", lambda c: "somebody is typing"), \
+                    mock.patch.object(repair, "tell_millwright"):
+                self.assertIn("waits: somebody is typing", restarts.do(config, r)[0])
+                self.assertEqual((r["state"], restarts.pending(config)), ("asked", []))
+                self.assertIn("refused", restarts.do(config, {k: v for k, v in r.items() if k != "looks"})[0])
+
+    def test_the_owner_hears_of_each_reason_once(self):
+        import restarts
+        config, gone = self.config(), "tools311: " + restarts.NAMED_GONE
+        restarts.ask(config, "builders", "it hangs", by="wright")
+        with mock.patch.object(repair, "tell_owner") as told:
+            for lacks, letters in (("it waits: no network", 1), ("it waits: no such version", 1), (gone, 2), ("it waits: no network", 2), (gone, 2)):
+                with mock.patch.object(restarts, "no_environment", lambda *a: lacks):
+                    restarts.do(config, restarts.requests(config)[0])
+                self.assertEqual(told.call_count, letters, lacks)
+        self.assertEqual(len({c.args[1] for c in told.call_args_list}), 2)
+
+    def test_the_desk_s_turn_is_over_once_its_pane_is_quiet(self):
+        import halt
+        import restarts
+        config, now = self.config(), time.time()
+        config.agents["desk"] = dict(config.agents["builders"], type="desk")
+        up, printed = {config.session(s) for s in ("builders", "desk")}, {"desk": now - 1000}
+        with mock.patch.object(restarts, "lanes_now", lambda *a: {"builders": {"state": "idle", "last_call": now - 900}}), \
+                mock.patch("fleetwatch.session_activity", lambda c, stem: printed.get(stem)), \
+                mock.patch.object(halt, "sessions", lambda c, n, lanes: {k: sorted(s for s in ("builders", "desk") if ((lanes.get(s) or {}).get("state") == "idle") == (
+                    k == "idle")) for k in ("working", "idle")}), \
+                mock.patch("fleetagent.tmux_sessions", lambda: up), mock.patch("fleetagent.agents_up", lambda *a: up):
+            self.assertEqual(restarts.working_now(config), ([], True))
+            printed["desk"] = now - 5
+            self.assertEqual(restarts.working_now(config), (["desk"], True))
+            printed.clear()
+            self.assertEqual(restarts.working_now(config), (["desk"], True), "tmux cannot say")
+
+    def test_what_reads_the_lanes_may_not_load(self):
+        import restarts
+        config = self.config()
+        up = {config.session("builders")}
+        with mock.patch.dict(sys.modules, {"fleetfresh": None}), mock.patch("fleetagent.tmux_sessions", lambda: up), mock.patch(
+                "fleetagent.agents_up", lambda *a: up), mock.patch("agentup.states", lambda **k: {s: "claude" for s in up}):
+            self.assertEqual(restarts.working_now(config), (["builders"], False))
+            with self.assertRaisesRegex(repair.Refused, "as far as can be told"):
+                restarts.ask(config, "builders", "it hangs", by="wright")
+            with mock.patch("monitorwatch.running", lambda c: True):
+                self.assertIn("cannot be read", restarts.monitor_down(config, time.time()))
+        with mock.patch.dict(sys.modules, {"theloop": None}), mock.patch.object(restarts, "lanes_now", lambda *a: {"builders": {"state": "idle"}}), \
+                mock.patch("fleetagent.tmux_sessions", lambda: up), mock.patch("fleetagent.agents_up", lambda *a: up), mock.patch(
+                "agentup.states", lambda **k: {s: "claude" for s in up}):
+            self.assertEqual(restarts.working_now(config), (["builders"], False))
+            with self.assertRaisesRegex(repair.Refused, "as far as can be told"):
+                restarts.ask(config, "builders", "it hangs", by="wright")
+
+    def test_a_damaged_record_of_the_versions_keeps_nobody_down(self):
+        import restarts
+        import versions
+        config = self.config()
+        config.agents["builders"]["env"] = "auto"
+        os.makedirs(versions.folder(config), exist_ok=True)
+        with open(os.path.join(versions.folder(config), "state.json"), "w") as h:
+            h.write("{")
+        self.assertIn("cannot be read", restarts.start_agent(config, "builders", ""))
+        ran = []
+        restarts.ask(config, "builders", "it hangs", by="wright")
+        with mock.patch.object(restarts, "factory_up", lambda *a, **k: ran.append(a) or (0, "")), mock.patch.object(repair, "tell_owner") as told:
+            self.assertIn("waits: what its environment is cannot be read", restarts.do(config, restarts.requests(config)[0])[0])
+        self.assertEqual(ran, [], "the session there is not ended")
+        self.assertIn("yours to put right", told.call_args.args[3])
+
+    def test_only_a_record_that_cannot_be_read_is_blamed(self):
+        import restarts
+        import versions
+        config = self.config()
+        config.agents["builders"]["env"] = "auto"
+        with mock.patch.object(versions, "start_work", side_effect=BlockingIOError("no process")):
+            self.assertIn("could not be begun", restarts.no_environment(config, "builders"))
+        with mock.patch.dict(sys.modules, {"versions": None}):
+            self.assertIn("versions.py does not load", restarts.no_environment(config, "builders"))
+
+    def test_no_agent_is_ended_while_conda_is_not_there(self):
+        import restarts
+        import versions
+        config, base = self.config(), os.path.join(self.tmp, "conda")
+        config.agents["builders"]["env"] = "auto"
+        said = mock.Mock(returncode=0, stderr="", stdout=base + "\n")
+        with mock.patch.object(versions, "there_for", lambda *a: "/x"), mock.patch.object(restarts.subprocess, "run", lambda *a, **k: said):
+            self.assertIn("conda does not say where it is", restarts.no_environment(config, "builders"))
+            os.makedirs(os.path.join(base, "etc", "profile.d"))
+            open(os.path.join(base, "etc", "profile.d", "conda.sh"), "w").close()
+            self.assertIsNone(restarts.no_environment(config, "builders"))
+            with mock.patch.object(restarts.subprocess, "run", side_effect=FileNotFoundError("conda")):
+                self.assertIn("conda does not answer", restarts.no_environment(config, "builders"))
+
+    def test_an_environment_the_settings_name_has_to_be_there(self):
+        import restarts
+        config = self.config()
+        with mock.patch.object(restarts, "no_conda", lambda: None):
+            self.named(config, restarts)
+
+    def named(self, config, restarts):
+        config.ops["conda_envs_dir"] = os.path.join(self.tmp, "envs")
+        config.agents["builders"]["env"] = "tools311"
+        lists = mock.Mock(returncode=0, stderr="", stdout="# conda environments:\n#\nbase   /c\ntools312   /c/envs/tools312\n")
+        with mock.patch.object(restarts.subprocess, "run", lambda *a, **k: lists):
+            self.assertIn("no conda environment of that name", restarts.no_environment(config, "builders"))
+            lists.stdout += "tools311   /elsewhere/tools311\n"
+            self.assertIsNone(restarts.no_environment(config, "builders"))
+            lists.returncode, lists.stdout, lists.stderr = 1, "", "CondaError: .condarc is broken"
+            self.assertIn("conda does not say whether it is there (CondaError", restarts.no_environment(config, "builders"))
+        with mock.patch.object(restarts.subprocess, "run", side_effect=FileNotFoundError("conda")):
+            self.assertIn("conda does not say", restarts.no_environment(config, "builders"))
+            os.makedirs(os.path.join(self.tmp, "envs", "tools311", "conda-meta"))
+            self.assertIn("conda does not say", restarts.no_environment(config, "builders"), "factory-up asks conda alone")
+            config.agents["builders"]["env"] = "-"
+            self.assertIsNone(restarts.no_environment(config, "builders"))
+
+    def test_a_kit_file_that_does_not_load_keeps_nobody_down(self):
+        import restarts
+        there = mock.patch.object(restarts, "no_conda", lambda: None)
+        there.start()
+        self.addCleanup(there.stop)
+        import versions
+        config = self.config()
+        config.agents["builders"]["env"] = "auto"
+        config.ops["conda_envs_dir"] = os.path.join(self.tmp, "envs")
+        os.makedirs(os.path.dirname(versions.python(config, "old__1")))
+        open(versions.python(config, "old__1"), "w").close()
+        with mock.patch.dict(sys.modules, {"board": None, "fleetfresh": None}), mock.patch.object(versions, "session_env", lambda *a: "old__1"):
+            self.assertIsNone(restarts.no_environment(config, "builders"))
+            with mock.patch.object(restarts, "judge", lambda *a: None), mock.patch.object(restarts, "restart_monitor", lambda *a: None), mock.patch.object(
+                    repair, "tell_millwright"):
+                self.assertIn("done", restarts.do(config, {"id": "r9", "target": "monitor", "why": "x", "by": "wright", "at": 1, "state": "asked"})[0])
+
+    def test_an_order_under_way_ends_on_the_environment_it_began_on(self):
+        import restarts
+        there = mock.patch.object(restarts, "no_conda", lambda: None)
+        there.start()
+        self.addCleanup(there.stop)
+        import versions
+        config = self.config()
+        config.agents["builders"]["env"] = "auto"
+        config.ops["conda_envs_dir"] = os.path.join(self.tmp, "envs")
+        rec = mock.Mock(orders={"wo7": {"agent": "builders", "status": "picked", "env": "old__1"}})
+        with mock.patch.object(versions, "has_its_own", lambda *a: False), mock.patch("board.exists", lambda v: True), mock.patch(
+                "board.load", lambda v: rec), mock.patch.object(versions, "begin", lambda c: None):
+            self.assertEqual(restarts.no_environment(config, "builders"), restarts.BUILDS, "that one is gone")
+            os.makedirs(os.path.dirname(versions.python(config, "old__1")))
+            open(versions.python(config, "old__1"), "w").close()
+            self.assertIsNone(restarts.no_environment(config, "builders"))
+            with mock.patch("board.load", side_effect=ValueError("a record is damaged")):
+                self.assertEqual(restarts.no_environment(config, "builders"), restarts.BUILDS)
+                with mock.patch.object(versions, "session_env", lambda *a: "old__1"):
+                    self.assertEqual(versions.there_for(config, "builders"), versions.prefix(config, "old__1"), "what it ran on")
 
 
 if __name__ == "__main__":

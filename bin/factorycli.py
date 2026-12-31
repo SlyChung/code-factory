@@ -22,14 +22,14 @@ SCRIPTS = {
     "apply": ("fleet-apply", []),
     "verify": ("fleet-apply", ["kit", "verify"]),
     "repo-new": ("fleet-repo-new", []),
-    "env-promote": ("fleet-env-promote", []),
 }
 
 # every command `factory` knows; `init` and `help` are answered before a factory is looked for
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
-                                               "poke", "standing", "mailbox", "mcp", "board", "ledger", "spec",
-                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage", "put-together", "step")
+                                               "poke", "standing", "mcp", "board", "ledger", "spec",
+                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage", "versions",
+                                               "tracker", "desk", "put-together", "step")
 
 USAGE = """usage: factory <command> [arguments]
 
@@ -55,8 +55,9 @@ USAGE = """usage: factory <command> [arguments]
                                     asked first; a hand edit factory.toml does not explain is never overwritten
   verify                            read a kit release back and close its update window; report every agent
                                     whose settings differ from what factory.toml gives, as a diff
-  repo-new <room> <name> ... | env-promote ...
-                                    a new space: its repository and its [spaces.<name>]; a rebuilt conda environment
+  repo-new <room> <name> ...        a new space: its repository and its [spaces.<name>]
+  versions [show] | versions back   every library's one version and each room's environment; back: the set before this
+                                    one in use again. A change is an order: factory board add version
   runs [--list]                     the console: the run requests waiting, driven with the arrow keys
                                     (--list prints them, numbered; off a terminal, runs prints them)
   run <number|id> [--chain]  |  run --batch <name>
@@ -84,8 +85,6 @@ USAGE = """usage: factory <command> [arguments]
                                     at each order's end and starts the planner for each job (--watch: the same loop
                                     as `factory watch`)
   mcp settings [--from <file>]      the [mcp] table to paste, from the old mailroom.json; writes nothing
-  mailbox new <name> [--apply]      a mailbox for a chat that reaches the factory through its MCP server, the name
-                                    allowed to sign; a dry run unless --apply
   order new <task> <trade> | order place <number> <stage> | order withdraw <number> | floor move <number> <stage>
                                     the work-order numbers and stages of a board not converted yet (v19.1); on a
                                     converted board an order is `factory board add order`, `withdraw` and `free`
@@ -133,6 +132,13 @@ USAGE = """usage: factory <command> [arguments]
                                     (v19.6)
   usage check                       one fresh reading of the week's usage now, from the check session (v21.6), with its
                                     age and what it cost; held or not, never in a halt; exit 1 when none came
+  tracker key|check|status|afresh   your tracker (v2.0.0, factory.toml's [tracker]): key asks for its key, unseen, and
+                                    keeps it where no agent reads it; check tries every tool the settings name and
+                                    posts nothing; status says what is up; afresh forgets what is up, for another
+                                    account at the same address; never from a Claude session
+  desk jobs | accept|decline <d1> <mark>
+                                    what waits for the desk's words, and each document that came by your tracker (v2.0.0);
+                                    let one that someone else posted go to the vault as a request of yours, or not
   halt [--now] [--why "..."]        the owner halts the factory and keeps it up (V20): nothing is typed into a
                                     session, none is started for a job, the CLI is not run; a turn under way
                                     finishes; letters are still filed. Says how many sessions are idle, let finish
@@ -222,15 +228,21 @@ def run(command, argv, prog=None):
     if command == "probe":               # v19.6 (K2): each subagent's start size, measured once; the owner's
         import fleetprobe
         return fleetagent.main(prog or "factory probe", fleetprobe.probe_body, argv)
+    if command == "versions":            # v2.0.0 (part 2, K2): the owner's
+        import versions
+        return fleetagent.main(prog or "factory versions", versions.body, argv)
     if command == "usage":               # v21.6 (K1): one usage check now; the owner's
         import usagecheck
         return fleetagent.main(prog or "factory usage", usagecheck.usage_body, argv)
+    if command == "tracker":             # v2.0.0 (part 5, K1): the owner's tracker: its key, a check, what is up
+        import tracker
+        return tracker.main(argv)
+    if command == "desk":                # v2.0.0 (part 5, K2, K4): the desk's words, the vault's word on a document, the owner's
+        import desk
+        return fleetagent.main(prog or "factory desk", desk.desk_body, argv, agents_run_it=("desk", "vault"), log_args=desk.log_args)
     if command == "mcp":                 # the review of #40: the [mcp] table from the old mailroom.json, writes nothing
         import mcpsettings
         return fleetagent.main(prog or "factory mcp", mcpsettings.mcp_body, argv)
-    if command == "mailbox":             # v18.7 (K2): a new mailbox for a chat, the owner's; never an MCP tool
-        import mailboxes
-        return fleetagent.main(prog or "factory mailbox", mailboxes.mailbox_body, argv)
     if command == "standing":            # v18.4 (K1): standing approvals, from the owner's own approvals
         import standing as standing_approvals    # a module name of its own: run() also calls standing() below
         return fleetagent.main(prog or "factory standing", standing_approvals.standing_body, argv)
@@ -324,4 +336,8 @@ def main(argv):
     if not argv:
         print(USAGE, file=sys.stderr)
         return 2
+    import fleetlib
+    if fleetlib.under_a_space():                              # v2.0.0 (part 2, K2): `factory down` asks nobody who runs it
+        print("factory %s: refused: a space's own code, run by the kit, asks: it is nobody in the factory" % argv[0], file=sys.stderr)
+        return fleetlib.EXIT_REFUSED
     return run(argv[0], argv[1:])

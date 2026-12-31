@@ -84,6 +84,8 @@ mcp = 8791
 [closed]                               # paths no agent reads, writes or runs in; other factories here are closed already
 paths = []
 
+# [tracker]                            # where your notices go, as docs/tracker.md writes it; left out: to your mailbox
+
 # [settings.watch]                     # any other table of factory.toml, as it is written there
 '''
 
@@ -466,16 +468,15 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
         out.append("what is on this machine cannot be told: %s" % problem)
         return out
     for stem in config.agents:
-        env = config.env_name(stem)
+        spec = config.agents[stem]["env"]
+        env = config.naming["env_prefix"] + stem if spec == "auto" else config.env_name(stem)      # no list of versions is there yet to say which
         if env and (env in theirs or env in there and config.agents[stem]["env"] == "auto"):
             out.append("the environment %s, which %s would have, is there already%s: name another in its room's `env`" % (
                 env, stem, ", another factory's (%s)" % theirs[env] if env in theirs else ""))
         elif env and env in there:
-            stamp = os.path.join(fleetagent.conda_folders().get(env) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), env),
-                                 config.launcher["env_stamp"])
-            if not os.path.isfile(stamp):
-                out.append("the environment %s, which the room %s names, has not the mark of a whole one, without which no agent is started "
-                           "in it: if it is as you want it, touch %s" % (env, stem, stamp))
+            python = os.path.join(fleetagent.conda_folders().get(env) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), env), "bin", "python")
+            if not os.path.isfile(python):
+                out.append("the environment %s, which the room %s names, has no Python in it (%s): no agent could work there" % (env, stem, python))
     ports = {}
     for service in ("monitor", "mcp"):
         if getattr(config, service).get("enabled"):
@@ -510,7 +511,7 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
     for tool in ("git", "tmux", "crontab", "claude"):
         if not shutil.which(tool):
             out.append("%s is not on this machine's PATH, and the factory needs it" % tool)
-    if any(config.env_name(s) for s in config.agents) and not shutil.which("conda"):
+    if any(a["env"] not in ("", "-") for a in config.agents.values()) and not shutil.which("conda"):
         out.append("conda is not on this machine's PATH, and a room has an environment (env = \"-\" in its table: none)")
     return list(dict.fromkeys(out))
 
@@ -1028,35 +1029,23 @@ def step_fences(config):
 
 
 def step_environments(config):
-    import fleetagent
     import restarts
     rooms = [s for s in config.agents if config.env_name(s)]
     if not rooms:
         return ["no room has one"]
-    failed, mended = {}, set()                     # one at a time: each has the time of one agent's start
-    for stem in rooms:
+    failed = {}
+    for stem in rooms:                             # one at a time: each has the time of one agent's start; one half made is built again
         code, said = restarts.factory_up(config, ["envs", "--create", stem])
         if code:
             failed[stem] = said
-    import factory_up_settings
-    logs = factory_up_settings.log_dir(config.launcher["env_log_dir"])
-    half = [s for s in rooms if config.agents[s]["env"] == "auto" or os.path.exists(os.path.join(logs, config.env_name(s) + ".log"))]
-    # none was there half built before (refusals): one that is now, and that factory-up has a log of building, is this list's own
-    if half:
-        for stem in half:
-            code, said = restarts.factory_up(config, ["envs", "--repair", stem])
-            if code:
-                failed[stem] = said
-            else:
-                mended.add(stem)
-    there = fleetagent.conda_envs()
-    r = subprocess.run([os.path.join(BIN, "factory-up"), "envs"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                       env=dict(os.environ, FACTORY_TOML=config.path))
-    bad = [ln.split()[0] for ln in r.stdout.splitlines() if ln.split() and ln.split()[-1] in ("missing", "INCOMPLETE")]
-    bad += [s for s in rooms if config.env_name(s) not in there and s not in bad]
-    failed = {s: said for s, said in failed.items() if s in bad or s not in mended}       # `--repair` says nothing of one that is not there
-    if failed or r.returncode or bad:
-        raise Wrong("the environment of %s is not whole: %s" % (", ".join(sorted(set(bad) | set(failed))) or "a room", "; ".join(
+    bad = []
+    for stem in rooms:                             # read back, whatever its making said
+        r = subprocess.run([sys.executable, os.path.join(BIN, "versions.py"), "built", stem], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                           env=dict(os.environ, FACTORY_TOML=config.path))
+        if r.returncode:
+            bad.append(stem)
+    if failed or bad:
+        raise Wrong("the environment of %s is not whole: %s" % (", ".join(sorted(set(bad) | set(failed))), "; ".join(
             "%s: %s" % one for one in failed.items()) or "factory envs shows it"))
     return [", ".join("%s (%s)" % (config.env_name(s), s) for s in rooms)]
 

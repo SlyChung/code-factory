@@ -45,7 +45,7 @@ import names as naming  # noqa: E402
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-NOT_WORK = ("mail", "issue", "question", "gap", "merge", "met", "built")   # orders outside the count
+NOT_WORK = ("mail", "issue", "question", "gap", "merge", "met", "built", "version")   # orders outside the count
 BURN_MIN_SPAN = 3600          # the readings must span this long before a burn is read from them
 STATE_STALE = 600             # review 1 of #57: places older than this (five watcher turns) are none
 MEASURE_EVERY = 600           # K5: the capacity record's line at least this often

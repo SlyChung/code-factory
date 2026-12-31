@@ -135,6 +135,44 @@ def unlisted(config):
     return out
 
 
+PAGE = "CLAUDE.md"
+
+
+def page(config, name, commit=None):
+    """v2.0.0 (part 2, K3): a space's page, its repository's CLAUDE.md, as it stands or as a commit has it, or None: there is none.
+    Without the import line of an agent whose folder the repository is: that is the agent's own."""
+    import subprocess
+    import importline
+    folder = config.spaces[name]["dir"]
+    if commit:
+        r = subprocess.run(["git", "-C", folder, "show", "%s:%s" % (commit, PAGE)], capture_output=True)
+        text = r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+    else:
+        try:
+            with open(os.path.join(folder, PAGE), encoding="utf-8", errors="replace") as h:
+                text = h.read()
+        except OSError:
+            text = None
+    text = "\n".join(l for l in (text or "").split("\n") if not importline.is_import(l)).strip()
+    return text or None
+
+
+def check_page(config, name):
+    """What `factory check` says of a space's page: [(rule, line)]."""
+    text, most = page(config, name), config.board["page_words"]
+    if text is None:
+        return [("space.no-page", "spaces.%s has no page: write its repository's %s (what it does, what others rely on, what is "
+                 "forbidden, how to test it, known traps)" % (name, PAGE))]
+    out, n = [], len(text.split())
+    if n > most:
+        out.append(("space.page-long", "the page of spaces.%s is %d words, past board.page_words, %d: every subagent sent there "
+                    "reads it" % (name, n, most)))
+    if re.search(r"(?:^|\s)_\(", text):
+        out.append(("space.page-blank", "the page of spaces.%s still holds the template's blanks, _(...)_: write what they ask for, or "
+                    "take them out" % name))
+    return out
+
+
 def check(config):
     """What `factory check` says of the spaces. -> [(rule, line)]"""
     out = [("space.unlisted", "%s is a repository in %s's folder that no [spaces.<name>] names: it takes no order until one does" % (
@@ -149,6 +187,7 @@ def check(config):
                 s["dir"], s["branch"], name)))
         if s["test"] is None:
             out.append(("space.no-test", "spaces.%s has no `test`: the command that runs its whole suite" % name))
+        out += check_page(config, name)
     return out
 
 

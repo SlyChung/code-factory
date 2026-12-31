@@ -264,6 +264,7 @@
     loopLines(doc.floor).forEach(function (l) { out.push({ kind: "loop", tone: l.tone, text: l.text }); });
     meterLines(doc).forEach(function (m) { out.push({ kind: "meter", tone: m.tone, text: m.text }); });
     if (doc.usage_check) out.push({ kind: "check", tone: "red", text: doc.usage_check.text });     // v21.6 (K2)
+    if (doc.tracker && doc.tracker.tone !== "green") out.push({ kind: "tracker", tone: doc.tracker.tone, text: doc.tracker.text });     // v2.0.0
     // v18.5 (K4): a session waiting at a permission prompt is stopped (red, urgent); refusals alone are amber
     (doc.permissions || []).forEach(function (p) { out.push({ kind: "permission", tone: p.tone, text: p.text }); });
     add("stuck", "red", stuckLines(free(doc.stuck), doc.now));

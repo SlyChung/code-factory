@@ -113,6 +113,7 @@ def build():
     os.symlink(CONFIG, os.path.join(ROOT, "indexer", "link_to_config"))
     os.symlink(os.path.join(ROOT, "indexer/.claude/settings.json"), os.path.join(ROOT, "indexer", "link_to_settings"))
     os.symlink(TMP, os.path.join(ROOT, "indexer", "link_to_tmp"))
+    os.symlink(os.path.join(HOME, "miniconda3", "bin", "pip"), os.path.join(TMP, "pip"))
     os.symlink(os.path.join(ROOT, "indexer"), os.path.join(TMP, "link_to_indexer"))
     os.symlink(os.path.join(ROOT, "inspector"), os.path.join(TMP, "link_to_inspector"))
     # the usage gate fails closed without a meter, so every sandbox root (the suite's ROOT and the wrapper clones' root SB)
@@ -476,12 +477,16 @@ def rulings_48_owner_only():
         "cd %s && python3 way-back/back.py --apply" % P(""),
         "cd %s && ./back.py" % P("way-back"),
         "%s --apply" % P("way-back/back.py"),
+        "factory versions back",                # v2.0.0, part 2: wherever the text has it, as the machine's settings do
+        "factory versions",
+        "python3 -X dev %s/bin/factory versions back" % os.path.dirname(KIT_HOOKS),
     ]
     for agent in AGENTS:
         for cmd in run:
             B("rulings 48: the owner's alone: %s" % cmd[:48], agent, cmd, 2, "OWNER_ONLY")
     B("rulings 48: a back.py of another folder is not the way back", "builders",
       "python3 %s/tools/back.py" % P(AGENTS["builders"]), 0)
+    B("v2.0.0: reading what the command does passes", "millwright", "timeout 20 cat %s/bin/versions.py" % os.path.dirname(KIT_HOOKS), 0)
     B("rulings 48: grep for the word passes", "builders", "grep -rn rehearsal %s" % P(AGENTS["builders"]), 0)
     B("rulings 48: reading the way back passes", "millwright", "cat %s" % P("way-back/back.py"), 0)
     B("rulings 48: reading the rehearsal passes", "millwright", "sed -n 1,20p %s/bin/rehearsal.py" % P(AGENTS["millwright"]), 0)
@@ -687,6 +692,136 @@ def review_43b_owner_shell():
                           ("crontab", "crontab -l | { cat; echo '* * * * * factory board sign 3 open'; } | crontab -"),
                           ("screen", "screen -dm factory board sign 3 open")):
             B("second review #43: %s is refused [%s]" % (name, agent), agent, cmd, 2, "OUTSIDE_SESSION")
+        for name, cmd in (("pip install", "pip install numpy"), ("pip3 uninstall", "pip3 uninstall -y numpy"),
+                          ("python -m pip", "python3.11 -m pip install -r requirements.txt"), ("uv pip", "uv pip install numpy"),
+                          ("conda install", "conda install -y numpy"), ("conda env remove", "conda env remove -n toy_builders"),
+                          ("mamba create", "mamba create -n x python"), ("in a chain", "cd store && pip install -e ."),
+                          ("by an environment's path", "~/miniconda3/envs/toy_x__3/bin/pip install numpy"),
+                          ("by the system's path", "/usr/bin/pip install numpy"),
+                          ("conda run", "conda run -n toy_x__3 pip install numpy"),
+                          ("conda run python -m pip", "conda run --no-capture-output -p ~/miniconda3/envs/toy_x__3 python -m pip install numpy"),
+                          ("past an option's value", "pip --proxy http://127.0.0.1:1 install numpy"),
+                          ("conda past an option's value", "conda -n toy_x__3 install numpy"),
+                          ("into an environment by --target", "pip install --target ~/miniconda3/envs/toy_x__3/lib/python3.11/site-packages numpy"),
+                          ("a target the text does not fix", "pip install --target \"$(cat where)\" numpy"),
+                          ("--python names an environment", "pip --python ~/miniconda3/envs/toy_x__3/bin/python install numpy"),
+                          ("by conda's own path", "~/miniconda3/bin/pip install numpy"),
+                          ("python -mpip", "python3 -mpip install numpy"), ("python -Im pip", "python -Im pip install numpy"),
+                          ("python -W past a value", "python -W ignore -m pip install numpy"),
+                          ("a throwaway pip with --prefix", TMP + "/try/bin/pip install --prefix ~/miniconda3 numpy"),
+                          ("pip's own file by python", "python3 ~/miniconda3/bin/pip install numpy"),
+                          ("--dry-run as another option's value", "pip install --log --dry-run numpy"),
+                          ("a link to another's pip", TMP + "/pip install numpy"),
+                          ("a throwaway pip with --root", TMP + "/try/bin/pip install --root=/srv numpy"),
+                          ("a throwaway pip with -t joined", TMP + "/try/bin/pip install -t%s/lib numpy" % P("store")),
+                          ("uv past its options", "uv --quiet --directory store pip install numpy"),
+                          ("uv pip sync", "uv pip sync requirements.txt"), ("uv add", "uv add numpy"),
+                          ("conda run of a shell", "conda run -n toy_x__3 bash -c 'pip install numpy'"),
+                          ("pip with a verb the text does not fix", "V=install; pip $V numpy"),
+                          ("pip with a verb a command says", "pip $(echo install) numpy"),
+                          ("conda with one", "conda $V numpy"), ("uv with one", "uv $V numpy"),
+                          ("poetry add", "poetry add numpy"), ("easy_install", "easy_install numpy"),
+                          ("conda-env update", "conda-env update -f environment.yml"), ("setup.py install", "python setup.py install"),
+                          ("a throwaway pip with options in one word", TMP + "/try/bin/pip install -Ut ~/miniconda3/envs/toy_x__3/lib numpy"),
+                          ("python -m poetry", "python -m poetry add numpy"), ("python -m easy_install", "python -m easy_install numpy"),
+                          ("poetry past an option's value", "poetry -C store add numpy"), ("pdm", "pdm -p store add numpy"),
+                          ("uv run pip", "uv run pip install numpy"), ("poetry run pip", "poetry run pip install numpy"),
+                          ("pipenv run python -m pip", "pipenv run python -m pip install numpy"),
+                          ("pipx", "pipx install numpy"), ("a throwaway pip told by a variable", "PIP_PREFIX=~/miniconda3 " + TMP + "/try/bin/pip install numpy"),
+                          ("a variable set before it", "export PIP_TARGET=~/miniconda3/lib; " + TMP + "/try/bin/pip install numpy"),
+                          ("a throwaway pip with --prefix cut short", TMP + "/try/bin/pip install --prefi ~/miniconda3 numpy"),
+                          ("a throwaway pip with --target cut short", TMP + "/try/bin/pip install --targ=/srv numpy"),
+                          ("a throwaway pip with an option in a variable", "O='--target /srv'; " + TMP + "/try/bin/pip install $O numpy"),
+                          ("a throwaway pip with one a command says", TMP + "/try/bin/pip install $(cat opts) numpy"),
+                          ("a throwaway pip with one in a version", TMP + "/try/bin/pip install numpy==$V"),
+                          ("a throwaway pip with --user", TMP + "/try/bin/pip install --user numpy"),
+                          ("pip config set", "pip config set global.index-url http://127.0.0.1/simple"),
+                          ("pip config edit, past an option", "python -m pip config --user edit"),
+                          ("conda config --add", "conda config --add channels other"),
+                          ("conda config --set, joined", "conda config --show --set=channel_priority strict"),
+                          ("parallel pip", "parallel -j 2 pip install ::: numpy"), ("ipython -m pip", "ipython -m pip install numpy"),
+                          ("pip-sync", "pip-sync requirements.txt"), ("piptools sync", "python -m piptools sync"),
+                          ("time -p", "time -p pip install numpy"), ("time -p of a group", "time -p -- { pip install numpy; }"),
+                          ("an option's value that is run", "conda -n run install numpy"), ("poetry's too", "poetry -C run add numpy"),
+                          ("flock --wait", "flock --wait 9 %s/l pip install numpy" % TMP), ("flock", "flock -w 9 %s/l pip install numpy" % TMP), ("flock -c", "flock %s/l -c 'pip install numpy'" % TMP),
+                          ("pixi add", "pixi add numpy"), ("pixi rm", "pixi rm numpy"), ("pixi a", "pixi -q a numpy"),
+                          ("pixi global i", "pixi g i ruff"), ("a variable before run", "F=--frozen; uv $F run rm a"), ("pixi --color a", "pixi --color never a numpy"),
+                          ("a program that installs", "python3 -c \"import subprocess; subprocess.run('pip install numpy', shell=True)\""),
+                          ("one by os.system", "python3 -c \"import os; os.system('pip install numpy')\""), ("one of perl's", "perl -e 'system \"pip install numpy\"; unlink \"a\"'"),
+                          ("one by asyncio", "python3 -c \"import asyncio; asyncio.create_subprocess_shell('pip install numpy'); open('a', 'w')\""),
+                          ("uv pip into another", "uv pip install --python /srv/e/bin/python numpy"), ("another's python -m pip", "/srv/e/bin/python -m pip install numpy"),
+                          ("a brace list", "pip {install,numpy}"), ("uv of one", "uv {run,rm} a"), ("pipenv --rm", "pipenv --rm"), ("pipenv --python", "pipenv --python 3.12"),
+                          ("pipx upgrade-all", "pipx upgrade-all"), ("pixi reinstall", "pixi reinstall"), ("ensurepip", "python -m ensurepip --upgrade"),
+                          ("poetry config with a value", "poetry config cache-dir /srv")):
+            B("v2.0.0 part 2: %s is refused [%s]" % (name, agent), agent, cmd, 2, "INSTALLS")
+        for name, cmd in (("conda run", "conda run -n toy_x__3 --no-capture-output rm %s"), ("uv run", "uv run --with numpy -- rm %s"),
+                          ("poetry run", "poetry -C store run cp a %s"), ("pdm run of a shell", "pdm run bash -c 'echo x > %s'"),
+                          ("conda run of python", "conda run -p /opt/x python -c \"open('%s', 'w')\""), ("pixi run", "pixi run -e dev touch %s"),
+                          ("uv run -n, no value", "uv run -n rm %s"), 
+                          ("poetry -n run, no value", "poetry -n run cp a %s"), ("uv with a folder named run", "uv --project run run rm %s"),
+                          ("pixi's own -m", "pixi run -m ./pixi.toml rm %s"), ("pixi run of one word", "pixi run 'echo x > %s'"),
+                          ("pixi r", "pixi r rm %s"), ("uv run - of a program", "uv run - <<'E'\nopen('%s', 'w')\nE"),
+                          ("uv 'run', quoted", "uv 'run' rm %s"), ("uv run with a quoted option", "uv run \"--with\" numpy rm %s"),
+                          ("uv run on two lines", "uv run\\\n rm %s"),
+                          ("uvx python", "uvx python -c \"open('%s', 'w')\""), ("uv tool run", "uv tool run --from x cp a %s"),
+                          ("pipx run", "pipx run python -c \"open('%s', 'w')\""),
+                          ("flock in asyncio's", "python3 -c \"import asyncio; asyncio.create_subprocess_shell('flock -n l rm %s')\""),
+                          ("flock in ruby's", "ruby -e \"Open3.capture2('flock -n l rm %s'); File.write('a', 'b')\""),
+                          ("uv run with a plain option", "uv run --frozen rm %s"), ("conda run in another folder", "conda run -n x --cwd /srv rm %s")):
+            B("v2.0.0 part 2: a write out of the lane by %s is refused [%s]" % (name, agent), agent, cmd % P("planner/notes.md"), 2, "OUT_OF_LANE")
+        for name, cmd in (("uv run with an option nobody listed", "uv run --some-option copy ls"), ("one joined to -C", "poetry -nC /srv run rm a"),
+                          ("a folder a variable says", "UV_WORKING_DIRECTORY=/srv uv run rm a"), ("one set before", "export UV_WORKING_DIRECTORY=/srv; uv run rm a"),
+                          ("pdm's project", "pdm run -p /srv rm a"), ("a program piped in", "cat a.py | uv run -"),
+                          ("xargs uv run rm", "ls | xargs uv run rm"), ("xargs env rm", "ls | xargs env rm"),
+                          ("xargs uv run of nothing", "echo rm a | xargs uv run"), ("xargs env of nothing", "echo rm a | xargs env"),
+                          ("xargs pip", "echo install numpy | xargs pip"),
+                          ("xargs -I of the command", "echo rm | xargs -I{} {} a"),
+                          ("xargs -I% env", "echo rm | xargs -I % env % a"), ("a brace list", "{rm,a}"), ("uv run of one", "uv run {rm,a}"), ("xargs flock", "ls | xargs flock %s/l rm" % TMP)):
+            B("v2.0.0 part 2: %s is refused [%s]" % (name, agent), agent, cmd, 2, "UNRESOLVED")
+        B("v2.0.0 part 2: poetry -C with its folder joined on is refused [%s]" % agent, agent, "poetry -Cother run rm notes.md", 2, "UNRESOLVED")
+        B("v2.0.0 part 2: flock with an option the fence does not read is refused [%s]" % agent, agent, "flock -xw 9 %s/l ls" % TMP, 2, "UNRESOLVED")
+        for name, cmd in (("pip list", "pip list"), ("flock of a read", "flock -n --wait=9 %s/l ls" % TMP), ("pip show", "python -m pip show numpy"), ("conda list", "conda list -n toy_builders"),
+                          ("a dry run", "pip install --dry-run numpy"),
+                          ("a throwaway environment's own pip", TMP + "/try/bin/pip install numpy"),
+                          ("poetry run a suite", "poetry run python -m pytest -k install tests"), ("uv run", "uv run python tool.py"),
+                          ("conda run in one a variable says", "conda run -n \"$E\" --no-capture-output python -m pytest tests"),
+                          ("pixi run of a task", "pixi run test"), ("pixi list", "pixi list a"), ("pixi run of a line", "pixi run 'ls docs | head'"),
+                          ("xargs grep for a name", "git ls-files | xargs grep -l pip"), ("xargs pip show", "ls | xargs -n1 pip show"),
+                          ("xargs -I of a reader", "ls docs | xargs -I{} cat {}"), ("uvx of a tool", "uvx ruff check docs"),
+                          ("uvx --version", "uvx --version"), ("uv run --help", "uv run --help"), ("xargs pip index", "echo numpy | xargs -n1 pip index versions"),
+                          ("xargs uv pip compile", "ls *.in | xargs -n1 uv pip compile"), ("xargs conda env export", "ls | xargs -I{} conda env export -n {}"),
+                          ("a program's string in braces", "python3 -c \"open('%s/x', 'w').write('{name} done')\"" % TMP),
+                          ("one of JSON", "python3 -c \"open('%s/x', 'w').write('{} rows, {}')\"" % TMP),
+                          ("xargs in a folder of each", "ls | xargs -I{} poetry -C packages/{} check"), ("xargs pip --python", "ls | xargs -I{} pip --python {} list"),
+                          ("a count in a program's string", "python3 -c \"open('%s/x', 'w').write(f'{n:,} rows')\"" % TMP),
+                          ("xargs uv run -m", "ls tests/test_*.py | xargs uv run -m pytest"), ("xargs conda list of r", "ls | xargs -I{} conda list -n {} r"),
+                          ("pip's help", "pip install --help"), ("pip help install", "pip help install"), ("xargs command -v", "ls | xargs -n1 command -v"),
+                          ("flock -w10", "flock -w10 %s/l ls" % TMP),
+                          ("a note of an install", "python3 -c \"open('%s/x', 'a').write('pip install numpy is asked for by order')\"" % TMP),
+                          ("a page's edit that names one", "python3 - <<'E'\nopen('%s/x', 'w').write('the system: `pip install numpy` first'.replace('execute it', 'ask'))\nE" % TMP),
+                          ("a page's edit that says subprocess", "python3 - <<'E'\nopen('%s/x', 'w').write('a subprocess. '.replace('x y', 'pip install numpy is refused'))\nE" % TMP),
+                          ("a note beside a database", "python3 -c \"c.execute('select 1'); open('%s/x', 'w').write('pip install numpy is asked for')\"" % TMP),
+                          ("a note of node's", "node -e \"fs.writeFileSync('%s/x', 'pip install numpy is by order'); /x/.exec(s)\"" % TMP),
+                          ("a throwaway python -m pip", TMP + "/try/bin/python -m pip install numpy"),
+                          ("a throwaway pip uninstall", TMP + "/try/bin/pip uninstall -y numpy"),
+                          ("uv pip into a throwaway", "uv pip install --python " + TMP + "/try/bin/python numpy"),
+                          ("a free descriptor", "exec {fd}>%s/l; ls" % TMP),
+                          ("xargs uv run of a reader", "ls docs | xargs uv run grep -l kiln"),
+                          ("uv with an option before another verb", "uv --some-option tree"),
+                          ("uv run --frozen of a pattern", "uv run --frozen pytest tests/test_*.py"),
+                          ("conda run of a variable", "conda run -n x --no-capture-output pytest \"$T\""),
+                          ("uv run with a cache a variable says", "uv run --cache-dir \"$TMPDIR/c\" --extra \"$X\" -q pytest"),
+                          ("uv venv in a folder a variable says", "uv venv \"$TMPDIR/try\""), ("conda activate one", "conda activate \"$E\""),
+                          ("poetry elsewhere", "poetry -C \"$D\" run pytest"),
+                          ("pip config list", "pip config --user list"), ("conda config --show", "conda config --show channels"),
+                          ("poetry config --list", "poetry config --list"),
+                          ("poetry show", "poetry show"), ("setup.py --version", "python setup.py --version"),
+                          ("a throwaway pip with --pre", TMP + "/try/bin/pip install --pre numpy"),
+                          ("into a throwaway folder", "pip install --target %s/lib numpy" % TMP),
+                          ("a script's own -m", "python tool.py -m pip install"),
+                          ("conda run of a test", "conda run -n toy_x__3 python -m pytest"),
+                          ("grep for it", "grep -rn 'pip install' docs/")):
+            B("v2.0.0 part 2: %s is not [%s]" % (name, agent), agent, cmd, 0)
         for name, cmd in (("grep for the name", "grep -rn CLAUDECODE bin/"),
                           ("grep env -ri", "grep env -ri src/"),
                           ('grep "env" -i', 'grep "env" -i notes.md'),
@@ -1582,6 +1717,7 @@ def managed():
     strict("Read passes", "Read", {"file_path": P(i + "/notes.md")}, 0)
     strict("a Bash read passes", "Bash", {"command": "ls %s && cat %s" % (P(i), P(i + "/notes.md"))}, 0)
     strict("a Bash write is refused", "Bash", {"command": "echo x > %s" % P("notes.md")}, 2, "NO_AGENT")
+    strict("factory versions is refused to it too", "Bash", {"command": "factory versions back"}, 2, "OWNER_ONLY")
     strict("an Edit is refused", "Edit", {"file_path": P(i + "/notes.md")}, 2, "NO_AGENT")
     r = subprocess.run([sys.executable, os.path.join(FENCE, "hook.py"), "--agent", "indexer", "--strict", "--config", CONFIG],
                        input=json.dumps({"tool_name": "Write", "tool_input": {"file_path": P(g + "/x.md")}}),
@@ -1856,6 +1992,39 @@ def v14():
     write("v14 owner mail: but an emergency", box + "/" + second, v14_letter(second, "an emergency: data in a commit"), 0)
     os.rename(P(box + "/" + digest), P(box + "/handled/" + digest))
     write("v14 owner mail: the digest counts once handled", box + "/" + second, v14_letter(second, "a reply"), 2, "OWNER_MAIL")
+    for tool, inp in (("Edit", {"old_string": "", "new_string": "**From:** owner"}),
+                      ("MultiEdit", {"edits": [{"old_string": "", "new_string": "**From:** owner"}]})):
+        expect("v2.0.0 K3: no letter of the vault's own making is in the owner's name [vault %s]" % tool, VAULT, tool,
+               dict(inp, file_path=P("correspondence/vault/%s-owner-a-tick.md" % today)), 2, "MAILBOX_LETTER_ONLY")
+    for cmd in ("patch %s /tmp/p", "ex -s -c 'a|hi' -c wq %s", "truncate -s 9 %s"):
+        B("v2.0.0 K3: nor by a command that makes what it changes", VAULT, cmd % P("correspondence/vault/%s-owner-a-tick.md" % today), 2,
+          "MAILBOX_LETTER_ONLY")
+    # v2.0.0 (part 5, K3): a change order is the owner's own letter, so its refusal is a reply to him
+    his, more = ["2026-12-2%d-owner-change-order-the-clock.md" % n for n in (1, 2)]
+    for n, who in ((his, "owner"), (more, "owner"), ("2026-12-23-builders-x.md", "owner")):
+        touch("correspondence/vault/" + n, "**From:** %s\n**To:** vault\n\n# Change order\n" % who)
+    reply = lambda n: v14_letter(second, "a reply").replace("**Asking", "**In reply to:** vault/%s\n**Asking" % n)     # noqa: E731
+    write("v2.0.0 K3: a reply to a letter of the owner's that waits", box + "/" + second, reply(his), 0)
+    write("v2.0.0 K3: none to another's letter that says From: owner", box + "/" + second, reply("2026-12-23-builders-x.md"), 2, "OWNER_MAIL")
+    write("v2.0.0 K3: nor to one that is not there", box + "/" + second, reply("2026-12-24-owner-none.md"), 2, "OWNER_MAIL")
+    first = "%s-vault-the-order-refused.md" % today
+    touch(box + "/" + first, reply(his))
+    write("v2.0.0 K3: nor a second to the same letter", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    earlier = "%s-vault-the-order-refused.md" % yesterday
+    os.rename(P(box + "/" + first), P(box + "/handled/" + earlier))
+    write("v2.0.0 K3: nor on another day", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    os.rename(P(box + "/handled/" + earlier), P(box + "/" + first))
+    write("v2.0.0 K3: one to the next letter", box + "/" + second, reply(more), 0)
+    os.rename(P("correspondence/vault/" + his), P("correspondence/vault/handled/" + his))
+    os.rename(P(box + "/handled/" + digest), P("a-digest.md"))
+    write("v2.0.0 K3: a reply sent, its letter filed, leaves the digest its place", box + "/" + digest,
+          v14_letter(digest, "awareness, no action"), 0)
+    os.rename(P("a-digest.md"), P(box + "/handled/" + digest))
+    write("v2.0.0 K3: a letter filed is answered no more", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    os.rename(P(box + "/handled/" + digest), P("a-digest.md"))
+    write("v2.0.0 K3: with no digest either", box + "/" + second, reply(his), 2, "OWNER_MAIL")
+    os.rename(P("a-digest.md"), P(box + "/handled/" + digest))
+    os.remove(P(box + "/" + first))
     old = "%s-vault-late-digest.md" % yesterday
     write("v14 owner mail: a letter dated another day", box + "/" + old, v14_letter(old, "awareness, no action"), 2, "OWNER_MAIL")
     write("v14 owner mail: a letter in another's name", box + "/%s-keeper-x.md" % today, v14_letter(today, "an emergency"), 2, "OWNER_MAIL")
@@ -2108,6 +2277,43 @@ def v21_1_front_door():
     set_window(None)
 
 
+def v2_0_0_tracker():
+    """v2.0.0 (part 5, K1): the owner's tracker: its key and the record of what is up are no agent's to write."""
+    for name in ("tracker.key", "posts.json"):
+        record = P("_tools/tracker/" + name)
+        for agent in AGENTS:
+            W("v2.0.0 the tracker's %s is never an agent's" % name, agent, record, 2)
+            B("v2.0.0 nor written by Bash", agent, "echo x > %s" % record, 2)
+            B("v2.0.0 nor removed", agent, "rm -f %s" % record, 2)
+
+
+def v2_0_0_desk():
+    """v2.0.0 (part 5, K2): the desk writes no file by any tool, its own folder's included, and nobody writes to it."""
+    toml = P("factory.toml")
+    with open(toml) as h:
+        before = h.read()
+    AGENTS["desk"] = "desk"
+    os.makedirs(P("desk"), exist_ok=True)
+    try:
+        with open(toml, "a") as h:
+            h.write('\n[agents.desk]\ntype = "desk"\ndir = "desk"\n')
+        for path in ("desk/notes.md", "correspondence/vault/2027-01-15-desk-q.md", "correspondence/owner/2027-01-15-desk-q.md",
+                     "builders/x.py", VAULT_DIR + "/Home.md", "_tools/tracker/desk.json"):
+            W("v2.0.0 the desk writes no file: %s" % path, "desk", P(path), 2, "DESK")
+            B("v2.0.0 ... nor by Bash: %s" % path, "desk", "echo x > %s" % P(path), 2, "DESK")
+        W("v2.0.0 ... nor edits its own page", "desk", P("desk/CLAUDE.md"), 2, "DESK", tool="Edit")
+        B("v2.0.0 the desk's words go by its command", "desk", "factory desk notice q4 --title 'Which clock?' --text 'It reads one of two.'", 0)
+        for tool in ("Read", "WebFetch", "Agent", "Skill", "mcp__factory__spec_read"):
+            expect("v2.0.0 ... and has no other tool [%s]" % tool, "desk", tool, {"file_path": P("builders/x.py")}, 2, "DESK")
+        for agent in ("builders", "vault", "inspector"):
+            W("v2.0.0 a letter to the desk reaches nobody [%s]" % agent, agent, P("correspondence/desk/2027-01-15-%s-q.md" % agent), 2,
+              "MAILBOX_NOBODYS")
+    finally:
+        del AGENTS["desk"]
+        with open(toml, "w") as h:
+            h.write(before)
+
+
 def v16_5():
     """v16.5: the run requests' numbers, <tools_dir>/fleet/run-numbers.jsonl, are the owner's: no agent writes them, by
     any tool, the millwright in an open update window included (tools_dir is in no lane)."""
@@ -2233,9 +2439,8 @@ def v16_8_reads():
 
 def v17_3_old_names():
     """v17.3 (K4): a new letter into a folder that is an agent's old name (agents.<stem>.aliases, and the millwright's
-    stem, whose mailbox is issues) is refused, by every tool and every agent, the vault too, and the refusal names the
-    mailbox to use. A folder no setting names is let through as before (the mailroom refuses it; `factory check mail`
-    reports it)."""
+    stem, whose mailbox is issues), or that no setting names, is refused, by every tool and every agent, the vault too, and the refusal names the
+    mailbox to use."""
     write_config(CONFIG, agents={"vault": ['aliases = ["keeper"]']})
     try:
         for a in ("builders", "planner", "inspector", VAULT):
@@ -2253,7 +2458,16 @@ def v17_3_old_names():
                                                      "content": "y"}})
         record("v17.3 and for the millwright, issues", got == 2 and P("correspondence/issues/") in err, err)
         W("v17.3 the current mailbox still takes it", "builders", P("correspondence/vault/2026-11-17-builders-c.md"), 0)
-        W("v17.3 a folder no setting names: as before", "builders", P("correspondence/nobody/2026-11-17-builders-d.md"), 0)
+        for a in ("builders", VAULT):                # v2.0.0 (part 5, K5): no chat has a mailbox
+            W("v2.0.0 K5: a folder no setting names takes no letter", a, P("correspondence/nobody/2026-11-17-%s-d.md" % a), 2,
+              "MAILBOX_NOBODYS")
+            expect("v2.0.0 K5: nor by an Edit that makes it [%s Edit]" % a, a, "Edit", {"file_path": P(
+                "correspondence/nobody/2026-11-17-%s-f.md" % a), "old_string": "", "new_string": "x"}, 2, "MAILBOX_LETTER_ONLY")
+        for box in ("inspector", "runs"):         # what reads a status letter and a run request reads a Write alone
+            expect("v2.0.0: a new file in %s/ is made by Write [builders Edit]" % box, "builders", "Edit", {"file_path": P(
+                "correspondence/%s/2026-11-17-builders-g.md" % box), "old_string": "", "new_string": "**Verdict:** done"}, 2,
+                "RUNS" if box == "runs" else "MAILBOX_LETTER_ONLY")
+        B("v2.0.0 K5: nor by Bash", "builders", "echo hi > %s" % P("correspondence/nobody/2026-11-17-builders-e.md"), 2, "MAILBOX_NOBODYS")
     finally:
         write_config(CONFIG)
 
@@ -3305,10 +3519,10 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper,
           review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text,
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door, v2_0_0_reach,
-          v2_0_0_put_together)
+          v2_0_0_put_together, v2_0_0_tracker, v2_0_0_desk)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3627
+CHECKS = 4143
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

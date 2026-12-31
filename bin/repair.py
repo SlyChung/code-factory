@@ -74,6 +74,14 @@ NEVER = (
     ("bin/runnumbers.py", "what the write fence reads a run request with"),
     ("bin/mailclosed.py", "what the hooks read the mail with"),
     ("bin/tracker.py", "the way out to the owner's tracker"),
+    ("bin/desk.py", "what goes out to the owner's tracker, and what comes in from it"),
+    ("bin/owneranswers.py", "what gives the owner's answers"),
+    ("bin/rulings.py", "what writes a ruling in the owner's name"),
+    ("bin/presence.py", "the owner's word that they are here, and their poke"),
+    ("bin/letterfile.py", "what writes a letter, and who it is from"),
+    ("bin/spaces.py", "what says which repositories are the project's, by which a report is kept free of their names"),
+    ("bin/spacecode.py", "what keeps a space's own code from passing for the owner"),
+    ("bin/trackermcp.py", "the way out to the owner's tracker"),
     ("bin/outgoing.py", "the scan of what leaves the factory"),
     ("bin/fleetwatch.py", "the watcher, which holds the factory to its usage limits and runs the millwright's requests"),
     ("bin/usagecheck.py", "the usage check before a hold lifts"),
@@ -98,13 +106,16 @@ NEVER = (
     ("monitor/collector/devices.py", "the devices the owner is signed in from"),
     ("bin/fleetruns.py", "what runs a request on the owner's word"),
     ("bin/fleetconsole.py", "what shows the owner a request and asks for their word"),
-    ("monitor/static/login.html", "where the owner signs in"),
-    ("monitor/static/login.js", "where the owner signs in"),
+    ("monitor/collector/collector.py", "what takes the owner's own word from the dashboard: answers, replies, pokes, devices"),
+    ("monitor/collector/mail_source.py", "what files the owner's letters"),
+    ("bin/monitorwatch.py", "what starts the monitor, and which pages it serves"),
+    ("monitor/tools/", "what starts the monitor, and which pages it serves"),
+    ("monitor/static/", "what runs in the owner's own browser, signed in as them"),
     ("bin/factory-init", "a command that is the owner's alone"),
     ("bin/fleet-seal", "a command that runs as root"),
     ("bin/fleetkit.py", "the installer"),
     ("bin/fleet-apply", "the installer"),
-    ("bin/fleet-env-promote", "a command that is the owner's alone"),
+    ("bin/versions.py", "what every room's libraries are, and a command that is the owner's alone"),
     ("bin/fleet-repo-new", "a command that is the owner's alone"),
     ("bin/fleet-agent-new", "a command that is the owner's alone"),
     ("bin/fleet-agent-retire", "a command that is the owner's alone"),
@@ -117,16 +128,22 @@ NEVER = (
     ("CLAUDE.md", "the kit's own rules"),
     (".git/", "the kit's history"),
 )
+# The modules above whose code acts for the owner or holds a limit: no other file is made to call one. Those of NEVER that are left out are
+# read all over the kit, or start nothing by being asked, and what matters in them is named by its function below (the test of the list says which).
+_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "projectversion", "together", "reachcheck", "reach", "versions", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
+                     "outgoing", "spacecode", "kitreport", "presence", "standing", "fleetruns", "fleetconsole", "monitordevices", "factorycli", "fleetkit", "wayback",
+                     "typist", "usagecheck", "own_factory", "factory_up_settings", "fleetsettings", "fleetmodels", "kitskills", "devices", "mail_source", "collector"))
 # ... and, in any other file, the code that asks one of these: a changed line that names one, or a line inside a function
 # that does
 SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace_\w+|goes_on|winding_down|finishing_since|holding|owner_shell_refusal|owner_only|"
                        r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
-                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor)\b|\b(?:may_sign|resolve_static|SECRET_RE)\b|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
-                       r"\bconfig\.(?:gate|halt|repair)\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout|together|reachcheck|reach|projectversion)\s+import\b|"
-                       r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:halt|repair|restarts|lookout|together|reachcheck|reach|projectversion)\b|"
-                       r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:halt|repair|restarts|lookout|together|reachcheck|reach|projectversion)\b|"
-                       r"\b(?:halt|repair|restarts|lookout|together|reachcheck|reach|projectversion)\.\w")
+                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor|Settled|answered_by|settled_by|gap_section_limit|_settle\(vault|_approve|signed_by|closing_items|owner_mailbox|anyway|file_letter|owner_sender|edit_config)\b|\b(?:may_sign|resolve_static|SECRET_RE|reads_as_secret|LONG_RE|ADDRESS_RE)\b|\bclosing\.[A-Z_]+\s*=|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
+                       r"[\"'](?:owners?|approved)[\"']|\bdef\s+opening\b|\bconfig\.owner\b|\bconfig\.(?:gate|halt|repair|tracker|versions)\b|\bspaces\.\w+\s*=(?!=)|\bsetattr\(\s*spaces\b|\[[\"']may[\"']\]|"
+                       r"\bfrom\s+(?:" + _MODULES + r")\s+import\b|"
+                       r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:" + _MODULES + r")\b|"
+                       r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:" + _MODULES + r")\b|"
+                       r"\b(?:halt|repair|restarts|lookout|projectversion|together|reachcheck|reach)\.\w|(?<![\w.])(?!collector\.|standing\.(?!approve|offer|save|fill|add_value|set_suspended|remove|unasked|standing_run))(?:" + _MODULES + r")\.(?!py\b)\w")
 
 
 NEW_FILES = (".py", ".js", ".css", ".html", ".md", ".json")
