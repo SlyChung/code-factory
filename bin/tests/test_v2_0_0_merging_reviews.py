@@ -170,23 +170,33 @@ class Settings(Space):
         import floor
         import pushing
         import repair
-        import versions
-        oid = self.picked()
-        self.confirmed(oid, {"notes.txt": "two\n"})
-        config, tip = self.config(), self.main()
-        for path in (repair.applying_path(config), repair.not_whole_path(config)):
+        import restarts
+        self.confirmed(self.picked(), {"notes.txt": "two\n"})
+        config, begun, tip = self.config(), [], self.main()
+        whole = [repair.applying_path(config), repair.not_whole_path(config)]
+
+        def passes():
+            begun.clear()
+            with mock.patch.object(pushing, "wanted", return_value={"store": {}}), mock.patch.object(pushing, "due", return_value=[("store", tip, {})]), \
+                    mock.patch.object(pushing, "lines", return_value=[]):
+                self.merging.merging_pass(config, time.time(), start=lambda *w: begun.append("merge"))
+                pushing.pushing_pass(config, time.time(), start=lambda *w: begun.append("push"))
+            floor.clear_findings(config, time.time())
+            return list(begun), [f["what"] for f in floor.findings(config) if f["letter"] == "kit not read"]
+        for path in whole:
             repair.write_json(path, {"repair": "x"})
-        for module in (self.merging, pushing):
-            with mock.patch.dict(os.environ, FACTORY_TOML=config.path), mock.patch.object(versions, "in_a_session", return_value=None), \
-                        mock.patch.object(module, "work") as work, contextlib.redirect_stdout(io.StringIO()), \
-                    mock.patch.object(pushing, "wanted", return_value={"store": {}}), mock.patch.object(pushing, "owed", return_value=[("store", tip, {})]):
-                self.assertEqual(module.main(["work", "store"]), 1)
-            work.assert_not_called()
-        self.merging.merging_pass(config, time.time(), start=lambda *w: None)
-        [f] = [f for f in floor.findings(config) if f["letter"] == "merging"]
-        self.assertIn("%s waits to be merged into store: Refused: the installed kit is not whole" % oid, f["what"])
-        had = pushing.read_state(config)["spaces"]["store"]
-        self.assertEqual((had["tip"], "the installed kit is not whole" in had["why"]), (tip, True))
+        got, [said] = passes()
+        self.assertEqual((got, said[:63]), ([], "nothing is merged or pushed: the installed kit is not whole: a "))
+        self.assertEqual(pushing.read_state(config).get("spaces") or {}, {}, "it is no push that failed: once the kit is whole each goes at once")
+        for path in whole:
+            os.remove(path)
+        self.assertEqual(passes(), (["merge", "push"], []), "the owner installed the release again")
+        with mock.patch.object(restarts, "_read_whole", side_effect=ImportError("no halt")):
+            self.assertEqual(restarts.read_whole(config, "merging"), "no halt")
+        self.assertEqual(passes(), (["merge", "push"], ["nothing is merged or pushed: ImportError: no halt"]), "it is tried at each pass, and said")
+        with mock.patch.object(restarts, "_read_whole", return_value=None):
+            restarts.read_whole(config, "merging")
+        self.assertEqual(passes()[1], [])
 
     def test_what_a_merge_and_a_push_run_on_is_all_read_as_they_begin(self):
         import glob

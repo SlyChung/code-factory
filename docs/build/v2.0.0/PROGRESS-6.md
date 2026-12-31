@@ -248,3 +248,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K1: the second review of that merge, 7 findings, all fixed, 12 checks of 7 tests failing on the code before. Off limits to a repair too: what makes an order confirmed (`board.MOVES` and what asks it) and
   `testing/`, which says of every suite whether it passed. The push helper tells a repair's tests by the process that runs them, which what a test leaves behind comes back to, and goes on where root may not read another's
   environment. A kit that cannot be made whole is on Health as what the merges and pushes wait for. No proxy with an `@` in it is kept. A merge and a push read the hooks' and the monitor's modules as they begin too.
+- 2026-12-31 part 6, K1: the third review of that merge, 2 findings, both fixed, 2 tests failing on the code before. That no merge and no push can begin on a kit that cannot be read is one red finding of its own on Health, no
+  push that failed: each goes at once when the kit is whole again. `testtags.py` and `specreqs.py`, which say whether an order took out tests it may not, are off limits to a repair.

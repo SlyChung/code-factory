@@ -103,15 +103,49 @@ def worker(config, kind="repairs", wait=0):
 def read_whole(config, name):
     """For work that goes on for hours beside repairs and installs, a merge or a push: every module of the kit it could come to is read now, while
     nobody changes the kit's files, so it runs on no file that is still being tested, and on none that changed half way. What it starts as a process
-    of its own (bin/spacecode.py, bin/witness, a suite's plugin) is read as that starts: no repair may touch those. -> why not now, or None. Raises
-    where another look would say the same."""
+    of its own (bin/spacecode.py, bin/witness, a suite's plugin) is read as that starts: no repair may touch those. -> why not now, or None. What
+    another look would say again is written down for Health (not_read)."""
+    note = at(config, "not-read.json")
+    try:
+        why = _read_whole(config, name)
+    except Exception as problem:
+        repair.write_json(note, {"why": "%s: %s" % (type(problem).__name__, problem)})
+        return str(problem)
+    if why is None:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(note)
+    return why
+
+
+def not_read(config, now=None):
+    """Why no merge and no push can begin, whatever waits, or None: each that tried in the last quarter of an hour could not read the kit."""
+    if repair.not_whole(config):
+        return "the installed kit is not whole: a repair was stopped half way and could not be put back. Install the release again"
+    note = at(config, "not-read.json")
+    try:
+        old = (time.time() if now is None else now) - os.stat(note).st_mtime > 900
+    except FileNotFoundError:
+        return None
+    return None if old else str((repair.read_json(note, None) or {}).get("why") or "a file of the kit cannot be read")
+
+
+def tell_not_read(config, now):
+    """The finding of it, for Health. -> why, or None"""
+    import floor
+    why = not_read(config)
+    if why:
+        floor.find(config, "kit not read", "nothing is merged or pushed: %s" % why, now, cause={"kind": "kit not read"})
+    return why
+
+
+def _read_whole(config, name):
     import ast
     import glob
     import importlib
     why, began = "the kit's files are being changed, or something is started again", time.time()
     with worker(config, "restarts", wait=15) as alone:         # a repair and an install hold it; an undo says so in applying.json
         if alone and repair.not_whole(config):
-            raise repair.Refused("the installed kit is not whole: a repair was stopped half way and could not be put back. Install the release again")
+            return "the installed kit is not whole"
         if not alone or os.path.lexists(repair.applying_path(config)):
             return why
         look, seen = [name], set()

@@ -92,7 +92,7 @@ class TheList(R.Base):
                 self.assertIn("no repair may touch that", str(got.exception))
 
     def test_every_module_no_repair_touches_is_called_by_none_or_said_to_be_read_everywhere(self):
-        read_everywhere = {"agentup", "copies", "fleetagent", "fleetlib", "fleetwatch", "mailclosed", "monitorwatch", "places", "runnumbers", "spaces", "vaultnotes"}
+        read_everywhere = {"agentup", "copies", "specreqs", "fleetagent", "fleetlib", "fleetwatch", "mailclosed", "monitorwatch", "places", "runnumbers", "spaces", "vaultnotes"}
         for rel, _ in repair.NEVER:
             stem = os.path.basename(rel)[:-3]
             if rel.startswith(("bin/", "monitor/collector/")) and rel.endswith(".py") and stem not in read_everywhere:
@@ -103,9 +103,9 @@ class TheList(R.Base):
 
     def test_what_the_merges_and_the_pushes_go_by_is_off_limits_or_is_named_here(self):
         # what is still a repair's to mend: the board and the floor, whose functions that answer for the owner are found by their words; the inspector's
-        # loop, which makes an order of a merge; and a factory's own tables
-        open_ = {"board", "floor", "theloop", "factorytable"}
-        for name in ("merging", "pushing", "copies"):
+        # loop, which makes an order of a merge; a factory's own tables; and which order goes next
+        open_ = {"board", "floor", "theloop", "factorytable", "closing", "score"}
+        for name in ("merging", "pushing", "copies", "inspections", "housekeep"):
             with open(os.path.join(KIT, "bin", name + ".py"), encoding="utf-8") as h:
                 asked = {a.name for node in ast.walk(ast.parse(h.read())) if isinstance(node, ast.Import) for a in node.names}
             for stem in asked - open_:
