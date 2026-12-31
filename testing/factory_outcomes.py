@@ -1,7 +1,7 @@
 """factory_outcomes -- the kit's pytest plugin that writes down how each test of a run ended, with the tags it carries.
 
 Taking in a project under way (bin/takein.py) runs every space's suite once. The kit loads this beside whatever the space's own
-command loads (PYTEST_PLUGINS) and reads what it wrote at $FACTORY_OUTCOMES.<process>, a line as each test ends, so a run that is stopped
+command loads (PYTEST_PLUGINS) and reads what it wrote at $KIT_OUTCOMES.<process>, a line as each test ends, so a run that is stopped
 has said what it did: {"root": <pytest's own folder>, "test": <node ID>, "tags": [...], "how": "left" | "passed" | "failed" | "skipped" | "pending",
 "file": <its file>, "at": <the file and the name it is written under, a base class's perhaps>},
 a test's last line the one that counts ("left": it has a tag, and pytest found it and has not run it, for whatever reason); and last {"root", "ended": <pytest's own exit>}. Under pytest-xdist each worker writes a file, and the process that leads them its end alone. It changes nothing of the run. Python 3.10, pytest alone.
@@ -14,10 +14,10 @@ import pytest
 
 FOUND = {}
 ROOT = [""]
-PATH = os.environ.get("FACTORY_OUTCOMES")
+PATH = os.environ.get("KIT_OUTCOMES")
 WRITE, OPEN, DUMPS = os.write, os.open, json.dumps          # as they were before any test: a test may put its own in their place while it runs
 FILE, MINE, HOW = [None], [None], os.O_WRONLY | os.O_CREAT | os.O_APPEND
-OURS = ("FACTORY_OUTCOMES", "PYTEST_PLUGINS")
+OURS = ("KIT_OUTCOMES", "PYTEST_PLUGINS")
 
 
 def pytest_configure(config):
@@ -46,7 +46,7 @@ def pytest_runtest_protocol(item):
     """The test's tags, by the name its reports have. A pytest that a test starts is the test's own: it is not told of this plugin."""
     FOUND[item.nodeid] = about(item)
     kept = {k: os.environ[k] for k in OURS if k in os.environ}
-    os.environ.pop("FACTORY_OUTCOMES", None)
+    os.environ.pop("KIT_OUTCOMES", None)
     own = [p for p in kept.get("PYTEST_PLUGINS", "").split(",") if p and p != "factory_outcomes"]
     os.environ.pop("PYTEST_PLUGINS", None)
     if own:

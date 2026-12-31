@@ -271,7 +271,8 @@ class WhatBecomesOfTheTask(Sorted):
         state = lambda: (takein.read(self.vault)["requirements"][rid]["state"], "| `clock-t3` | The task clock-t3 | [[%s]] |" % self.t in self.text())          # noqa: E731
         self.run_("set", self.t, "state=done", "why=no fault", who="owner")
         self.assertEqual(state(), ("proven", False))
-        board.add_order(self.vault, self.t, "shop", 5800.0)
+        rec = board.load(self.vault)
+        board.put_floor_orders(self.vault, {board.naming.order(board.next_number(rec, "orders"), "code", self.t): {"task": self.t, "trade": "shop", "stage": "issued"}}, 5800.0)
         self.assertEqual(state(), ("not proven", True))
 
     def test_an_older_task_says_nothing_more_once_what_took_it_up_is_done(self):

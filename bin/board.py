@@ -4068,7 +4068,7 @@ def put_floor_orders(vault, changed, now, who="kit"):
         return
     with locked(vault):
         rec = load(vault)
-        items = []
+        items, was = [], dict(rec.orders)
         for number, fo in sorted(changed.items()):
             old = rec.orders.get(number) or {}
             o = {k: json.loads(json.dumps(v)) for k, v in old.items() if k in RECORD_ONLY}
@@ -4081,6 +4081,7 @@ def put_floor_orders(vault, changed, now, who="kit"):
             items.extend(sync_order(rec, o, now))
             rec.orders[number] = o
             items.insert(0, ("orders", o))
+        rec.orders = was                          # as before this write, which each of its orders is held against (sorting.followed)
         _save_many(vault, rec, items, who, now, "floor", {"orders": sorted(changed)})
 
 

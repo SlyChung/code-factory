@@ -480,3 +480,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K3 and K4 together, review 11: 5 findings, all fixed, 5 tests failing on the code before. Whether an older task's work was done is asked in one place (`Intake.over`: a merged one's by the task it went into), for a note
   written later and for the page of the spec that names it, and a note of later work that is half written stops nothing. Why nobody did a task's work is a field of the task that goes with its state (`nobody`), no line of its log. The page
   of what was sorted follows a suite that is run again.
+- 2026-12-31 part 6, K3 and K4 together, review 12: 3 findings, all fixed, 3 tests failing on the code before. The starting line's suites run as a space's own code (`bin/spacecode.py`): nobody in the factory, and nothing they detach outlives them; a
+  section is built by the task a merged one went into; an order the planner adds to a task closed with no order says on the page of what was sorted that it is worked again.
+- 2026-12-31 part 6, K4: the watcher's turn at rest opened `before.json` in a factory that took no project in (`test_v20_1_floor_reads` failed on this branch); it looks whether the file is there first.

@@ -22,7 +22,6 @@ import os
 import re
 import shlex
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -459,7 +458,7 @@ class Intake:
         self.unmarked = {}                        # {(page, block): the finished task that built it}: the vault had not said so on its page yet
         for tid in sorted(rec["tasks"], key=naming_key):
             for b in (rec["tasks"][tid].get("front") or {}).get("builds") or []:
-                if self.sections.get(linked(b)) == "planned" and self.finished(tid) and not rec["tasks"][tid].get("left") and all(
+                if self.sections.get(linked(b)) == "planned" and self.over(tid) and not rec["tasks"][tid].get("left") and all(
                         self.over(t) or rec["tasks"][t].get("left") for t in self.named[linked(b)] if t in rec["tasks"]):
                     self.unmarked.setdefault(linked(b), tid)
                     self.sections[linked(b)] = "built"
@@ -809,6 +808,8 @@ def title_of(item):
 
 def read(vault):
     """before.json of a vault, or None: no project was taken in."""
+    if not os.path.lexists(os.path.join(vault, BEFORE)):       # the watcher asks at every turn: a look, no file opened
+        return None
     try:
         with open(os.path.join(vault, BEFORE), encoding="utf-8") as h:
             return json.load(h)
@@ -1085,17 +1086,18 @@ def not_its_branch(s):
 
 
 def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
-    """One space's whole suite. -> {"commit", "exit" (None: stopped at the limit), "tests": {node: {"tags", "how"}}, "said": its last lines}"""
+    """One space's whole suite, run as a space's own code: it is nobody in the factory, and nothing it starts outlives it (bin/spacecode.py). -> {"commit", "exit" (None: stopped at the limit), "tests": {node: {"tags", "how"}}, "said": its last lines}"""
     import board
     import restarts
     import together
+    import versions
     at = lambda: board.git(s["dir"], "rev-parse", "--short=12", "HEAD").stdout.strip() or None        # noqa: E731
     held, commit = not_its_branch(s), at()
     if held:                                      # what would pass there is in no commit of its branch
         return {"commit": commit, "exit": None, "tests": {}, "said": "", "held": held}
     folder = tempfile.mkdtemp(prefix="factory-suite-")
     out, log = os.path.join(folder, "outcomes"), os.path.join(folder, "log")
-    env = dict(environment(config, s["room"]), FACTORY_OUTCOMES=out, PYTHONPATH=os.path.join(KIT, "testing"), PYTHONDONTWRITEBYTECODE="1",
+    env = dict(environment(config, s["room"]), KIT_OUTCOMES=out, PYTHONPATH=os.path.join(KIT, "testing"), PYTHONDONTWRITEBYTECODE="1",
                PYTEST_PLUGINS="factory_outcomes")
     if plugin:
         env["PYTHONUSERBASE"] = user_base(os.path.join(folder, "user"))
@@ -1103,7 +1105,7 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
         env.pop("PYTEST_PLUGINS")
     try:
         with open(log, "wb") as h:
-            p = subprocess.Popen(["bash", "-c", (command if plugin else lambda said, first: first + said)(s["test"], activation(config.env_name(s["room"])))], cwd=s["dir"], env=env, stdin=subprocess.DEVNULL, stdout=h, stderr=h, start_new_session=True)
+            p = subprocess.Popen([sys.executable, versions.SPACECODE, "bash", "-c", (command if plugin else lambda said, first: first + said)(s["test"], activation(config.env_name(s["room"])))], cwd=s["dir"], env=env, stdin=subprocess.DEVNULL, stdout=h, stderr=h, start_new_session=True)
             try:
                 code, end = None, time.monotonic() + seconds
                 while code is None and time.monotonic() < end:
@@ -1113,9 +1115,7 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
                     if why:
                         raise Wrong("%s: the suite of %s was stopped, and is run again after it" % (why, name))
             finally:                             # what it left in the background too
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(p.pid, signal.SIGKILL)
-                p.wait()
+                versions.end(p)
         now = at()                                # the room may work there meanwhile: what passed is then no commit's. Before the factory's
         why = "it went from %s to %s" % (commit, now) if now != commit else None if together.alone(config) else not_its_branch(s)       # first start, a file changed is the suite's own doing
         if why:

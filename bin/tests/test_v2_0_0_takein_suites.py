@@ -164,8 +164,8 @@ class TheSuites(K.Base):
         self.older()
         config, store = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n'), os.path.join(self.root, "shop", "store")
         rows = [(1, "", "a", [], "failed"), (2, "/x", "a", ["b"], "passed"), (3, "", "a", ["a"], "failed"), (3, "", "c", [], "passed")]
-        lines = "".join("echo '%s' >> $FACTORY_OUTCOMES.%d; " % (json.dumps({"root": store + at, "test": "t.py::" + t, "tags": tags, "how": how}), n)
-                        for n, at, t, tags, how in rows) + "echo '{\"root\": ' >> $FACTORY_OUTCOMES.3"
+        lines = "".join("echo '%s' >> $KIT_OUTCOMES.%d; " % (json.dumps({"root": store + at, "test": "t.py::" + t, "tags": tags, "how": how}), n)
+                        for n, at, t, tags, how in rows) + "echo '{\"root\": ' >> $KIT_OUTCOMES.3"
         self.repo(store, {"x": "x"})
         config.spaces["store"]["test"] = lines
         got = takein.run_suite(config, "store", config.spaces["store"])
@@ -489,6 +489,17 @@ class TheSuites(K.Base):
         git(at, "commit", "-qam", "x")
         got = takein.run_suite(config, "store", config.spaces["store"])
         self.assertEqual((got["tests"], got["exit"], got["blind"]), ({}, 0, True))
+
+    def test_a_suite_is_nobody_in_the_factory_and_nothing_it_detached_outlives_it(self):
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)
+        at = self.repo(os.path.join(self.root, "shop", "store"), {".gitignore": "pid\nsaid\n", "test_x.py": (
+            "import os, subprocess, sys\nsys.path.insert(0, %r)\ndef test_a():\n    import fleetlib\n    open('said', 'w').write('%%s %%s' %% (fleetlib.under_a_space(), 'CLAUDECODE' in os.environ))\n"
+            "    open('pid', 'w').write(str(subprocess.Popen(['sleep', '600'], start_new_session=True).pid))\n" % os.path.join(takein.KIT, "bin"))})
+        got = takein.run_suite(config, "store", config.spaces["store"])
+        self.assertEqual([t["how"] for t in got["tests"].values()], ["passed"])
+        with open(os.path.join(at, "said")) as h, open(os.path.join(at, "pid")) as p:
+            self.assertEqual(h.read(), "True True")
+            self.assertFalse(os.path.exists("/proc/%s" % p.read()))
 
     def test_what_a_suite_leaves_running_and_the_plugins_of_its_own_tests(self):
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "sleep 600 & echo $! > pid; PYTEST_PLUGINS=mine PYTHONPATH=. %s -m pytest -q"\n' % sys.executable)

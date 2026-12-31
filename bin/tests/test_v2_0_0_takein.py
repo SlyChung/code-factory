@@ -745,6 +745,14 @@ class WhatIsSorted(Base):
         takein.take(config, self.old)
         self.assertEqual(takein.older_tasks(config.vault_dir), ({"clock-t2", "clock-t3", "clock-t4"}, {"clock-t5", "clock-t6"}))
 
+    def test_a_task_merged_into_one_still_to_do_built_nothing_and_one_merged_into_a_finished_one_did(self):
+        plan = ["[[The Clock#^clock-ledger]]"]
+        for state, other in (("done", "planned"), ("planned", "done")):
+            with self.subTest(other=other):
+                got, _ = self.pile(tasks=[task("ledger-t1", "ledger-g1", state, [], plan, log=["02-04 merged into [[ledger-t2]]"]),
+                                          task("ledger-t2", "ledger-g1", other, [], plan if other == "planned" else ())])
+                self.assertEqual(["still reads planned" in v["why"] for v in got.vault], [] if other == "planned" else [True])
+
     def test_a_change_that_is_built_and_not_folded_in_yet(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
             "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n> - When a tick has observations, the "
