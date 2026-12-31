@@ -292,15 +292,16 @@ class Charters(unittest.TestCase):
 
     def test_each_charter_s_sentence_and_its_count(self):
         # v19.2 (K2): the run form's --refiles; the orchestrator is told nothing (the order is held on the request)
-        for kind, line in (("room", "file the new one with --refiles naming it; the kit withdraws the old one"),
-                           ("inspector", "--refiles replaces a waiting one"),
+        # v2.0.0 (part 4, K1): the room's sentence is in its skill for a run request, where the inspector's detail is too
+        for kind, line in (("inspector", "--refiles replaces a waiting one"),
                            ("millwright", "--refiles replaces a waiting one")):
             with self.subTest(charter=kind):
                 text = self.flat("agents", kind, "charter.md")
                 self.assertIn(line, text)
                 self.assertLess(len(open(os.path.join(T.KIT, "agents", kind, "charter.md")).read().split()), 1500)
-        room = self.flat("agents", "room", "charter.md")
-        self.assertIn("One you no longer need at all: mv it into the queue's withdrawn/", room)
+        room = self.flat("agents", "room", "skills", "file-a-run-request", "SKILL.md")
+        self.assertIn("--refiles", room)
+        self.assertIn("One you no longer need: mv it into the queue's withdrawn/", room)
 
     def test_the_template_and_the_page(self):
         import board                       # v19.2 (K7): the template is retired; the form takes the field

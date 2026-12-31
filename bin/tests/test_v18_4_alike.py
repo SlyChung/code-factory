@@ -66,7 +66,9 @@ class Pages(unittest.TestCase):
     def test_the_room_s_rule(self):
         n, text = self.words("agents", "room", "charter.md")
         self.assertLess(n, 1500)
-        self.assertIn("Several requests of one shape: file the first alone and the rest `--after` it.", text)  # v19.2
+        # v19.2; v2.0.0 (part 4, K1): in the room's skill for a run request
+        text = self.words("agents", "room", "skills", "file-a-run-request", "SKILL.md")[1]
+        self.assertIn("Several of one shape: file the first alone and the rest `--after` it.", text)
 
     def test_the_implementation_sentence(self):
         n, text = self.words("agents", "room", "implementation.md")

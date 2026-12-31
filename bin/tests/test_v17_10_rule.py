@@ -26,8 +26,8 @@ def flat(*parts):
 
 class Rule(unittest.TestCase):
     def test_each_charter_s_sentence_and_its_count(self):
-        # v19.2 (K2): the run form's --after, and two purposes are never one request
-        for kind, line in (("room", "each naming the one before it in --after; two purposes are never one request"),
+        # v19.2 (K2): the run form's --after, and two purposes are never one request; v2.0.0 (part 4, K1): the room's words
+        for kind, line in (("room", "one purpose each; steps in a row name the one before with --after"),
                            ("inspector", "--after orders steps, and two purposes are never one request"),
                            ("millwright", "--after orders steps, and two purposes are never one request")):
             with self.subTest(charter=kind):

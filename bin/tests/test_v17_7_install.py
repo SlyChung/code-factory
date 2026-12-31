@@ -172,7 +172,8 @@ class TheRoomCharter(unittest.TestCase):
     def test_the_room_s_line(self):
         text = open(os.path.join(M.KIT, "agents", "room", "charter.md")).read()
         flat = " ".join(text.replace("**", "").split())
-        for needle in ("factory table install", "never edit one", "a question to the vault",
+        # v2.0.0 (part 4, K1): "unchanged" in the room's page; that a wrong one is a question to the vault is the page named
+        for needle in ("factory table install", "in the order's package is installed",
                        "method/generated-files.md"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, flat)

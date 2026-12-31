@@ -156,8 +156,8 @@ class Charters(unittest.TestCase):
     def test_the_room_s_line(self):
         n, text = self.words("room")
         self.assertLess(n, 1500)
-        self.assertRegex(text, r"(?i)send the scout first")
-        self.assertRegex(text, r"(?i)what it found.{0,80}(test-maker|brief)")
+        # v2.0.0 (part 4, K2): the scout is a tool the room may use, no longer a step
+        self.assertRegex(text, r"(?i)named ones \(scout, .{0,80}are tools you may use, never steps")
 
     def test_the_inspector_s_line(self):
         n, text = self.words("inspector")
