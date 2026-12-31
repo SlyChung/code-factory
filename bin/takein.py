@@ -127,7 +127,7 @@ class Older:
 
     def __init__(self, vault, sha=None):
         self.vault, self.sha, self.wrong = os.path.realpath(vault), sha or head(vault), []
-        self.moved = bool(sha) and sha != head(vault)
+        self.moved, self.later = bool(sha) and sha != head(vault), []          # later: the notes of what was proven since
         self.files = files_of(self.vault, self.sha)
         if OLD_RECORD + "board.json" not in self.files:
             raise Wrong("%s has no board record (Board/record/board.json): only a factory that kept one, v19.1 or later, is taken in" % self.vault)
@@ -236,9 +236,10 @@ class Older:
         return self.by_hand.get(path, self.pages.get(path, b"")).decode("utf-8", "replace")
 
     def conformance(self):
-        """{task or goal: {requirement: its row}}: the inspector's own notes, which the vault's repository leaves out."""
+        """{task or goal: {requirement: its row}}: the inspector's own notes, which the vault's repository leaves out. With commits after the one
+        that is taken in, one written since then is of the work that came later: left out, and named."""
         import vaultnotes
-        out = {}
+        out, until = {}, int(git(self.vault, "show", "-s", "--format=%ct", self.sha)) if self.moved else None
         found = vaultnotes.grouped_notes(os.path.join(self.vault, "Conformance"), vault=self.vault)
         if not isinstance(found, list):
             self.wrong.append("%s is not there, or leads out of the vault: it holds what the older factory proved, and git does not keep it. Put it back "
@@ -246,6 +247,9 @@ class Older:
             found = []
         for rel, path in found:
             nid = os.path.basename(rel)[:-3]
+            if until is not None and int(os.stat(path).st_mtime) > until:
+                self.later.append(nid)
+                continue
             try:
                 out[nid] = vaultnotes.parse_conformance(vaultnotes.read_note(path), nid)["rows"]
             except vaultnotes.Malformed as problem:
@@ -745,7 +749,8 @@ class Intake:
                 "names": dict({"phase %s" % k: "p" + v for k, v in self.phases.items()}, **self.goals),
                 "requirements": self.requirements, "pile": self.pile, "vault": self.vault,
                 "proves": self.proves,
-                "by_hand": sorted(self.older.by_hand), "gone": self.older.gone, "lost": self.older.lost, "edited": self.older.edited}
+                "by_hand": sorted(self.older.by_hand), "gone": self.older.gone, "lost": self.older.lost, "edited": self.older.edited,
+                **({"later": self.older.later} if self.older.later else {})}
 
 
 def beside(entry, tasks, waiting, item):
@@ -991,6 +996,8 @@ def lines(done):
         out.append("changed by hand there and in no commit, taken as they read: %s" % ", ".join(done["by_hand"]))
     if done["lost"]:
         out.append("shown by those pages and in no commit there, left there: %s" % ", ".join(done["lost"]))
+    if done.get("later"):
+        out.append("proven there after the commit that is taken in, so not read: Conformance/%s" % ", ".join(done["later"]))
     if done["edited"]:
         out.append("files changed by hand there and in no commit, taken as committed: %s" % ", ".join(done["edited"]))
     if done["gone"]:
@@ -1272,8 +1279,8 @@ def judge(config, done):
             why = None
         if f is not r:
             unseen = there or (sorted(x["space"] for x in short) if was == "proven" and not said else [])
-            if unseen and not said and not f.get("item"):         # those suites' items say it, for all of them
-                f.update(why="the run did not come to its tests", suites=unseen)
+            if unseen and "failed" not in said and not f.get("item"):         # those suites' items say it, for all of them
+                f.update(why=waits or (why if said else "the run did not come to its tests"), suites=unseen)
                 continue
             if why:
                 f["why"] = "; ".join(w for w in (waits, why) if w)

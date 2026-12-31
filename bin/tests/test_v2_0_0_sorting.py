@@ -142,6 +142,16 @@ class TheSorting(Sorted):
         self.run_("sort", "suite of store", "--close", "known")
         self.assertNotIn("suite of store", self.ids())
 
+    def test_a_suite_closed_in_one_go_with_the_task_that_adds_to_it_waits_again(self):
+        done, rid = takein.read(self.vault), "clock-store-r1"
+        done["pile"].append(takein.suite_item("store", "3 tests fail"))
+        done["requirements"][rid].update(state="not proven", why="x", open=["clock-t3"], tests=[], free={"state": "not proven", "why": "y", "tests": [], "item": None, "suites": ["store"]})
+        put(self.vault, takein.BEFORE, done)
+        git(self.vault, "commit", "-qam", "x")
+        self.run_("sort", "suite of store,clock-t3", "--close", "known")
+        self.assertEqual(sorting.read(self.vault)["items"]["suite suite of store"]["about"], [], "what it was closed as, and no more")
+        self.assertIn("suite of store", self.ids(), "nobody was asked of that requirement")
+
     def test_a_failure_that_is_new_asks_again_of_what_was_sorted(self):
         done, t = takein.read(self.vault), self.a_task()
         done["pile"].append({"id": "clock-store", "kind": "change", "title": "x", "goal": None, "space": None, "why": "waits", "requirements": ["clock-store-r1"]})
@@ -285,17 +295,27 @@ class ThePlannersJob(Sorted):
         return [(j["kind"], j["id"]) for j in floor.record_jobs(board.load(self.vault), "planner", config=self.cfg)]
 
     def test_it_comes_before_any_phase_and_each_session_has_its_own_name(self):
-        self.assertEqual(self.jobs()[0], ("sorting", "sorting@3"))
+        self.assertRegex(" ".join(self.jobs()[0]), "^sorting sorting@3-[0-9a-f]{6}$")
         self.assertNotIn("phase", [k for k, _ in self.jobs()])
         self.assertEqual([j["kind"] for j in floor.planner_jobs(self.cfg, state={"first": ["2"]})], ["sorting"])
         with mock.patch.object(floor, "spec_jobs", lambda config, seen: [{"id": "spec@1", "kind": "spec", "settled_at": 1}]):
             self.assertEqual([j["kind"] for j in floor.planner_jobs(self.cfg, state={"first": ["2"]})], ["sorting"], "no spec job plans a phase before it")
         self.assertIn("sorting", self.run_("jobs", "planner"))
         self.run_("sort", "clock-t3", "--close", "built")
-        self.assertEqual(self.jobs()[0], ("sorting", "sorting@2"))
+        self.assertRegex(" ".join(self.jobs()[0]), "^sorting sorting@2-[0-9a-f]{6}$")
         self.run_("sort", "clock-t4,clock-t5", "--close", "built")
         self.assertEqual(self.jobs(), [("phase", "phase@2")])
         self.assertIn("sorting", floor.PLANNER_PROMPTS)
+
+    def test_a_session_that_leaves_as_many_as_it_took_off_gives_the_job_another_name(self):
+        done, rid = takein.read(self.vault), "clock-store-r1"
+        done["requirements"][rid].update(state="not proven", why="x", open=["clock-t3"], tests=[], free={"state": "not proven", "why": "y", "tests": [], "item": "y"})
+        put(self.vault, takein.BEFORE, done)
+        git(self.vault, "commit", "-qam", "x")
+        was = self.jobs()[0][1]
+        self.run_("sort", "clock-t3", "--close", "built")
+        self.assertEqual(sorted(self.ids()), ["clock-store-r1", "clock-t4", "clock-t5"])
+        self.assertNotEqual(self.jobs()[0][1], was, "the kit takes a job that keeps its name for one nobody did")
 
     def test_a_goal_with_only_what_was_sorted_into_it_is_still_planned(self):
         t = self.a_task()
@@ -390,6 +410,14 @@ class TheOnePage(Sorted):
         for part in ("tasks: 4 there", "1 tasks: `factory board before", "the letters", "3 things", "`factory up`", "factory board sign p2 open"):
             self.assertIn(part, text)
         self.assertLess(len(text.split("\n")), 60)
+
+    def test_a_phase_finished_there_is_not_the_one_to_open(self):
+        at = os.path.join(self.vault, "Board", "record", "phases", "p1.json")
+        with open(at) as h:
+            first = json.load(h)
+        put(self.vault, os.path.relpath(at, self.vault), dict(first, opened=None, closed=None))          # its goals signed off, and nobody closed it
+        git(self.vault, "commit", "-qam", "x")
+        self.assertIn("sign p2 open", self.page()["Yours to do"][-1])
 
     def test_red_is_each_suite_that_fails_or_never_ran(self):
         done = takein.read(self.vault)

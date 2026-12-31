@@ -11,6 +11,7 @@ What was settled is in Board/record/sorted.json, and Board/Sorted.md is the page
 phase and no limit.
 """
 import copy
+import hashlib
 import json
 import os
 import re
@@ -87,9 +88,11 @@ def left(vault, done=None, got=None):
 
 
 def job(vault):
-    """The planner's job of it, or None. Its name says how many are left, so each session's work gives the next one another name."""
-    n = len(left(vault))
-    return {"id": "sorting@%d" % n, "kind": "sorting", "left": n, "what": "%d thing%s the older factory left unfinished: sort %s" % (
+    """The planner's job of it, or None. Its name says how many are left, and which: closing a task may put as many on the list as it takes
+    off, and each session's work gives the next one another name."""
+    items = left(vault)
+    n, which = len(items), hashlib.sha256("\n".join(sorted(map(key, items))).encode("utf-8", "surrogateescape")).hexdigest()[:6]
+    return {"id": "sorting@%d-%s" % (n, which), "kind": "sorting", "left": n, "what": "%d thing%s the older factory left unfinished: sort %s" % (
         n, "" if n == 1 else "s", "it" if n == 1 else "the first %d" % min(n, SESSION) if n > SESSION else "them")} if n else None
 
 
@@ -152,7 +155,7 @@ def settle(vault, words, who, now, into=(), close=None):
             writes.append(("tasks", task))
         how = {"to": tasks} if tasks else {"closed": " ".join(close.split())}
         for x in items:
-            got["items"][key(x)] = dict(how, at=now, by=who, said=says(x), **({"about": x["requirements"]} if x["kind"] == "suite" else {"fails": x["fails"]} if x.get("fails") else {}))
+            got["items"][key(x)] = dict(how, at=now, by=who, said=says(x), **({"about": list(x["requirements"])} if x["kind"] == "suite" else {"fails": list(x["fails"])} if x.get("fails") else {}))
         again = takein.set_aside(done, closed_keys(rec, got))
         n = len(left(vault, done, got))
         _write(vault, rec, done, got, writes, who, now, "sort", {"items": [key(x) for x in items], **how, "left": n}, again)

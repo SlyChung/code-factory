@@ -472,3 +472,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K3 and K4 together, review 8: 7 findings, all fixed, 7 tests failing on the code before. A test that fails anew asks again of a change, or a task taken up, that was sorted; what a held
   suite did not come to is that suite's one item also once an older task is closed; an older task says nothing more once what took it up is done; a change in prose is of its whole section; a row taken off the
   page of old tags counts no more; an intake that goes on with the commit it joined reads nothing later.
+- 2026-12-31 part 6, K3 and K4 together, review 9: 5 findings, all fixed, 7 tests failing on the code before (one of them the older test of the job's name). What a sorted suite was about is written down as it was then; the sorting job's name says which are left,
+  not only how many; an intake that goes on with the commit it joined leaves out, and names, what was proven there later; a test left out beside one that passed is that suite's one item beside an older task
+  too; a phase whose goals were all signed off there is not the one the owner is told to open.

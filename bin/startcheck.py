@@ -97,7 +97,11 @@ def page(config):
         todo.append("what leads out of reach, before anything starts: `factory check reach` lists it")
     if blind:
         todo.append("read what nobody can prove about the closed paths: `factory check reach`, %s" % count(len(blind), "line"))
-    phases = sorted((p for p in rec.phases.values() if not p.get("opened")), key=lambda p: naming.phase_key(p["number"]))
+    ended = {}                                  # of each phase, whether each of its goals was signed off there: nobody opens one that is finished
+    for g in rec.goals.values():
+        n = str(g["front"].get("phase") or "")
+        ended[n] = ended.get(n, True) and g["front"].get("state") == "accomplished"
+    phases = sorted((p for p in rec.phases.values() if not p.get("opened") and not p.get("closed") and not ended.get(str(p["number"]))), key=lambda p: naming.phase_key(p["number"]))
     todo.append("`factory up`, from your own shell: it starts everybody" if not left_steps else "then `factory up`, from your own shell")
     todo.append("once it is planned, sign %s open: `factory board sign %s open`" % (phases[0]["id"], phases[0]["id"]) if phases else
                 "once a phase is planned, sign it open: `factory board sign <phase> open`")

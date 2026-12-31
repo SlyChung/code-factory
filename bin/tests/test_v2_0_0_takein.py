@@ -703,6 +703,21 @@ class WhatIsSorted(Base):
         self.assertEqual((done["from"]["commit"], done["by_hand"], done["gone"], done["lost"]), (first, [], [], []))
         self.assertIn("the older vault has changed since: what came later is not here", said)
         self.assertEqual(done["requirements"]["clock-store-r1"]["state"], "proven")
+        self.assertNotIn("later", done)
+
+    def test_nor_what_was_proven_there_after_that_commit(self):
+        self.older(**self.BUILT)
+        first, note = takein.head(self.old), os.path.join(self.old, "Conformance", "clock-t2.md")
+        put(self.old, "Home.md", "# Later\n")
+        git(self.old, "add", ".")
+        git(self.old, "commit", "-qm", "later")
+        os.utime(note, (time.time() + 60,) * 2)
+        config = self.config()
+        with mock.patch.object(takein, "_joined", side_effect=[first] + [None] * 9):
+            said = takein.take(config, self.old)
+        done = takein.read(config.vault_dir)
+        self.assertEqual((done["later"], done["requirements"]["clock-store-r1"]["state"]), (["clock-t2"], "not proven"))
+        self.assertIn("proven there after the commit that is taken in, so not read: Conformance/clock-t2", said)
 
     def test_a_change_that_is_built_and_not_folded_in_yet(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(

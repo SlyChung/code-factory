@@ -367,6 +367,20 @@ class TheSuites(K.Base):
                 takein.set_aside(done, set())
                 self.assertEqual([x["requirements"] for x in done["pile"]], [["alpha-r1"], []])
 
+    def test_a_test_left_out_beside_one_that_passed_is_the_suite_s_to_say_beside_an_older_task_too(self):
+        for state in ("proven", "not proven"):
+            for beside in (True, False):
+                with self.subTest(state=state, beside=beside):
+                    r = {"by": [], "tests": [], "commits": [], "state": state}
+                    if beside:
+                        takein.beside(r, ["clock-t3"], None, None)
+                    item = {"id": "clock-t3", "kind": "task", "title": "x", "goal": None, "space": None, "why": "unfinished", "requirements": ["alpha-r1"]}
+                    done, r, _ = self.judged(r, {"t.py::a": "passed"}, [item] if beside else [], tagged={"alpha-r1": ["t.py::b"]})
+                    if beside:
+                        self.assertTrue(takein.set_aside(done, {"task clock-t3"}))
+                    self.assertEqual([(x["id"], x["requirements"]) for x in done["pile"]][beside:], [("suite of store", ["alpha-r1"])])
+                    self.assertEqual((r["state"], r["why"]), ("not proven", "not every test of it was run"))
+
     def test_a_computed_tag_is_read_from_the_run(self):
         done, r, _ = self.judged({"by": [], "tests": [], "commits": [], "state": "not proven", "why": takein.NO_TEST, "open": []}, {}, proves={"clock-t3-r1": ["alpha-r1"]})
         self.assertEqual(r["state"], "not proven")
