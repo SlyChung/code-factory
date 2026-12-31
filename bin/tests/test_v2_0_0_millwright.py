@@ -109,7 +109,7 @@ class TheList(R.Base):
                     self.assertNotRegex(bodies[name], repair.SENSITIVE)
 
     def test_every_function_that_keeps_the_owner_s_answer_is_off_limits(self):
-        for rel, names in (("bin/board.py", ("answer",)), ("bin/unplanned.py", ("gap", "_settle")), ("bin/changeorder.py", ("gap_check", "close_gaps"))):
+        for rel, names in (("bin/board.py", ("answer", "sign")), ("bin/closing.py", ("_approve", "opening", "closing_items")), ("bin/unplanned.py", ("gap", "_settle")), ("bin/changeorder.py", ("gap_check", "close_gaps"))):
             with open(os.path.join(KIT, rel), encoding="utf-8") as h:
                 bodies = {name: body for _, _, name, body in repair.functions(h.read())}
             for name in names:
