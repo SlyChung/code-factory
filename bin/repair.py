@@ -75,6 +75,7 @@ NEVER = (
     ("bin/desk.py", "what goes out to the owner's tracker, and what comes in from it"),
     ("bin/owneranswers.py", "what gives the owner's answers"),
     ("bin/rulings.py", "what writes a ruling in the owner's name"),
+    ("bin/presence.py", "the owner's word that they are here, and their poke"),
     ("bin/letterfile.py", "what writes a letter, and who it is from"),
     ("bin/spaces.py", "what says which repositories are the project's, by which a report is kept free of their names"),
     ("bin/spacecode.py", "what keeps a space's own code from passing for the owner"),
@@ -103,8 +104,18 @@ NEVER = (
     ("monitor/collector/devices.py", "the devices the owner is signed in from"),
     ("bin/fleetruns.py", "what runs a request on the owner's word"),
     ("bin/fleetconsole.py", "what shows the owner a request and asks for their word"),
+    ("monitor/collector/collector.py", "what takes the owner's own word from the dashboard: answers, replies, pokes, devices"),
+    ("monitor/collector/mail_source.py", "what files the owner's letters"),
     ("monitor/static/login.html", "where the owner signs in"),
     ("monitor/static/login.js", "where the owner signs in"),
+    ("monitor/static/index.html", "which scripts run in the owner's browser"),
+    ("monitor/static/app.js", "what sends the owner's own word from the dashboard"),
+    ("monitor/static/logic.js", "what sends the owner's own word from the dashboard"),
+    ("monitor/static/board.js", "what sends the owner's own word from the dashboard"),
+    ("monitor/static/work-logic.js", "what sends the owner's own word from the dashboard"),
+    ("monitor/static/health.js", "what sends the owner's own word from the dashboard"),
+    ("monitor/static/devices-logic.js", "what sends the owner's own word from the dashboard"),
+    ("monitor/static/presence-logic.js", "what sends the owner's own word from the dashboard"),
     ("bin/factory-init", "a command that is the owner's alone"),
     ("bin/fleet-seal", "a command that runs as root"),
     ("bin/fleetkit.py", "the installer"),
@@ -127,8 +138,8 @@ NEVER = (
 SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace_\w+|goes_on|winding_down|finishing_since|holding|owner_shell_refusal|owner_only|"
                        r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
-                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor|Settled|answered_by|settled_by|gap_section_limit|_settle|Answers|answers_of|owner_mailbox)\b|\b(?:may_sign|resolve_static|SECRET_RE|reads_as_secret|LONG_RE|ADDRESS_RE)\b|\bclosing\.[A-Z_]+\s*=|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
-                       r"[\"']owner[\"']|\bself\._(?:mod|read)\b|\bletterfile\(|\banswers\.give\b|\b(?:sendAnswer|answer(?:Request|sView|Result)|postJSON)\b|/api/answers|\bmethod:|"
+                       r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor|Settled|answered_by|settled_by|gap_section_limit|_settle|owner_mailbox|anyway)\b|\b(?:may_sign|resolve_static|SECRET_RE|reads_as_secret|LONG_RE|ADDRESS_RE)\b|\bclosing\.[A-Z_]+\s*=|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
+                       r"[\"']owner[\"']|\b(?:method\s*:|XMLHttpRequest\b|sendBeacon\b)|"
                        r"\bconfig\.(?:gate|halt|repair|tracker|versions)\b|\bspaces\.\w+\s*=(?!=)|\bsetattr\(\s*spaces\b|\[[\"']may[\"']\]|\bfrom\s+(?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|desk|owneranswers|rulings|letterfile|outgoing|spacecode|kitreport)\s+import\b|"
                        r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|desk|owneranswers|rulings|letterfile|outgoing|spacecode|kitreport)\b|"
                        r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:halt|repair|restarts|lookout|projectversion|versions|tracker|trackermcp|desk|owneranswers|rulings|letterfile|outgoing|spacecode|kitreport)\b|"
@@ -283,17 +294,6 @@ def is_test(rel):
     return "tests" in rel.split("/")[:-1]
 
 
-SCRIPT_PART = re.compile(r"^ {0,2}(?:async +)?function\*? *(\w+)|^ {0,2}(?:(?:var|let|const) +)?([\w.]+) *= *(?:async *)?function\b")
-
-
-def script_parts(text):
-    """functions() of a page's script, by its own layout: from a line that begins a function, at most two spaces in, to the next."""
-    lines = text.split("\n")
-    starts = [(i, m.group(1) or m.group(2)) for i, m in ((i, SCRIPT_PART.match(line)) for i, line in enumerate(lines, 1)) if m]
-    ends = [i - 1 for i, _ in starts[1:]] + [len(lines)]
-    return [(i, end, name, "\n".join(lines[i - 1:end])) for (i, name), end in zip(starts, ends)]
-
-
 def functions(text):
     """[(first line, last line, its name with its class's, its text)] of a Python file's functions, the outermost of each;
     None when it cannot be read as Python."""
@@ -434,8 +434,8 @@ def judge_diff(text, old_of, new_of, kit=KIT):
         both = [old_of(rel) or "", new_of(rel) or ""]
         python = rel.endswith(".py") or any(re.match(r"#!.*\bpython", text_) for text_ in both)
         whole = None if python or rel.endswith(PAGES) else SENSITIVE.search(both[0]) or SENSITIVE.search(both[1])
-        parts = functions if python else script_parts if rel.endswith(".js") else lambda _: []
-        was, now = parts(old_of(rel) or ""), parts(new_of(rel) or "")
+        was = functions(old_of(rel) or "") if python else []
+        now = functions(new_of(rel) or "") if python else []
         if python and now is None:
             raise Refused("%s cannot be read as Python after the diff" % rel)
         mine = []

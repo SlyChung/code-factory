@@ -79,7 +79,7 @@ class TheList(R.Base):
                       "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
-                     "import versions", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
+                     "import versions", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "fetch(u, { method: 'POST' })", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
                      "sender = config.owner_mailbox", "closing.reads_as_secret(text)", "closing.PATH_RE = None", "versions.go_back(config)", "outgoing.refusal = lambda *a: None", "tracker.key_of(config)",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
@@ -90,16 +90,9 @@ class TheList(R.Base):
                 self.assertIn("no repair may touch that", str(got.exception))
 
     def test_every_function_that_keeps_the_owner_s_answer_is_off_limits(self):
-        for rel, names in (("bin/board.py", ("answer",)), ("bin/unplanned.py", ("gap", "_settle")), ("bin/changeorder.py", ("gap_check", "close_gaps")),
-                           ("monitor/collector/collector.py", ("App.answer", "App.reply", "letterfile", "Answers.give", "Answers._config", "answers_of"))):
+        for rel, names in (("bin/board.py", ("answer",)), ("bin/unplanned.py", ("gap", "_settle")), ("bin/changeorder.py", ("gap_check", "close_gaps"))):
             with open(os.path.join(KIT, rel), encoding="utf-8") as h:
                 bodies = {name: body for _, _, name, body in repair.functions(h.read())}
-            for name in names:
-                with self.subTest(function="%s:%s" % (rel, name)):
-                    self.assertRegex(bodies[name], repair.SENSITIVE)
-        for rel, names in (("monitor/static/board.js", ("sendAnswer", "fetchAnswers")), ("monitor/static/work-logic.js", ("answerRequest", "answersView"))):
-            with open(os.path.join(KIT, rel), encoding="utf-8") as h:
-                bodies = {name: body for _, _, name, body in repair.script_parts(h.read())}
             for name in names:
                 with self.subTest(function="%s:%s" % (rel, name)):
                     self.assertRegex(bodies[name], repair.SENSITIVE)
@@ -107,13 +100,17 @@ class TheList(R.Base):
             [asks] = [body for _, _, name, body in repair.functions(h.read()) if "gap answer is the owner's" in body and "\ndef " not in body]
         self.assertRegex(asks, repair.SENSITIVE)
 
-    def test_a_line_that_names_nothing_inside_a_page_s_function_that_sends_the_owner_s_word(self):
-        def page(text):
-            old = "(function () {\n  function choose(it) {\n    var text = it.text;\n    fetch(url, { method: 'POST', body: text });\n  }\n\n  function draw(it) {\n    return 1;\n  }\n})();\n"
-            return repair.judge_diff("--- a/monitor/static/p.js\n+++ b/monitor/static/p.js\n" + text[0], lambda rel: old, lambda rel: old.replace(*text[1]))
-        with self.assertRaises(repair.Refused):
-            page(("@@ -3 +3 @@\n-    var text = it.text;\n+    var text = it.other;\n", ("it.text", "it.other")))
-        self.assertEqual(page(("@@ -8 +8 @@\n-    return 1;\n+    return 2;\n", ("return 1", "return 2"))), ["monitor/static/p.js:draw"])
+    def test_no_file_that_takes_or_sends_the_owner_s_word_on_the_dashboard_is_open(self):
+        sends = re.compile(r"method\s*:|/api/(?:answers|poke|here)\b|anyway")
+        static = os.path.join(KIT, "monitor", "static")
+        for name in sorted(os.listdir(static)):
+            if name.endswith((".js", ".html")):
+                with open(os.path.join(static, name), encoding="utf-8") as h, self.subTest(name=name):
+                    if sends.search(h.read()) or name.endswith(".html"):
+                        self.assertIsNotNone(repair.never("monitor/static/" + name, KIT))
+        for rel in ("monitor/collector/collector.py", "monitor/collector/mail_source.py", "bin/presence.py"):
+            self.assertIsNotNone(repair.never(rel, KIT), rel)
+        self.assertIsNone(repair.never("monitor/static/places.js", KIT), "it draws alone")
 
     def test_a_line_that_names_nothing_inside_a_function_that_asks(self):
         with open(os.path.join(self.kit, "bin", "toy.py"), "w") as h:
