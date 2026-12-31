@@ -704,20 +704,38 @@ def _back(config, o, problem, now):
 def _found(config, o, found, now):
     """What the scan found stops the order: its place and its kind, to the vault and the owner."""
     import board
-    import floor
     found = [("".join(c if c.isprintable() else "?" for c in place), kind) for place, kind in found]        # typed into a session: a file's name may hold any key
     what = "; ".join("%s: %s" % f for f in found[:10]) + (" and %d more" % (len(found) - 10) if len(found) > 10 else "")
 
     def apply(rec, x):
         board._move(x, "stuck", "merge", now)
         x["stuck"], x["stuck_by"] = "not merged: the scan found what must not enter git: " + what, "scan"
-        x["merge"] = dict({k: v for k, v in (x.get("merge") or {}).items() if k != "red"}, kind="scan", why=what, at=now, confirmed=x["report"]["commit"])
+        x["merge"] = dict({k: v for k, v in (x.get("merge") or {}).items() if k != "red"}, kind="scan", why=what, at=now, confirmed=x["report"]["commit"],
+                          untold=["- %s: %s" % f for f in found[:50]] + (["- and %d more" % (len(found) - 50)] if len(found) > 50 else []))
     copies.git(copies.path(config, o), "checkout", "-q", "-f", o["copy"]["name"])       # first, as _back does: a copy on no branch is no copy to go on in
     board._order_change(config.vault_dir, o["id"], "kit", now, "merge back", apply)
-    with contextlib.suppress(Exception):
-        floor.send(config, config.vault_stem, "scan-found.md", "scan-found", o.get("task"), o["id"],
-                   {"vault": config.vault_stem, "space": o["copy"]["space"], "found": "\n".join("- %s: %s" % f for f in found)}, None)
+    tell_found(config, now)
     return "stuck: " + what
+
+
+def _is_told(rec, x):
+    x["merge"].pop("untold", None)
+
+
+def tell_found(config, now):
+    """The vault's letter of what a scan found, for each order it has had none of: one that could not be written is written at a later pass."""
+    import board
+    import fleetagent
+    import floor
+    for o in list(board.load(config.vault_dir).orders.values()):
+        lines = (o.get("merge") or {}).get("untold")
+        if not lines or o.get("status") != "stuck":
+            continue
+        with contextlib.suppress(Exception):
+            path = floor.send(config, config.vault_stem, "scan-found.md", "scan-found", o.get("task"), o["id"],
+                              {"vault": config.vault_stem, "space": o["copy"]["space"], "found": "\n".join(lines)}, poke=lambda to, line: None)
+            board._order_change(config.vault_dir, o["id"], "kit", now, "told", _is_told)
+            fleetagent.poke(config, config.vault_stem, None, path)
 
 
 class Halted(Exception):
@@ -886,6 +904,8 @@ def merging_pass(config, now, start=start_work):
             floor.find(config, "merging", "%s waits to be merged into %s, which is no space of factory.toml now: put its entry back" % (
                 o["id"], o["copy"]["space"]), now, cause={"kind": "merging", "space": o["copy"]["space"], "order": o["id"]})
     housekeep.tell_not_merged(config, now)
+    if any((o.get("merge") or {}).get("untold") for o in rec.orders.values()):
+        tell_found(config, now)
     for repo, run in housekeep.last_runs(config).items():
         if run.get("outcome") == "merging" and run.get("space") not in config.spaces:
             floor.find(config, "merging", "what housekeeping committed in %s (%s) waits to be merged into %s, which is no space of factory.toml now: put its entry back" % (

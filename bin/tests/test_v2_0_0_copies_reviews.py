@@ -251,7 +251,7 @@ class HalfDone(Space):
 
     def test_the_suite_of_a_library_s_change_has_what_a_copy_s_has(self):
         import versions
-        self.space("store", "builders", test="test $COPY_PORT -gt 0 && test -n \"$COPY_NAME\" && python3 -c 'import clock'")
+        self.space("store", "builders", test="test $COPY_PORT -gt 0 && test -n \"$COPY_NAME\" && ! python3 -c 'import clock'")          # which no environment here holds
         log = self.root + "/log"
         self.assertIsNone(versions.suite(self.config(), "store", "none", log, 1))
         self.space("store", "builders", test="false")

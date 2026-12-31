@@ -926,11 +926,15 @@ def suite(config, name, env, log, minutes):
             filled_up(log, tempfile.gettempdir(), envs_dir(config))
             no_answer(log, since, code)
             return "%s: its submodules could not be copied: %s" % (name, tail(log))
-        with open(log, "a", encoding="utf-8") as out:                        # as in an order's copy: its own ports, names and scratch folder
+        c = {"space": name, "name": "versions"}                                # its own ports, names and scratch folder, as in an order's copy
+        with copies.scratch_folder("copy", c) as scratch:                      # but no folder of the checkout first on its path: what is tried is the environment
             try:
-                code = copies.tests(config, {"space": name, "name": "versions", "slot": 0}, copy, s["test"], surroundings(config, env), out, minutes=minutes).code
+                held, slot = copies.ports(0)
             except copies.Refused as problem:
                 raise Waits(str(problem)) from None
+            with held:
+                code = _run(["bash", "-c", s["test"]], log, cwd=copy, timeout=minutes * 60,
+                            env=dict(copies.surroundings(dict(c, slot=slot), scratch, surroundings(config, env)), PWD=copy))
         if code:                                         # before the copy goes, and the room it took is there again
             filled_up(log, tempfile.gettempdir(), envs_dir(config))
     if code == 124:

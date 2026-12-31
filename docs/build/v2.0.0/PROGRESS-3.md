@@ -146,4 +146,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   setting that holds the domain of a committer's address stops nothing. A space may be called `before`. Tests first: 3 of 3 failed.
 - 2026-12-31, K1 and K2, review 32: four findings, fixed. An order of an owner's chore begun before copies were on ends in its space's
   folder. A code order whose tests pass as the code is may be reported at the commit its copy began from. The suite of a library's change has
-  the ports, the names and the source folders a copy's has. A `.env` deep in a copy counts among the factory's secret files. Tests first: 4 of 4 failed.
+  the ports, the names and the scratch folder a copy's has. A `.env` deep in a copy counts among the factory's secret files. Tests first: 4 of 4 failed.
+- 2026-12-31, K1 and K2, review 33: two findings, fixed. The vault's letter of what a scan found is owed on the order until it is written, and a
+  later pass writes one that could not be. The suite of a library's change runs with no folder of the checkout on its path, as before: what it tries
+  is the environment's build. Tests first: 2 of 2 failed.

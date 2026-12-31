@@ -341,6 +341,22 @@ class Runs(Space):
         with open(self.merging._file(self.config(), "store", ".log")) as h:
             self.assertNotIn("old", h.read())
 
+    def test_a_letter_of_the_scan_s_that_could_not_be_written_is_written_later(self):
+        import floor
+        a = self.picked()
+        self.confirmed(a, {"conf/.env": "A=1\n"})
+        box = os.path.join(self.config().correspondence, "keeper")
+        letters = lambda: [n for n in (os.listdir(box) if os.path.isdir(box) else ()) if "scan-found" in n]  # noqa: E731
+        with mock.patch.object(floor, "send", side_effect=OSError("no room")):
+            self.assertIn("stuck", self.merge()[0][1])
+        self.assertEqual(letters(), [])
+        for _ in range(2):
+            self.merging.merging_pass(self.config(), NOW + 60, start=lambda *w: None)
+            self.assertEqual(len(letters()), 1)
+        with open(os.path.join(box, letters()[0])) as h:
+            self.assertIn("- conf/.env (commit ", h.read())
+        self.assertNotIn("untold", self.o(a)["merge"])
+
     def test_a_copy_is_on_its_branch_before_the_board_says_what_was_found(self):
         a = self.picked()
         self.confirmed(a, {"notes.txt": "two\n"})
