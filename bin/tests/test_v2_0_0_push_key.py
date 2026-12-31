@@ -162,6 +162,15 @@ class TheKey(P.Pushing):
         self.assertNotIn("rm", [a[0] for a in self.asked()])
         self.assertFalse([a for a in self.asked() if a[0] == "install" and a[-1].startswith(self.sudoers)], "never where sudo reads it")
 
+    def test_a_user_s_name_with_a_dot(self):
+        self.to()
+        with mock.patch.object(self.pushing.getpass, "getuser", return_value="Toy.maker"):
+            self.setup()
+        with open(os.path.join(self.sudoers, "code-factory-fleet-push-toyworks")) as h:
+            self.assertRegex(h.read(), r"^Toy\.maker ALL=")
+        with mock.patch.object(self.pushing.getpass, "getuser", return_value="toy maker"), self.assertRaisesRegex(Exception, "cannot be written in a sudoers line"):
+            self.setup()
+
     def test_with_no_remote_left_what_is_root_s_goes(self):
         self.to(self.WEB)
         self.key("--expires", "never")

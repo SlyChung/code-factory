@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEY = "-".join(["invented"] * 4)
@@ -305,6 +306,19 @@ class ThePush(Helper):
         git(self.space, "tag", "-f", "v0.1.0")
         code, out, _ = self.run_it()
         self.assertEqual((code, git(self.remote, "rev-parse", "v0.1.0"), json.loads(out)["elsewhere"]), (0, was, ["v0.1.0"]))
+
+    def test_a_tag_made_again_on_the_same_commit_is_the_same(self):
+        git(self.space, "tag", "-a", "-m", "v", "v0.1.0")
+        self.run_it()
+        git(self.space, "tag", "-f", "-a", "-m", "v, made again", "v0.1.0")
+        code, out, err = self.run_it()
+        self.assertEqual((code, json.loads(out)["elsewhere"]), (0, []), err)
+
+    def test_a_key_is_hidden_before_what_git_says_is_cut(self):
+        with mock.patch.object(self.m.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", KEY + "x" * 390)):
+            with self.assertRaises(self.m.Failed) as said:
+                self.m.git(["push"], {}, (KEY,))
+        self.assertNotIn(KEY[-8:], str(said.exception))
 
     def test_the_space_s_own_git_settings_run_nothing(self):
         told = os.path.join(self.tmp, "ran")

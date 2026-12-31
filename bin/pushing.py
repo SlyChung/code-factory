@@ -32,6 +32,7 @@ import copies  # noqa: E402
 
 FIRST_RETRY, LAST_RETRY = 300, 3600
 KEY_DAYS = 7                 # the key's last days, on Health
+MOST_TOLD = 50               # places named in one letter
 RUNNING = []
 
 
@@ -96,7 +97,8 @@ def _kept_back(config):
 
 def _begun_there(config, names):
     """{space: an order begun in its own folder, before copies were on, that is not over}: what is on the branch may be half done, so it
-    waits. One withdrawn is over when what replaces it is: that one puts right what it left there."""
+    waits. One withdrawn is over when what replaces it is: that one puts right what it left there. One that ended with none (a punch-list order denied for good)
+    holds nothing: what it left is the branch's since, and every order after it was built and tested on that (OPEN.md, Q46)."""
     if not names:
         return {}
     import board
@@ -264,8 +266,9 @@ def push(config, name, tip, now):
             why = "the scan found what must not leave this machine: " + "; ".join("%s: %s" % f for f in found[:5]) + (
                 " and %d more" % (len(found) - 5) if len(found) > 5 else "")
             told, said = set(had.get("told") or []), ["%s: %s" % f for f in found]
-            if set(said) - told and _tell(config, name, said):
-                told |= set(said)
+            unsaid = [w for w in said if w not in told]
+            if unsaid and _tell(config, name, unsaid):
+                told |= set(unsaid[:MOST_TOLD])          # the rest are named in the next letter
             return _failed(config, name, tip, why, now, found=True, told=sorted(told))
     why = _hand_over(s["dir"], tip, mine)
     done, why = (None, why) if why else through_helper(config, name)
@@ -329,8 +332,8 @@ def _tell(config, name, found):
     import floor
     try:
         path = floor.send(config, config.vault_stem, "push-found.md", "push-found", None, None,
-                          {"vault": config.vault_stem, "space": name, "found": "\n".join("- " + f for f in found[:50]) + (
-                              "\n- and %d more" % (len(found) - 50) if len(found) > 50 else "")}, poke=lambda to, line: None)
+                          {"vault": config.vault_stem, "space": name, "found": "\n".join("- " + f for f in found[:MOST_TOLD]) + (
+                              "\n- and %d more" % (len(found) - MOST_TOLD) if len(found) > MOST_TOLD else "")}, poke=lambda to, line: None)
     except Exception:
         return False
     with contextlib.suppress(Exception):
@@ -481,8 +484,10 @@ def setup(config, key=None):
     key = dict(key, host=hosts[0]) if key else None
     kept = had.get("key") if (had.get("key") or {}).get("host") in {_host(s["remote"]) for s in config.spaces.values() if s["remote"]} else None
     user = getpass.getuser()
-    if not re.match(r"[a-z_][a-z0-9_-]*\Z", user) or user == "root":
-        _lib().refuse("run it as the user the factory runs as, not as %r" % user)
+    if user == "root":
+        _lib().refuse("run it as the user the factory runs as, not as root")
+    if not re.match(r"[A-Za-z_][A-Za-z0-9_.-]*\Z", user):
+        _lib().refuse("the user's name %r cannot be written in a sudoers line" % user)
     fleetkit.check_registry(fleetkit.read_registry(fleetkit.registry_path(config)), config)
     done = []
     _sudo(["install", "-d", "-o", "root", "-g", "root", "-m", "0755", os.path.dirname(at), at])

@@ -282,3 +282,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   a `~`. 3 new tests and 3 longer, all failed on the code before.
 - 2026-12-31, K3 and K4, review 7: three findings, fixed. A version the remote has already holds up no later push; what another space holds but never
   pushed still counts as a secret; messages git cannot list are no pass. 2 new tests and 1 longer, all failed on the code before.
+- 2026-12-31, K3 and K4, review 8: four findings and two small ones. A version's tag made again on the same commit is the same; a letter names
+  fifty places and the next the rest; a user's name may have a dot; a key is hidden before git's words are cut. The old places after a change of
+  `ops.` settings are told in the docs. Left as decided (Q46): what an order denied for good left on the branch. 4 new tests, all failed before.

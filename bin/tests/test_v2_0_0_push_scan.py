@@ -85,6 +85,21 @@ class WhatIsFound(P.Pushing):
         self.pushing.work(self.config(), P.NOW + 3 * P.HOUR)
         self.assertEqual(len(self.letters()), 2)
 
+    def test_more_than_one_letter_holds_are_all_named(self):
+        self.to()
+        self.setup()
+        for n in range(5):
+            self.write(self.repo, {"conf%d.py" % n: "TOKEN = '%s'\n" % ("ghp_" + "a1B%d" % n * 9)})
+        self.commit(self.repo)
+        with mock.patch.object(self.pushing, "MOST_TOLD", 3):
+            for n in range(3):
+                self.pushing.work(self.config(), P.NOW + n * P.HOUR)
+        text = ""
+        for name in self.letters():
+            with open(os.path.join(self.config().correspondence, "keeper", name)) as h:
+                text += h.read()
+        self.assertEqual((len(self.letters()), [text.count("conf%d.py" % n) for n in range(5)]), (2, [1] * 5))
+
     def test_what_the_repository_says_of_its_origin_is_not_believed(self):
         self.planted()
         P.git(self.repo, "remote", "add", "origin", self.remote)
