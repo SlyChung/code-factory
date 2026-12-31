@@ -13,9 +13,10 @@ ENDS = (r"(?:py|pyi|ipynb|js|mjs|cjs|jsx|ts|tsx|css|html|sql|sh|toml|yaml|yml|js
         r"lua|jl|vue|svelte)")
 FILE = re.compile(r"(?<![\w/.@-])(?!(?i:node|vue|next|nuxt|react|express|three|d3)\.js\b|[A-Z]\w*\.js\b)(?:~?/)?(?:[\w.-]+/)*[\w-]+"
                   r"(?:\.(?:test|spec|d|config|template|min|module|stories|local))*\.%s\b(?![\w(]|\.\w)" % ENDS)
-# a line past the ninth, or several: "line 3 of the receipt" and "address line 2" are a product's own
-LINE = re.compile(r"(?i)\blines?\s+(?:no\.?\s*|number\s+|#)?\d{2,}|\blines\s+\d+\s*(?:-|to|and)\s*\d{2,}|(?<=\.)%s:\d+\b|#L\d+\b|(?<![\w-])L\d{2,}\b" % ENDS)
-CALL = re.compile(r"(?<![\w.])((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*)\((?!(?i:s|es|ies|d|ed|ren)\))(?=([^)]*)\))")
+# a line past the ninth, or several, where a place is said: "line 3 of the receipt" and "the bill's line 12" are a product's own
+LINE = re.compile(r"(?i)\blines?\s+(?:no\.?\s*|number\s+|#)?\d{2,}(?!/)|\blines\s+\d+\s*(?:-|to|and)\s*\d{2,}|(?<=\.)%s:\d+\b|#L\d+\b|(?<![\w-])L\d{2,}\b" % ENDS)
+PLACE = re.compile(r"(?i)(?:^|[^\w\s'’]\s*|\b(?:at|on|in|of|to|by|see|and|or|from|near|after|around|before|runs|the|also|is|its)\s+)$")
+CALL = re.compile(r"(?<![\w.])((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*)\((?!(?i:s|es|ies|d|ed|ren|[\d\s,.]+)\))(?=([^)]*)\))")
 SAID = re.compile(r"(?i)\b(def|function|method|func|class)\s+`?([A-Za-z_]\w*(?:\.\w+)*)")
 SAID_AFTER = re.compile(r"(?i)\b([A-Za-z_]\w*(?:\.\w+)*)(`?)\s+(?:function|method)\b")
 NAME = re.compile(r"[A-Za-z_]\w*")
@@ -27,6 +28,11 @@ SECONDS = 20
 
 class NotShort(ValueError):
     """The order's text says what an order does not."""
+
+
+def lines_named(text):
+    """The lines of a file a text names."""
+    return [m.group(0) for m in LINE.finditer(text) if not m.group(0).lower().startswith("line") or PLACE.search(text[:m.start()])]
 
 
 def defined(folder, names):
@@ -77,7 +83,7 @@ def check(text, traps, quoted=(), folder=None, most=120, his=False):
         value = " ".join((value or "").split())
         for quote in sorted({" ".join(q.split()) for q in quoted if q and q.strip()}, key=len, reverse=True):
             value = re.sub(r"(?<!\w)%s(?!\w)" % re.escape(quote), " ", value)
-        line = next((m.group(0) for m in LINE.finditer(value) if m.group(0).lower() not in lines), None)
+        line = next((x for x in lines_named(value) if x.lower() not in lines), None)
         if line:
             raise NotShort("%s names a line (%s): a line moves with the next order merged, and where the work goes is its room's to find; say what must "
                            "be true instead" % (what, line.strip()))

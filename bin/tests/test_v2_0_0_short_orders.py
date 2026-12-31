@@ -56,7 +56,8 @@ class WhatItMaySay(unittest.TestCase):
                      "It answers in p(95) under 2 s", "It lands on www.shop.rs", "The docs are at docs.example.md", "customer(s) and child(ren) are counted", "The chart is drawn by Chart.js as before",
                      "The payment method PayPal is offered beside cards", "The HTTP method `DELETE` is refused with a 405", "The `DELETE` method too",
                      "The page answers at shop.example.com:8443 only", "The total is printed on line 3 of the receipt", "Line 2 of the address is optional",
-                     "The Weight(kg) column is kept", "The Discount(%) of an order is shown, Time(UTC) too"):
+                     "The Weight(kg) column is kept", "The bill's line 12 shows the tax", "Bus line 42 shows its next stop", "The help line 24/7 number is shown",
+                     "The receipt's lines 1 to 12 fit one page", "It works on iOS(17) and Node.js(20)", "The order_total(12,2) column is kept", "The Discount(%) of an order is shown, Time(UTC) too"):
             self.yes(text)
 
     def test_what_a_requirement_quotes_passes(self):
