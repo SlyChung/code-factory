@@ -885,6 +885,7 @@ def parts(plan, config, yes, out):
 def put_together(argv, out=print):
     """-> exit code. Refusals as fleetlib's."""
     import factory_config
+    import takein
     refuse = lib().refuse
     if argv == ["--example"]:
         out(EXAMPLE.rstrip("\n"))
@@ -898,7 +899,7 @@ def put_together(argv, out=print):
         refuse("the plan cannot be used:\n   " + "\n   ".join(plan.wrong))
     os.environ["FACTORY_TOML"] = plan.toml
     kept = os.path.join(folder(plan.config), "plan.toml")
-    again = os.path.exists(kept)
+    again, taken = os.path.exists(kept), False
     if again:
         with open(kept, "rb") as h:
             same = h.read() == plan.raw
@@ -909,11 +910,15 @@ def put_together(argv, out=print):
             taken = plan.data["take_in"] != was.data["take_in"]
             if taken and "intake" in steps_done(read_state(plan.config) or {}):
                 refuse("the plan's [take_in] is another now, and the list is past the step that takes a project in (intake): one is taken in at the start alone")
-            named = plan.older() and not was.older() and Plan(kept, plan.path, False).text == Plan(args[0], None, False).text       # and nothing else
+            named = taken and Plan(kept, plan.path, False).text == Plan(args[0], None, False).text       # and nothing else
             if was.text != plan.text and not named or was.release != plan.release and begun:
                 refuse("this factory is being put together from another plan, kept at %s: what is in %s is its settings now. Change that "
                        "file for anything but a space's `from` (or the release, before one is installed), and run this with the plan as it was" % (kept, plan.toml))
-            if named and used and plan.older() not in used.closed:       # the settings are the file's now: this is the one line of it that goes with it
+            joined = takein._joined(plan.config.vault_dir) if taken else None
+            if joined and not (plan.older() and takein.has(plan.older(), joined)):
+                refuse("the vault has the pages of %s already, and [take_in] names another now: one that has its commit %s, as a moved copy does, goes on" % (
+                    was.older(), joined[:12]))
+            if named and used and plan.older() and plan.older() not in used.closed:       # the settings are the file's now: this is the one line of it that goes with it
                 refuse("the plan takes a project in now: add \"%s\" to [reach] closed in %s first, so that no agent reads it, and run this again" % (
                     plan.older(), plan.toml))
             wrong = (older_refusals(plan) if taken else []) + release_refusals(begun or plan.release) + source_refusals(plan, used, was)
@@ -957,7 +962,9 @@ def put_together(argv, out=print):
         if not again or not same:
             with open(kept + ".new", "wb") as h:
                 h.write(plan.raw)
-            if again and plan.older():             # before the plan is kept: whatever stops this run, the list knows of it
+            if taken and "intake" in steps_done(read_state(config) or {}):
+                refuse("the project was taken in just now: [take_in] stays as it was")
+            if again and (taken or plan.older()):             # before the plan is kept: whatever stops this run, the list knows of it
                 write_state(config, dict(read_state(config) or {}, take_in=to_take(plan)))
             os.replace(kept + ".new", kept)
         for n, (what, do) in enumerate([("factory.toml", lambda: write_toml(plan))] + todo):

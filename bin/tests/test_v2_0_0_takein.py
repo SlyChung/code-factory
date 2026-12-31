@@ -658,10 +658,34 @@ class WhatIsSorted(Base):
         put(self.old, "Specs/The Clock.md", SPEC.replace("The store commits once.", "The store commits once.\n\n> [!pending] change order twice-a-tick\n> "
                                                          "Changed, clock-store-r1, to read:\n> - When a tick has observations, the store shall make two commits.\n> Removed: clock-store-r2"))
         got, pile = self.pile(**self.BUILT)
+        self.assertIn("clock-t2, on its line, is finished: one may have built it", pile["clock-store"]["why"])
         changed = {r: s.how for r, s in got.spec.items() if s.how}
         self.assertEqual(changed, {"clock-store-r1": "changed", "clock-store-r2": "removed"})
         self.assertEqual({got.requirements[r]["state"] for r in changed}, {"not proven"})
         self.assertEqual(pile["clock-store"]["requirements"], ["clock-store-r1", "clock-store-r2"])
+
+    def test_a_change_that_is_built_and_not_folded_in_yet(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
+            "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n> - When a tick has observations, the "
+            "store shall make two commits.\n> Removed: clock-store-r2"))
+        third = task("clock-t3", "clock-g1", reqs=[("Two.", ["clock-store-r1"])])
+        for state, result, want in (("done", "passing", "proven"), ("done", None, "nothing proves the new words"), ("planned", None, "says otherwise")):
+            with self.subTest(state=state, result=result):
+                shutil.rmtree(os.path.join(self.old, "Conformance"))
+                os.makedirs(os.path.join(self.old, "Conformance"))
+                put(self.old, "Home.md", "# Home of %s %s\n" % (state, result))
+                more = [("Conformance/clock-t3.md", conformance("clock-t3", [("clock-t3-r1", "t.py::x", result, "abc1234")] if result else []))]
+                got, pile = self.pile(tasks=self.BUILT["tasks"] + [dict(third, front=dict(third["front"], state=state))], more=self.BUILT["more"] + more)
+                r = got.requirements["clock-store-r1"]
+                self.assertIn(want, r.get("why") or r["state"])
+                self.assertEqual(list(pile), {"proven": [], "says otherwise": ["clock-t3", "clock-store"]}.get(want, ["clock-store"]))
+                self.assertEqual([v["task"] for v in got.vault if "in a callout" in v["why"]], ["clock-t3"] if state == "done" else [])
+                self.assertNotIn("waits", got.requirements["clock-store-r2"] if state == "done" else {})
+
+    def test_what_a_goal_signed_off_left_planned(self):
+        t = task("ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], ["[[The Clock#^clock-ledger]]"])
+        _, pile = self.pile(goals=[goal("clock-g1", "1"), goal("ledger-g1", "2")], tasks=[t])
+        self.assertIn("its goal was signed off without it", pile["ledger-t1"]["why"])
 
     def test_a_replaced_requirement_and_one_dropped(self):
         got, _ = self.pile(tasks=[task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1"])]), task("clock-t5", "clock-g1", reqs=[("Two.", ["clock-store-r1"]), ("Three.", ["clock-gone-r1"])]),

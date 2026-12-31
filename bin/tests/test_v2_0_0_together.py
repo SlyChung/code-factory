@@ -188,6 +188,30 @@ class ThePlan(Base):
                 together.put_together([plan.path, "--dry-run"], out=lambda *a: None)
             self.assertIn(words, refused.call_args.args[0])
 
+    def test_a_vault_named_wrong_is_named_right_before_it_is_taken_in(self):
+        import takein
+        for n in ("a", "b"):
+            os.makedirs(os.path.join(self.closed, n))
+        names = {n: "[take_in]\nvault = \"../old store/%s\"\n" % n for n in "ab"}
+        first = self.plan(more=names["a"])
+        kept = os.path.join(together.folder(first.config), "plan.toml")
+        os.makedirs(os.path.dirname(kept), exist_ok=True)
+        with open(kept, "wb") as h:
+            h.write(first.raw)
+        together.write_state(first.config, {"begun": 1, "steps": {}, "take_in": together.to_take(first)})
+        begun = mock.Mock(side_effect=together.Wrong("stop"))
+        for more, joined, has, words in ((names["b"], "f" * 40, False, "names another now"), (names["b"], "f" * 40, True, None), ("", None, False, None)):
+            with self.subTest(more=more, has=has):
+                plan = self.plan(more=more)
+                with mock.patch.object(together.lib(), "refuse", side_effect=SystemExit) as refused, mock.patch.object(together, "release_refusals", lambda r: []), \
+                        mock.patch.object(together, "older_refusals", lambda p: []), mock.patch.object(together, "write_toml", begun), mock.patch.object(
+                        together, "source_refusals", lambda *a: []), mock.patch.object(takein, "_joined", lambda v: joined), \
+                        mock.patch.object(takein, "has", lambda v, s: has), mock.patch.dict(os.environ), self.assertRaises((SystemExit, together.lib().Failed)):
+                    together.put_together([plan.path, "--yes"], out=lambda *a: None)
+                self.assertEqual(together.read_state(plan.config)["take_in"], together.to_take(first if words else plan))
+                if words:
+                    self.assertIn(words, refused.call_args.args[0])
+
     def test_what_the_installer_refuses_is_said_first(self):
         settings = os.path.join(self.tmp, "managed.json")
         with open(settings, "w") as h:

@@ -316,3 +316,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-30 part 6, K3, review 12: 8 findings, all fixed, each with its test. The run itself says which tagged tests it found and left out, so no class, no inherited test and no computed
   tag is taken for one that ran; every requirement with a test left out is named under its suite; a task about two sections touches both; `[take_in]` reaches the list
   before the plan is kept; an unfinished goal comes in unreviewed. The suites' tests stand in a file of their own.
+- 2026-12-31 part 6, K3, review 13: 5 findings, all fixed, each with its test. A change that a finished task built and the page still keeps in its callout goes to the vault to fold in,
+  where the callout names that task (one that names a change order does not say: the planner's item names the finished tasks on its line); a test may patch `open` without
+  breaking the run; an `@` in a folder's name is no group; `[take_in] vault` may be put right until the project is taken in; a task left under a goal signed off is the planner's.

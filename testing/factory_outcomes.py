@@ -15,11 +15,16 @@ import pytest
 FOUND = {}
 ROOT = [""]
 PATH = os.environ.get("FACTORY_OUTCOMES")
+WRITE, OPEN, DUMPS = os.write, os.open, json.dumps          # as they were before any test: a test may put its own in their place while it runs
+FILE, MINE, HOW = [None], [None], os.O_WRONLY | os.O_CREAT | os.O_APPEND
 OURS = ("FACTORY_OUTCOMES", "PYTEST_PLUGINS")
 
 
 def pytest_configure(config):
     ROOT[0] = os.path.realpath(str(config.rootpath))
+    if PATH:
+        MINE[0] = "%s.%d" % (PATH, os.getpid())
+        FILE[0] = OPEN(MINE[0], HOW, 0o600)
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -79,6 +84,12 @@ def pytest_sessionfinish(exitstatus):
 
 
 def write(line):
-    if PATH:
-        with open("%s.%d" % (PATH, os.getpid()), "a", encoding="utf-8") as h:       # a command may run pytest more than once
-            h.write(json.dumps(dict(line, root=ROOT[0])) + "\n")
+    """One line, whole, into this process's own file: a command may run pytest more than once."""
+    if FILE[0] is None:
+        return
+    data = (DUMPS(dict(line, root=ROOT[0])) + "\n").encode("utf-8")
+    try:
+        WRITE(FILE[0], data)
+    except OSError:                              # a test closed what it did not open
+        FILE[0] = OPEN(MINE[0], HOW, 0o600)
+        WRITE(FILE[0], data)

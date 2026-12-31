@@ -351,14 +351,21 @@ class Intake:
         self.fate = {}                            # {(kind, name): what became of it}
         self.spec = {}
         self.sections, self.named = {}, {}        # {(page, block): state}, and the tasks its line names
+        self.waits_for = {}                       # {(page, block): [the tasks each pending callout of it names]}
         for path in sorted(set(older.pages) | set(older.by_hand)):
             if path.startswith("Specs/") and path.endswith(".md"):
                 page, text = os.path.basename(path)[:-3], older.text(path)
                 for rid, s in specreqs.of_page(text, page, path).items():
                     self.spec.setdefault(rid, s)
+                at = None
                 for line in text.split("\n"):
                     m = STATE_RE.match(line.strip())
+                    if line.startswith("## "):
+                        at = None
+                    if at and re.match(r"> ?\[!pending\]", line):
+                        self.waits_for.setdefault(at, []).append(re.findall(r"\[\[([^\]|#]+)", line))
                     if m:
+                        at = page, m.group(2)
                         self.sections[page, m.group(2)] = m.group(1)
                         self.named[page, m.group(2)] = re.findall(r"\[\[([^\]|#]+)", line)
         self.reworded = set()                     # what a hand changed since the older factory proved it
@@ -433,6 +440,11 @@ class Intake:
                         self.finished(self._merged_to(t) or t) or rec["tasks"][t].get("left") for t in self.named[linked(b)] if t in rec["tasks"]):
                     self.unmarked.setdefault(linked(b), tid)
                     self.sections[linked(b)] = "built"
+        self.folded = {}                          # {(page, block): the finished tasks that built the change its callouts still keep apart}
+        for at, each in self.waits_for.items():
+            if self.sections.get(at) == "pending" and all(each) and all(t in rec["tasks"] and self.finished(self._merged_to(t) or t) for ts in each for t in ts):
+                self.folded[at] = sorted({t for ts in each for t in ts}, key=naming_key)
+                self.sections[at] = "built"
         built = {rid for tid, rows in self.rows.items() for old, row in rows.items() if row["result"] == "passing" and old in own for rid in spec_ids(own[old])}
         for tid in sorted(rec["tasks"], key=naming_key):
             t = rec["tasks"][tid]
@@ -487,6 +499,9 @@ class Intake:
                 why.append("its work had begun")
             if not why and (any((x.get("front") or {}).get("type") == "chore" or not (x.get("front") or {}).get("builds") for x in brought) or None in states):
                 why.append("it does not say what it builds")
+            of = rec["goals"].get(linked(front.get("goal"))[0])
+            if of is None or (of.get("front") or {}).get("state") == "accomplished":           # nobody plans that goal again
+                why.append("its goal was signed off without it" if of else "no goal of the older board has it")
             if not why:
                 self.fate["tasks", tid] = "stays"         # clearly a plan of what is not built: the goal is planned anew
                 continue
@@ -501,6 +516,12 @@ class Intake:
             if state != "accomplished" and self._closed(rec, n):
                 self.pile.append({"id": gid, "kind": "goal", "title": title_of(g), "goal": self.goals[gid], "space": None, "requirements": [],
                                   "why": "its phase was closed and it was not signed off"})
+
+    def _maybe(self, block):
+        """The finished tasks on a section's own line, one of which may have built the change that its page keeps apart: a callout that names its change
+        order does not say."""
+        done = [t for (_, b), ts in self.named.items() if b == block for t in ts if t in self.older.record["tasks"] and self.finished(self._merged_to(t) or t)]
+        return "; %s, on its line, %s finished: one may have built it" % (", ".join(done), "is" if len(done) == 1 else "are") if done else ""
 
     def _merged_to(self, tid):
         seen = {tid}
@@ -526,6 +547,9 @@ class Intake:
         self.goal_ids = goal_ids
         self.vault += [{"id": block, "text": "", "task": tid, "title": title_of(rec["tasks"][tid]), "test": None,
                         "why": "the section on %s still reads planned, and this task built it" % page} for (page, block), tid in self.unmarked.items()]
+        self.vault += [{"id": block, "text": "", "task": ts[0], "title": title_of(rec["tasks"][ts[0]]), "test": None,
+                        "why": "the section on %s still keeps a change in a callout, and %s built it" % (page, ", ".join(ts))} for (page, block), ts in self.folded.items()]
+        folded = {rid: self.folded[at] for rid, x in self.spec.items() for at in [(x.page, re.sub(r"-r[0-9]+$", "", rid))] if x.how and at in self.folded}
         known = set(self.spec) | set(goal_ids.values())
         self.old = 0
         for kind in ("tasks", "goals"):
@@ -582,7 +606,10 @@ class Intake:
             good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
             bad = ["%s was %s" % (o, OWED.get(row["result"], row["result"])) for o, _, row, _ in got
                    if row.get("result") not in (None, "passing")]
-            change = rid in self.reworded or rid in self.spec and self.spec[rid].how           # a pending callout's: the page reads as it is to be, and nothing has built that
+            if rid in folded:                     # its words are the change's: what proved the words before says nothing of them
+                good = [x for x in good if self.spec[rid].how != "removed" and any(x[1] in (t, self._merged_to(t)) for t in folded[rid])]
+            unproven = rid in folded and self.spec[rid].how != "removed" and not good           # built, and no result of its new words: the older tests are of the old
+            change = rid in self.reworded or unproven or rid in self.spec and self.spec[rid].how and rid not in folded           # a pending callout's: the page reads as it is to be, and nothing has built that
             proven = bool(good) and not bad and not change and rid not in self.touched
             entry = {"state": "proven" if proven else "not proven", "by": [o for o, _, _, _ in got],
                      "tests": sorted({row["test"] for _, _, row in good if row.get("test")}),
@@ -593,12 +620,13 @@ class Intake:
                 entry["says"] = specreqs.digest(self.spec[rid])          # as the spec says it now
             if not proven:
                 entry["why"] = "%s says otherwise" % ", ".join(self.touched[rid]) if rid in self.touched else "; ".join(bad) or (
-                    NO_TEST)
+                    "a change that is built took it out" if rid in folded and self.spec[rid].how == "removed" else NO_TEST)
                 entry["open"] = self.touched.get(rid, [])
             if proven and all(o in checked for o, _, _ in good):
                 entry["check"] = True                                  # by the vault's own check: no test carries its tag
             if change and rid not in self.touched:
-                entry["why"], entry["waits"] = "its words were changed by hand, in no commit" if rid in self.reworded else "a change of the spec waits to be built", True
+                entry["why"], entry["waits"] = "its words were changed by hand, in no commit" if rid in self.reworded else (
+                    "%s built a change of it, and nothing proves the new words" % ", ".join(folded[rid])) if unproven else "a change of the spec waits to be built", True
                 waits.setdefault(re.sub(r"-r[0-9]+$", "", rid), []).append(rid)
             elif rid not in self.touched and any(row.get("result") in OWED and over for _, _, row, over in got):
                 self.pile.append(requirement_item(rid, entry["why"]))
@@ -613,7 +641,7 @@ class Intake:
                 self.paged[block] = page
         for block, rids in waits.items():
             self.pile.append({"id": block, "kind": "change", "title": "A change of %s" % (self.spec[rids[0]].page if rids else self.paged[block]), "goal": None, "space": None,
-                              "why": "%s, and no unfinished task is about it" % (self.requirements[rids[0]]["why"] if rids else "a change of the spec waits to be built"), "requirements": rids})
+                              "why": "%s, and no unfinished task is about it%s" % (self.requirements[rids[0]]["why"] if rids else "a change of the spec waits to be built", self._maybe(block)), "requirements": rids})
 
     def _rest(self, rec):
         for kind in ("orders", "questions", "runs", "gaps"):
@@ -820,6 +848,11 @@ def _joined(new):
     sha = r.stdout.strip()
     joined = sha and subprocess.run(["git", "-C", new, "merge-base", "--is-ancestor", sha, "HEAD"], capture_output=True).returncode == 0
     return sha if joined else None
+
+
+def has(vault, sha):
+    """Whether a vault has that commit."""
+    return subprocess.run(["git", "-C", vault, "cat-file", "-e", sha + "^{commit}"], capture_output=True).returncode == 0
 
 
 def _tags(config, only=None):
@@ -1033,7 +1066,8 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
                 ends.append(end)
                 here = os.path.realpath(s["dir"])
                 for (root, node), t in last.items():      # a test in more files than one ran twice: the worst counts
-                    path, _, name = re.sub(r"@[^\[\]]*$", "", node).partition("::")           # no group of pytest-xdist's; named by its file from the space's folder, whatever pytest calls its root
+                    path, _, name = node.partition("::")
+                    name = re.sub(r"@[^\[\]]*$", "", name)               # no group of pytest-xdist's; and named by its file from the space's folder, whatever pytest calls its root
                     file = os.path.normpath(t.get("file") or os.path.join(root, path))
                     if not file.startswith(here + os.sep):
                         continue                      # a pytest that a test started, on files of its own

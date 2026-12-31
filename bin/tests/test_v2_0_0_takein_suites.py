@@ -52,6 +52,18 @@ class TheSuites(K.Base):
         except ImportError:
             raise unittest.SkipTest("pytest is not importable")
 
+    def test_a_test_that_puts_its_own_open_and_an_at_in_a_folder(self):
+        config = self.config("")
+        s = {"dir": self.repo(os.path.join(self.root, "shop", "store"), {
+            "pkg@1/test_x.py": "import builtins, os, pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_a(monkeypatch):\n    def no(*a, **k): raise OSError('disk full')\n"
+                               "    monkeypatch.setattr(builtins, 'open', no); monkeypatch.setattr(os, 'open', no); monkeypatch.setattr(os, 'write', no)\n"
+                               "def test_b(): assert 0\n"
+                               "def test_c():\n    import factory_outcomes\n    os.close(factory_outcomes.FILE[0])\ndef test_d(): pass\n"}), "branch": "main", "test": "%s -m pytest -q -p no:cacheprovider" % sys.executable, "room": "shop"}
+        got = takein.run_suite(config, "store", s)
+        self.assertEqual({n: t["how"] for n, t in got["tests"].items()}, {"pkg@1/test_x.py::test_" + n: how for n, how in (
+            ("a", "passed"), ("b", "failed"), ("c", "passed"), ("d", "passed"))}, got["said"])
+        self.assertTrue(got["ended"])
+
     def test_what_passes_with_a_proving_tag_is_proven_here(self):
         config, said, got = self.ran()
         self.assertEqual({r: x["state"] for r, x in got["requirements"].items()}, {
