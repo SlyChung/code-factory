@@ -307,6 +307,17 @@ class ThePush(Helper):
         code, out, _ = self.run_it()
         self.assertEqual((code, git(self.remote, "rev-parse", "v0.1.0"), json.loads(out)["elsewhere"]), (0, was, ["v0.1.0"]))
 
+    def test_nothing_in_the_remote_s_folder_runs(self):
+        told = os.path.join(self.tmp, "ran")
+        for name in ("pre-receive", "update", "post-receive", "post-update", "reference-transaction"):
+            path = os.path.join(self.remote, "hooks", name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as h:
+                h.write("#!/bin/sh\necho %s >> %s\n" % (name, told))
+            os.chmod(path, 0o755)
+        code, _, err = self.run_it()
+        self.assertEqual((code, git(self.remote, "rev-parse", "main"), os.path.exists(told)), (0, git(self.space, "rev-parse", "main"), False), err)
+
     def test_a_lock_left_by_one_that_was_killed(self):
         self.run_it()
         left = os.path.join(self.m.PUSH_DIR, "repositories", "store.git", "refs", "push", "branch.lock")

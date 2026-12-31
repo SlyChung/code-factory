@@ -261,6 +261,18 @@ class ThePush(Pushing):
         with mock.patch.object(halt, "elapsed", lambda config, a, b: 60):
             self.assertEqual([k for k, _ in self.health(NOW + 48 * HOUR)], ["push"])
 
+    def test_a_shut_gate_does_not_stop_it(self):
+        import fleetwatch
+        with mock.patch.object(fleetwatch, "gate_is_shut", lambda config, now: True), mock.patch.object(fleetwatch, "shut_letter"), \
+                mock.patch.object(fleetwatch, "offers_back"), mock.patch.object(self.pushing, "pushing_pass", return_value=[("push", "begun")]):
+            self.assertEqual(list(fleetwatch.turn(self.config(), NOW)), [("pushing", [("push", "begun")])])
+
+    def test_a_tag_nobody_scanned_is_said(self):
+        self.to()
+        self.setup()
+        with mock.patch.object(self.pushing, "through_helper", return_value=({"branch": self.main(), "tags": ["v9.9.9"], "elsewhere": []}, None)):
+            self.assertIn("pushed v9.9.9, which nobody scanned", self.pushing.work(self.config(), NOW)[0][1])
+
     def test_a_halt_stops_it(self):
         self.to()
         self.setup()

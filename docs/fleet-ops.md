@@ -138,6 +138,7 @@ merge trigger is on it from the next `factory apply kit`.
   known or dead, you allow by its place in `spaces.<name>.scan_allows`; take it out again once the first push is through.
 - **Before you change `ops.dispatch_dir`, `ops.push_bin` or `ops.sudoers_dir`,** take the remotes out and run `factory push setup`: it takes the key,
   the helper and its line away from where they are. After the change nothing knows the old places.
+- **A remote that is a folder runs none of its hooks at a push:** any agent could write one there, and it would run as you, outside every session.
 - **A remote that has moved on** (somebody pushed there) refuses the push. Bring its commits into the space's own folder yourself, on its branch.
 - **GitHub runs no tests for the factory:** switch Actions off for these repositories, or leave them without workflows on a push.
 

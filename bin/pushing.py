@@ -24,7 +24,6 @@ import re
 import stat
 import subprocess
 import sys
-import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -282,6 +281,8 @@ def push(config, name, tip, now):
     done, why = (None, why) if why else through_helper(config, name)
     if done is not None and done["branch"] != tip:
         done, why = None, "the helper pushed %s, not what was scanned" % done["branch"][:12]
+    if done is not None and set(done["tags"]) - set(mine):
+        done, why = None, "the helper pushed %s, which nobody scanned: look at it there" % ", ".join(sorted(set(done["tags"]) - set(mine)))
     if done is None:
         return _failed(config, name, tip, why, now)
     state = read_state(config)
@@ -493,10 +494,16 @@ def _others_could_change(path):
     return None
 
 
+def put(text, path, mode):
+    """Install the text as root's file, over a pipe: a file of the owner's own, on the way, any agent could change before root reads it."""
+    _sudo(["install", "-o", "root", "-g", "root", "-m", mode, "/dev/stdin", path], text)
+
+
 def setup(config, key=None):
     """Install what is root's: the helper, its settings and its sudoers line, each where it differs. key: {"key", "expires", "put"}, or None."""
     import fleetkit
     at, want, had = push_dir(config), wanted(config), put_there(config)
+    fleetkit.check_registry(fleetkit.read_registry(fleetkit.registry_path(config)), config)          # first: what goes below is not another factory's
     if not want and _kept_back(config):
         _lib().refuse(_no_remote(config) + "; what is installed stays as it is")
     if not want:
@@ -513,7 +520,6 @@ def setup(config, key=None):
         _lib().refuse("run it as the user the factory runs as, not as root")
     if not re.match(r"[A-Za-z_][A-Za-z0-9_.-]*\Z", user):
         _lib().refuse("the user's name %r cannot be written in a sudoers line" % user)
-    fleetkit.check_registry(fleetkit.read_registry(fleetkit.registry_path(config)), config)
     for what, path in (("ops.push_bin", config.ops["push_bin"]), ("ops.dispatch_dir", at)):
         open_at = _others_could_change(path)
         if open_at:
@@ -523,27 +529,24 @@ def setup(config, key=None):
     _sudo(["install", "-d", "-o", "root", "-g", "root", "-m", "0755", os.path.dirname(at), at])
     text = helper_text(config)
     if fleetkit.installed_text(config.ops["push_bin"]) != text:
-        fleetkit.sudo_install(text, config.ops["push_bin"], "0755")
+        put(text, config.ops["push_bin"], "0755")
         done.append("the helper %s" % config.ops["push_bin"])
     said = {"spaces": want, "key": {k: key[k] for k in ("put", "expires", "host")} if key else kept}
     if had.get("key") and not kept and not key:
         _sudo(["rm", "-f", "--", os.path.join(at, "key.json")])
         done.append("nothing for the key: no space's remote is on %s any more, so it is taken away" % had["key"].get("host"))
-    if key:                                            # over a pipe: never in a file of the owner's own
-        _sudo(["install", "-o", "root", "-g", "root", "-m", "0600", "/dev/stdin", os.path.join(at, "key.json")], json.dumps(key))
+    if key:
+        put(json.dumps(key), os.path.join(at, "key.json"), "0600")
         done.append("the key")
     if said != {k: had.get(k) for k in said} or not had:
-        fleetkit.sudo_install(json.dumps(said, indent=1, sort_keys=True) + "\n", os.path.join(at, "settings.json"), "0644")
+        put(json.dumps(said, indent=1, sort_keys=True) + "\n", os.path.join(at, "settings.json"), "0644")
         done.append("what it pushes: " + ", ".join("%s to %s" % (n, s["remote"]) for n, s in want.items()))
     line = "%s ALL=(root) NOPASSWD: %s [a-z]*\n" % (user, config.ops["push_bin"])
     rule = sudoers_file(config)
     if subprocess.run(["sudo", "grep", "-qxF", line.strip(), rule], capture_output=True).returncode:
-        with tempfile.NamedTemporaryFile("w", prefix="push-sudoers-") as h:      # looked at before it is where sudo reads it
-            h.write(line)
-            h.flush()
-            if subprocess.run(["sudo", "visudo", "-cf", h.name], capture_output=True).returncode:
-                raise _lib().Failed("sudo does not take the line %r, so it was not put in" % line.strip())
-        fleetkit.sudo_install(line, rule, "0440")
+        if subprocess.run(["sudo", "visudo", "-cf", "-"], input=line, text=True, capture_output=True).returncode:      # before it is where sudo reads it
+            raise _lib().Failed("sudo does not take the line %r, so it was not put in" % line.strip())
+        put(line, rule, "0440")
         done.append("the sudoers line %s" % rule)
     return done
 

@@ -289,3 +289,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   no space holds each space of its room; a lock git left when it was killed stops no later push. 2 new tests and 1 longer, all failed before.
 - 2026-12-31, K3 and K4, review 10: two findings, fixed. The helper's place is looked at as it is written, each link on the way too; a halt said while a push
   is scanned stops it before it goes. 2 tests longer, both failed before.
+- 2026-12-31, K3 and K4, review 11: four findings and a small one, fixed. What setup gives root goes over a pipe, never by a file an agent could change on
+  the way; a folder that is a remote runs none of its hooks; a push goes on while the usage gate is shut; the registry is looked at before anything
+  is taken away; a tag pushed that nobody scanned is said. 3 new tests and 2 longer, all failed before.

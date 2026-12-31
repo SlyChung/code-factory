@@ -114,6 +114,10 @@ def as_user(program, user, home, own=False):
         setpriv, user[0], user[1], "-u GIT_CONFIG_NOSYSTEM -u GIT_CONFIG_GLOBAL " if own else "", shlex.quote(home), program)
 
 
+# What the far end's own files could name to run, in a folder that whoever runs as him can write: it would run with no session among its callers.
+NOTHING_RUN = "git -c core.hooksPath=/dev/null -c core.alternateRefsCommand=true -c receive.autogc=false -c core.fsmonitor=false "
+
+
 def git(args, env, hide=()):
     """Run git. -> what it says, or Failed with why."""
     try:
@@ -165,7 +169,7 @@ def push(name, settings, key, user, home, today):
                    GIT_CONFIG_VALUE_0="Authorization: Basic " + secret, GIT_CONFIG_KEY_1="http.followRedirects", GIT_CONFIG_VALUE_1="false",
                    GIT_CONFIG_KEY_2="credential.helper", GIT_CONFIG_VALUE_2="")
     else:
-        reads, writes = ["--upload-pack", as_user("git-upload-pack", user, home, True)], ["--receive-pack", as_user("git-receive-pack", user, home, True)]
+        reads, writes = ["--upload-pack", as_user(NOTHING_RUN + "upload-pack", user, home, True)], ["--receive-pack", as_user(NOTHING_RUN + "receive-pack", user, home, True)]
     said = ["--git-dir", handed_over(name, folder, branch, user, home)]
     tip = git(said + ["rev-parse", "--verify", GIVEN + "branch^{commit}"], env, hide).strip()
     if git(said + ["rev-list", "--max-count=1", tip, "^refs/push/branch"], env, hide).strip():

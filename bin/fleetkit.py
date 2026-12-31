@@ -1548,7 +1548,7 @@ def apply_release(argv, ctx, config):
     import pushing
     helper = pushing.helper_due(config)            # v2.0.0 (part 3, K3): only where the owner has set it up (`factory push setup`)
     if helper is not None:
-        sudo_install(helper, config.ops["push_bin"], "0755")
+        pushing.put(helper, config.ops["push_bin"], "0755")
     if trigger is not None:
         if trigger_due:
             sudo_folder(os.path.dirname(trigger_dir(config)))

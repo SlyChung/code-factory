@@ -1446,6 +1446,19 @@ def places_stop(config, now, why):
         print("watch: the places' record: %s" % type(problem).__name__, file=sys.stderr, flush=True)
 
 
+def pushes(config, now):
+    """v2.0.0 (part 3, K3): what was merged is pushed, whatever the usage gate says; a halt stops it, as it stops the turn."""
+    try:                                  # v2.0.0 (part 3, K3): what was merged is pushed
+        import pushing
+        changed = pushing.pushing_pass(config, now)
+        own_failure("pushing")
+    except Exception as problem:
+        own_failure("pushing", problem)
+        changed = [("*", "what waits to be pushed cannot be worked out: %s" % type(problem).__name__)]
+    if changed:
+        yield "pushing", changed
+
+
 def turn(config, now):
     """The passes after the fresh pass, in order, each run when the one before it has finished; none while the usage
     gate is shut. -> [(name, [(stem, outcome)])], a generator, so a pass that raises stops the ones after it. V20, the
@@ -1461,6 +1474,7 @@ def turn(config, now):
     if gate_is_shut(config, now):
         shut_letter(config, now)          # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
         offers_back(config, now)
+        yield from pushes(config, now)    # they cost no tokens
         return
     try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
         got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)
@@ -1518,15 +1532,7 @@ def turn(config, now):
         changed = [("*", "what waits to be merged cannot be worked out: %s" % type(problem).__name__)]
     if changed:
         yield "merging", changed
-    try:                                  # v2.0.0 (part 3, K3): what was merged is pushed
-        import pushing
-        changed = pushing.pushing_pass(config, now)
-        own_failure("pushing")
-    except Exception as problem:
-        own_failure("pushing", problem)
-        changed = [("*", "what waits to be pushed cannot be worked out: %s" % type(problem).__name__)]
-    if changed:
-        yield "pushing", changed
+    yield from pushes(config, now)
     if not config.floor["enabled"]:       # v21.5: the floor pass, which clears each finding once its cause is gone, is off
         import floor
         floor.clear_findings(config, now)

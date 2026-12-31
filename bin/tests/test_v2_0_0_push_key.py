@@ -64,6 +64,7 @@ class TheKey(P.Pushing):
         self.assertEqual(json.loads(text)["key"]["expires"], self.day(90))
         with open(os.path.join(self.sudoers, "code-factory-fleet-push-toyworks")) as h:
             self.assertRegex(h.read(), r"^\w+ ALL=\(root\) NOPASSWD: \S+/fleet-push-toyworks \[a-z\]\*\n$")
+        self.assertEqual({a[-2] for a in self.asked() if a[0] == "install" and "-d" not in a}, {"/dev/stdin"}, "no file on the way that he, and so an agent, can write")
         self.assertEqual(self.health(), [])
         self.assertEqual(self.setup(), [], "again: nothing to change, and the key stays")
         self.to("https://other.invalid/toys/store.git")
@@ -114,6 +115,13 @@ class TheKey(P.Pushing):
             json.dump({"factories": {"other": entry}}, h)
         with self.assertRaisesRegex(Exception, "push helper is .* too: set ops.push_bin"):
             self.setup()
+        self.space("store", "builders", **self.more)
+        open(config.ops["push_bin"], "w").close()
+        with self.assertRaisesRegex(Exception, "push helper is .* too: set ops.push_bin"):
+            self.setup()
+        self.assertTrue(os.path.exists(config.ops["push_bin"]), "the other's is not taken away")
+        os.remove(config.ops["push_bin"])
+        self.to()
         with open(at, "w") as h:
             json.dump({"factories": {"other": dict(entry, push_bin="/x/fleet-push-other")}}, h)
         self.assertTrue(self.setup())
