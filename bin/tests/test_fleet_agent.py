@@ -315,6 +315,17 @@ class NewTests(Factory):
         self.assertEqual(self.agents()["store"], {"type": "room", "dir": "store", "model": "opus"})
         self.assertEqual(json.loads(self.read("store/.claude/settings.json"))["model"], "opus")
 
+    def test_a_factory_toml_that_says_trade_is_told_what_to_write(self):
+        sys.path.insert(0, os.path.join(KIT, "hooks"))
+        import factory_config
+        before = self.read("factory.toml")
+        for more, says in (('[agents.gone]\ntype = "trade"\ndir = "gone"\n', 'write type = "room"'), ("[trade]\nlog_lines = 900\n", "write [room]")):
+            with open(self.P("factory.toml"), "w") as h:
+                h.write(before + "\n" + more)
+            with self.assertRaises(factory_config.ConfigError) as e:
+                factory_config.load(self.P("factory.toml"))
+            self.assertIn(says, str(e.exception))
+
     def test_specialist_is_refused_and_points_at_a_room(self):
         for name in ("fleet-agent-new", "factory"):
             args = ("specialist", "store", "--dir", "store", "--apply")

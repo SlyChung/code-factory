@@ -49,7 +49,7 @@ NO_EXEMPTION_RE = re.compile(r"\b(?:eval|source|hash|enable|alias)\b"
                              r"|[^\s(){};&|<>$\"']+\s*\(\s*\)", re.M)
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "76bcc2e4ce46b6f4"
+BASH_SCAN_PIN = "db83cfca2e42272e"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
@@ -1742,7 +1742,7 @@ class Fence:
             if getattr(self, "kind", None) == "millwright" and a.move_to:
                 self.judge_waiting_moves(a)
             self._installing = self.resolve(a.path)[1] if a.note == bs.TABLE_INSTALL else None
-            self._by_git = a.note.startswith("git ") or a.note == bs.TABLE_INSTALL
+            self._by_git = a.note.startswith("git ") or a.by_git or a.note == bs.TABLE_INSTALL
             # the review of #35 (item 1): a letter moved keeps the name it was written under; only a move that keeps
             # the file's own name is no new letter
             self._kept_name = a.note.startswith("mv destination") and os.path.basename(a.path) in moved_names

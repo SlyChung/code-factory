@@ -35,7 +35,7 @@ class TheRoomsPage(unittest.TestCase):
         import subprocess
         got = subprocess.run(["git", "-C", str(ROOT), "grep", "-ilw", "-E", "trades?", "--", "agents", "method", "mail", "hooks", "bin", "monitor", "testing",
                               "factory_mcp", "README.md", ":!bin/tests/fixtures", ":!monitor/static/fonts"], capture_output=True, text=True)
-        self.assertEqual(got.stdout, "")
+        self.assertEqual(got.stdout.split(), ["bin/tests/test_fleet_agent.py", "hooks/factory_config.py"], "the refusal that says what to write")
 
     def test_every_old_rule_is_listed_and_found_where_the_list_says(self):
         rows = [re.split(r"(?<!\\) \| ", line.strip()[2:-2]) for line in (ROOT / "docs" / "build" / "v2.0.0" / "ROOM-RULES.md").read_text().splitlines()

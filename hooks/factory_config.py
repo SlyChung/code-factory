@@ -859,6 +859,8 @@ class Config:
                      "inspector": os.path.normpath(os.path.join(self.layout["factory"], "inspector"))}
         tables = {}
         self.retired, self.retired_lines = {}, []        # v19.3 (K10)
+        if "trade" in data:                              # v2.0.0 (part 4, K1): read by nobody, it would change nothing and say nothing
+            raise ConfigError("%s: [trade] is a table of v21 and before: v2.0.0 calls a trade a room; write [room]" % self.path)
         for stem, entry in agents.items():
             if not isinstance(entry, dict):
                 raise ConfigError("%s: agents.%s is not a table" % (self.path, stem))
@@ -872,6 +874,10 @@ class Config:
             if kind == "specialist":
                 raise ConfigError('%s: agents.%s.type is "specialist", which v10 retired: a specialist is a room whose crew '
                                   'is one repository. Write type = "room"' % (self.path, stem))
+            if kind == "trade":                            # v2.0.0 (part 4, K1)
+                raise ConfigError('%s: agents.%s.type is "trade", which v2.0.0 calls a room: write type = "room". A factory of the kit\'s first '
+                                  'generation (v21 and before) is not brought over: v2.0.0 is installed fresh, in new folders (`factory init`)' % (
+                                      self.path, stem))
             if kind not in TYPES:
                 raise ConfigError("%s: agents.%s.type is %r; expected one of %s" % (self.path, stem, kind, ", ".join(TYPES)))
             tables[stem] = dict(entry, type=kind)

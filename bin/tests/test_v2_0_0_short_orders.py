@@ -51,7 +51,8 @@ class WhatItMaySay(unittest.TestCase):
                      "A tick is 1.5 s; 40 lines a page at most.", "It is served by Node.js as before.", "e.g. a clock with no hands", "", None,
                      "Method: none. The function of the bell is to ring.", "`board.order_words` is 60 there.",
                      "A sign-in by the OpenID method works", "Every class e.g. small is counted", "The page is served over HTTP(S) only",
-                     "The JavaScript function is gone"):
+                     "The JavaScript function is gone", "Address line 2 is optional", "The bill's line 3 shows the tax", "The amount is stored as NUMERIC(12,2)",
+                     "It answers in p(95) under 2 s", "customer(s) and child(ren) are counted", "The chart is drawn by Chart.js as before"):
             self.yes(text)
 
     def test_what_a_requirement_quotes_passes(self):
@@ -96,6 +97,13 @@ class WhatItMaySay(unittest.TestCase):
                 git("commit", "-qm", path)
                 if name:
                     self.no("names a function (%s)" % name, "Change `%s` to skip blanks" % name, folder=d)
+            with open(os.path.join(d, "i.js"), "w") as h:
+                h.write("class Clock {\n  strike(n) {\n    res.status(200).json({\n    })\n    if (open(n)) {\n    }\n  }\n}\n")
+            git("add", "i.js")
+            git("commit", "-qm", "i")
+            for text in ("The `status` column is kept", "An order's `open` state survives a restart", "It is at www.example.com, status.open too"):
+                self.yes(text, folder=d)
+            self.no("names a function (Clock.strike)", "Clock.strike drops a second", folder=d)
             self.yes("The `daily_sales` table, its shop_rate and the old_name are kept", folder=d)
             self.yes("The keep_hour column is off by one", folder=os.path.join(d, "nowhere"))
 

@@ -2313,6 +2313,7 @@ def v2_0_0_copies():
     B(n + "and commits there", "builders", "cd %s && git add a.py && git commit -m 'p1-t1-wo1-a-piece: x'" % P(one), 0, **kw)
     B(n + "and brings the branch in", "builders", "git -C %s merge main" % P(one), 0, **kw)
     B(n + "and git removes a file of it", "builders", "git -C %s rm a.py" % P(two), 0, **kw)
+    B(n + "and git moves one", "builders", "git -C %s mv a.py c.py" % P(two), 0, **kw)
     W(n + "not in the space's own folder", "builders", P("builders/clocks/a.py"), 2, "COPIES", **kw)
     B(n + "nor by a shell", "builders", "echo x > %s" % P("builders/clocks/a.py"), 2, "COPIES", **kw)
     B(n + "nor by git", "builders", "git -C %s commit -m x" % P("builders/clocks"), 2, "COPIES", **kw)
