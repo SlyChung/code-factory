@@ -731,7 +731,7 @@
     o = { a: a, tickSig: "" };
     o.root = el("div", "lane");
     o.nm = el("span", "nm"); o.km = el("span", "km");
-    o.ord = el("span", "ord mono"); o.ord.style.display = "none";  // v19.5 (K7): the order it has picked and its status
+    o.ord = el("span", "ords"); o.ord.style.display = "none";  // v19.5 (K7): the order it has picked and its status; v2.0.0: a chip for each
     o.on = el("span", "on"); o.on.hidden = true; o.onSig = null;   // v16.6 (K2): what the agent is on
     o.poke = el("button", "poke-btn", "Poke");     // v18.4 (K7): the kit's line to read its mailbox
     o.poke.type = "button";
@@ -789,7 +789,7 @@
     setText(o.km, WL.subagentLabel(a, workDoc) || (KIND_LABEL[a.kind] || a.kind) + " · " + (a.model || ""));
     var picked = a.kind === "subagent" ? null : WL.laneOrder(workDoc, a.name);
     var idleWhy = picked || a.kind === "subagent" ? null : WL.idleReason(workDoc, a.name);   // v21.2 (K3)
-    setText(o.ord, picked ? picked.text : idleWhy || "");
+    syncChips(o.ord, (picked ? picked.chips : idleWhy ? [idleWhy] : []).map(function (t) { return { cls: "ord mono", text: t }; }));
     setShow(o.ord, !!(picked || idleWhy));
     drawOn(o, a, now);
     setText(o.stLabel, STATE_LABEL[m.st]);

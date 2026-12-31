@@ -144,3 +144,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the thirteenth review of K5: nothing found. K5 is ready; the full run on this commit is in the pull request.
 - 2026-12-31, K6, a room that is down: `bin/roomwatch.py`, a pass of the watcher's before the loop's; `watch.room_notice_minutes`, `room_restart_minutes`,
   `room_silent_minutes`; `near-cap.jsonl`. 16 tests, none of which can pass before it, as the module is new.
+- 2026-12-31, K7, the screens: a chip for each order in Lanes with its subagents, a subagent's lane under the order it names, and Efficiency's
+  days for each requirement done, subagents for each order and time near the cap. Tests first: 8 failed on the code before. Drawn and looked
+  at with the sample, 1440 and 390 wide; the headline's overlap was found so. `method/may-do-without-asking.md` names no recipe's step: unchanged.

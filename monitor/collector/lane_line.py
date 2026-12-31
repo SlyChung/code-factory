@@ -20,6 +20,7 @@ command: the plugin sends none, and the line carries only IDs, words and times.
 """
 import json
 import os
+import re
 import sys
 
 import factory_site as site  # noqa: E402
@@ -112,6 +113,16 @@ def build(agents, active=None, tasks=None, roster=None, work_packages=(), inbox=
             return max(notes)[1] if notes else None
         return None
 
+    def stage_of(name, tid):
+        wps = [w for w in work_packages if w.get("box") == name and tid in (w.get("tasks") or ())
+               and (w.get("ask") or "").lower().startswith("a work package")]
+        return _stage(max(wps, key=lambda w: w.get("t") or 0).get("ask")) if wps else None
+
+    def named(a):
+        """v2.0.0 (part 4, K7): (task, order) of the order a subagent's description names: its room may have several in work."""
+        said = {naming.number_in("orders", w) for w in re.findall(r"\bwo\d+\b", str((a.get("task") or {}).get("title") or ""))}
+        return next(((tid, o) for tid, t in tasks.items() for o in t.get("orders") or [] if naming.number_in("orders", o) in said), None)
+
     def own(a):
         name = a.get("name")
         line = dict.fromkeys(KEYS)
@@ -120,10 +131,7 @@ def build(agents, active=None, tasks=None, roster=None, work_packages=(), inbox=
             line["task"] = tid
             orders = (tasks.get(tid) or {}).get("orders") or []
             line["wo"] = orders[-1] if orders else None
-            wps = [w for w in work_packages if w.get("box") == name and tid in (w.get("tasks") or ())
-                   and (w.get("ask") or "").lower().startswith("a work package")]
-            if wps:
-                line["stage"] = _stage(max(wps, key=lambda w: w.get("t") or 0).get("ask"))
+            line["stage"] = stage_of(name, tid)
             return line
         mine = sorted(i["name"] for i in inbox if i.get("box") == name and i.get("name"))
         letters = [x for x in (_letter(n) for n in mine) if x]
@@ -147,7 +155,10 @@ def build(agents, active=None, tasks=None, roster=None, work_packages=(), inbox=
         if a.get("kind") == "subagent":
             parent = tops.get(a.get("parent"))
             line = dict.fromkeys(KEYS)      # its parent's task line only: never its parent's letter, run or idle time
-            if parent:
+            order = named(a)
+            if order:
+                line.update(task=order[0], wo=order[1], stage=stage_of(a.get("parent"), order[0]))
+            elif parent:
                 mine = own(parent)
                 for k in ("task", "wo", "stage"):
                     line[k] = mine[k]

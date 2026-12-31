@@ -1313,7 +1313,7 @@ file under `docs/build/v2.0.0/`.
 - [x] K4, baselines and lending (`[places]`, `bin/places.py`, the Places screen).
 - [x] K5, the supply, in finer steps (`bin/supply.py`; `bin/tests/test_v2_0_0_supply.py`, its `--replay`).
 - [x] K6, when a room's agent is down (`bin/roomwatch.py`; `bin/tests/test_v2_0_0_room_down.py`).
-- [ ] K7, the screens.
+- [x] K7, the screens (`monitor/static/work-logic.js`, `monitor/collector/work_source.py`, `lane_line.py`; `monitor/tests/`).
 - [ ] Release: the defaults, the method pages, a full run, the pull requests into `v2-dev`.
 
 ### Part 5, the front desk ([V2.0.0-5-FRONT-DESK.md](v2.0.0/V2.0.0-5-FRONT-DESK.md))

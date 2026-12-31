@@ -268,6 +268,14 @@ One session now answers for many repositories, so one that is gone or stands sti
 - **How long a room near its context's cap takes no new order is on record** (`<tools_dir>/watch/near-cap.jsonl`): much of it is the sign that a
   room needs a second session, which is not built.
 
+### The screens (part 4, K7)
+
+- **Lanes** has a chip for each order a room has in work, with the subagents that run on it ("wo41 · picked · store · builder ×2, scout"). A
+  subagent's own lane says the task and the order its description names; before, it had its room's first.
+- **Efficiency** has three new figures, this week beside the last four: the days for each requirement done, from the first pick to the last
+  confirm; the subagents for each order; and how long each room stood near its context's cap.
+- Efficiency's headline no longer runs over the line under it.
+
 **Defaults one edit can undo**
 
 | What | Where | Default |

@@ -16,6 +16,7 @@ their worked-out state; the unplanned board; the resolution doc; change orders; 
 import json
 import os
 import sys
+import types
 import unittest
 
 from _collector_support import factory_site  # noqa: F401  (collector/ on sys.path)
@@ -510,6 +511,21 @@ class Spend(unittest.TestCase):
         self.assertEqual(f["denied"], {"denied": 2, "of": 3, "share": 2 / 3})
         self.assertEqual(f["start_sizes"]["room"], {"own": 40000, "subagents": {"review": 30000, "scout": 20000}})
         self.assertEqual(f["start_sizes"]["inspector"], {"own": 25000, "subagents": {}})
+
+    def test_the_days_for_each_requirement_and_the_subagents_for_each_order(self):
+        """v2.0.0 (part 4, K7): a requirement is done at the last confirm of the orders that cover it, from their first pick."""
+        import work_source
+        rec = types.SimpleNamespace(orders={
+            "wo1": {"id": "wo1", "status": "done", "covers": ["a", "b"]}, "wo2": {"id": "wo2", "status": "done", "covers": ["b"]},
+            "wo3": {"id": "wo3", "status": "picked", "covers": ["c"]}, "wo4": {"id": "wo4", "status": "done", "covers": ["c", "d"]},
+            "wo5": {"id": "wo5", "status": "withdrawn", "covers": ["a"]}, "wo6": {"id": "wo6", "status": "done", "covers": ["e"]}})
+        rows = [{"order": "wo%d" % n, "picked": NOW - p * DAY} for n, p in ((1, 20), (2, 6), (3, 1), (4, 3), (6, 60))]
+        confirms = {"wo1": NOW - 18 * DAY, "wo2": NOW - 2 * DAY, "wo4": NOW - 1 * DAY, "wo6": NOW - 40 * DAY}
+        got = work_source.requirement_days(rec, rows, confirms, NOW)
+        self.assertEqual([(round(d, 6), round((NOW - at) / DAY, 6)) for d, at in got], [(2, 18), (18, 2), (2, 1)], "a, b, d")
+        self.assertEqual(work_source._week_and_all(got, NOW), {"count": 2, "median": 10, "most": 18, "of": 3, "usual": 2})
+        self.assertEqual(work_source._week_and_all([], NOW)["of"], 0)
+        self.assertEqual(self.s["figures"]["subagents_each"]["of"], len(self.s["confirmed"]["marks"]))
 
     def _with(self, orders=(), rows=(), change=None):
         rec = WS.record()

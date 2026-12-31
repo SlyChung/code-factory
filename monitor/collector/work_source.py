@@ -825,6 +825,8 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
             if p["start_size"] is not None:
                 t["subagents"].setdefault(p["name"], []).append(p["start_size"])
     judged = week["confirmed"] + week["denied"]
+    runs = [(len(c["parts"]) - 1, at) for r, c, at in done]
+    took = requirement_days(rec, rows, confirms, now)
     sub_from = _subagents_from(upgrades)
     return {"counted": bool(rows), "since": since, "since_day": _utc_day(since, tz) if since else None,
             "subagents_from": sub_from, "subagents_from_t": _day_start(sub_from, tz) if sub_from else None,
@@ -840,9 +842,34 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
                         "incomplete_days": fig["incomplete_days"], "unavailable": None if figures else unavailable,
                         "denied": {"denied": week["denied"], "of": judged,
                                    "share": week["denied"] / judged if judged else None},
+                        "requirement_days": _week_and_all(took, now), "subagents_each": _week_and_all(runs, now),
                         "start_sizes": {t: {"own": _median(v["own"]),
                                             "subagents": {n: _median(x) for n, x in sorted(v["subagents"].items())}}
                                         for t, v in sorted(starts.items())}}}
+
+
+def requirement_days(rec, rows, confirms, now):
+    """v2.0.0 (part 4, K7): [(days, when done)] for each requirement done in the last four weeks: from the first pick of the orders that cover
+    it to the last of their confirms. One with an order still open, or with a pick not on record, is left out."""
+    picked = {r["order"]: r.get("picked") for r in rows}
+    covered = {}
+    for o in rec.orders.values():
+        if o.get("status") != "withdrawn":
+            for req in o.get("covers") or []:
+                covered.setdefault(req, []).append(o["id"])
+    out = []
+    for ids in covered.values():
+        if all(i in confirms and picked.get(i) for i in ids):
+            at = max(confirms[i] for i in ids)
+            if at >= now - MARK_DAYS * 86400.0:
+                out.append(((at - min(picked[i] for i in ids)) / 86400.0, at))
+    return sorted(out, key=lambda x: x[1])
+
+
+def _week_and_all(pairs, now):
+    """[(value, when)] of the last four weeks -> this week's count, middle and most, and the middle of all four to hold it against."""
+    week = [v for v, at in pairs if at >= now - WEEK]
+    return {"count": len(week), "median": _median(week), "most": max(week, default=None), "of": len(pairs), "usual": _median([v for v, _ in pairs])}
 
 
 DESIGN_DAYS = 14
@@ -1187,8 +1214,17 @@ class WorkSource:
         doc["spend"]["subagent_today"] = datetime.datetime.fromtimestamp(
             now, self.tz or datetime.timezone.utc).strftime("%Y-%m-%d")
         doc["places"], doc["capacity"] = self.places(rec, now)
+        doc["spend"]["figures"]["near_cap"] = self.near_cap(now)
         doc["now"] = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")
         return now, (200, fold(doc))
+
+    def near_cap(self, now):
+        """v2.0.0 (part 4, K7): {room: the seconds of the last week it was near its context's cap and took no new order}; None unread."""
+        try:
+            import theloop
+            return theloop.near_cap(self.config, now - WEEK, now)
+        except Exception:
+            return None
 
     def places(self, rec, now):
         """v21 (K5): the places now (places.lanes_view: allowed, in use, the landing that set them, each agent's

@@ -150,6 +150,15 @@ class Line(unittest.TestCase):
         sub = lines["parcels/test-maker"]
         self.assertEqual((sub["letter"], sub["run"], sub["idle_since"], sub["activity"]), (None, None, None, "writing tests"))
 
+    def test_a_subagent_of_a_room_with_several_orders_shows_the_one_it_names(self):
+        """v2.0.0 (part 4, K7)"""
+        sub = dict(agent("test-maker", kind="subagent", parent="parcels"), task={"title": "wo21 the code of the clock"})
+        tasks = dict(self.TASKS, **{"p1-t7-builders": {"state": "claimed", "orders": ["wo21"]}})
+        lines = self.build([agent("parcels"), sub], active={"parcels": [(NOW - 7200, None, "p1-t4-builders")]}, tasks=tasks,
+                           work_packages=[{"box": "parcels", "tasks": ["p1-t7-builders"], "ask": "a work package: the code stage", "t": NOW}])
+        self.assertEqual([lines["parcels/test-maker"][k] for k in ("task", "wo", "stage")], ["p1-t7-builders", "wo21", "code"])
+        self.assertEqual(lines["parcels"]["wo"], "wo12")
+
     def test_no_path_or_argument_reaches_the_line(self):
         ledger = [dict(row(1, "parcels", "code"), tool="Edit /srv/toy/secret.py", task="p1-t4-builders")]
         inbox = [{"box": "parcels", "name": "2026-11-08-vault-t4-store-question.md", "path": "/srv/mail/parcels/x.md"}]

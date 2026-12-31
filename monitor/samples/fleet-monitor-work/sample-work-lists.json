@@ -1975,6 +1975,13 @@
     }
    },
    "opus_share": 0.7017001545595054,
+   "requirement_days": {
+    "count": 1,
+    "median": 0.375,
+    "most": 0.375,
+    "of": 3,
+    "usual": 1.0
+   },
    "seats": [
     {
      "label": "the vault's own session",
@@ -2022,6 +2029,13 @@
       "scout": 20000.0
      }
     }
+   },
+   "subagents_each": {
+    "count": 2,
+    "median": 0.0,
+    "most": 0,
+    "of": 4,
+    "usual": 0.0
    },
    "unavailable": null,
    "week_tokens": 1617500.0

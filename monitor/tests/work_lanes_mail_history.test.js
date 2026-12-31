@@ -9,7 +9,8 @@ const L = require("../static/logic.js");
 const doc = () => S.load("fleet-monitor-work", "sample-work.json");
 
 test("a lane names the order its agent has picked and that order's status", () => {
-  assert.deepEqual(W.laneOrder(doc(), "builders"), { order: "p1-t1501-wo4-store-the-piece", status: "picked", text: "p1-t1501-wo4-store-the-piece · picked" });
+  assert.deepEqual(W.laneOrder(doc(), "builders"), { order: "p1-t1501-wo4-store-the-piece", status: "picked", text: "p1-t1501-wo4-store-the-piece · picked",
+    chips: ["p1-t1501-wo4-store-the-piece · picked"] });
   assert.deepEqual(W.laneOrder(doc(), "inspector").text, "wo14-merge · picked");
 });
 
