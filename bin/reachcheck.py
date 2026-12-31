@@ -85,6 +85,9 @@ def runs(path):
         return False
 
 
+QUOTES = r"['\"\\]"
+
+
 def at_home(text, home):
     """A text with the home folder in it as a path."""
     return re.sub(r"""~/|(["']?)(?:\$HOME|\$\{HOME\})\1/""", lambda m: home + "/", text)
@@ -305,11 +308,12 @@ def look(config, kit=None, home=None, cron=cron_lines):
                     seen.leads.append("%s is in %s" % (where, what))
                 seen.own.append(os.path.realpath(prefix))
                 seen.folder(where, prefix, of_environment(prefix))
+        plainly = reaching.Plainly(seen.found)
         for n, line in enumerate(lines or [], 1):
-            whole = at_home(re.sub(r"['\"\\]", "", line), home)
-            theirs = names(seen.found, whole)
-            if theirs and any(re.search(re.escape(top) + reaching.END, whole) for top in tops):
-                seen.leads.append("the room %s: line %d of the owner's cron lines names it and %s" % (stem, n, theirs[0][1]))
+            whole, said = (at_home(re.sub(QUOTES, "", at), home) for at in (line, plainly.text(line)))
+            theirs = names(seen.found, whole) or names(plainly.reach, said)
+            if theirs and any(re.search(re.escape(re.sub(QUOTES, "", top)) + reaching.END, whole) for top in tops):
+                seen.leads.append("the room %s: line %d of the owner's cron lines names it and %s" % (stem, n, plainly.back(theirs[0][1])))
     for name, s in config.spaces.items():
         if s["test"] is None:
             seen.blind.append("the space %s has no test command: nobody can say what its tests open" % name)

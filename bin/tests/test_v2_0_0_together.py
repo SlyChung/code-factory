@@ -1333,7 +1333,9 @@ class TheReach(Base):
             for text, n in (('cat "../../%s/a.md"\n', 1), ('cat "../../%s-new/a.md"\n', 0), ('cat "' + self.tmp + '/%s/a.md"\n', 1)):
                 self.put(path, text % name)
                 self.assertEqual(len(self.found()[0]), n, (text % name, self.found()[0]))
-        os.remove(path)
+            os.remove(path)
+            line = '0 3 * * * cd %s && cp "%s/%s/a" .' % (self.shop, self.tmp, name)
+            self.assertIn("line 1 of the owner's cron lines", " ".join(self.found(cron=lambda: [line])[0]), line)
 
     def test_an_environment_is_where_conda_says(self):
         import fleetagent

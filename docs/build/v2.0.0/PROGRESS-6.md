@@ -396,3 +396,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K2: the merge's seventh review, 5 findings. One rule in place of the sixth's for odd names: a text is judged once more with each closed folder's odd name written as one plain word
   (`reach.Plainly`), in the fence and in `factory check reach`, and a test holds every such name to the answer a plain name gets. A folder with brackets that a search starts from is no pattern; a
   range, `{1..3}`, in `[reach] closed` that matches something is refused as a pattern is.
+- 2026-12-31 part 6, K2: the merge's eighth review, 3 findings. While a text with odd names in it is judged, the disk is asked by the real ones (`reach.Disk`), so a search down, a link and a
+  wildcard there are seen as beside a plain name; a folder with brackets that a command runs in is no pattern (`reach.pattern_from`); the owner's cron lines are read by the same rule.

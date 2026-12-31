@@ -11,6 +11,7 @@ runs on a line of its own. Then every word left that is a path is judged, from e
 somebody who sets out to get round it, and the charters carry the rule. What it is held to is the list of commands in
 bin/tests/test_v2_0_0_reach.py; one that is judged wrongly goes on that list, with its fix.
 """
+import contextvars
 import copy
 import fnmatch
 import functools
@@ -101,6 +102,61 @@ def under(path, base):
     return path == base or path.startswith(base.rstrip(os.sep) + os.sep)
 
 
+PLAINLY = contextvars.ContextVar("plainly", default=None)        # the Plainly whose words the paths are in just now
+
+
+class Disk:
+    """What the rules ask the disk, by the real names of what a Plainly wrote as one word, and answered in its words."""
+
+    @staticmethod
+    def real(p):
+        plainly = PLAINLY.get()
+        return plainly.back(p) if plainly else p
+
+    @staticmethod
+    def said(p):
+        plainly = PLAINLY.get()
+        return plainly.path(p) if plainly else p
+
+    @staticmethod
+    def realpath(p):
+        return Disk.said(os.path.realpath(Disk.real(p)))
+
+    @staticmethod
+    def lexists(p):
+        return os.path.lexists(Disk.real(p))
+
+    @staticmethod
+    def exists(p):
+        return os.path.exists(Disk.real(p))
+
+    @staticmethod
+    def isdir(p):
+        return os.path.isdir(Disk.real(p))
+
+    @staticmethod
+    def isfile(p):
+        return os.path.isfile(Disk.real(p))
+
+    @staticmethod
+    def islink(p):
+        return os.path.islink(Disk.real(p))
+
+    @staticmethod
+    def listdir(p):
+        return [Disk.said(name) for name in os.listdir(Disk.real(p))]
+
+    @staticmethod
+    def walk(top):
+        for d, dirs, files in os.walk(Disk.real(top)):
+            yield Disk.said(d), [Disk.said(x) for x in dirs], [Disk.said(x) for x in files]
+
+    @staticmethod
+    def iglob(p):
+        plainly = PLAINLY.get()
+        return map(Disk.said, glob.iglob("".join(glob.escape(plainly.back(c)) if plainly.back(c) != c else c for c in p) if plainly else p))
+
+
 class Reach:
     """paths: [(path, what it is)]; ports: {port: whose}; sessions: [(whose, its prefix, its sessions' names)]."""
 
@@ -119,16 +175,17 @@ class Reach:
 
     def held_below(self, path):
         """What a folder holds, or None: a search of it would descend into that."""
-        return next((what for closed, what in self.paths if under(closed, path) and os.path.lexists(closed)), None)
+        return next((what for closed, what in self.paths if under(closed, path) and Disk.lexists(closed)), None)
 
 
 class Plainly:
     """What is closed, and a text, with each closed folder's odd name (my store, s[1], Bob's) written as one plain word: the rules for
-    a text read words, and a blank, a bracket or a quote in a name is no part of one. Only for what the text says: no such path is on the disk."""
+    a text read words, and a blank, a bracket or a quote in a name is no part of one. The disk is asked by the real names (Disk)."""
 
     def __init__(self, reach):
         parts = {part for p, _ in reach.paths for part in p.split(os.sep) if ODD.search(part)}
         self.signs = {c: chr(PLAIN + n) for n, c in enumerate(sorted({c for part in parts for c in ODD.findall(part)}))}
+        self.turned = {ord(s): c for c, s in self.signs.items()}
         self.names = {part: ODD.sub(lambda m: self.signs[m.group(0)], part) for part in parts}
         self.forms = [(re.compile(r"(?<![\w-])%s(?![\w-])" % "".join(QUOTED.get(c, r"\\?" + re.escape(c)) if c in self.signs else re.escape(c) for c in part)), plain_)
                       for part, plain_ in sorted(self.names.items(), key=lambda one: (-len(one[0]), one))]
@@ -144,27 +201,27 @@ class Plainly:
         return text
 
     def back(self, text):
-        return "".join({s: c for c, s in self.signs.items()}.get(c, c) for c in text)
+        return text.translate(self.turned)
 
 
 def link_below(reach, top):
     """Why a walk of a folder that follows links comes out of reach, or None."""
-    todo, done, n = [os.path.realpath(top)], set(), 0
+    todo, done, n = [Disk.realpath(top)], set(), 0
     while todo:
         folder = todo.pop()
         if folder in done:
             continue
         done.add(folder)
-        for d, dirs, files in os.walk(folder):
+        for d, dirs, files in Disk.walk(folder):
             n += len(dirs) + len(files)
             if n > WALK:
                 raise TooWide("%s holds over %d files, and this follows each link in it" % (top, WALK))
             for p in (os.path.join(d, x) for x in dirs + files):
-                if os.path.islink(p):
-                    why = path_refusal(reach, p, os.path.isdir(p))
+                if Disk.islink(p):
+                    why = path_refusal(reach, p, Disk.isdir(p))
                     if why:
                         return "%s, by the link %s" % (why, p)
-                    todo += [os.path.realpath(p)] if os.path.isdir(p) else []
+                    todo += [Disk.realpath(p)] if Disk.isdir(p) else []
     return None
 
 
@@ -308,11 +365,17 @@ def glob_refusal(reach, form, p):
     """Why a word with wildcards leads there: by its text, or by a link one of its names on the disk is."""
     for closed, what in reach.paths:
         inside = len(os.path.normpath(p).split(os.sep)) > len(closed.split(os.sep))
-        if inside and os.path.isfile(closed) and "**" not in p:             # nothing is in a file
+        if inside and Disk.isfile(closed) and "**" not in p:             # nothing is in a file
             continue
         if glob_reaches(p, closed) and not reach.free(re.split(r"[*?\[]", os.path.normpath(p))[0].rstrip("/"), closed):
             return "%s may name %s, %s" % (form, closed, what)
     return next((why for got in on_disk(form, p) for why in [path_refusal(reach, got)] if why), None)
+
+
+def pattern_from(folder, word):
+    """A word with wildcards as a path from a folder, whose own name is none: app/[id]."""
+    top = folder.rstrip("/")
+    return glob.escape(top) + word[len(top):] if word.startswith(top + "/") else os.path.join(glob.escape(folder), word)
 
 
 def on_disk(form, p):
@@ -320,7 +383,7 @@ def on_disk(form, p):
     if len(p) > LONGEST:                                    # no file has such a name: a text, with a * in it
         return
     try:
-        for n, got in enumerate(glob.iglob(p)):
+        for n, got in enumerate(Disk.iglob(p)):
             if n >= GLOBS:
                 raise TooWide("%s names over %d files" % (form, GLOBS))
             yield got
@@ -743,15 +806,15 @@ def values_in(text):
 def may_be(reach, begun):
     """Whether a path that begins so, ~/part- of ~/part-$i.csv, may go on to something closed, by its name or by a link."""
     folder, _, name = begun.rpartition("/")
-    folder = os.path.realpath(folder or "/")
+    folder = Disk.realpath(folder or "/")
     if not name:
         return True
     try:
-        links = [p for n in os.listdir(folder) if n.startswith(name) for p in [os.path.join(folder, n)] if os.path.islink(p)]
+        links = [p for n in Disk.listdir(folder) if n.startswith(name) for p in [os.path.join(folder, n)] if Disk.islink(p)]
     except OSError:
         links = []
     return any(p.startswith(os.path.join(folder, name)) for p, _ in reach.paths) or any(
-        reach.holding(p) or reach.held_below(p) for p in map(os.path.realpath, links))
+        reach.holding(p) or reach.held_below(p) for p in map(Disk.realpath, links))
 
 
 def filled(word, given):
@@ -776,7 +839,7 @@ def forms_of(word):
 
 
 def path_refusal(reach, literal, recursive=False):
-    for p in dict.fromkeys((os.path.normpath(literal), os.path.realpath(literal))):
+    for p in dict.fromkeys((os.path.normpath(literal), Disk.realpath(literal))):
         what = reach.holding(p)
         if what:
             return "%s is in %s" % (p, what)
@@ -796,7 +859,7 @@ class Places:
         """Where a name in a real folder leads, when it is a link."""
         if at not in self.names:
             try:
-                self.names[at] = {n.lower() for n in os.listdir(at)}
+                self.names[at] = {n.lower() for n in Disk.listdir(at)}
             except (FileNotFoundError, NotADirectoryError):
                 self.names[at] = set()
             except OSError:                                  # it may be gone through and not listed
@@ -805,13 +868,13 @@ class Places:
             return None
         if (at, name) not in self.links:
             p = os.path.join(at, name)
-            self.links[at, name] = os.path.realpath(p) if os.path.islink(p) else None
+            self.links[at, name] = Disk.realpath(p) if Disk.islink(p) else None
         return self.links[at, name]
 
     def real(self, folder, word):
         """os.path.realpath's answer for a word read from a whole path."""
         if folder not in self.reals:
-            self.reals[folder] = os.path.realpath(folder)
+            self.reals[folder] = Disk.realpath(folder)
         at = "/" if word.startswith("/") else self.reals[folder]
         for name in word.split("/"):
             if name == "..":
@@ -836,7 +899,11 @@ def text_refusal(reach, command, folders, home, scan=None, expand=None):
         said = plainly.text(command)
         if why or said == command:
             return why
-        why = judged(plainly.reach, said, [plainly.path(f) for f in folders], plainly.path(home), callable(scan) and there(scan, plainly) or None, expand)
+        was = PLAINLY.set(plainly)
+        try:
+            why = judged(plainly.reach, said, [plainly.path(f) for f in folders], plainly.path(home), callable(scan) and there(scan, plainly) or None, expand)
+        finally:
+            PLAINLY.reset(was)
         return why and plainly.back(why)
     except TooWide as problem:
         return "what it names cannot all be judged: %s. Name less in one command" % problem
@@ -934,7 +1001,7 @@ def judged(reach, command, folders, home, scan, expand):
         gone = {w for w in gone if len(re.findall(r"(?<![^\s;&|()<>])%s(?![^\s;&|()<>])" % re.escape(w), bare)) == gone.count(w) and
                 os.path.normpath(os.path.join(folders[0], w)) in folders}
         bases = [p for p in dict.fromkeys(os.path.normpath(os.path.join(f, form)) for form0 in to if form0 not in gone and form0.strip("/") and "\0" not in form0 for f in folders for form in [re.sub(PWDS, lambda m: f, form0)])
-                 if os.path.isdir(p) and (climbs or reach.held_below(os.path.realpath(p)))]          # from any other nothing is reached
+                 if Disk.isdir(p) and (climbs or reach.held_below(Disk.realpath(p)))]          # from any other nothing is reached
         if len(bases) > BASES:
             raise TooWide("it names over %d folders" % BASES)
         begun = dict.fromkeys(re.split(r"[$*?\[{]", part)[0] for whole_ in loose for part in re.split(r"[=:,@]", ADDRESS.sub("", whole_))
@@ -943,13 +1010,13 @@ def judged(reach, command, folders, home, scan, expand):
         printed_out = [os.path.join(f, w) for m in re.finditer(r"(?:^|\n)\((?:find|fd|realpath|readlink|dirname)\s([^\n]*)\)|\b(?:find|fd|realpath|readlink)\s([^;&\n|]*)\|[^;&\n]*?\b(?:xargs|while|parallel)\b", bare)
                   for w in (m.group(1) or m.group(2) or "").split() if not w.startswith("-") for f in folders]          # a list of paths, for something else to open
         for p in printed_out + (bases + folders[1:] + named if loose else []):           # a variable's value, or a part of it, may be all that is missing
-            what = not under(os.path.normpath(p), folders[0]) and os.path.isdir(p) and reach.held_below(os.path.realpath(p))
+            what = not under(os.path.normpath(p), folders[0]) and Disk.isdir(p) and reach.held_below(Disk.realpath(p))
             if what:
                 return ("%s holds %s, and this command also names what only the shell can tell (%s), which may lead there: write each path "
                         "out, or start from a folder that holds nothing of the kind" % (os.path.normpath(p), what, loose[0] if loose else "what it prints"))
         lost = next((c for c in getattr(scan, "commands", None) or [] if not c.cwd and not only_looks(c.name, c.args)), None)
         for p in bases if lost else []:                          # after a bare cd, a pushd: where it runs, the scanner cannot say
-            what = not under(p, folders[0]) and reach.held_below(os.path.realpath(p))
+            what = not under(p, folders[0]) and reach.held_below(Disk.realpath(p))
             if what:
                 return "%s runs in a folder this command does not say, which may be %s, and that holds %s" % (lost.name, p, what)
         folders = list(dict.fromkeys(folders + bases))
@@ -963,9 +1030,9 @@ def judged(reach, command, folders, home, scan, expand):
         wild = any(c in form for c in "*?[")
         there = where.get(form) or all_in
         for folder in (folders if not wild or not there or None in there or len(folders) > len(started | all_in) else sorted(there)) if not wild or form in globs else []:
-            said = re.sub(PWDS, lambda m: folder, form) if "$" in form else form
+            said = re.sub(PWDS, lambda m: glob.escape(folder) if wild else folder, form) if "$" in form else form
             try:
-                why = glob_refusal(reach, form, os.path.join(glob.escape(folder), said)) if wild else places.refusal(folder, said)
+                why = glob_refusal(reach, form, pattern_from(folder, said)) if wild else places.refusal(folder, said)
             except (OSError, ValueError, re.error):          # no path at all
                 continue
             if why:
@@ -978,7 +1045,7 @@ def judged(reach, command, folders, home, scan, expand):
             continue                                         # read from that Path, below
         git = a.note.startswith("git ")       # a commit in a repository that holds one goes into none; the rest is down_refusal's
         if any(c in a.path for c in "*?[") and a.path not in ANYTHING:                  # a redirection's, that the shell opens where one name fits
-            why = glob_refusal(reach, a.path, a.path)
+            why = glob_refusal(reach, a.path, pattern_from(next((f for f in folders if a.path.startswith(f + "/")), "/"), a.path))
             if why:
                 return why
         git = git or a.note == "tar source" or shallow and (a.note.startswith("find walks") or a.operation == "search" and "tree" in [c.name for c in walks])
@@ -1066,13 +1133,13 @@ def down_refusal(reach, scan, bare, given, folders):
         elif name in CONTAINERS:                             # -v folder:there, --mount type=bind,src=folder
             args = args + [x for a in args for x in re.split(r"[:,=]", a) if x.startswith(("/", ".", "~"))]
         follows = name in FOLLOWS and any(re.fullmatch(FOLLOWS[name], a) for a in args[:1 if name == "tar" else None])
-        if follows and name in ("grep", "rg") and not any(os.path.exists(os.path.join(b, a)) for a in args for b in bases):
+        if follows and name in ("grep", "rg") and not any(Disk.exists(os.path.join(b, a)) for a in args for b in bases):
             args = args + ["."]                              # none named: where it runs
         for form in (f for a in args for f in forms_of(a) if f.strip("/") and f not in ANYTHING and "\0" not in f):
             for base in bases:
-                p = os.path.join(base, form)
-                for got in on_disk(form, p) if any(c in form for c in "*?[") else [p]:
-                    why = os.path.isdir(got) and (path_refusal(reach, got, True) or follows and link_below(reach, got))
+                wild = any(c in form for c in "*?[")
+                for got in on_disk(form, pattern_from(base, form)) if wild else [os.path.join(base, form)]:
+                    why = Disk.isdir(got) and (path_refusal(reach, got, True) or follows and link_below(reach, got))
                     if why:
                         return why
     return None
@@ -1177,7 +1244,7 @@ def refusal(config, payload, cwd, home, kit=None, scan=None, expand=None):
         raw = home + raw[1:]
     base = os.path.join(cwd, raw)
     if tool != "Glob":
-        return path_refusal(reach, base, recursive=tool == "Grep" and os.path.isdir(base))
+        return path_refusal(reach, base, recursive=tool == "Grep" and Disk.isdir(base))
     pattern = inp.get("pattern") if isinstance(inp.get("pattern"), str) else ""
     some = [pattern]
     while any("{" in p for p in some) and len(some) <= FILLED:       # {a,b}, each as a pattern of its own
@@ -1199,12 +1266,12 @@ def glob_tool(reach, base, pattern):
     start = os.path.join(base, "/".join(fixed) or ("/" if pattern.startswith("/") else ""))
     if "**" not in pattern and "{" not in pattern:           # it goes no further down than it says
         try:
-            return path_refusal(reach, start) or glob_refusal(reach, pattern, os.path.join(glob.escape(base), pattern))
+            return path_refusal(reach, start) or glob_refusal(reach, pattern, pattern_from(base, pattern))
         except TooWide as problem:
             return "what it names cannot all be judged: %s" % problem
     first = re.sub(r"\{[^{}]*\}", "*", pattern).split("**")[0].rstrip("/")
     try:                                                     # a link that a name before the ** is leads out of `start`
         return path_refusal(reach, start, recursive=True) or any(c in first for c in "*?[") and next(
-            (why for got in on_disk(pattern, os.path.join(glob.escape(base), first)) for why in [path_refusal(reach, got, True)] if why), None) or None
+            (why for got in on_disk(pattern, pattern_from(base, first)) for why in [path_refusal(reach, got, True)] if why), None) or None
     except TooWide as problem:
         return "what it names cannot all be judged: %s" % problem

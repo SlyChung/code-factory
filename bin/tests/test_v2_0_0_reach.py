@@ -289,13 +289,18 @@ class EachCommandInEachSetting(unittest.TestCase):
             there = os.path.join(self.top, "nas", name)
             os.makedirs(os.path.join(there, "shop"))
             os.makedirs(os.path.join(self.room, "till", name))
+            os.makedirs(os.path.join(there, "old"))
+            os.makedirs(os.path.join(there, "new"))
+            os.symlink(os.path.join(there, "old"), os.path.join(there, "new", "lk"))
         for where in ("nas/%s", "nas/%s/old", "up %s/other"):             # closed itself, or below a folder whose name is odd
             for name in names:
                 self.reach.paths = [(os.path.join(self.top, where % name), "closed")]
                 for command in ('F="{up}/a.md"; python3 x.py "$F"', 'D="{up}"; cat "$D/a.md"', 'D={over}; ls "$D/{name}"', 'for d in "{up}"; do ls "$d"; done',
                                 'for f in "{up}"/*; do cat "$f"; done', 'cat "{up}/a.md"', 'cd {over}; D="{name}"; ls "$D"', 'ls "$X/{name}"', 'cat "{up}/new/a.md"',
                                 'F="{up}/new/a.md"; python3 x.py "$F"', 'D="{up}"; cat "$D/new/a.md"', 'D="{up}"; cat "$D/old/a.md"', 'cp till/a.md "{up}/b.md"', 'grep -r x "{up}"',
-                                'cat "{up}/old/a.md"', 'F="till/{name}/a.md"; python3 x.py "$F"', 'cat "till/{name}/a.md"', 'D=till; ls "$D/{name}"',
+                                'D="{up}"; rm -rf "$D"', 'D="{over}"; grep -r x "$D/{name}"', 'for d in "{up}"; do grep -r x "$d"; done', 'for i in 1 2; do cat "{up}/$i.md"; done',
+                                'D="{up}/new"; cat "$D/lk/a.md"', 'cat "{up}"/n*/lk/a.md', 'docker run -v "{up}":/x img', 'tar czf x.tgz -C "{over}" "{name}"', 'cd "{up}" && tar czf /tmp/x.tgz o*',
+                                'cd "{up}/new" && rm -rf "$PWD"/../o*', 'cat "{up}/old/a.md"', 'F="till/{name}/a.md"; python3 x.py "$F"', 'cat "till/{name}/a.md"', 'D=till; ls "$D/{name}"',
                                 'ls "$PWD/till/{name}"', 'git commit -m "{name} is read"', 'cat "{top}/up {name}/toyworks/a.md"', 'cat "{top}/up {name}/other/a.md"'):
                     whole = command.replace("{up}", "../../nas/" + name).replace("{over}", "../../nas").replace("{name}", name).replace("{top}", self.top)
                     if "$x" in name and '"' in whole:
@@ -304,7 +309,23 @@ class EachCommandInEachSetting(unittest.TestCase):
                     with self.subTest(command=whole, where=where):
                         self.assertEqual(refused, said.setdefault((where, command), refused), self.judged(whole))
         self.assertTrue(said["nas/%s", 'F="{up}/a.md"; python3 x.py "$F"'] and said["nas/%s/old", 'D="{up}"; cat "$D/old/a.md"'] and said["up %s/other", 'cat "{top}/up {name}/other/a.md"'])
+        self.assertTrue(said["nas/%s/old", 'D="{up}"; rm -rf "$D"'] and said["nas/%s/old", 'D="{up}/new"; cat "$D/lk/a.md"'])
         self.assertFalse(said["nas/%s", 'cat "till/{name}/a.md"'] or said["nas/%s/old", 'D="{up}"; cat "$D/new/a.md"'] or said["up %s/other", 'cat "{top}/up {name}/toyworks/a.md"'])
+
+    def test_a_wildcard_in_a_folder_whose_name_has_brackets(self):
+        for name in ("id", "[id]"):
+            room = os.path.join(self.room, "till", name)
+            os.makedirs(os.path.join(room, "sub", "old"))
+            self.reach.paths = [(os.path.join(room, "sub", "old"), "closed")]
+            for command in ("tar czf /tmp/x.tgz s*", "chmod -R 755 s*", 'rm -rf "$PWD"/s*', "D=s*; rm -rf $D", 'for d in s*; do grep -r x "$d"; done', "cat s*/o*/a",
+                            "echo x > s*/old/a"):
+                with self.subTest(command=command, name=name):
+                    self.assertIsNotNone(self.judged("cd 'till/%s' && %s" % (name, command)))
+                    self.room, was = room, self.room           # and where the session itself runs there
+                    try:
+                        self.assertIsNotNone(self.judged(command))
+                    finally:
+                        self.room = was
 
     def test_the_glob_tool_and_a_link_before_the_stars(self):
         base = os.path.join(self.room, "till")
