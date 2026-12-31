@@ -212,3 +212,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   none and says nothing. Each commit kept from a copy has a ref of its own, `refs/copies/<order>/<commit>`. Files hidden from git are shown in a
   submodule too. What a copy's settings files hold is noted before the scan, so one clean, with no exception, does for the scan and the suites. The
   branch's clone has what the branch itself ignores too, so an order that stops ignoring a settings file is told so. 5 tests failed on the code before.
+- 2026-12-31, K1 and K2, review 51: five findings, fixed. An order that comes back has the space's settings files in its copy, whatever sent it back;
+  the inspector's copy has them where the room's is gone. What the branch holds of a settings file is no secret. A repository in a copy that was
+  added or committed, and is no submodule, keeps the copy as an uncommitted one does. A read-only subagent may run an order's tests by `factory copy
+  test`. 4 tests and 2 of 3 new fence cases failed on the code before (3,872 cases).

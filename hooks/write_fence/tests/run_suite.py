@@ -2309,6 +2309,8 @@ def v2_0_0_copies():
     for sub in ("test-runner", "general-purpose"):
         B(n + "the inspector's subagent runs an order's tests", "inspector", "factory copy test p1-t3-wo3-a-piece tests/test_a.py", 0, agent_id="s9", agent_type=sub, **kw)
         B(n + "and changes nothing of a copy", "inspector", "factory copy submodules p1-t3-wo3-a-piece", 2, "INSPECTOR_SUBAGENT", agent_id="s9", agent_type=sub, **kw)
+    for cmd, code in (("copy p1-t3-wo3-a-piece", 0), ("copy test p1-t3-wo3-a-piece tests/test_a.py", 0), ("copy submodules p1-t3-wo3-a-piece", 2)):
+        B(n + "a scout may run an order's tests", "builders", "factory " + cmd, code, *(["SUBAGENT_WRITES"] if code else []), agent_id="s8", agent_type="scout", **kw)
     touch("kit/bin/theloop.py")
     for cmd in ("python3 %s work clocks", "%s work clocks", "FACTORY_TOML=/tmp/x.toml python3 -B %s work clocks"):
         B(n + "nor makes the kit's merge", "builders", cmd % P("kit/bin/merging.py"), 2, "OWNER_ONLY", **kw)
@@ -3371,7 +3373,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_tracker, v2_0_0_copies)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3869
+CHECKS = 3872
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

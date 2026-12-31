@@ -388,7 +388,7 @@ def _copy_at(config, o, commit):
                 copies._add(s, at, c)
             except copies.Refused as problem:
                 raise WaitsAlone(str(problem)) from None
-    copies.note_env(config, c["name"], at)
+    copies.note_env(config, c["name"], at, "refs/heads/" + s["branch"])
     try:
         _put_at(config, o, at, commit)
     except NotPut as problem:                         # another user's file in it, say (a run as root, a container): it is set aside, and made again
@@ -760,10 +760,11 @@ def _printable(text):
 
 
 def _on_its_branch(config, o):
-    """The copy is its room's again: on the order's branch, and its submodules where that has them."""
+    """The copy is its room's again: on the order's branch, its submodules where that has them, and with the space's settings files."""
     at = copies.path(config, o)
     copies.git(at, "checkout", "-q", "-f", o["copy"]["name"])
     copies.submodules(at, config.spaces[o["copy"]["space"]]["dir"])
+    copies.bring_env(config.spaces[o["copy"]["space"]]["dir"], at, ignored=True)
 
 
 def _back(config, o, problem, now):

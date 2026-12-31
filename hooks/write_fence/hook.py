@@ -152,6 +152,14 @@ RUNNERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|sh|bash|dash|zsh|ksh|env|exec
 READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"],   # v19.3 (K5); the review of #45
                      ["board", "brief"], ["table", "check"],                          # v22.2 (K1): the order-inspector's
                      ["check", "vault"])
+
+
+
+def reads_only(args):
+    """`factory` with these arguments changes nothing: a read, or where an order's copy is and its tests (v2.0.0, part 3)."""
+    return args[:2] in READ_ONLY_FACTORY or args[:1] == ["copy"] and args[1:2] != ["submodules"]
+
+
 READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in the hook input's agent_type
                        # v19.3 (K5): the planner's, each returning what it found to the planner, which writes the board
                        "spec-reader", "diff-reader", "task-drafter", "code-scout", "order-writer",
@@ -1038,8 +1046,8 @@ class Fence:
 
     def files_no_verdict(self, sub, scan):
         for c in scan.commands:
-            if c.name == "factory" and (c.args[:2] in READ_ONLY_FACTORY or c.args[:1] == ["copy"] and c.args[1:2] != ["submodules"]):
-                continue                                   # a read, by its name or by its path; or an order's tests (v2.0.0, part 3)
+            if c.name == "factory" and reads_only(c.args):
+                continue                                   # a read, by its name or by its path
             what = "factory " + " ".join(c.args[:2]) if c.name == "factory" else self.kit_by_path(c)
             if not what and ["board", "rule"] in [c.args[n:n + 2] for n in range(len(c.args))]:
                 what = "board rule"                        # by whatever runs the kit's script (`uv run`, `python3 -m`)
@@ -1089,7 +1097,7 @@ class Fence:
         # anyone's; the review of #45 (planner 12): and the unplanned board, and the vault's reader's `check vault`; and
         # the kit's own scripts, run by an interpreter or by path, are `factory` by another name
         for c in scan.commands:
-            if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY:
+            if c.name == "factory" and not reads_only(c.args):
                 raise Refusal("SUBAGENT_WRITES", "%s is a read-only subagent and `factory %s` changes the factory; lane "
                               "missed: none, it reports to its parent, which runs it" % (sub, " ".join(c.args[:2])))
             real = self.kit_by_path(c)

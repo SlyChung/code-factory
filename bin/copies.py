@@ -243,13 +243,18 @@ def _named(at):
                                  errors="surrogateescape").stdout)
 
 
+def held_as_repositories(at):
+    """{path: the commit it is to be at} of what a work tree's index holds as a repository, a submodule or not."""
+    return dict(reversed(line.split()[1:2] + [line.split("\t", 1)[1]]) for line in git(at, "ls-files", "-sz").stdout.split("\0") if line.startswith("160000 "))
+
+
 def _submodules_of(at):
     """[(path, the start of its settings' keys, the commit it is to be at)] of the submodules of a work tree: what is committed as a repository
     at a path .gitmodules names."""
     named = _named(at)
     if not named:
         return []
-    held = dict(reversed(line.split()[1:2] + [line.split("\t", 1)[1]]) for line in git(at, "ls-files", "-sz").stdout.split("\0") if line.startswith("160000 "))
+    held = held_as_repositories(at)
     return [(path, key, held[path]) for path, key in named.items() if path in held]
 
 
@@ -439,11 +444,12 @@ def keep(folder, name, space):
         if dirty(lib):
             raise Refused("%s, a submodule in the copy of %s, holds what is not committed, so the folder stays" % (lib, name))
     loose = keep_commits(folder, name, space)
+    own = [n for n in git(folder, "ls-files", "--others", "--exclude-standard", "-z").stdout.split("\0") if n.endswith("/")]
+    own += [n + "/" for n in held_as_repositories(folder) if n not in _named(folder) and os.path.exists(os.path.join(folder, n, ".git"))]
+    if own:                                      # git stashes none, says nothing of it, and has only the name of one's commit where it was added
+        raise Refused("%s in the copy of %s is a repository of its own, no submodule, so the folder stays" % (own[0], name))
     if not dirty(folder, "--ignore-submodules=all"):
         return loose
-    own = [n for n in git(folder, "ls-files", "--others", "--exclude-standard", "-z").stdout.split("\0") if n.endswith("/")]
-    if own:                                      # git stashes none, and says nothing of it
-        raise Refused("%s in the copy of %s is a repository of its own that nobody committed, so the folder stays" % (own[0], name))
     was = commit(folder, "refs/stash")
     got = git(folder, *ME, "stash", "push", "-q", "--include-untracked", "-m", "factory: left in the copy of %s" % name)
     if commit(folder, "refs/stash") == was:      # else it is all in there, though git could not take away another user's files (a container's)
@@ -724,6 +730,8 @@ def throwaway(config, o):
             raise Refused("no copy of %s at %s could be made: %s" % (o["copy"]["space"], sha[:12], why))
         if os.path.isdir(path(config, o)):
             bring_env(path(config, o), at)
+        else:
+            bring_env(s["dir"], at, ignored=True)    # as a copy made again has them
         yield at
     finally:
         with lock(config):
@@ -745,10 +753,10 @@ def _env_seen(config, name):
     return os.path.join(config.at_root(config.layout["tools_dir"]), "copies", name + ".env")
 
 
-def note_env(config, name, there):
+def note_env(config, name, there, branch):
     """What the settings files at the top of a copy hold is known to every later scan (outgoing.secret_files), though a merge's suites run
     without them: the order may come back, and its room write a value of theirs into a file. Nothing is put back from there. One further down
-    may be any test's own, there as in the copy."""
+    may be any test's own, there as in the copy; and what the branch holds of such a file is no secret."""
     import outgoing
     kept = _env_seen(config, name)
     for path in env_files(there):
@@ -759,6 +767,8 @@ def note_env(config, name, there):
                 holds = h.read()
         except OSError:                              # a link to nothing, or one nobody may read: no scan could read it either
             continue
+        public = set(raw(there, "cat-file", "blob", "%s:%s" % (branch, path)).stdout.splitlines())
+        holds = b"\n".join(line for line in holds.splitlines() if line not in public)
         os.makedirs(kept, mode=0o700, exist_ok=True)
         to = os.path.join(kept, hashlib.sha256(holds).hexdigest()[:16] + ".env")
         with os.fdopen(os.open(to, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as h:

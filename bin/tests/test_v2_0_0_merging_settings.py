@@ -5,6 +5,7 @@
 """
 import glob
 import os
+import shutil
 import sys
 import unittest
 from unittest import mock
@@ -78,6 +79,36 @@ class Settings(Space):
         self.confirmed(a, {"notes.txt": "two\n"})
         self.assertIn("without this order either", dict(self.merge())[a])
 
+    def test_one_that_comes_back_with_no_suite_run_has_it(self):
+        self.write(self.repo, {".gitignore": ".env\n"})
+        self.commit(self.repo, "what is ignored")
+        self.write(self.repo, {".env": "PORT=1\n"})
+        a = self.picked()
+        self.write(self.repo, {"notes.txt": "the owner's\n"})
+        self.commit(self.repo, "another")
+        self.confirmed(a, {"notes.txt": "two\n"})
+        self.assertIn("sent back: it conflicts", dict(self.merge())[a])
+        self.assertTrue(os.path.exists(self.at(a) + "/.env"))
+
+    def test_one_the_branch_holds_is_no_secret(self):
+        self.write(self.repo, {".env": "API_TOKEN=lamp-and-kettle\n"})
+        self.commit(self.repo, "settings")
+        a = self.picked()
+        git(self.at(a), "rm", "-q", "--cached", ".env")
+        self.confirmed(a, {".gitignore": ".env\n", "conf.py": "T = 'lamp-and-kettle'\n"})
+        self.assertEqual(self.merge(), [(a, "merged")])
+
+    def test_the_inspector_s_copy_has_it_where_the_room_s_is_gone(self):
+        self.write(self.repo, {".gitignore": ".env\n"})
+        self.commit(self.repo, "what is ignored")
+        self.write(self.repo, {".env": "PORT=1\n"})
+        a = self.picked()
+        self.write(self.at(a), {"notes.txt": "two\n"})
+        self.do("done", a, "--commit", self.commit(self.at(a)))
+        shutil.rmtree(self.at(a))
+        with self.copies.throwaway(self.config(), self.o(a)) as at:
+            self.assertTrue(os.path.exists(at + "/.env"))
+
     def test_an_order_that_ignores_it_no_more(self):
         self.write(self.repo, {".gitignore": ".env\n"})
         self.commit(self.repo, "what is ignored")
@@ -136,6 +167,13 @@ class AnothersFiles(Space):
         with self.assertRaisesRegex(self.copies.Refused, "tool/ in the copy"):
             self.copies.keep(self.at(oid), oid, self.repo)
         self.assertEqual(git(self.repo, "stash", "list"), "")
+        os.remove(self.at(oid) + "/b.txt")
+        self.commit(self.at(oid) + "/tool")
+        git(self.at(oid), "add", "tool")
+        for how in ("added", "committed"):
+            with self.subTest(how=how), self.assertRaisesRegex(self.copies.Refused, "tool/ in the copy"):
+                self.copies.keep(self.at(oid), oid, self.repo)
+            git(self.at(oid), "commit", "-q", "--allow-empty", "-m", "x")
 
     def test_they_are_stashed_once(self):
         self.space("store", "builders", test="mkdir out && echo 1 >out/x && chmod 500 out && " + TESTED)
