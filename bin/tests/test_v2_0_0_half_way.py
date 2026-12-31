@@ -279,6 +279,8 @@ class HalfWay(R.Base):
         self.assertEqual(told.call_count, 1)
         self.assertIn("work.log", told.call_args.args[3])
         waiting = restarts.requests(config)[0]
+        with mock.patch.object(restarts, "agent_down", lambda *a: (None, False)), mock.patch("fleetfresh.read_lanes", lambda *a: {}):
+            self.assertIn("waits: builders is not down as far as can be told", restarts.do(config, dict(waiting))[0])
         for target in ("builders", "factory"):                 # somebody looks into a session meanwhile
             r = dict(waiting, target=target, next=0)
             with mock.patch("typist.typing", lambda *a: True), mock.patch.object(restarts, "in_use", lambda c: "somebody is typing"), \
@@ -302,6 +304,33 @@ class HalfWay(R.Base):
             self.assertIn("waits: what its environment is cannot be read", restarts.do(config, restarts.requests(config)[0])[0])
         self.assertEqual(ran, [], "the session there is not ended")
         self.assertIn("yours to put right", told.call_args.args[3])
+
+    def test_only_a_record_that_cannot_be_read_is_blamed(self):
+        import restarts
+        import versions
+        config = self.config()
+        config.agents["builders"]["env"] = "auto"
+        with mock.patch.object(versions, "start_work", side_effect=BlockingIOError("no process")):
+            self.assertIn("could not be begun", restarts.no_environment(config, "builders"))
+        with mock.patch.dict(sys.modules, {"versions": None}):
+            self.assertIn("versions.py does not load", restarts.no_environment(config, "builders"))
+
+    def test_an_environment_the_settings_name_has_to_be_there(self):
+        import restarts
+        config = self.config()
+        config.ops["conda_envs_dir"] = os.path.join(self.tmp, "envs")
+        config.agents["builders"]["env"] = "tools311"
+        lists = mock.Mock(stdout="# conda environments:\n#\nbase   /c\ntools312   /c/envs/tools312\n")
+        with mock.patch.object(restarts.subprocess, "run", lambda *a, **k: lists):
+            self.assertIn("no conda environment of that name", restarts.no_environment(config, "builders"))
+            lists.stdout += "tools311   /elsewhere/tools311\n"
+            self.assertIsNone(restarts.no_environment(config, "builders"))
+        with mock.patch.object(restarts.subprocess, "run", side_effect=FileNotFoundError("conda")):
+            self.assertIn("conda does not say", restarts.no_environment(config, "builders"))
+            os.makedirs(os.path.join(self.tmp, "envs", "tools311", "conda-meta"))
+            self.assertIsNone(restarts.no_environment(config, "builders"))
+            config.agents["builders"]["env"] = "-"
+            self.assertIsNone(restarts.no_environment(config, "builders"))
 
     def test_a_kit_file_that_does_not_load_keeps_nobody_down(self):
         import restarts

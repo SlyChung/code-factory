@@ -67,7 +67,7 @@ class TheList(R.Base):
 
     def test_every_file_the_list_names_is_in_the_kit_or_a_later_part_s(self):
         later = {"upgrades/", "skills/", ".git/"}          # no release has a manifest yet; the git folder may be a file
-        for rel in ("bin/versions.py", "bin/spacecode.py", "bin/trackermcp.py", "bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
+        for rel in ("bin/versions.py", "bin/spaces.py", "bin/spacecode.py", "bin/trackermcp.py", "bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
             self.assertIsNotNone(repair.never(rel, KIT), "%s: the owner's own word goes through it" % rel)
         for rel, _ in repair.NEVER:
             if rel not in later:

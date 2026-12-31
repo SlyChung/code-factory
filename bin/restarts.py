@@ -266,7 +266,7 @@ def cause(target):
 
 
 class Busy(repair.Refused):
-    """Somebody is at a session now: that passes."""
+    """What passes: somebody is at a session now, or nothing says what the agent does."""
 
 
 def judge(config, r, now):
@@ -297,6 +297,10 @@ def judge(config, r, now):
             raise Busy("something of the owner's is in %s's session: factory attach %s shows it" % (target, target))
         if wrong and typist.typing("tmux", "=" + config.session(target)):
             raise Busy("somebody is typing in %s's session" % target)
+    if not wrong and target in config.agents:
+        import fleetfresh
+        if not fleetfresh.read_lanes(config, now):
+            raise Busy("%s is not down as far as can be told: the monitor says nothing now" % target)
     if not wrong:
         raise repair.Refused("%s is not down: only what is down is started again" % target)
     if r.get("by") != "kit":                      # the kit's own starts of the millwright are counted by themselves
@@ -422,18 +426,37 @@ def cannot_start_again(config):
 
 BUILDS = "its environment is being built"
 UNREAD = "what its environment is cannot be read"
+NAMED_GONE = "no conda environment of that name, and factory.toml names it"
+
+
+def named_environment(config, env):
+    """Of an environment that factory.toml names: why no session can be started on it, or None. As factory-up has it, which looks after the close."""
+    if os.path.isdir(os.path.join(os.path.expanduser(os.path.expandvars(config.ops["conda_envs_dir"])), env, "conda-meta")):
+        return None
+    try:
+        p = subprocess.run(["conda", "env", "list"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as problem:
+        return "%s: conda does not say whether it is there (%s)" % (env, type(problem).__name__)
+    return None if env in [ln.split()[0] for ln in p.stdout.splitlines() if ln.strip()] else "%s: %s" % (env, NAMED_GONE)
 
 
 def no_environment(config, stem):
     """v2.0.0 (part 2): why there is nothing to start an agent on, or None. What is lacking is built by a process of its own (BUILDS): a build
-    takes longer than a start may."""
-    if config.agents[stem]["env"] != "auto":
-        return None
+    takes longer than a start may. What fails here is said of this agent alone: the others start."""
+    env = config.agents[stem]["env"]
+    if env != "auto":
+        return None if env in ("", "-") else named_environment(config, env)
+    wrong = "bin/versions.py does not load"
     try:
         import versions
-        return None if versions.there_for(config, stem) else versions.begin(config) or BUILDS
-    except Exception as problem:                  # of this agent alone: the others start
-        return "%s (%s: %s)" % (UNREAD, type(problem).__name__, problem)
+        wrong = UNREAD
+        if versions.there_for(config, stem):
+            return None
+        versions.read_state(config)
+        wrong = "the building of its environment could not be begun"
+        return versions.begin(config) or BUILDS
+    except Exception as problem:
+        return "%s (%s: %s)" % (wrong, type(problem).__name__, problem)
 
 
 def start_agent(config, stem, marks, run=None):
@@ -769,9 +792,15 @@ def wait_for_environment(config, r, stem, lacks, now):
     not there after BUILD_LOOKS looks, as of a build that ends each time before it can say why. -> lines."""
     r["looks"] = r.get("looks", 0) + 1
     if not r.get("told") and (lacks != BUILDS or r["looks"] > BUILD_LOOKS):         # a build that failed is tried again by itself, every so often
-        more = "That record is yours to put right, or to put away: it is under the factory's tools folder, in versions/." if lacks.startswith(UNREAD) \
-            else "The kit goes on trying to build it." if lacks != BUILDS else "It was not there at %d looks, %d minutes apart. The last lines of versions/work.log, " \
-            "under the factory's tools folder, say how far it comes." % (r["looks"], LOOK_AGAIN // 60)
+        if lacks.startswith(UNREAD):
+            more = "That record is yours to put right, or to put away: it is under the factory's tools folder, in versions/."
+        elif lacks.endswith(NAMED_GONE):
+            more = "Make that environment, or name another in factory.toml."
+        elif lacks != BUILDS:
+            more = "The kit goes on trying."
+        else:
+            more = "It was not there at %d looks, %d minutes apart. The last lines of versions/work.log, under the factory's tools folder, say how " \
+                "far it comes." % (r["looks"], LOOK_AGAIN // 60)
         repair.tell_owner(config, "no-environment-%s" % r["id"], "%s has no environment to start on" % stem, "%s was to be started again (%s), "
                           "and there is nothing to start %s on: %s.\n\n%s The kit starts %s once there is an environment." % (
                               "The whole factory" if r["target"] == "factory" else stem, r["why"], stem, lacks, more,

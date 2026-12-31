@@ -72,6 +72,7 @@ NEVER = (
     ("bin/runnumbers.py", "what the write fence reads a run request with"),
     ("bin/mailclosed.py", "what the hooks read the mail with"),
     ("bin/tracker.py", "the way out to the owner's tracker"),
+    ("bin/spaces.py", "what says which repositories are the project's, by which a report is kept free of their names"),
     ("bin/spacecode.py", "what keeps a space's own code from passing for the owner"),
     ("bin/trackermcp.py", "the way out to the owner's tracker"),
     ("bin/outgoing.py", "the scan of what leaves the factory"),
