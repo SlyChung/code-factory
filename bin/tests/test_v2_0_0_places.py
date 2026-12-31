@@ -180,7 +180,31 @@ class TheTell(Seats):
         self.assertEqual(self.seats.in_front(self.config(), NOW), [])
         self.places_now(3)
         self.assertEqual(len(self.seats.in_front(self.config(), NOW)), 1)
-        self.assertEqual(self.seats.in_front(self.config(), NOW + 11 * MIN), [])
+        self.run_("smiths", None, "s1")
+        self.assertEqual(self.seats.in_front(self.config(), NOW + 11 * MIN), [], "past its own place none is lent")
+
+    def test_an_agent_is_told_of_its_own_place_while_the_watcher_s_step_fails(self):
+        """The sixth review: the hook would have let it start, and it was told to wait for a line that never came."""
+        self.line("smiths", self.wo, NOW - 5 * MIN, n=2)
+        self.line("builders", self.wo, NOW - 9 * MIN)
+        self.run_("builders", self.wo, "b1")
+        self.places_now(12)
+        st = self.places.read_state(self.config())
+        self.places._write_state(self.config(), dict(st, faulted=NOW))
+        self.assertTrue(self.count.watched(self.config(), NOW).get("faulted"))
+        for at in (NOW, NOW + 11 * MIN):          # failing, and silent
+            self.assertEqual([c["stem"] for c in self.seats.in_front(self.config(), at)], ["smiths"])
+
+    def test_the_subagents_of_orders_in_work_rank_by_their_score(self):
+        """The sixth review: an order picked or reported scored nothing, so the longest wait alone decided."""
+        first = self.order("alpha", "smiths")
+        for status in ("open", "picked", "reported"):
+            rec = self.board.load(self.vault)
+            rec.orders[first]["status"] = status
+            self.assertEqual(self.seats.ranks(self.config(), rec)[self.short(first)], [0, -5], status)
+        import score
+        rec.orders[first]["status"] = "picked"
+        self.assertNotIn(first, score.table(self.config(), rec), "the list scores what can be picked, as before")
 
     def test_a_room_in_line_for_a_place_has_not_stopped(self):
         """Its turn over with an order picked and no subagent: it was refused one, so nothing tells it to go on."""
@@ -196,6 +220,21 @@ class TheTell(Seats):
         for n in range(30, 46, 5):
             self.turn(NOW + n * MIN)
         self.assertEqual(len(stopped()), 1)
+
+    def test_a_room_in_line_for_one_order_is_told_of_the_other_it_left_unfiled(self):
+        two = self.order("delta")
+        self.places_now(12)
+        self.picked(two)
+        self.lane("builders", ctx=20000)
+        self.places_now(1)
+        self.run_("smiths", None, "a1")
+        self.line("builders", two, NOW - MIN)
+        for n in range(0, 26, 5):
+            self.turn(NOW + n * MIN)
+        said = [l for l in self.typed_to("builders") if "ended" in l]
+        self.assertEqual(len(said), 1)
+        self.assertIn(self.wo, said[0])
+        self.assertNotIn(two, said[0])
 
 
 class TheWatcher(Seats):
@@ -288,6 +327,9 @@ class ThePick(Seats):
         self.line("smiths", two, NOW)
         after = self.share(12)
         self.assertEqual((after["wants"]["smiths"], after["free"]), (before["wants"]["smiths"] + 1, before["free"] - 1))
+        self.change(lambda s: s["waiting"][0].update(busy=NOW - 60 * MIN))
+        self.assertEqual(self.share(12)["free"], before["free"], "it could not be told for an hour: the hook keeps it none either")
+        self.change(lambda s: s["waiting"][0].pop("busy"))
         self.end("b1")
         self.assertEqual(self.share(12)["wants"]["smiths"], 1, "a picked order with nothing running has its one already")
 

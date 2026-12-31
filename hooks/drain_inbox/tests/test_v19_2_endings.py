@@ -71,6 +71,25 @@ class Endings(D.DrainCase):
                 json.dump({"running": [], "waiting": [{"stem": stem, "order": "wo1"}], "ended": []}, h)
             self.assertEqual(f.run("s1")[0], code)
 
+    def test_a_room_in_line_for_one_order_is_asked_for_the_other_s_ending(self):
+        """The sixth review of K3 and K4: a finished order stayed picked and unreported for as long as another waited."""
+        f = self.factory(mail=False, extra_toml="\n[places]\nmost = 24\n")
+        self.board(f, "picked", kind="code")
+        import names
+        number = names.short(ORDER)
+        orders = os.path.join(factory_config.load(f.toml).vault_dir, "Board", "record", "orders")
+        with open(os.path.join(orders, "wo9000.json"), "w") as h:
+            json.dump({"id": "wo9000", "agent": D.AGENT, "status": "picked", "kind": "code"}, h)
+        floor = os.path.join(f.root, factory_config.load(f.toml).layout["tools_dir"], "floor")
+        os.makedirs(floor, exist_ok=True)
+        for n, (line, asked) in enumerate(((["wo9000"], ORDER), ([number], "wo9000"), ([number, "wo9000"], None), ([None], None))):
+            with open(os.path.join(floor, "subagents.json"), "w") as h:
+                json.dump({"running": [], "waiting": [{"stem": D.AGENT, "order": o} for o in line], "ended": []}, h)
+            code, err = f.run("s%d" % n)
+            self.assertEqual(code, 2 if asked else 0, err)
+            if asked:
+                self.assertIn("You have %s picked" % asked, err)
+
     def test_orders_given_under_a_ceiling_since_taken_away_are_several_still(self):
         """Review 12 of v21.5: the loop follows them as several until they end, so the hook asks for no ending either."""
         for waited, several in (([], True), ([ORDER], False)):

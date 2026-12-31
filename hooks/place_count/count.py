@@ -359,6 +359,15 @@ def keeps(claim, config, now):
     return bool(claim.get("told")) or not claim.get("busy") or now - claim["busy"] <= config.places["claim_minutes"] * 60
 
 
+def not_in_line(picked, claims):
+    """Of the orders an agent has picked, those that no subagent of its waits for a place for: their endings are asked for. None is where a
+    claim names no order of these: which of them it holds up is not known. claims: what each of the agent's claims names."""
+    short = {naming.short(i): i for i in picked}
+    if any(c not in short for c in claims):
+        return []
+    return [i for n, i in short.items() if n not in claims]
+
+
 def may_start(config, state, stem, new, st):
     """-> None, or why not: (short, whether it stands in line). new: the entry as it would run."""
     running = state["running"]

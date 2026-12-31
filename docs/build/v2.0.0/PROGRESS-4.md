@@ -30,3 +30,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, the fifth review of K3 and K4: six findings, all fixed, five tests failing first: `board.extra_places_max` is refused and names
   `places.most`; a start nobody heard is found by Claude Code's own file; a full run's ten failures were older tests' numbers and lists, brought up
   to date. The new files' times are recorded, and `test_v21_7_placelog.py`, 50 s before, takes 4.
+- 2026-12-31, the sixth review of K3 and K4: four findings, all fixed, five tests failing first: subagents in line rank by their order's score once
+  it is picked or reported too (`score.table(in_work=True)`); while the watcher's step fails an agent is still told of its own place; a room in
+  line for one order is asked for the ending of another; a claim that cannot be told of a place holds back nobody's pick.

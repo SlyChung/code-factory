@@ -90,7 +90,7 @@ def ranks(config, rec):
     import closing
     import places
     import score
-    table = score.table(config, rec) if score.on(config) else {}
+    table = score.table(config, rec, in_work=True) if score.on(config) else {}
     return {naming.short(o["id"]): [closing.tier(rec, o), -((table.get(o["id"]) or {}).get("total") or 0)] for o in rec.orders.values()
             if o.get("status") in ("open", "picked", "reported")}
 
@@ -99,14 +99,17 @@ def in_front(config, now=None):
     """The claims a place is free for now, the first in line first: [claim]."""
     now = time.time() if now is None else now
     st = count.watched(config, now)
-    if st is None or st.get("faulted") or st.get("holding"):
+    if st is not None and st.get("holding"):
         return []
     try:
         state = count.read(config)
     except (count.Unreadable, OSError):
         return []
-    free = st["places"] - count.load(state["running"])
-    line = [c for _, c in count.in_line(state["waiting"], state["running"], config, st) if count.keeps(c, config, now)][:max(0, free)]
+    line = [(k, c) for k, c in count.in_line(state["waiting"], state["running"], config, st) if count.keeps(c, config, now)]
+    if st is None or st.get("faulted"):           # none is lent (count.may_start): each has its own baseline's, and those only
+        line = [c for k, c in line if k[0] == 0]
+    else:
+        line = [c for _, c in line][:max(0, st["places"] - count.load(state["running"]))]
     return [c for i, c in enumerate(line) if not any(c is b for b in line[:i])]
 
 

@@ -80,18 +80,21 @@ def settings(config, agent):
         "VAULT": config.vault_dir,
         # v21.5: a room that may hold several hands its orders to background subagents and ends its turn
         "SEVERAL": 1 if several(config, agent) else 0,
-        "IN_LINE": 1 if in_line(config, agent) else 0,        # v2.0.0 (part 4)
+        "IN_LINE": " ".join(in_line(config, agent)),        # v2.0.0 (part 4)
         "NOTICE_DAYS": float(drain["notice_days"]),
     }
 
 
 def in_line(config, agent):
-    """Whether a subagent of the agent's stands in line for a place (hooks/place_count). A count that cannot be read says no: it is asked."""
+    """What each subagent of the agent's in line for a place (hooks/place_count) is for, `-` for no order. A count that cannot be read says
+    none: it is asked for its endings."""
+    if not config.places["most"]:
+        return []
     try:
         with open(config.at_root(os.path.join(config.layout["tools_dir"], "floor", "subagents.json")), encoding="utf-8") as h:
-            return bool(config.places["most"]) and any(c["stem"] == agent for c in json.load(h)["waiting"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
+            return [str(c.get("order") or "-") for c in json.load(h)["waiting"] if c["stem"] == agent]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
 
 
 def main(argv):

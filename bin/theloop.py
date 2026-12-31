@@ -1388,7 +1388,9 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
     nudged = state.setdefault("nudged", {})
     import places
     import seats
-    in_line = {c["stem"] for c in seats.waiting(config)} if places.enabled(config) else set()     # told when a place is free (place_tells)
+    in_line = {}                                  # v2.0.0 (part 4, K3): what each waits for a place for: told when one is free (place_tells)
+    for c in seats.waiting(config) if places.enabled(config) else ():
+        in_line.setdefault(c["stem"], []).append(c.get("order"))
     found = {}
     out = []
     for stem, a in sorted(config.agents.items()):
@@ -1413,7 +1415,9 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
                 down.pop(stem, None)
             continue
         down.pop(stem, None)
-        if lane.get("state") != "idle" or lane.get("subs_running") or stem in cleared_now or stem in in_line:    # in_line: v2.0.0 (part 4, K3)
+        if stem in in_line:                       # another order of its, with none in line, is asked for its ending as ever
+            picked = busy = seats.count.not_in_line(picked, in_line[stem])
+        if lane.get("state") != "idle" or lane.get("subs_running") or stem in cleared_now or stem in in_line and not picked:
             stopped.pop(stem, None)
             reset[stem] = now                     # v20.4 (K5): its count starts again after this pass, not before
             continue

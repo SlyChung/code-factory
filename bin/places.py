@@ -582,6 +582,8 @@ def share(config, rec, places=None, now=None, aside=None):
 def _wants(config, rec, now, aside):
     import seats
     waiting, loads, wants, line = to_rule(rec), {}, {}, seats.waiting(config) if enabled(config) else []
+    at = time.time() if now is None else now
+    line = [c for c in line if seats.count.keeps(c, config, at)]      # the hook keeps no place for one that cannot be told
     for t in rooms(config):
         loads[t] = n = load(config, rec, t)
         base = config.baseline(t)
