@@ -78,7 +78,7 @@ class TheSorting(Sorted):
 
     def test_a_requirement_its_tests_prove_is_held_no_more_by_a_task_that_was_closed(self):
         done, rid = takein.read(self.vault), "clock-store-r1"
-        done["requirements"][rid].update(state="not proven", why="clock-t3, clock-t4 says otherwise", open=["clock-t3", "clock-t4"], here=["store: test_store.py::test_one"], tests=[])
+        done["requirements"][rid].update(state="not proven", why="clock-t3, clock-t4 says otherwise", open=["clock-t3", "clock-t4"], tests=[], free={"state": "proven", "tests": ["test_store.py::test_one"], "item": None})
         put(self.vault, takein.BEFORE, done)
         git(self.vault, "commit", "-qam", "x")
         state = lambda: takein.read(self.vault)["requirements"][rid]          # noqa: E731
@@ -136,6 +136,11 @@ class TheSorting(Sorted):
         done["pile"][-1].update(why="its suite did not run: 1 error in 0.13s", mark="its suite did not run")
         put(self.vault, takein.BEFORE, done)
         self.assertNotIn("suite of store", self.ids(), "its last lines alone differ")
+        done["pile"][-1]["requirements"] = ["clock-store-r1"]
+        put(self.vault, takein.BEFORE, done)
+        self.assertIn("suite of store", self.ids(), "it leaves one unproven that it did not before")
+        self.run_("sort", "suite of store", "--close", "known")
+        self.assertNotIn("suite of store", self.ids())
 
     def test_a_record_that_cannot_be_read_is_not_taken_for_an_empty_one(self):
         put(self.vault, sorting.SORTED, "{")
@@ -192,7 +197,7 @@ class WhatBecomesOfTheTask(Sorted):
 
     def test_a_task_dropped_holds_no_requirement_of_what_it_took_up(self):
         done, rid = takein.read(self.vault), "clock-store-r1"
-        done["requirements"][rid].update(state="not proven", why="clock-t3 says otherwise", open=["clock-t3"], here=["store: test_store.py::test_one"], tests=[])
+        done["requirements"][rid].update(state="not proven", why="clock-t3 says otherwise", open=["clock-t3"], tests=[], free={"state": "proven", "tests": ["test_store.py::test_one"], "item": None})
         put(self.vault, takein.BEFORE, done)
         git(self.vault, "commit", "-qam", "x")
         self.left_by("dropped")
@@ -246,6 +251,8 @@ class ThePlannersJob(Sorted):
         self.assertEqual(self.jobs()[0], ("sorting", "sorting@3"))
         self.assertNotIn("phase", [k for k, _ in self.jobs()])
         self.assertEqual([j["kind"] for j in floor.planner_jobs(self.cfg, state={"first": ["2"]})], ["sorting"])
+        with mock.patch.object(floor, "spec_jobs", lambda config, seen: [{"id": "spec@1", "kind": "spec", "settled_at": 1}]):
+            self.assertEqual([j["kind"] for j in floor.planner_jobs(self.cfg, state={"first": ["2"]})], ["sorting"], "no spec job plans a phase before it")
         self.assertIn("sorting", self.run_("jobs", "planner"))
         self.run_("sort", "clock-t3", "--close", "built")
         self.assertEqual(self.jobs()[0], ("sorting", "sorting@2"))

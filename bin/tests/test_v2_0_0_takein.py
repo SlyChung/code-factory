@@ -664,6 +664,15 @@ class WhatIsSorted(Base):
         self.assertEqual({got.requirements[r]["state"] for r in changed}, {"not proven"})
         self.assertEqual(pile["clock-store"]["requirements"], ["clock-store-r1", "clock-store-r2"])
 
+    def test_a_change_of_one_requirement_is_none_of_its_neighbour(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
+            "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n> - When a tick has observations, the "
+            "store shall make two commits."))
+        got, _ = self.pile(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1", state="ready", reqs=[("Two.", ["clock-store-r1", "clock-store-r2"])])], more=self.BUILT["more"])
+        one, two = (got.requirements["clock-store-r%d" % n]["free"] for n in (1, 2))
+        self.assertEqual((one["state"], one["changed"]), ("not proven", takein.UNBUILT))
+        self.assertEqual((two["state"], two.get("changed")), ("proven", None))
+
     def test_a_change_that_is_built_and_not_folded_in_yet(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
             "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n> - When a tick has observations, the "
@@ -678,7 +687,7 @@ class WhatIsSorted(Base):
                 got, pile = self.pile(tasks=self.BUILT["tasks"] + [dict(third, front=dict(third["front"], state=state))], more=self.BUILT["more"] + more)
                 r = got.requirements["clock-store-r1"]
                 self.assertIn(want, r.get("why") or r["state"])
-                self.assertEqual(r.get("changed"), {"planned": "a change of the spec waits to be built"}.get(state, r.get("why")), "beside the task about it too")
+                self.assertEqual((r.get("free") or {}).get("changed"), takein.UNBUILT if state == "planned" else None, "beside the task about it too")
                 self.assertEqual(list(pile), {"proven": [], "says otherwise": ["clock-t3", "clock-store"]}.get(want, ["clock-store"]))
                 self.assertEqual([v["task"] for v in got.vault if "in a callout" in v["why"]], ["clock-t3"] if state == "done" else [])
                 self.assertNotIn("waits", got.requirements["clock-store-r2"] if state == "done" else {})

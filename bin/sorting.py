@@ -53,9 +53,12 @@ def key(item):
 
 
 def _settled(item, got):
-    """How an item was settled, or None. What a suite's later run says otherwise of than when it was settled waits again."""
+    """How an item was settled, or None. What a suite's later run says otherwise of than when it was settled, or
+    leaves without its tests' word, waits again."""
     s = got["items"].get(key(item))
-    return None if s is None or item["kind"] in LIVE and s.get("said") != says(item) else s
+    if s is None or item["kind"] in LIVE and s.get("said") != says(item):
+        return None
+    return None if item["kind"] == "suite" and not set(item["requirements"]) <= set(s.get("about") or []) else s
 
 
 def says(item):
@@ -147,7 +150,7 @@ def settle(vault, words, who, now, into=(), close=None):
             writes.append(("tasks", task))
         how = {"to": tasks} if tasks else {"closed": " ".join(close.split())}
         for x in items:
-            got["items"][key(x)] = dict(how, at=now, by=who, said=says(x))
+            got["items"][key(x)] = dict(how, at=now, by=who, said=says(x), **({"about": x["requirements"]} if x["kind"] == "suite" else {}))
         again = takein.set_aside(done, closed_keys(rec, got))
         n = len(left(vault, done, got))
         _write(vault, rec, done, got, writes, who, now, "sort", {"items": [key(x) for x in items], **how, "left": n}, again)

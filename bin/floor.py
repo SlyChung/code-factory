@@ -1957,6 +1957,7 @@ def planner_jobs(config, now=None, state=None):
             if j.get("task") in behind:
                 j["behind"] = True              # listed, and not started while that spec job waits (planner_pass)
         sort, rest = sorting_jobs(config, rec, rest)
+        jobs = sorting_jobs(config, rec, jobs)[1]
         jobs = (question_jobs(rec, getattr(config, "planner", None)) + [j for j in stuck if not j.get("behind")]
                 + sort + in_turn(jobs, [j for j in stuck if j.get("behind")] + rest, st.get("last")))
     return jobs
@@ -1979,7 +1980,7 @@ def sorting_jobs(config, rec, rest):
     j = sorting.job(config.vault_dir)
     if j is None:
         return [], rest
-    return [j], [r for r in rest if r["kind"] != "phase" or any(p.get("opened") and not p.get("closed") for p in rec.phases.values())]
+    return [j], [r for r in rest if r["kind"] not in ("phase", "spec") or any(p.get("opened") and not p.get("closed") for p in rec.phases.values())]
 
 
 def in_turn(spec, rest, last):

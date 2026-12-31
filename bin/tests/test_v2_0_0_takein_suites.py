@@ -301,34 +301,57 @@ class TheSuites(K.Base):
         self.assertEqual((got[0], got[1]), (got[2], got[3]))
         self.assertNotEqual(got[0], got[1])
 
-    def test_a_change_closed_holds_its_requirements_no_more(self):
-        config = self.config("")
-        for how, want in (("passed", ("not proven", [])), ("failed", ("not proven", ["requirement alpha-r1"]))):          # the spec's change stands unbuilt: its tests are of the words before
-            done = {"requirements": {"alpha-r1": {"by": [], "tests": [], "commits": [], "state": "not proven", "why": "a change", "changed": "a change", "waits": True}}, "vault": [], "pile": [
-                {"id": "alpha", "kind": "change", "title": "alpha", "goal": None, "space": None, "why": "waits", "requirements": ["alpha-r1"]}], "suites": {"store": {
-                    "commit": "a", "exit": 0, "said": "", "ended": True, "tests": {"t.py::a": {"how": how, "tags": ["alpha-r1"]}}}}}
-            takein.judge(config, done)
-            self.assertEqual((done["requirements"]["alpha-r1"]["state"], len(done["pile"])), ("not proven", 1))
-            self.assertTrue(takein.set_aside(done, {"change alpha"}))
-            self.assertEqual((done["requirements"]["alpha-r1"]["state"], [x["kind"] + " " + x["id"] for x in done["pile"][1:]]), want)
-            self.assertTrue(takein.set_aside(done, set()))
-            self.assertEqual((done["requirements"]["alpha-r1"]["state"], len(done["pile"])), ("not proven", 1))
+    def judged(self, req, tests, pile=(), tagged=None, **more):
+        """One requirement, alpha-r1, and one suite judged. tests: {a test: how it went}, each tagged with it."""
+        done = {"requirements": {"alpha-r1": req}, "vault": [], "pile": list(pile), "suites": {"store": dict({
+            "commit": "a", "exit": 0, "said": "", "ended": True, "tests": {"t.py::z": {"how": "passed", "tags": []}, **{t: {
+                "how": how, "tags": ["alpha-r1"]} for t, how in tests.items()}}}, tagged=tagged or {})}, **more}
+        takein.judge(self.config(""), done)
+        return done, req, [x["why"] for x in done["pile"] if x["kind"] == "requirement"]
 
-    def test_what_is_closed_leaves_on_the_list_what_nobody_proved(self):
-        config = self.config("")
-        base = {"by": [], "tests": [], "commits": [], "state": "not proven", "why": "clock-t3 says otherwise", "open": ["clock-t3"]}
-        for more, how, state, why in (({}, "passed", "proven", None), ({"had": True}, None, "not proven", "no test that ran here carries its tag"),
-                                      ({}, "skipped", "not proven", "a test of it waits for the owner's run, or is skipped"), ({}, None, "not proven", ""),
-                                      ({"changed": "a change waits"}, "passed", "not proven", "a change waits"),
-                                      ({"changed": "a change waits"}, "failed", "not proven", "a change waits; a test of it fails here")):
-            with self.subTest(more=more, how=how):
-                done = {"requirements": {"alpha-r1": dict(base, **more)}, "vault": [], "pile": [
-                    {"id": "clock-t3", "kind": "task", "title": "x", "goal": None, "space": None, "why": "unfinished", "requirements": ["alpha-r1"]}], "suites": {"store": {
-                        "commit": "a", "exit": 0, "said": "", "ended": True, "tests": {"t.py::a": {"how": how or "passed", "tags": ["alpha-r1"] if how else []}}}}}
-                takein.judge(config, done)
-                self.assertTrue(takein.set_aside(done, {"task clock-t3"}))
-                self.assertEqual(done["requirements"]["alpha-r1"]["state"], state)
-                self.assertEqual([x["why"] for x in done["pile"][1:]], [why] if why else [])
+    def test_a_test_that_fails_is_told_on_the_change_it_is_about(self):
+        done, r, _ = self.judged({"by": [], "tests": [], "commits": [], "state": "not proven", "why": "a change", "waits": True}, {"t.py::a": "failed"}, [
+            {"id": "alpha", "kind": "change", "title": "alpha", "goal": None, "space": None, "why": "waits", "requirements": ["alpha-r1"]}])
+        self.assertEqual((r["why"], [x["why"] for x in done["pile"]]), ("a change; a test of it fails here", ["waits; a test fails here of alpha-r1"]))
+
+    def test_what_an_older_task_named_stands_as_it_would_without_the_task_once_that_is_closed(self):
+        item = {"id": "clock-t3", "kind": "task", "title": "x", "goal": None, "space": None, "why": "unfinished", "requirements": ["alpha-r1"]}
+        proven, bare = {"state": "proven", "tests": ["old"]}, {"state": "not proven", "why": takein.NO_TEST}
+        untagged, reason = "no test that ran here carries its tag", "a test of it waits for the owner's run, or is skipped"
+        for n, (free, tests, state, why, waiting, owed) in enumerate((
+                (bare, {"a": "passed"}, "proven", [], None, None), (proven, {}, "not proven", [untagged], None, None),
+                (dict(proven, check=True), {}, "proven", [], None, None),            # by the vault's own check
+                (dict(proven, check=True), {"a": "failed"}, "not proven", ["a test of it fails here"], None, None),
+                (dict(bare, why="clock-t2-r1 was failing"), {}, "not proven", ["clock-t2-r1 was failing"], None, "clock-t2-r1 was failing"),
+                (proven, {"a": "skipped"}, "not proven", [reason], None, None), (bare, {}, "not proven", [], None, None),
+                (dict(bare, why="a change"), {"a": "passed"}, "not proven", ["a change"], "a change", None),
+                (dict(bare, why="a change"), {"a": "failed"}, "not proven", ["a change; a test of it fails here"], "a change", None))):
+            for beside in (True, False):
+                with self.subTest(n, beside=beside):
+                    if beside or not waiting:                    # one with a change and no task waits on the change's own item
+                        r = dict({"by": [], "tests": [], "commits": []}, **json.loads(json.dumps(free)))
+                        if beside:
+                            takein.beside(r, ["clock-t3"], waiting, owed)
+                        done, r, items = self.judged(r, tests, [dict(item)] if beside else [takein.requirement_item("alpha-r1", owed)] if owed else [])
+                        if beside:
+                            self.assertEqual((r["state"], items), ("not proven", []))
+                            held = json.dumps(done, sort_keys=True)
+                            self.assertTrue(takein.set_aside(done, {"task clock-t3"}))
+                            items = [x["why"] for x in done["pile"][1:]]
+                        self.assertEqual((r["state"], items), (state, why))
+                        if beside:
+                            self.assertFalse(takein.set_aside(done, {"task clock-t3"}))
+                            self.assertTrue(takein.set_aside(done, set()))
+                            self.assertEqual(json.dumps(done, sort_keys=True), held)
+
+    def test_a_computed_tag_is_read_from_the_run(self):
+        done, r, _ = self.judged({"by": [], "tests": [], "commits": [], "state": "not proven", "why": takein.NO_TEST, "open": []}, {}, proves={"clock-t3-r1": ["alpha-r1"]})
+        self.assertEqual(r["state"], "not proven")
+        done["suites"]["store"]["tests"]["t.py::b"] = {"how": "passed", "tags": ["clock-t3-r1"]}
+        takein.judge(self.config(""), done)
+        self.assertEqual(r["state"], "proven")
+        self.older(**self.BUILT)
+        self.assertEqual(self.intake().proves["clock-t2-r1"], ["clock-store-r1", "clock-store-r2"])
 
     def test_the_vault_has_one_letter_of_what_only_it_can_settle(self):
         import repair

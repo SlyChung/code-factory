@@ -53,6 +53,8 @@ NOT_PICKED = ("new", "open", "held")                     # an order nobody has, 
 SUITE_SECONDS = 3600
 LOOK = 5                                                # seconds between two looks at whether the owner stopped the factory
 NO_TEST = "no test of the older factory proves it"
+UNBUILT = "a change of the spec waits to be built"
+STANDING = ("state", "why", "tests", "check")            # how a requirement stands
 OWED = {"failing": "failing", "owner run": "waiting on the owner's run", "pending": "pending"}         # what a finished task left
 WORST = ("left", "passed", "skipped", "pending", "failed")
 
@@ -552,6 +554,7 @@ class Intake:
         folded = {rid: self.folded[at] for rid, x in self.spec.items() for at in [(x.page, re.sub(r"-r[0-9]+$", "", rid))] if x.how and at in self.folded}
         known = set(self.spec) | set(goal_ids.values())
         self.old = 0
+        self.proves = {}                          # {an older requirement: those of the spec it proves}, each, whether or not a test is known to
         for kind in ("tasks", "goals"):
             for nid in sorted(rec[kind], key=naming_key):
                 rows = self.rows.get(nid, {})
@@ -588,6 +591,8 @@ class Intake:
                         self.vault.append({"id": rid, "text": r.get("text", ""), "task": nid, "title": title_of(rec[kind][nid]), "test": row.get("test"),
                                            "why": "it names %s too, which is on no page of the spec" % ", ".join(lost)})
                     self.fate["requirements", rid] = "as a record"
+                    if rid not in known:
+                        self.proves[rid] = proves
                     if rid not in known and (row.get("test") or rid in tagged):
                         self.tags += [(rid, i) for i in proves]
                     for i in proves:
@@ -610,7 +615,7 @@ class Intake:
                 good = [x for x in good if self.spec[rid].how != "removed" and any(x[1] in (t, self._merged_to(t)) for t in folded[rid])]
             unproven = rid in folded and self.spec[rid].how != "removed" and not good           # built, and no result of its new words: the older tests are of the old
             change = rid in self.reworded or unproven or rid in self.spec and self.spec[rid].how and rid not in folded           # a pending callout's: the page reads as it is to be, and nothing has built that
-            proven = bool(good) and not bad and not change and rid not in self.touched
+            proven = bool(good) and not bad and not change
             entry = {"state": "proven" if proven else "not proven", "by": [o for o, _, _, _ in got],
                      "tests": sorted({row["test"] for _, _, row in good if row.get("test")}),
                      "commits": sorted({row["commit"] for _, _, row in good if row.get("commit")})}
@@ -618,37 +623,38 @@ class Intake:
                 entry["over"] = True
             if rid in self.spec:
                 entry["says"] = specreqs.digest(self.spec[rid])          # as the spec says it now
+            waiting = None if not change else "its words were changed by hand, in no commit" if rid in self.reworded else (
+                "%s built a change of it, and nothing proves the new words" % ", ".join(folded[rid])) if unproven else UNBUILT
             if not proven:
-                entry["why"] = "%s says otherwise" % ", ".join(self.touched[rid]) if rid in self.touched else "; ".join(bad) or (
+                entry["why"] = waiting or "; ".join(bad) or (
                     "a change that is built took it out" if rid in folded and self.spec[rid].how == "removed" else NO_TEST)
-                entry["open"] = self.touched.get(rid, [])
-                if change:                                 # said also where an unfinished task is about it: its tests are of the words before
-                    entry["changed"] = "its words were changed by hand, in no commit" if rid in self.reworded else (
-                        "%s built a change of it, and nothing proves the new words" % ", ".join(folded[rid])) if unproven else "a change of the spec waits to be built"
-                if good and not bad and not change:
-                    entry["had"] = True                    # proven there, but for the task that names it
-            if proven and all(o in checked for o, _, _ in good):
+                entry["open"] = []
+            elif all(o in checked for o, _, _ in good):
                 entry["check"] = True                                  # by the vault's own check: no test carries its tag
-            if change and rid not in self.touched:
-                entry["why"], entry["waits"] = entry["changed"], True
+            item = entry["why"] if not proven and any(row.get("result") in OWED and over for _, _, row, over in got) else None
+            if rid in self.touched:
+                beside(entry, self.touched[rid], waiting, item)
+            elif change:
+                entry["waits"] = True
                 waits.setdefault(re.sub(r"-r[0-9]+$", "", rid), []).append(rid)
-            elif rid not in self.touched and any(row.get("result") in OWED and over for _, _, row, over in got):
-                self.pile.append(requirement_item(rid, entry["why"]))
+            elif item:
+                self.pile.append(requirement_item(rid, item))
             self.requirements[rid] = entry
         for (page, block), state in self.sections.items():       # one whose change is prose: it says of no requirement what it does to it
             mine = [i for i, x in self.spec.items() if x.page == page and re.sub(r"-r[0-9]+$", "", i) == block]
-            for i in mine if state == "pending" else ():
+            for i in mine if state == "pending" and not any(self.spec[i].how for i in mine) else ():
                 if i in self.touched:
-                    self.requirements[i].setdefault("changed", "a change of the spec waits to be built")
+                    self.requirements[i]["free"].update(state="not proven", why=UNBUILT, changed=UNBUILT, item=UNBUILT)
+                    self.requirements[i]["free"].pop("check", None)
             if state == "pending" and block not in waits and not any(i in self.touched or self.spec[i].how for i in mine) and (page, block) not in self.about:
                 waits[block] = mine
                 for i in mine:
-                    self.requirements[i].update(state="not proven", why="a change of the spec waits to be built", changed="a change of the spec waits to be built", waits=True)
+                    self.requirements[i].update(state="not proven", why=UNBUILT, waits=True)
                     self.requirements[i].pop("check", None)
                 self.paged[block] = page
         for block, rids in waits.items():
             self.pile.append({"id": block, "kind": "change", "title": "A change of %s" % (self.spec[rids[0]].page if rids else self.paged[block]), "goal": None, "space": None,
-                              "why": "%s, and no unfinished task is about it%s" % (self.requirements[rids[0]]["why"] if rids else "a change of the spec waits to be built", self._maybe(block)), "requirements": rids})
+                              "why": "%s, and no unfinished task is about it%s" % (self.requirements[rids[0]]["why"] if rids else UNBUILT, self._maybe(block)), "requirements": rids})
 
     def _rest(self, rec):
         for kind in ("orders", "questions", "runs", "gaps"):
@@ -728,7 +734,16 @@ class Intake:
         return {"schema": 1, "from": {"vault": self.older.vault, "commit": self.older.sha}, "counts": self.counts,
                 "names": dict({"phase %s" % k: "p" + v for k, v in self.phases.items()}, **self.goals),
                 "requirements": self.requirements, "pile": self.pile, "vault": self.vault,
+                "proves": self.proves,
                 "by_hand": sorted(self.older.by_hand), "gone": self.older.gone, "lost": self.older.lost, "edited": self.older.edited}
+
+
+def beside(entry, tasks, waiting, item):
+    """An unfinished task names the requirement, so it is not proven, whatever else. free: how it stands but for that, which is judged as any
+    other's is (judge) and is what it says once each of those tasks is closed (set_aside): its state, why, waiting: the change of it that nobody
+    built, whose tests are of the words before, and item: why it is then on the planner's list by itself, or None."""
+    entry["free"] = dict({k: entry.pop(k) for k in STANDING if k in entry}, item=waiting or item, **({"changed": waiting} if waiting else {}))
+    entry.update(state="not proven", why="%s says otherwise" % ", ".join(tasks), open=tasks, tests=entry["free"]["tests"])
 
 
 def suite_item(name, why, mark=None):
@@ -1164,7 +1179,8 @@ def judge(config, done):
     import specreqs
     new = config.vault_dir
     known = set(done["requirements"])
-    old = specreqs.old_tags(new, known)
+    old = dict(done.get("proves") or {}, **specreqs.old_tags(new, known))          # a tag that is computed is on no page: only the run says it
+    set_aside(done, ())                           # as it was before any was closed: judged from there
     how, tests = {}, {}
     for name, got in done["suites"].items():
         for node, t in got["tests"].items():
@@ -1207,7 +1223,8 @@ def judge(config, done):
             short.append(pile[-1])
     fell = []                                      # [(an item of the pile, a requirement it is about that a test here fails)]
     for rid, r in done["requirements"].items():
-        was, said = r["state"], how.get(rid, set())
+        f = r.get("free") or r                    # beside an unfinished task: as it stands but for that
+        waits, was, said = f.get("changed") or r.get("waits"), f["state"], how.get(rid, set())
         # the spaces with a test of it that was not run: past the end of a run that broke off, left out by the command, or in a run never begun
         there = [n for n, got in sorted(done["suites"].items()) if any(rid in old.get(t, (t,)) for tags in (got.get("left") or {}).values() for t in tags) or any(
             _plain(x) not in seen[n] for t, where in (got.get("tagged") or {}).items() if rid in old.get(t, (t,)) for x in where)]
@@ -1215,15 +1232,21 @@ def judge(config, done):
         if "passed" in said and not halfway and not said & {"failed", "pending", "skipped"}:
             r["here"] = sorted({"%s: %s" % (n, t) for n, t, _ in tests[rid]})
             r["commits"] = sorted({c for _, _, c in tests[rid] if c})
-            if r.get("open") or r.get("waits"):
-                continue                          # its tests pass, and an older task, or a change of the spec, says otherwise all the same
-            pile[:] = [x for x in pile if (x["kind"], x["id"]) != ("requirement", rid)]
-            r.update(state="proven", tests=sorted({t for _, t, _ in tests[rid]}))
-            r.pop("why", None)
+            if waits:
+                continue                          # they are of the words before
+            if f is r:
+                pile[:] = [x for x in pile if (x["kind"], x["id"]) != ("requirement", rid)]
+            else:
+                f["item"] = None
+            f.update(state="proven", tests=sorted({t for _, t, _ in tests[rid]}))
+            f.pop("why", None)
             continue
-        if r.get("check") and not said or r.get("over") and "failed" not in said:           # signed off there: only a test that fails says otherwise
+        if "failed" in said and (f is not r or waits):          # an older task, or a change, is on the list for it already, and says so
+            r["why"] += "; a test of it fails here"
+            fell += [(x, rid) for x in pile if rid in x["requirements"] and x["kind"] not in ("requirement", "suite")]
+        if f.get("check") and not said or r.get("over") and "failed" not in said:           # signed off there: only a test that fails says otherwise
             continue
-        r["state"] = "not proven"
+        f["state"] = "not proven"
         if "failed" in said:
             why = "a test of it fails here"
         elif "skipped" in said:
@@ -1236,17 +1259,16 @@ def judge(config, done):
             why = "no test that ran here carries its tag"
         else:
             why = None
-        if r.get("open") or r.get("waits"):       # an older task, or a change of the spec, is on the list for it already, and says so
-            why = why or ("the run did not come to its tests" if there else "no test that ran here carries its tag" if r.get("had") else None)
-            r["then"], r["owed"] = why or NO_TEST, bool(why)                # once those are closed (set_aside)
-            on = [x for x in pile if rid in x["requirements"] and x["kind"] not in ("requirement", "suite")]
-            if "failed" in said:
-                r["why"] = "%s; %s" % (r["why"], why) if r.get("why") else why
-                fell += [(x, rid) for x in on]
-                if not on:
-                    pile.append(requirement_item(rid, why))
+        if f is not r:
+            why = why or ("the run did not come to its tests" if there else None)
+            if why:
+                f["why"] = "; ".join(w for w in (waits, why) if w)
+                if f.get("item") or "failed" in said or there or was == "proven":
+                    f["item"] = "; ".join(w for w in (f.get("item"), why) if w)
             continue
-        if why:
+        if waits and ("failed" in said or not there):
+            continue
+        if why and not waits:
             r["why"] = why
         at = next((x for x in pile if (x["kind"], x["id"]) == ("requirement", rid)), None)
         if at:
@@ -1274,36 +1296,28 @@ def judge(config, done):
 
 
 def set_aside(done, closed):
-    """closed: the names of the items of the pile that nobody works. A requirement that only older tasks, or a change of the spec, held
-    not proven, each closed since, is what its tests here say: proven, or on the list by itself, where the older factory
-    had it proven or a test here says why not. While the spec keeps a change of it that nobody built, it is never proven by this: its tests are of
-    the words before. Once the owner puts one of those back, it is held again. -> whether anything changed."""
+    """closed: the names of the items of the pile that nobody works. A requirement that unfinished older tasks named stands as it does without
+    them (beside) once each is closed, on the list by itself where it is to be. Once the owner puts one of those back, it is held again.
+    -> whether anything changed."""
     changed, pile = False, done["pile"]
-    changes = {}
-    for x in pile:
-        if x["kind"] == "change":
-            for rid in x["requirements"]:
-                changes.setdefault(rid, set()).add("change " + x["id"])
     for rid, r in done["requirements"].items():
-        on = {"task " + t for t in r.get("open") or []} | (changes.get(rid, {""}) if r.get("waits") else set())        # one with no item of its own stays
-        free = bool(on) and on <= closed
-        if free and not r.get("held") and (r.get("here") or r.get("then")):
-            r["held"] = {k: r[k] for k in ("state", "why", "tests") if k in r}
-            if r.get("here") and not r.get("changed"):
-                r.update(state="proven", tests=sorted(t.split(": ", 1)[1] for t in r["here"]))
-                r.pop("why", None)
-            else:
-                r["why"] = "; ".join(w for w in (r.get("changed"), r.get("then") if r.get("owed") or not r.get("changed") else None) if w)
-                if (r.get("owed") or r.get("open") and r.get("changed")) and not any((x["kind"], x["id"]) == ("requirement", rid) for x in pile):
-                    pile.append(requirement_item(rid, r["why"]))
-                    r["held"]["added"] = True
-            changed = True
-        elif not free and r.get("held"):
-            was = r.pop("held")
-            if was.pop("added", None):
-                pile[:] = [x for x in pile if (x["kind"], x["id"]) != ("requirement", rid)]
-            r.update(was)
-            changed = True
+        f = r.get("free")
+        if not f:
+            continue
+        free = {"task " + t for t in r["open"]} <= set(closed)
+        if free == ("held" in r):
+            continue
+        now = f if free else r["held"]
+        was = {k: r.pop(k) for k in STANDING if k in r}
+        r.update({k: now[k] for k in STANDING if k in now})
+        there = any((x["kind"], x["id"]) == ("requirement", rid) for x in pile)
+        if free:
+            r["held"] = dict(was, added=bool(f.get("item")) and not there)
+            if r["held"]["added"]:
+                pile.append(requirement_item(rid, f["item"]))
+        elif r.pop("held")["added"]:
+            pile[:] = [x for x in pile if (x["kind"], x["id"]) != ("requirement", rid)]
+        changed = True
     return changed
 
 

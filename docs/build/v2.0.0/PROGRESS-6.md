@@ -466,3 +466,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K3 and K4 together, review 6: 4 findings, all fixed, 4 tests failing on the code before. One rule for what a closed item leaves: a requirement is proven by its tests here only where the spec
   keeps no unbuilt change of it, and else is on the list by itself if the older factory had it proven, a test here says why not, or its change went with the task; a task closed with no order proves and
   disproves nothing; a task taken up again is shown so.
+- 2026-12-31 part 6, K3 and K4 together, review 7: 7 findings, all fixed, 9 tests failing on the code before. Four were of one kind, so the patches of reviews 2 to 6 there gave way to one shape: a requirement an
+  unfinished older task names keeps how it stands without that task (`free`), judged as any other's is, and shows that once the task is closed (a test holds the two to the same answer, both ways). A suite waits
+  again when a later run leaves another requirement unproven; no spec job plans a phase before the sorting; the sorting counts with the planner's spec model on the monitor; a computed tag is read from the run.

@@ -570,12 +570,12 @@ MOVED_SHOWN_SECONDS = 86400.0      # a moved model stands on Health this long fr
 
 def _lane(s, kind):
     """The first review of #49 (figures 2): the sessions one configured model runs: an agent's own, and the planner's
-    by job kind (spec and phase jobs on spec_model, the rest on orders_model, floor.py). The second review of #49
+    by job kind (spec, phase and sorting jobs on spec_model, the rest on orders_model, floor.py). The second review of #49
     (figures 2): a planner session with no kit job is the owner's own (floor.py), on the planner's own model: its own
     lane, compared only with the owner's other sessions."""
     if kind == "planner":
         job = str(s.get("order") or "")
-        return (s.get("agent"), "spec" if job.startswith(("spec@", "phase@")) else "orders" if job else "owner")
+        return (s.get("agent"), "spec" if job.startswith(SPEC_JOBS) else "orders" if job else "owner")
     return (s.get("agent"), "")
 
 
@@ -626,7 +626,7 @@ MARK_DAYS = 28                     # the confirmed orders drawn: the last four w
 # test-inspector subagent
 SEATS = (("vault", "the vault's own session"), ("spec", "the planner's spec and phase jobs"),
          ("test-inspector", "the test-inspector subagent"))
-SPEC_JOBS = ("spec@", "phase@")
+SPEC_JOBS = ("spec@", "phase@", "sorting@")          # v2.0.0 (part 6, K4): the sorting too
 
 
 def order_at(timeline, ends, agent, minute):
