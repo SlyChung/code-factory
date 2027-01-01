@@ -468,6 +468,16 @@ def reserved(config, st, running, waiting):
     return out
 
 
+def gets(free, kept, line):
+    """Of this line, [(key, claim)], first in line first: those a place is free for. An owner and one told of its place have it first; any other
+    borrower only past the `kept` ones, and nobody waits behind one that may not have it."""
+    got = []
+    for key, claim in line:
+        if free - len(got) > (0 if key[1] <= 1 else kept):
+            got.append(claim)
+    return got
+
+
 def keeps(claim, config, now):
     """Whether a free place is kept for it: not once its agent could not be told of one for places.claim_minutes (seats.tells)."""
     return bool(claim.get("told")) or not claim.get("busy") or now - claim["busy"] <= config.places["claim_minutes"] * 60
@@ -520,10 +530,11 @@ def may_start(config, state, stem, new, st):
     mine_ = min([worth(dict(new, since=claim["since"] if claim else new["since"]), st)] + [
         worth(c, st) for c in state["waiting"] if told and c["stem"] == stem and c.get("told")])      # it was told for that one, and may start another
     me = rank(config, st, new, mine_[0], mine < base, told) + mine_
-    ahead = [c for k, c in in_line(state["waiting"], running, config, st) if c["stem"] != stem and k < me and keeps(c, config, new["since"])]
+    kept = reserved(config, st, running, state["waiting"])
+    ahead = gets(free, kept, [(k, c) for k, c in in_line(state["waiting"], running, config, st) if c["stem"] != stem and k < me and keeps(c, config, new["since"])])
     if free - len(ahead) < more:
         return "the one free is kept for %s, which waited first" % (ahead[0].get("order") or ahead[0]["stem"]), True
-    if mine >= base and not told and free - len(ahead) - reserved(config, st, running, state["waiting"]) < more:
+    if me[1] > 1 and free - len(ahead) - kept < more:
         return "the one free is the inspection's, and reports wait", True
     return None
 

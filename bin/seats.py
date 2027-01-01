@@ -147,11 +147,7 @@ def in_front(config, now=None):
     if st is None or st.get("faulted"):           # none is lent (count.may_start): each has its own baseline's, and those only
         line = [c for k, c in line if k[1] == 0][:max(0, config.places["most"] - count.load(state["running"]))]
     else:
-        free, kept, got = st["places"] - count.load(state["running"]), count.reserved(config, st, state["running"], state["waiting"]), []
-        for k, c in line:
-            if free - len(got) > (0 if k[1] == 0 or c.get("told") else kept):
-                got.append(c)
-        line = got
+        line = count.gets(st["places"] - count.load(state["running"]), count.reserved(config, st, state["running"], state["waiting"]), line)
     return [c for i, c in enumerate(line) if not any(c is b for b in line[:i])]
 
 

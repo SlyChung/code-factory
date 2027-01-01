@@ -87,3 +87,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   while it has not ended; a session that starts up is a new process's, so the count's suite passes inside Claude Code too. Count 78.
   A full run on 3fb5b381: 12,313 of 12,318 passed, 5 skipped.
 - 2027-01-01, the twenty-seventh review of K3 and K4: one finding, fixed, its test failing first: only one of this same process is still running.
+- 2027-01-01, the twenty-eighth review of K3 and K4: two findings, fixed, the tests failing first: a place is kept for a report only where it may be
+  ruled beside those under way; who a free place goes to is judged in one place (count.gets) for the hook and the watcher both. Count 79, places 47.

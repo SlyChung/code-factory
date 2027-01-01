@@ -434,12 +434,19 @@ def open_items(rec):
     return sum(len(next_items(c)) for c in (st.phases[n].get("check") or {} for n in st.on if is_live(st.phases[n])) if c.get("state") == "open")
 
 
-def unbegun(rec, mine, goal_only=False):
-    """The reports to rule and the items of a phase check that none of these subagents of the inspection's is at: a place each, beside theirs."""
+def unbegun(config, rec, mine, goal_only=False):
+    """The reports to rule and the items of a phase check that none of these subagents of the inspection's is at, and that may be begun beside
+    theirs (places.to_rule_now, at_once): a place each."""
     import places
     checks = {naming.short(i) for i, o in rec.orders.items() if o.get("kind") == "phase"}
     at, looked = {r.get("order") for r in mine}, sum(1 for r in mine if r.get("type") == "phase-checker" or r.get("order") in checks)
-    return sum(1 for o in places.to_rule(rec) if naming.short(o["id"]) not in at and not (goal_only and tier(rec, o))) + max(0, open_items(rec) - looked)
+    under, ready = [o for o in places.to_rule(rec) if naming.short(o["id"]) in at], []
+    for o in places.to_rule(rec):
+        if o not in under and not (goal_only and tier(rec, o)) and places.clash(rec, o, under + ready) is None:
+            ready.append(o)
+    fit = places.session_cap(config)[0]
+    most = min(fit, config.board.get("inspector_rulings") or fit)
+    return max(0, min(len(ready), most - len(under))) + max(0, min(open_items(rec), most) - looked)
 
 
 def demand(config, rec):
@@ -470,7 +477,7 @@ def demand(config, rec):
     eyes = places.inspectors(config)
     if not counted:
         return total + max(0, open_items(rec) - 1)
-    left = unbegun(rec, [r for r in runs if r["stem"] in eyes], goal_only=True)       # beside all that runs, helpers too; those refused among them
+    left = unbegun(config, rec, [r for r in runs if r["stem"] in eyes], goal_only=True)       # beside all that runs, helpers too; those refused among them
     need, own = sum(seats.count.load(runs, s) for s in eyes) + max(left, sum(map(refused, eyes))), sum(config.baseline(s) for s in eyes)
     return max(0, total + max(0, need - own) - idle - lent(own, need, sum(wants[s] for s in eyes)))
 

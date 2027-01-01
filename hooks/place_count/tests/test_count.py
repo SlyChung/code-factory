@@ -646,6 +646,16 @@ class TheLine(Factory):
         self.stop("builders", "a0")
         self.assertIsNone(self.ask("weavers", "tidy the store"))
 
+    def test_an_owner_waits_behind_no_borrower_that_may_not_have_the_place(self):
+        """The twenty-eighth review."""
+        self.settle("inspection = 2")
+        self.watcher(4, kept={"inspector": 2}, ranks={"wo2": [0, 1, 0], "wo9": [1, 1, 0]})
+        self.start("builders", "a1")
+        self.start("builders", "a2")
+        self.assertIn("reports wait", self.ask("builders", "wo2"))
+        self.start("weavers", "b1", "wo9")
+        self.assertIsNone(self.ask("dyers", "wo9"))
+
     def test_the_places_reports_wait_for_are_no_borrower_s(self):
         self.watcher(4, kept={"inspector": 2})
         self.start("builders", "a1")

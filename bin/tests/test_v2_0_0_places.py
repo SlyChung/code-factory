@@ -532,6 +532,25 @@ class ThePick(Seats):
         rec._seats = None
         self.assertEqual(wants(), 1, "the one report is being ruled")
 
+    def test_no_place_is_kept_for_a_report_that_may_not_be_ruled_yet(self):
+        """The twenty-eighth review."""
+        same, other = self.order("store"), self.order("beta", "smiths")
+        rec = self.board.load(self.vault)
+        for i in rec.orders:
+            rec.orders[i]["status"] = "done"
+        rec.orders[self.wo].update(status="reported")
+        self.run_("inspector", self.wo, "r1")
+
+        def wants(oid, **board):
+            rec._seats = None
+            rec.orders[oid].update(status="reported")
+            config = self.config()
+            config.board.update(board)
+            got = self.places._wants(config, rec, NOW, ())[2]["inspector"]
+            rec.orders[oid].update(status="done")
+            return got
+        self.assertEqual((wants(same), wants(other), wants(other, inspector_rulings=1)), (1, 2, 1))
+
     def test_a_phase_check_holds_no_place_of_its_own(self):
         """The eighteenth review: its checkers named no order, and it counted for one more."""
         rec = self.board.load(self.vault)
@@ -575,6 +594,9 @@ class ThePick(Seats):
     def test_must_finish_reports_ask_for_a_place_each(self):
         import closing
         rec = self.board.load(self.vault)
+        each = mock.patch.object(self.places, "clash", lambda *_: None)
+        each.start()
+        self.addCleanup(each.stop)
         live = mock.patch.multiple(closing, is_live=lambda p: True, lent=lambda *_: 0, waits=lambda *_: False, tier=lambda rec, o: o["tier"], of=lambda rec: mock.Mock(
             on=["1"], phases={"1": {}}, left_over=lambda t: False))
         with live, mock.patch.object(self.places, "pickable", return_value=[]):
