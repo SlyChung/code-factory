@@ -346,7 +346,8 @@ class WhatComesIn(Base):
             "default:: one\nundo:: nothing\nsettled:: [[D-0003 Bells]]\n")
         config = self.config()
         takein.take(config, self.old)
-        self.assertTrue(os.path.exists(os.path.join(config.vault_dir, "Questions/clock-g1/How Many Beats.md")))
+        self.assertTrue(os.path.exists(os.path.join(config.vault_dir, "Questions/p1-clock/How Many Beats.md")))
+        self.assertFalse(os.path.exists(os.path.join(config.vault_dir, "Questions/clock-g1/How Many Beats.md")))
         self.assertFalse(os.path.exists(os.path.join(config.vault_dir, "Questions/Another.md")))
         self.assertIn("Questions/How Many Bells.md", takein.read(config.vault_dir)["by_hand"])
         self.assertEqual([f for f in fleetcheck.check_vault(config) if f["path"].startswith(("Decisions/", "Questions/")) and f["rule"] != "layout.missing"], [])
@@ -980,14 +981,16 @@ class WhatIsSorted(Base):
                  goal("tail-g1", "2", "working", more=["- carried forward:: [[clock-t6]]"])]
         done = [task("clock-t2", "clock-g1", "done", [("It commits.", ["clock-store-r1"])]), task("clock-t6", "clock-g1", "done", [("It says.", ["clock-store-r3"])]),
                 task("clock-t5", "clock-g1", "planned", [("It keeps.", ["clock-store-r2"])], log=["02-05 merged into [[clock-t2]]"])]
-        done += [task("clock-t7", "clock-g1", "done", [("Codes.", [])], (), tables=["[[The Clock#^clock-codes]]"]),
+        done += [task("clock-t9", "clock-g1", "done", [("It rings.", [])], ["[[The Clock#^clock-bell]]"]), task("clock-t7", "clock-g1", "done", [("Codes.", [])], (), tables=["[[The Clock#^clock-codes]]"]),
                  task("clock-t8", "clock-g1", "done", [("It commits.", ["clock-store-r1"])], ["[[The Clock#^clock-store]]", "[[The Clock#^clock-strike]]"])]
         at_work = worked("clock-t6", 5, 6)
         asked = ("Board/record/questions/q-0002.json", {"id": "q-0002", "asked": "Full?", "orders": [at_work["id"]]}), ("Board/record/questions/q-0001.json", {"id": "q-0001", "asked": "Is clock-store-r2 wrong?", "orders": []})
-        table = SPEC.replace("## The ledger", "## It strikes\nstate:: built · tasks:: [[clock-t8]] ^clock-strike\n\n- The bell shall strike. ^clock-strike-r1\n\n## The ledger").replace("The store commits once.", "| a | b |\n| - | - |\n| 1 | 2 |\n\ngenerates:: codes.json ^clock-codes")
+        table = SPEC.replace("## The ledger", "## It strikes\nstate:: built · tasks:: [[clock-t8]] ^clock-strike\n\n- The bell shall strike. ^clock-strike-r1\n\n## It rings\nstate:: built · tasks:: [[clock-t9]] ^clock-bell\n\ngenerates:: bells.json ^bell-codes\n\n## The ledger").replace("The store commits once.", "| a | b |\n| - | - |\n| 1 | 2 |\n\ngenerates:: codes.json ^clock-codes")
         for words, orders, front, named in (
                 (["Mend what tail-g1 left."], (), {}, all_of[2:]),
                 (["clock-t2 loses a tick."], (), {}, all_of[:2]), (["Mend what clock-t5 left."], (), {}, all_of[:2]),
+                (["Mend [[The Clock#^clock-bell]]: it rings twice."], (), {}, []), ((), (), {"tables": ["[[The Clock#^bell-codes]]"]}, []),
+                (["Mend what %s left." % at_work["id"].upper()], [at_work], {}, all_of[2:]), (["Clock-t6 is slow, and Clock-Store-R1."], (), {}, all_of[::2]),
                 (["clock-t7 left a code out."], (), {}, all_of), (["Mend what clock-t8 left."], (), {}, all_of[:1] + ["clock-strike-r1"]),
                 (["Mend what %s left." % at_work["id"]], [at_work], {}, all_of[2:]), (["After %s." % at_work["id"], "What q-0002 says."], [at_work], {}, all_of[2:]),
                 ((), [{"id": ORDER, "task": "ledger-t1", "status": "new", "text": "Mend clock-store-r1 too."}], {}, all_of[:1]),

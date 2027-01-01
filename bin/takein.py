@@ -752,15 +752,22 @@ class Intake:
                 tasks_of.setdefault(gid, []).append(tid)
             group.setdefault(self._merged_to(tid) or tid, []).append(tid)
 
+        known = {}                                # {a name in lower case: the names it is, however a hand wrote it}
+        for name in {*self.spec, *owner, *blocks, *same, *rec["tasks"], *rec["goals"]}:
+            known.setdefault(str(name).lower(), []).append(name)
+        of_it = lambda word: sorted({y for i in known.get(word.lower(), []) for y in same.get(i, [i]) if y})          # noqa: E731
+        worked = lambda at: self.sections.get(at) in ("built", "pending") or at in vague or any(i in built for i in self.of(at))          # noqa: E731
+
         def meant(name, one=False):
             """(the requirements that a name stands for, whether it is of older work done): a requirement of the spec, a section, or an older
             requirement, task or goal: what that names, and each section that its task built and names no requirement of: all of them, where one of its requirements names nothing. A task
             stands for those merged with it too, and a goal for its tasks and those carried into it."""
             got = [name] * (name in self.spec) + [i for at in blocks.get(name, []) for i in self.of(at)]
+            section = any(worked(at) for at in blocks.get(name, []))          # with no requirement to hold, perhaps: of built work all the same
             nid = owner.get(name, name)
             if name in rec["tasks"] and not one:
                 each = [meant(x, one=True) for x in group.get(self._merged_to(name) or name, [name])]
-                return got + [i for ids, _ in each for i in ids], any(done for _, done in each)
+                return got + [i for ids, _ in each for i in ids], section or any(done for _, done in each)
             if nid in rec["tasks"]:
                 t = rec["tasks"][nid]
                 each = [spec_ids(r) for r in requirements_of(t) if name in (nid, r["id"])]
@@ -771,13 +778,13 @@ class Intake:
                             at for b in (t.get("front") or {}).get("tables") or [] for at in blocks.get(linked(b)[1], [])]:
                         of = self.of(at)
                         got += of if whole or not set(of) & set(mine) else []
-                return got, self.over(nid) or bool(self.rows.get(nid))
+                return got, section or self.over(nid) or bool(self.rows.get(nid))
             if nid in rec["goals"]:
                 g = rec["goals"][nid]
                 got += [i for r in requirements_of(g) if name in (nid, r["id"]) for i in spec_ids(r) + [own_name[r["id"]]]]
                 under = [meant(x)[0] for x in tasks_of.get(nid, []) if name == nid and (self.over(x) or self.rows.get(x))]
-                return got + [i for ids in under for i in ids], bool(under) or (g.get("front") or {}).get("state") == "accomplished" or bool(self.rows.get(nid))
-            return got, False
+                return got + [i for ids in under for i in ids], section or bool(under) or (g.get("front") or {}).get("state") == "accomplished" or bool(self.rows.get(nid))
+            return got, section
 
         for tid in sorted(rec["tasks"], key=naming_key):
             t = rec["tasks"][tid]
@@ -824,7 +831,7 @@ class Intake:
             for x in brought:
                 text = "\n".join(l for l in lines_of(x) + [l for y in self._beside(rec, x["id"]) for s in texts_of(y) for l in s.splitlines()] + [
                     str(y) for y in (x.get("front") or {}).get("tables") or []] + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])] if not ORDER_RE.match(l))
-                for i in dict.fromkeys(y for i in ID_RE.findall(text) for y in same.get(i, [i])):
+                for i in dict.fromkeys(y for i in ID_RE.findall(text) for y in of_it(i)):
                     if owner.get(i, i) not in {y["id"] for y in brought}:
                         got, done = meant(i)
                         told, past, hold = told + got, past + [i] * done, hold + got * done
@@ -1310,6 +1317,10 @@ def take(config, vault, phases=None, now=None):
                     files=sorted({os.path.basename(p) for (kind, p), fate in got.fate.items() if kind == "pages" and fate == "stays" and not p.endswith(".md")}),
                     blocks=sorted({b for p in set(older.pages) | set(older.by_hand) for b in BLOCK_RE.findall(older.text(p))} | {
                         b for g in older.record["goals"].values() for b in BLOCK_RE.findall("\n".join(lines_of(g) + [x for r in requirements_of(g) for x in [r.get("text", "")] + list(r.get("lines") or [])]))}))
+        for path in sorted(p for p in {*older.pages, *older.by_hand, *older.held} if p.startswith("Questions/") and p.count("/") == 2):
+            goal = path.split("/")[1]
+            if goal in got.goals:                     # a goal's questions stand in the folder of its name, which is another now (fleetcheck.provisional_decisions)
+                files[path], files["Questions/%s/%s" % (got.goals[goal], path.split("/")[2])] = None, files.get(path) or _read(os.path.join(new, path)).decode("utf-8")
         told["left"] = sorted(set(older.record["tasks"]) - set(told["done"]))
         files["Board/Old tags.md"] = got.old_tags()
         if older.by_hand:                             # first, beside the words those tests proved (specreqs.Pages.before)

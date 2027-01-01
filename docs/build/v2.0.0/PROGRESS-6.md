@@ -568,3 +568,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K3 and K4, joint review 51: 4 findings, all fixed, tests failing on the code before. A phase with every goal signed off holds no later one back; an unfinished task's words are every text of its orders, and of the questions, runs and gaps beside it;
   a finished task's name stands for each section it built and names no requirement of, by its marked tables too.
 - 2027-01-01 part 6, K3, joint review 52: 3 findings, all fixed, tests failing on the code before. An older order's ID, or a question's, a run's or a gap's, stands for its task; what is written on an order withdrawn counts; a section worked on by its marked table alone is worked on.
+- 2027-01-01 part 6, K3, joint review 53: 3 findings, all fixed, tests failing on the code before. A section built with no requirement line counts when an unfinished task's words name it; a name counts in capitals too; a goal's questions come in under the folder of its
+  new name, so that a decision on it that is still provisional holds its sign-off.
