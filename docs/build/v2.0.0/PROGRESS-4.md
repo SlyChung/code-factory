@@ -126,3 +126,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the fifth review of K5: four findings, all fixed, their tests failing first: whether every place is used goes by the pick's own reckoning
   (`places.share`); a subagent's order is read from its start too; what goal work has still to take is reckoned order by order; tokens are read over
   the time that was measured alone. Supply 32, goal first 21.
+- 2027-01-01, the sixth review of K5: two findings, fixed, their tests failing first: a mid-week reset is seen whatever its first figure; a silence of the
+  ledger under an hour is a hole too where the places ran an hour between them meanwhile. Supply 34.

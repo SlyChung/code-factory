@@ -21,6 +21,7 @@ KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOUR, WEEK = 3600.0, 7 * 86400.0
 RECENT = 48.0                 # the place-hours the cost is read over, the newest
 POINTS_MIN = 5.0              # a week that moved less says nothing of what a token is worth
+PAUSE = 600.0                 # no row for less than this is a pause between two calls
 STAYS = 6                     # the readings that say whether a jump of the meter's stays
 LONG = 86400.0                # ... and with none this long it is no ledger: the monitor is off, and the factory estimates
 SILENT = 3600                 # a ledger with no row this long, while subagents run, is not read
@@ -74,16 +75,17 @@ def figures(config, now):
     ran = placelog.totals(lines, [(now - HOUR, now)], now)
     if ran[-1]["own"] + ran[-1]["borrowed"] > 0 and now - newest >= SILENT:
         return {"why": "the token ledger has said nothing for %d min while subagents ran" % ((now - newest) // 60), "stay": True}
-    holes = unread(tokens, marked, now)
+    spans = placelog.spans(lines, now)
+    holes = unread(tokens, marked, now, spans)
     points, spent = worth(meter, tokens, holes)
     if points < POINTS_MIN or not spent:
         return {"why": "the week's meter moved %d point%s in seven days, too few to say what a token is worth" % (points, "" if int(points) == 1 else "s"),
                 "stay": False}
     got = used = 0.0
     tokens_of = _spent(tokens)
-    for line, a, b in reversed(placelog.spans(lines, now)):                  # the newest first, and the tokens of the time that was measured alone
+    for line, a, b in reversed(spans):                  # the newest first, and the tokens of the time that was measured alone
         for a, b in between(max(a, first), b, holes):
-            got += (b - a) / HOUR * sum(line["places"].get(k) or 0 for k in ("own", "borrowed"))
+            got += (b - a) / HOUR * _places(line)
             used += tokens_of(a, b)
         if got >= RECENT:
             break
@@ -94,13 +96,21 @@ def figures(config, now):
     return {"cost": points / spent * used / got, "place_hours": round(got, 1), "points": round(points, 1), "days": 7}
 
 
-def unread(tokens, marked, now):
-    """The spans the ledger says nothing true of, in time order: before its oldest row and after its newest, where it has no row for SILENT, and the
-    minutes whose rows are marked as wrong. No cost is read over them: a collector that was down spent nothing and measured nothing."""
+def unread(tokens, marked, now, ran=()):
+    """The spans the ledger says nothing true of, in time order: before its oldest row and after its newest, where it has no row for SILENT, or for less
+    while the places ran an hour between them, and the minutes whose rows are marked as wrong. No cost is read over them: a collector that was down
+    measured nothing. ran: the spans the capacity record says [(line, from, to)]."""
+    starts = [a for _, a, _ in ran]
+
+    def silent(a, b):
+        if b - a >= SILENT or b - a < PAUSE:
+            return b - a >= SILENT
+        these = ran[max(0, bisect.bisect_right(starts, a) - 1):bisect.bisect_left(starts, b)]
+        return sum(_places(line) * max(0, min(b, y) - max(a, x)) for line, x, y in these) >= HOUR
     times = sorted({t for t, _ in tokens})
     if not times:
         return [(0.0, now)]
-    got = [(0.0, times[0])] + [(a + 60, b) for a, b in zip(times, times[1:]) if b - a >= SILENT] + [(times[-1] + 60, now)]
+    got = [(0.0, times[0])] + [(a + 60, b) for a, b in zip(times, times[1:]) if silent(a + 60, b)] + [(times[-1] + 60, now)]
     out = []
     for a, b in sorted(got + [(m, m + 60) for m in marked]):
         if out and a <= out[-1][1]:
@@ -108,6 +118,10 @@ def unread(tokens, marked, now):
         elif b > a:
             out.append((a, b))
     return out
+
+
+def _places(line):
+    return sum(line["places"].get(k) or 0 for k in ("own", "borrowed"))
 
 
 def between(a, b, holes):
@@ -124,27 +138,30 @@ def between(a, b, holes):
 
 def climb(samples):
     """-> [(t, the points used since the first, resets_at)], of the true readings alone. The week's meter only rises, and every session writes the
-    figure of its own last response: one under the newest is old, and so is one of a week before. A fall to about 0 that the readings after it stay at
-    is a reset in the middle of the week; a rise of RESET_DROP that they do not stay at is a figure from before it. Where they do stay, and the one
+    figure of its own last response: one under the newest is old, and so is one of a week before. A fall of RESET_DROP that the readings after it stay
+    at is a reset in the middle of the week, unless they come back to where it was; a rise of RESET_DROP that they do not stay at is a figure from before it. Where they do stay, and the one
     before stood minutes ago, it was that one that was old: no week moves so far in so short a time."""
     import places
-    drop, out, top, points = places.RESET_DROP, [], None, 0.0
+    drop, out, top, was, points = places.RESET_DROP, [], None, None, 0.0
 
     def stays(n, holds):
         after = [s[1] for s in samples[n:n + STAYS] if abs(s[2] - samples[n][2]) < HOUR]
         return 2 * sum(map(holds, after)) > len(after)
     for n, (t, x, week) in enumerate(samples):
         if top is None or week - out[-1][2] >= HOUR:
-            pass
+            was = None
         elif out[-1][2] - week >= HOUR:
             continue
         elif x < top:
-            if not (x < drop and top - x >= drop and stays(n, lambda y: top - y >= drop)):
+            if not (top - x >= drop and stays(n, lambda y: top - y >= drop)):
                 continue
+            was = top
         elif x - top < drop:
             points += x - top
         elif not stays(n, lambda y: y > x - drop):
             continue
+        elif was is not None and x > was - drop:              # no reset: one old session alone wrote for a while
+            points, was = points + max(0, x - was), None
         elif t - out[-1][0] >= SILENT:
             points += x - top
         top = x

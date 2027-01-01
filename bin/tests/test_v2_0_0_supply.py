@@ -412,6 +412,20 @@ class Measured(S.Seats):
         with mock.patch("closing.unbegun", return_value=2):
             self.assertEqual(self.supply.in_use(self.config(), rec), before + 2)
 
+    # ---- the sixth review
+
+    def test_a_reset_first_read_when_some_was_used_again(self):
+        week = [*range(40, 50), *range(5, 20)]
+        self.assertEqual(self.points(week, HOUR), 9 + 14)
+        self.assertEqual(self.points([40, 46, *[30] * 8, 46, 47, 48, 48, 48], HOUR), 8, "one old session alone for a night: no reset")
+
+    def test_a_collector_down_for_less_than_an_hour(self):
+        """Twenty places ran for 55 minutes beside no token: a third off the cost."""
+        self.record(running=20)
+        self.sql("DELETE FROM ledger WHERE minute >= ? AND minute < ?", (int((NOW - 75 * MIN) // 60), int((NOW - 20 * MIN) // 60)))
+        self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 20, delta=0.0008)
+        self.assertEqual(self.supply.unread([(0.0, 1), (3000.0, 1)], [], 3060.0, [({"places": {"own": 1}}, 0.0, 3060.0)]), [], "one place may be that long in a call")
+
     def test_an_order_refused_its_subagent_is_counted_once(self):
         self.working(0)
         in_use = lambda: self.supply.in_use(self.config(), self.board.load(self.vault), NOW)        # noqa: E731
