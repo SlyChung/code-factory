@@ -103,16 +103,18 @@ def has_it(config, stem, now):
     return e is not None and not e.get("waits") and halt.elapsed(config, looked, now) <= max(STEADY, 2 * (last.get("pace") or 0))
 
 
-def goes_on(config, stem, now):
+def goes_on(config, stem, now, lane=None):
     """Whether a room the kit could not bring back, or that stopped, works after all: a subagent of its runs by the count, or it used a tool lately,
-    since that was found, and its turn has not ended since. A command it left running says nothing of that, nor does a count nobody can read."""
+    since that was found, and its turn has not ended since; one under way, to an MCP server say, has longer, as in silent. A command it left running says nothing of that, nor does a count nobody can read."""
     import places
     import seats
     import theloop
     st = theloop.read_state(config)
     found = ((st.get("stopped_looked") or now) if stem in (st.get("stopped_found") or {}) else 0, (read(config).get(stem) or {}).get("failing") or 0, theloop.turn_ended(config, stem) or 0)
-    worked = theloop.turn_worked(config, stem) or 0
-    return places.enabled(config) and stem in seats.live(config, now) or worked > max(found) and now - worked < config.watch["room_silent_minutes"] * 60
+    worked, call = theloop.turn_worked(config, stem) or 0, (lane or {}).get("in_call") and lane.get("last_call") or 0
+    most = config.watch["room_silent_minutes"] * 60
+    return places.enabled(config) and stem in seats.live(config, now) or any(
+        t > max(found) and now - t < long for t, long in ((worked, most), (call, most * IN_A_CALL)))
 
 
 def owner_took_it_down(config, stem, began):

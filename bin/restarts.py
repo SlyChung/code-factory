@@ -324,10 +324,11 @@ def agent_down(config, stem, now):
         return "no claude answers in its session", True
     if config.agents[stem]["type"] == "room":     # whatever its lane says: a turn that hangs reads as one that works
         import roomwatch
-        if roomwatch.goes_on(config, stem, now):
+        import typist
+        if roomwatch.goes_on(config, stem, now, lanes_now(config, now).get(stem)):
             return None, False
-        if roomwatch.given_up(config, stem):
-            return "the watcher started it again, and that did not take", roomwatch.looked_at(session)
+        if roomwatch.given_up(config, stem):      # a prompt that waits there is its owner's to answer
+            return "the watcher started it again, and that did not take", typist.at_prompt(config, stem) or roomwatch.looked_at(session)
     if not lanes_now(config, now):                # no monitor to say what it does, and all look silent
         return None, False
     import fleetwatch
@@ -759,14 +760,17 @@ def with_desk(config, lanes, now):
 
 def subagents_of(config, now):
     """The agents that are up with a subagent at work by the kit's own count, or one that has just ended: the monitor forgets one it hears nothing
-    of for five minutes, as while a suite runs."""
+    of for five minutes, as while a suite runs. The millwright's second reader is in no count: a repair filed a short while ago waits for it."""
     import places
     import roomwatch
     import seats
+    up, wright = up_now(), repair.millwright(config)
+    reads = [wright] if wright and config.session(wright) in up and any(p.get("state") == "filed" and now - (p.get("filed_at") or 0) < repair.setting(
+        config, "settle_minutes") * 60 for p in repair.filed(config)) else []
     if not places.enabled(config) or seats.counted(config)[2]:
-        return []
-    up, has = up_now(), seats.live(config, now, silent=True)
-    return [s for s in places.rooms(config) + places.inspectors(config) if config.session(s) in up and (
+        return reads
+    has = seats.live(config, now, silent=True)
+    return reads + [s for s in places.rooms(config) + places.inspectors(config) if config.session(s) in up and (
         s in has or roomwatch.freed(config, s, now) or roomwatch.just_ended(config, s, now))]
 
 

@@ -141,6 +141,17 @@ class Dead(Rooms):
         self.worked = NOW - 10
         self.assertEqual(restarts.agent_down(c, "builders", NOW), (None, False))
         self.worked = NOW - HOUR
+        theloop.read_state = lambda c: {}
+        self.addCleanup(setattr, restarts, "lanes_now", restarts.lanes_now)
+        restarts.lanes_now = lambda c, now: {"builders": {"state": "working", "in_call": self.call, "last_call": self.called}}
+        self.rw._write(c, {"builders": {"up": NOW - HOUR, "failing": NOW - 50 * MIN}})
+        for self.call, self.called, is_down in ((True, NOW - 20 * MIN, (None, False)), (False, NOW - 20 * MIN, down), (True, NOW - 55 * MIN, down)):
+            self.assertEqual(restarts.agent_down(c, "builders", NOW), is_down, "a call under way")
+        import typist
+        self.addCleanup(setattr, typist, "at_prompt", typist.at_prompt)
+        typist.at_prompt = lambda c, s: True
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), (down[0], True), "a prompt is its owner's to answer")
+        typist.at_prompt = lambda c, s: False
         seats = self.seats()
         seats.counted = lambda config: ([], [], "no count")
         self.assertEqual(restarts.agent_down(c, "builders", NOW), down, "a count nobody can read says nothing")
@@ -172,6 +183,17 @@ class Dead(Rooms):
         runs.clear()
         self.command = True
         self.assertIn("builders", restarts.working_now(self.config())[0], "a command of its own")
+
+    def test_a_whole_restart_waits_for_the_second_reader_of_a_repair(self):
+        import repair
+        import restarts
+        c, now = self.config(), time.time()
+        for m, n, v in ((restarts, "up_now", lambda: {c.session("wright")}), (repair, "filed", lambda config: self.filed)):
+            self.addCleanup(setattr, m, n, getattr(m, n))
+            setattr(m, n, v)
+        for state, at, waits in (("filed", now - MIN, ["wright"]), ("read", now - MIN, []), ("filed", now - 24 * HOUR, [])):
+            self.filed = [{"id": "p1", "state": state, "filed_at": at}]
+            self.assertEqual(restarts.subagents_of(c, now), waits, state)
 
     def test_a_restart_by_the_kit_says_where_each_order_s_work_is(self):
         import board
