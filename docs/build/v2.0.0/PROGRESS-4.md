@@ -117,3 +117,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the second review of K5: six findings. Fixed, their tests failing first: a hole in the ledger (the collector down, rows marked) counts neither as
   place-hours nor as points; a reset is found by the fall itself; the last step to the baselines and to the most is taken; a refused order is one place in
   use, not two. Not changed: with no weekly reading the places still go down by one each time, as the brief has every move (OPEN Q47). Supply 24.
+- 2027-01-01, the third review of K5: four findings, all fixed, their tests failing first: an old session's low figure is no reset; a ledger row of calls
+  with no tokens covers no hour; the places a must-finish order has still to take are counted for each order; a locked database keeps the number, for a
+  day. Supply 27, goal first 19.

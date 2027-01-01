@@ -201,6 +201,19 @@ class ExtraPlaces(P.Phases):
         self.work("p5-t1001-smiths", "masons")
         self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 3, "one held, three to come, one of its own")
 
+    def test_a_punch_list_order_s_subagents_hide_none_of_a_must_finish_one_s(self):
+        """The third review: three of it running stood for the three the other has still to take."""
+        import closing
+        import seats
+        a, = self.punch(1)
+        orders = [self.work(a, "masons"), self.work("p5-t1001-smiths", "masons")]
+        for o in orders:
+            self.board.pick(self.vault, o, "masons", NOW)
+        busy = [{"id": "i%d" % n, "stem": "masons", "agent": "a%d" % n, "parent": None, "order": closing.naming.short(orders[0]), "type": "builder", "since": NOW}
+                for n in range(3)]
+        with mock.patch.object(seats, "running", return_value=busy), mock.patch.object(self.places, "_runs", return_value=busy):
+            self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 5, "three held, three to take, one of its own")
+
     def test_a_phase_held_by_its_list_opens_them_for_it(self):
         tasks = self.punch(2) + [self.task("p5-t1040-smiths", "delta")]
         self.write_config(P.CONFIG + "punch_limit = 0\n")

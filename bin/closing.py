@@ -473,9 +473,9 @@ def demand(config, rec, takes=1.0):
         for o in left:
             if places.clash(rec, o, places.in_work(rec, t) + ready) is None:
                 ready.append(places.begun(config, rec, o))
-        picked = [tier(rec, o) for o in places.in_work(rec, t) if o["status"] == "picked"]
-        goal = picked.count(0)                    # one of the punch list keeps the places it holds, and asks for none to come
-        need = max(places.load(config, rec, t) + refused(t), len(picked) - goal + math.ceil(takes * goal)) + math.ceil(takes * len(ready))
+        by = places.held(config, rec, t, runs)[0] if counted else {}      # one of the punch list keeps the places it holds, and asks for none to come
+        come = sum(max(0, takes - by[naming.short(o["id"])]) for o in places.in_work(rec, t) if naming.short(o["id"]) in by and not tier(rec, o))
+        need = places.load(config, rec, t) + max(refused(t), math.ceil(come)) + math.ceil(takes * len(ready))
         own = config.baseline(t) if counted else 1
         total += max(0, need - own)
         idle += lent(own, need, wants.get(t, own))

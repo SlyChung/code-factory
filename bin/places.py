@@ -535,20 +535,28 @@ def load(config, rec, stem, runs=None):
     of its own; for the inspector, what its subagents hold."""
     import seats
     runs = _runs(config, rec) if runs is None else runs
-    mine = [r for r in runs if r["stem"] == stem]
-    orders = [o["id"] for o in in_work(rec, stem) if o["status"] == "picked"]
     if not enabled(config):
         return len(in_work(rec, stem))
     if stem in inspectors(config):
-        return seats.count.load(mine)             # a phase's check is an order of its own, and holds no place
+        return seats.count.load(runs, stem)       # a phase's check is an order of its own, and holds no place
+    by, others = held(config, rec, stem, runs)
+    return sum(by.values()) + others
+
+
+def held(config, rec, stem, runs):
+    """-> ({wo27: the places a room's order picked holds: its running subagents', one at least between two of them}, its other subagents')."""
+    import seats
+    mine = [r for r in runs if r["stem"] == stem]
     ident = seats.count.ident
     top, said = {ident(r): r for r in mine if ident(r)}, {r.get("order") for r in mine}
 
     def under(r, seen=()):                        # a helper is part of its parent's cost, whatever order it names
         p = top.get(r.get("parent"))
         return r.get("order") if p is None or ident(p) in seen else under(p, seen + (ident(p),))
-    by = {i: seats.count.load([r for r in mine if under(r) == i]) for i in map(naming.short, orders)}
-    return sum(max(0 if i in said else 1, n) for i, n in by.items()) + seats.count.load([r for r in mine if under(r) not in by])
+    by = {naming.short(o["id"]): 0 for o in in_work(rec, stem) if o["status"] == "picked"}
+    for i in by:
+        by[i] = max(0 if i in said else 1, seats.count.load([r for r in mine if under(r) == i]))
+    return by, seats.count.load([r for r in mine if under(r) not in by])
 
 
 def _runs(config, rec):

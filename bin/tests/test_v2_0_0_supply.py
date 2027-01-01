@@ -11,6 +11,7 @@ import os
 import sqlite3
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(os.path.dirname(HERE))
@@ -326,7 +327,32 @@ class Measured(S.Seats):
 
     def test_a_reset_of_a_week_that_began_at_nothing(self):
         for figures, moved in (((0, 20, 40, 0, 10, 20), 60), ((0, 20, 40, 1, 10, 20), 59), ((0, 40, 0, 40, 0, 10), 50), ((3, 4, 3, 4), 1)):
+            self.assertEqual(self.supply.moved([(n * 7200.0, float(x), 9e5) for n, x in enumerate(figures)]), moved, figures)
+
+    # ---- the third review
+
+    def test_an_old_low_figure_is_no_reset(self):
+        for figures, moved in (((50, 55, 3, 58, 60), 10), ((2, 60, 2, 60, 61), 1), ((50, 55, 3, 3, 56, 57, 58, 58, 59), 9), ((40, 44, 0), 4)):
             self.assertEqual(self.supply.moved([(n * 600.0, float(x), 9e5) for n, x in enumerate(figures)]), moved, figures)
+
+    def test_hours_of_calls_whose_tokens_did_not_arrive(self):
+        self.record()
+        self.sql("UPDATE ledger SET input = 0 WHERE minute BETWEEN ? AND ?", (int((NOW - 11 * HOUR) // 60), int((NOW - 2 * HOUR) // 60)))
+        self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 4, delta=0.01)
+        self.sql("UPDATE ledger SET input = 0 WHERE minute >= ?", (int((NOW - 2 * HOUR) // 60),))
+        self.assertIn("said nothing", self.supply.figures(self.config(), NOW)["why"])
+
+    def test_a_locked_database_keeps_the_number_for_a_day(self):
+        self.record()
+        self.working(12)
+        with mock.patch.object(self.supply, "_open", side_effect=sqlite3.OperationalError("database is locked")):
+            st, said = self.turn_at(20, places=12, moved=NOW - HOUR)
+            self.assertEqual((st["places"], st["estimating"]), (12, False), said)
+            self.working(12, NOW + 25 * HOUR)
+            st, said = self.turn_at(20, NOW + 25 * HOUR)
+            self.assertEqual((st["places"], st["estimating"]), (13, True), said)
+        with mock.patch.object(self.supply, "_meter", return_value=None):
+            self.assertIs(self.supply.figures(self.config(), NOW)["stay"], True)
 
     def test_an_order_refused_its_subagent_is_counted_once(self):
         self.working(0)

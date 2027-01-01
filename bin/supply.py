@@ -21,6 +21,7 @@ KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOUR, WEEK = 3600.0, 7 * 86400.0
 RECENT = 48.0                 # the place-hours the cost is read over, the newest
 POINTS_MIN = 5.0              # a week that moved less says nothing of what a token is worth
+STAYS = 6                     # the readings that say whether a fall of the meter's stays
 LONG = 86400.0                # ... and with none this long it is no ledger: the monitor is off, and the factory estimates
 SILENT = 3600                 # a ledger with no row this long, while subagents run, is not read
 
@@ -51,7 +52,7 @@ def behind(land):
 
 def figures(config, now):
     """-> {"cost": points a place costs in an hour, "place_hours", "points", "days"}, or {"why": why it is not measured, "stay": whether the places
-    stay as they are meanwhile rather than be estimated}."""
+    stay as they are meanwhile rather than be estimated, "failed": whether the database is there and cannot be read}."""
     import placelog
     import places
     first = now - WEEK
@@ -63,8 +64,10 @@ def figures(config, now):
         return {"why": "it has %s of its own figures yet, and a cost takes a week of them" % (
             "none" if days < 1 else "%d day%s" % (days, "" if int(days) == 1 else "s")), "stay": False}
     tokens, newest, marked = _ledger(config, first)
-    if tokens is None:
-        return {"why": "the token ledger cannot be read (%s)" % newest, "stay": False}
+    meter = _meter(config, first) if tokens is not None else None
+    if meter is None:
+        there = os.path.isfile(_path(config))
+        return {"why": "the token ledger cannot be read (%s)" % (newest if tokens is None else "the week's readings"), "stay": there, "failed": there}
     if now - newest >= LONG:
         return {"why": "the token ledger has held nothing new for a day", "stay": False}
     lines += placelog.stops(placelog.read_events(config, first - WEEK))
@@ -72,7 +75,7 @@ def figures(config, now):
     if ran[-1]["own"] + ran[-1]["borrowed"] > 0 and now - newest >= SILENT:
         return {"why": "the token ledger has said nothing for %d min while subagents ran" % ((now - newest) // 60), "stay": True}
     holes = unread(tokens, marked, now)
-    points, spent = worth(_meter(config, first), tokens, holes)
+    points, spent = worth(meter, tokens, holes)
     if points < POINTS_MIN or not spent:
         return {"why": "the week's meter moved %d point%s in seven days, too few to say what a token is worth" % (points, "" if int(points) == 1 else "s"),
                 "stay": False}
@@ -124,17 +127,21 @@ def read_hours(holes, since, now):
 
 
 def moved(part):
-    """The points the week's meter moved in a stretch of readings of one week. It only rises: one that a later one is far under is an old session's,
-    and two sessions' figures in turn move nothing. A fall to about 0 is a reset in the middle of the week (places.last_reset), and it starts again."""
+    """The points the week's meter moved in a stretch of readings of one week. It only rises, so of two sessions' figures in turn one is old. A fall to
+    about 0 that the readings after it stay at is a reset in the middle of the week, and it starts again; one they leave again is an old figure."""
     import places
+    drop, part = places.RESET_DROP, list(part)
+    while len(part) > 1 and part[1][1] - part[0][1] >= 2 * drop and part[1][0] - part[0][0] < SILENT:      # no week moves so far in so short a time
+        part.pop(0)
     figures, top = [s[1] for s in part], part[0][1]
     for n, x in enumerate(figures):
-        if x < places.RESET_DROP and top - x >= places.RESET_DROP:
-            low, after = float("inf"), []
+        after = figures[n:n + STAYS]
+        if x < drop and top - x >= drop and 2 * sum(top - y >= drop for y in after) > len(after):
+            low, since = float("inf"), []
             for y in reversed(figures[n:]):
                 low = min(low, y)
-                after.append(y if y - low < places.RESET_DROP else x)
-            return top - figures[0] + max(after) - x
+                since.append(y if y - low < drop else x)
+            return top - figures[0] + max(since) - x
         top = max(top, x)
     return top - figures[0]
 
@@ -161,24 +168,31 @@ def _spent(tokens):
     return lambda a, b: sums[bisect.bisect_left(times, b)] - sums[bisect.bisect_left(times, a)]
 
 
-def _open(config):
+def _path(config):
     import fleetfresh
-    path = fleetfresh.history_db(config)
+    return fleetfresh.history_db(config)
+
+
+def _open(config):
+    path = _path(config)
     if not os.path.isfile(path):
         raise sqlite3.Error("no history database")
     return sqlite3.connect("file:%s?mode=ro" % path, uri=True, timeout=5)
 
 
 def _ledger(config, since):
-    """-> ([(the minute's time, weighted tokens)] in time order, the newest row's time, the minutes marked as wrong), or (None, why, None)."""
+    """-> ([(the minute's time, weighted tokens)] in time order, the newest row's time, the minutes marked as wrong), or (None, why, None).
+    A row of calls alone is none: what they used did not arrive."""
     sys.path[:0] = [p for p in (os.path.join(KIT, "monitor", "collector"),) if p not in sys.path]
     try:
         import efficiency
+        import history_store
         efficiency.CACHE_LIFETIME.update(config.monitor.get("cache_lifetime") or {})
         con = _open(config)
         try:
             rows = con.execute("SELECT minute, sub != '', model, weighted_only, SUM(input), SUM(output), SUM(cache_read), SUM(cache_write), SUM(w) FROM ledger "
-                               "WHERE minute >= ? AND marked = 0 GROUP BY minute, sub != '', model, weighted_only ORDER BY minute", (int(since // 60),)).fetchall()
+                               "WHERE minute >= ? AND marked = 0 AND %s GROUP BY minute, sub != '', model, weighted_only ORDER BY minute"
+                               % history_store._HAS_TOKENS, (int(since // 60),)).fetchall()
             marked = [m * 60.0 for m, in con.execute("SELECT DISTINCT minute FROM ledger WHERE minute >= ? AND marked != 0", (int(since // 60),))]
         finally:
             con.close()
@@ -192,7 +206,7 @@ def _ledger(config, since):
 
 
 def _meter(config, since):
-    """The week's meter as the monitor read it: [(t, points used, resets_at)], oldest first."""
+    """The week's meter as the monitor read it: [(t, points used, resets_at)], oldest first; None: it cannot be read."""
     try:
         con = _open(config)
         try:
@@ -200,7 +214,7 @@ def _meter(config, since):
         finally:
             con.close()
     except (sqlite3.Error, OSError):
-        return []
+        return None
 
 
 def an_order_takes(config, now):
@@ -252,7 +266,10 @@ def turn(config, st, land, base, most, now, rec=None):
     have = max(base, min(most, have))
     cost = st.get("cost") if isinstance(st.get("cost"), dict) else None
     if cost is None or not 0 <= now - (cost.get("t") or 0) < gap:
-        cost = dict(figures(config, now), t=now)
+        last, cost = cost or {}, dict(figures(config, now), t=now)
+        if cost.get("failed"):                                # locked for a moment: as many as before; for a day, it is no ledger
+            cost["since"] = last.get("since") or now
+            cost["stay"] = 0 <= now - cost["since"] < LONG
         st["takes"] = round(an_order_takes(config, now), 2)
     st["cost"] = cost
     if land is None:                                          # down by one each time too (the brief): one reading missed is no spent week
