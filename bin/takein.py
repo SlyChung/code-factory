@@ -401,13 +401,12 @@ def shape_of(text):
 
 
 def sections_of(text, page):
-    """-> ({(page, block): its state}, {(page, block): the tasks its line names}, {(page, block): [[the tasks a pending callout of it names,
-    whether it says more than which requirements it changes]]}, {a requirement: the tasks named by the callout that gives it its words}) of one
-    spec page."""
+    """-> ({(page, block): its state}, {(page, block): the tasks its line names}, [[the tasks a pending callout names, whether it says more than which
+    requirements it changes, the section it stands in or None, the blocks of those requirements]], {a requirement: the tasks named by the callout
+    that gives it its words}) of one spec page."""
     import reqform
     import specreqs
-    sections, named, waits_for, changers = {}, {}, {}, {}
-    each = []                                     # [[the tasks of a callout, whether it says more, the section it stands in, those of what it names]]
+    sections, named, each, changers = {}, {}, [], {}
     at = callout = None
     bare = False                                  # whether the callout has named no requirement so far
     lines = text.splitlines()
@@ -431,17 +430,13 @@ def sections_of(text, page):
                 changers[rid] = callout           # the last one's words are kept (specreqs.of_page)
             if rid or says and says.group("r"):
                 bare = False
-                each[-1][3].append((page, re.sub(r"-r[0-9]+$", "", rid or says.group("r"))))
+                each[-1][3].append(re.sub(r"-r[0-9]+$", "", rid or says.group("r")))
             elif says or bare and line.strip("> \t"):
                 each[-1][1] = True
         if m:
             at = page, m.group(2)
             sections[at], named[at] = m.group(1), re.findall(r"\[\[([^\]|#]+)", line)
-    for tasks, prose, home, of in each:           # one in no section is of those whose requirements it names; what it says past them, of any on the page
-        homes = [home] if home else list(sections) if prose or not any(x in sections for x in of) else []
-        for x in dict.fromkeys(homes + [x for x in of if x in sections]):
-            waits_for.setdefault(x, []).append([tasks, prose and x in homes])
-    return sections, named, waits_for, changers
+    return sections, named, each, changers
 
 
 class Intake:
@@ -456,20 +451,35 @@ class Intake:
         self.fate = {}                            # {(kind, name): what became of it}
         self.spec = {}
         self.sections, self.named = {}, {}        # {(page, block): state}, and the tasks its line names
-        self.waits_for = {}                       # {(page, block): its pending callouts (sections_of)}
+        self.waits_for, each = {}, []             # {(page, block): [[the tasks of a pending callout that stands in it, or names a requirement of it; whether it says more]]}
+        self.loose = []                           # [(a page, the tasks of a callout there that stands in no section, and says more or names nothing of any)]
         self.prose = []                           # [((page, block), the tasks of a change of it in prose)]
         self.changers = {}                        # {a requirement: the tasks named by the callout that gives it its words}
         for path in sorted(set(older.pages) | set(older.by_hand), key=lambda p: (p not in older.by_hand, p)):          # what stands on two is as the hand left it
             if path.startswith("Specs/") and path.endswith(".md"):
                 page, text = os.path.basename(path)[:-3], older.text(path)
                 for rid, s in specreqs.of_page(text, page, path).items():
-                    self.spec.setdefault(rid, s)
-                sections, named, waits_for, changers = sections_of(text, page)
+                    had = self.spec.get(rid)
+                    if had and s.how and not had.how:          # a change of it kept on another page: of the one it stands on
+                        s = s._replace(page=had.page, path=had.path, text=s.text or had.text, lines=s.lines or had.lines)
+                    elif had and had.how and not s.how:
+                        s = had._replace(page=s.page, path=s.path, text=had.text or s.text, lines=had.lines or s.lines)
+                    elif had:
+                        s = had
+                    self.spec[rid] = s
+                sections, named, callouts, changers = sections_of(text, page)
                 self.sections.update(sections)
                 self.named.update(named)
-                self.waits_for.update(waits_for)
+                each += [[page] + x for x in callouts]
                 self.changers.update(changers)
-                self.prose += [(at, ts) for at, each in waits_for.items() for ts, prose in each if prose]
+        for page, tasks, more, home, blocks in each:
+            of = [x for b in dict.fromkeys(blocks) for x in ([(page, b)] if (page, b) in self.sections else [x for x in self.sections if x[1] == b])]
+            for x in dict.fromkeys([home] * bool(home) + of):
+                self.waits_for.setdefault(x, []).append([tasks, more and x == home])
+            if home and more:
+                self.prose.append((home, tasks))
+            if not home and (more or not of):
+                self.loose.append((page, tasks))
         self.reworded = set()                     # what a hand changed since the older factory proved it
         by_hand, was = {r: x for r, x in self.spec.items() if x.path in older.by_hand}, {}
         for path in sorted(older.pages) if by_hand else ():
@@ -632,7 +642,8 @@ class Intake:
                 self.sections[at] = "built"
         proved = {(rid, tid) for tid, rows in self.rows.items() for old, row in rows.items() if row["result"] == "passing" and old in own for rid in spec_ids(own[old])}
         built = {rid for rid, _ in proved}
-        self.prose = {at for at, ts in self.prose if not built_by(ts)}          # what nobody built
+        self.loose = sorted({page for page, ts in self.loose if not built_by(ts)})
+        self.prose = {at for at, ts in self.prose if not built_by(ts)} | {at for at in self.sections if at[0] in self.loose}          # what nobody built
         for at, state in self.sections.items():
             if at in self.prose and (state == "built" or any(i in built for i in self.of(at))):
                 self.sections[at] = "pending"
@@ -884,6 +895,10 @@ class Intake:
                     self.requirements[i].update(state="not proven", why=UNBUILT, waits=True)
                     self.requirements[i].pop("check", None)
                 self.paged.setdefault(block, []).append(page)
+        for page in self.loose:                   # one no section of its page has on the list
+            if not any(at[0] == page and state == "pending" and at not in self.about for at, state in self.sections.items()):
+                self.pile.append({"id": "page " + page.replace(",", ""), "kind": "change", "title": "A change of " + page, "goal": None, "space": None,
+                                  "why": UNBUILT + ", and it stands in no section of its page", "requirements": []})
         for block, rids in waits.items():
             why = "; ".join(dict.fromkeys([self.requirements[i]["why"] for i in rids] + [UNBUILT] * (block in prose)))
             self.pile.append({"id": block, "kind": "change", "title": "A change of %s" % ", ".join(dict.fromkeys([self.spec[i].page for i in rids] + self.paged.get(block, []))), "goal": None, "space": None,

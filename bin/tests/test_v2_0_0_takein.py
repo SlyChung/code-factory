@@ -498,6 +498,28 @@ class WhatComesIn(Base):
                     self.assertEqual(got.requirements["clock-store-r1"]["state"], "not proven")
                     self.assertIn("clock-store-r1", [i for p in got.pile for i in p["requirements"]])
 
+    def test_a_change_kept_on_a_page_of_its_own(self):
+        head = "---\ntype: spec\ntags: [spec]\n---\n\n# Waiting\n\n> [!pending] %s\n> %s\n"
+        for name in "Waiting", "A Waiting":
+            for by, says, state, pile in (
+                    ("change order y", "Changed, clock-store-r1, to read:\n> - The store shall make two commits.", "not proven", ["clock-store"]),
+                    ("change order y", "Removed: clock-store-r1", "not proven", ["clock-store"]), ("change order y", "Prose, to read:\n> Twice.", "proven", ["page " + name]),
+                    ("change order y", "Added, as clock-new-r1:\n> - The store shall sing.", "proven", ["clock-new", "page " + name]), ("[[clock-t2]]", "Prose, to read:\n> Twice.", "proven", [])):
+                with self.subTest(name=name, says=says, by=by):
+                    self.setUp()
+                    put(self.old, "Specs/%s.md" % name, head % (by, says))
+                    self.older(**self.BUILT)
+                    got = self.intake()
+                    self.assertEqual((got.requirements["clock-store-r1"]["state"], got.spec["clock-store-r1"].page), (state, "The Clock"))
+                    self.assertEqual(sorted(p["id"] for p in got.pile), pile)
+
+    def test_a_built_change_of_another_section_builds_no_pending_one(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built", "state:: pending") + "\n## Waiting\n\n> [!pending] [[clock-t2]]\n> Added, as clock-new-r1:\n> - It shall sing.\n")
+        self.older(**self.BUILT)
+        got = self.intake()
+        self.assertEqual([got.requirements["clock-store-r%d" % n]["state"] for n in (1, 2)], ["not proven"] * 2)
+        self.assertIn("clock-store", [p["id"] for p in got.pile])
+
     def test_a_change_in_prose_whose_requirements_unfinished_tasks_name(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built", "state:: pending").replace("The store commits once.", "The store commits once.\n\n> [!pending] change order x\n> Prose, to read:\n> Twice."))
         self.older(tasks=self.BUILT["tasks"] + [task("clock-t8", "ledger-g1", "planned", [("It.", ["clock-store-r%d" % n for n in (1, 2, 3)])], builds=[])], more=self.BUILT["more"])

@@ -527,3 +527,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K3 and K4, joint review 32: 5 findings, all fixed, tests failing on the code before. A pending change counts for the section of each requirement it names, and one in prose under a heading with no state line for each section of its page; a change in
   prose is always on the planner's list unless a task builds its section; a `Specs` or `Decisions` folder that is a link or a repository of its own stops the plan; what a suite printed stays off the owner's tracker; and a test is told from
   one of the same name in another class.
+- 2027-01-01 part 6, K3, joint review 33: 3 findings, all fixed, tests failing on the code before. A pending change is of the section it stands in and of each requirement it names, on whatever page; one that stands in no section builds nothing of its page's
+  sections, holds them back while it is not built, and is on the planner's list by its page's name where the page has none to hold.
