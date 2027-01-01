@@ -1504,7 +1504,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
         # a pane's lane does not say whether subagents run; one in line for a place would lose it with its session
         if quick:                                 # v2.0.0 (part 4, K6): one session answers for many repositories
             if roomwatch.at_work(config, stem) or roomwatch.looked_at(config.session(stem)):       # it waits for what runs, or its owner reads it
-                quick = False
+                quick, s["held"] = False, now
                 if halt.elapsed(config, s["since"], now) < bound:
                     continue
         if quick:
@@ -1516,7 +1516,8 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             if s["since"] <= n.get("at", 0) < (lane.get("last_call") or 0):      # it went on, and ended, between two looks
                 s["since"] = max(lane["last_call"], min(now, turn_ended(config, stem) or 0))
                 s.pop("tried", None)
-        idle_for = halt.elapsed(config, s["since"], now)
+        held = quick and s.get("held") or 0       # until then something of its ran, or its owner read it: it is told from there, afresh
+        idle_for = halt.elapsed(config, max(s["since"], held), now)
         if idle_for < soon:
             continue
         if not busy:
@@ -1545,7 +1546,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
         n = nudged.get(stem) or {}
         # it went on when told, and stopped again: told again, three times at most in a row
         went_on = quick and s["since"] > n.get("at", 0) and (lane.get("last_call") or 0) > n.get("at", 0)
-        afresh = n.get("key") != key or went_on and s["since"] - n["at"] >= bound
+        afresh = n.get("key") != key or held > n.get("at", 0) or went_on and s["since"] - n["at"] >= bound
         if afresh or went_on and n.get("times", 1) < 3:
             if gate_shut():
                 out.append((stem, "stopped with %s picked; not typed, the usage gate is shut" % oid))
@@ -1560,7 +1561,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             if not went_in(got):                  # v20.3 (K1): told only when it went in
                 out.append((stem, "stopped with %s picked: its line did not go in (%s)" % (oid, not_in(got))))
                 if quick and got[0] in (typist.HELD, typist.BUSY, typist.UNREAD, typist.UNSEEN):      # it takes no line: nothing else would say so
-                    tried = s["tried"] = now if missed else s.get("tried", now)
+                    tried = s["tried"] = now if missed or held > s.get("tried", now) else s.get("tried", now)
                     if halt.elapsed(config, tried, now) >= again:
                         stuck[stem] = {"order": oid, "session": lane.get("session"), "since": s["since"], "at": tried}
                         out.append((stem, "stopped with %s picked, and takes no line: to be started again" % oid))

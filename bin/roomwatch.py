@@ -247,6 +247,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                         worked >= max(e["up"] + STEADY, e["failing"]) or rec is not None and not busy and fleetwatch.turn_over(lane)):
                     # it has worked, or has nothing to: it came back, and what is next is a fault of its own. One not looked at has not
                     e, tries = {k: v for k, v in e.items() if k not in ("failing", "told") + KINDS}, []
+                if looked(stem):
+                    e.pop("still", None)               # its time begins when its owner leaves it
                 state[stem] = dict(e, tries=tries)
                 continue
         else:

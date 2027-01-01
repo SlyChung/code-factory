@@ -395,5 +395,38 @@ class TheNinthReview(D.Rooms):
         self.assertEqual(len(self.restarts()), 1)
 
 
+class TheTenthReview(D.Rooms):
+    stopped, told, found = A.TheFirstReview.stopped, A.TheFirstReview.told, A.TheFirstReview.found
+
+    def left(self, reads):
+        """Told of its order long before, it is told again before it is taken as stuck."""
+        self.minutes(0, 0)
+        self.stopped()
+        self.watched_by, self.command = reads, not reads
+        self.minutes(2, 20, 2)
+        before = len(self.told())
+        self.watched_by = self.command = False
+        self.minutes(22, 22)
+        self.assertEqual((self.restarts(), len(self.told())), ([], before + 1))
+        self.minutes(24, 26, 2)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_one_its_owner_has_just_left(self):
+        self.left(True)
+
+    def test_one_whose_long_command_has_just_ended(self):
+        self.left(False)
+
+    def test_one_its_owner_has_just_left_in_a_turn(self):
+        self.lane("builders", state="stale", ctx=20000, last_call=NOW, session="s1", session_t0=NOW - HOUR)
+        self.watched_by = True
+        self.minutes(0, 20, 2)
+        self.watched_by = False
+        self.minutes(22, 34, 2)
+        self.assertEqual(self.restarts(), [])
+        self.minutes(36, 38, 2)
+        self.assertEqual(len(self.restarts()), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

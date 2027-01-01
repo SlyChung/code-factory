@@ -179,3 +179,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the ninth review of K6 and K7: three findings, all fixed, their tests failing first: `factory restart` of several leaves a mark for each
   until it ends, and the kit starts none of them meanwhile; a time the watcher took no turn counts as none near the cap; a line that did not go in once is
   forgotten when a later one does. Room down 16, left alone 26, at work 29.
+- 2027-01-01, the tenth review of K6 and K7: one finding, fixed, its tests failing first: a room its owner has just left, or whose long command has just
+  ended, is told again before it is taken as stuck. Room down 16, left alone 26, at work 32.
