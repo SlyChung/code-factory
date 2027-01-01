@@ -46,7 +46,7 @@ MERGED_RE = re.compile(r"^\s*(?:-\s+)?(?:[0-9][0-9:T.-]*\s+)*(?:·\s*)?merged in
 CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-?\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`)?")
 BLOCK_RE = re.compile(r"\[\[([^\[\]|#\n]+#\^[A-Za-z0-9-]+)")
 BLOCK_ID_RE = re.compile(r"(?m)\s\^([A-Za-z0-9-]+)[ \t\r]*$")
-ID_RE = re.compile(r"(?<![\w-])[a-z0-9]+(?:-[a-z0-9]+)+(?![\w-])")
+ID_RE = re.compile(r"(?<![\w-])(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+|(?<=\^)[A-Za-z0-9]+)(?![\w-])")
 LOOSE_RE = re.compile(r"^\s*[-*]\s+(.*?)\s*\^([a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)\s*$")
 STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
 NOT_PICKED = ("new", "open", "held")                     # an order nobody has, and nobody had unless it says so (Intake.begun)
@@ -710,6 +710,32 @@ class Intake:
                 for at in [at for b in (t.get("front") or {}).get("builds") or [] for at in self.ats(b)] + [at for at, ts in self.named.items() if tid in ts]:
                     if not all(says) or not set().union(*says) & of_at.get(at, set()):
                         vague.add(at)
+        blocks, tasks_of = {}, {}
+        for at in self.sections:
+            blocks.setdefault(at[1], []).append(at)
+        for tid, t in rec["tasks"].items():
+            tasks_of.setdefault(linked((t.get("front") or {}).get("goal"))[0], []).append(tid)
+
+        def meant(name):
+            """(the requirements that a name stands for, whether it is of older work done): a requirement of the spec, a section, or an older
+            requirement, task or goal: what that names, or where one of its requirements names nothing, all of the sections its task built."""
+            got = [name] * (name in self.spec) + [i for at in blocks.get(name, []) for i in self.of(at)]
+            nid = owner.get(name, name)
+            if nid in rec["tasks"]:
+                t = rec["tasks"][nid]
+                each = [spec_ids(r) for r in requirements_of(t) if name in (nid, r["id"])]
+                got += [i for ids in each for i in ids]
+                if not each or not all(each):
+                    got += [i for at in [at for b in (t.get("front") or {}).get("builds") or [] for at in self.ats(b)] + [
+                        at for at, ts in self.named.items() if nid in ts] for i in self.of(at)]
+                return got, self.over(nid) or bool(self.rows.get(nid))
+            if nid in rec["goals"]:
+                g = rec["goals"][nid]
+                got += [i for r in requirements_of(g) if name in (nid, r["id"]) for i in spec_ids(r) + [own_name[r["id"]]]]
+                under = [meant(x)[0] for x in tasks_of.get(nid, []) if name == nid and (self.over(x) or self.rows.get(x))]
+                return got + [i for ids in under for i in ids], bool(under) or (g.get("front") or {}).get("state") == "accomplished" or bool(self.rows.get(nid))
+            return got, False
+
         for tid in sorted(rec["tasks"], key=naming_key):
             t = rec["tasks"][tid]
             front = t.get("front") or {}
@@ -737,7 +763,7 @@ class Intake:
                 builds = list(dict.fromkeys([at for b in (x.get("front") or {}).get("builds") or [] for at in self.ats(b)] + [
                     at for at, ts in self.named.items() if x["id"] in ts]))          # and where the section's own line names it
                 was = [str(y).strip("\"' ") for y in (x.get("front") or {}).get("replaces") or []]
-                gone = [i for y in was for i in ([y] if y in self.spec else spec_ids(own.get(y) or of_goals.get(y) or {}) + ([own_name[y]] if y in own_name else []))]
+                gone = [i for y in was for i in ([y] if y in self.spec else meant(y)[0])]
                 about += [i for i in mine + gone if i in self.spec or i in own_name.values()]
                 for page, block in builds:            # each built section it names no requirement of
                     of = self.of((page, block))
@@ -755,19 +781,11 @@ class Intake:
             for x in brought:
                 text = "\n".join(l for l in lines_of(x) + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])] if not ORDER_RE.match(l))
                 for i in dict.fromkeys(ID_RE.findall(text)):
-                    told += [i] * (i in self.spec)
-                    nid = owner.get(i, i)         # an older requirement, or a task or a goal as a whole
-                    done = self.over(nid) if nid in rec["tasks"] else nid in rec["goals"] and (rec["goals"][nid].get("front") or {}).get("state") == "accomplished"
-                    if nid in {y["id"] for y in brought} or not done and i not in self.rows.get(nid, {}):
-                        continue
-                    past.append(i)
-                    it = rec["tasks"].get(nid) or rec["goals"][nid]
-                    each = [r for r in requirements_of(it) if i in (nid, r["id"])]
-                    hold += [y for r in each for y in spec_ids(r) + [own_name.get(r["id"])]] or [
-                        y for b in (it.get("front") or {}).get("builds") or [] for at in self.ats(b) for y in self.of(at)]
-                told += [i for b in BLOCK_RE.findall(text) for at in self.ats("[[" + b) if self.sections.get(at) in ("built", "pending") for i in self.of(at)]
+                    if owner.get(i, i) not in {y["id"] for y in brought}:
+                        got, done = meant(i)
+                        told, past, hold = told + got, past + [i] * done, hold + got * done
             told = [i for i in dict.fromkeys(told) if i in self.spec and i not in about + half + ids and (
-                i in built or any(self.sections[at] in ("built", "pending") for at in self.within(i)))]
+                i in built or any(self.sections[at] in ("built", "pending") or at in vague for at in self.within(i)))]
             about = list(dict.fromkeys(about + half + told + [i for i in hold if i in self.spec or i in own_name.values()]))
             why = []
             if told or past:

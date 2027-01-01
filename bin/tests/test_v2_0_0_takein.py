@@ -955,18 +955,31 @@ class WhatIsSorted(Base):
                 (["clock-store-r1"], {"reqs": own + [("It changes ^clock-store-r1 too.", ["clock-ledger-r1"])]}),
                 (["clock-store-r1", "clock-store-r2"], {"more": ["What clock-t2-r1 does is slow."]}),
                 (["clock-store-r1", "clock-store-r2", "clock-store-r3"], {"more": ["Mend [[The Clock#^clock-store]] on the way."]}),
-                (["clock-store-r1", "clock-store-r2"], {"more": ["Mend what [[clock-t2]] left: it loses a tick."]}),
+                (["clock-store-r1", "clock-store-r2", "clock-store-r3"], {"more": ["Mend what [[clock-t2]] left: it loses a tick."]}),
                 (["p1-clock-r1"], {"more": ["clock-g1-r1 drops a tick when the disk is slow."]}),
                 ([], {"more": ["clock-t3-r1 is slow."]}),
+                (["clock-store-r1", "clock-store-r2", "clock-store-r3"], {"more": ["clock-t4 loses a tick."]}),
+                (["clock-store-r1", "clock-store-r2", "clock-store-r3"], {"more": ["^clock-store drops a tick."]}),
+                (["clock-store-r1", "clock-store-r2", "clock-store-r3"], {"replaces": ["clock-t4-r1"]}),
+                (["clock-store-r1", "clock-store-r2", "clock-store-r3", "p1-clock-r1"], {"more": ["Mend what [[clock-g1]] left."]}),
                 (None, {"more": ["After [[clock-t2]] and clock-t3.", "- depends on:: [[clock-t2]]", "Once [[clock-t2]] is done."]}),
                 (None, {"more": ["It needs [[The Clock#^clock-ledger-r1]] alone."]}))):
             with self.subTest(n=n):
-                got, pile = self.pile(goals=[goal("clock-g1", "1", reqs=["One clock."], started="2026-01-02", accomplished="2026-02-01"), goal("ledger-g1", "2", "working")], tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1", "done", [("Tidy.", [])], ()), task("ledger-t1", "ledger-g1", "planned", more.pop("reqs", own), plan, **more)], more=self.BUILT["more"])
+                got, pile = self.pile(goals=[goal("clock-g1", "1", reqs=["One clock."], started="2026-01-02", accomplished="2026-02-01"), goal("ledger-g1", "2", "working")], tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1", "done", [("Tidy.", [])], ()), task("clock-t4", "clock-g1", "done", [("Quick.", [])]), task("ledger-t1", "ledger-g1", "planned", more.pop("reqs", own), plan, **more)], more=self.BUILT["more"])
                 self.assertEqual(sorted(pile), [] if named is None else ["ledger-t1"])
                 if named is not None:
-                    self.assertEqual(pile["ledger-t1"]["requirements"], ["clock-ledger-r1"] + named)
+                    self.assertEqual(sorted(pile["ledger-t1"]["requirements"]), ["clock-ledger-r1"] + named)
                     for rid in named:
                         self.assertEqual(got.requirements[rid]["open"], ["ledger-t1"])
+
+    def test_a_plan_whose_words_name_a_section_built_in_part_or_a_goal_under_way(self):
+        led = ["[[The Clock#^clock-ledger]]"]
+        for words in ("[[The Clock#^clock-ledger]] posts twice.", "Mend what ledger-g1 has."):
+            with self.subTest(words):
+                got, pile = self.pile(tasks=[task("ledger-t1", "ledger-g1", "done", [("It posts.", ["clock-ledger-r1"])], led), task(
+                    "ledger-t2", "ledger-g1", "planned", [("More.", [])], led), task("other-t1", "ledger-g1", "planned", [("Other.", [])], (), more=[words])],
+                    more=[("Specs/The Clock.md", SPEC.replace("[[ledger-t1]]", "[[ledger-t1]], [[ledger-t2]]"))])
+                self.assertEqual(pile["other-t1"]["requirements"], ["clock-ledger-r1"])
 
     def test_a_task_that_names_a_built_section_and_no_requirement(self):
         got, pile = self.pile(tasks=self.BUILT["tasks"] + [task("ledger-t2", "ledger-g1", "planned", [("It mends.", [])])], more=self.BUILT["more"])
