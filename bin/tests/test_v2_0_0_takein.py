@@ -802,12 +802,12 @@ class WhatIsSorted(Base):
             task("clock-t4", "clock-g1", reqs=[("It says so.", ["clock-store-r3"])], log=["02-05 merged into [[clock-t2]]"])])
         self.assertEqual((list(pile), pile["clock-t4"]["requirements"], got.fate["tasks", "clock-t4"]), (["clock-t4"], ["clock-store-r3"], "to the planner"))
 
-    def test_a_change_proven_in_the_note_of_a_task_merged_into_the_one_that_built_it(self):
+    def test_a_proof_in_the_note_of_a_task_merged_into_the_one_that_built_a_change(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
             "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n> - When a tick has observations, the store shall make two commits."))
         got, pile = self.pile(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1"), task("clock-t4", "clock-g1", reqs=[("Two.", ["clock-store-r1"])], log=["02-05 merged into [[clock-t3]]"])],
                               orders=[worked("clock-t3", 1, 9), worked("clock-t4", 2, 3)], more=self.BUILT["more"] + [("Conformance/clock-t4.md", conformance("clock-t4", [("clock-t4-r1", "t.py::two", "passing", "abc1234")]))])
-        self.assertEqual((got.requirements["clock-store-r1"]["state"], list(pile)), ("proven", []))
+        self.assertEqual((got.requirements["clock-store-r1"]["state"], list(pile)), ("not proven", ["clock-store"]), "which words it proved is not told by the times")
 
     def test_what_was_carried_from_one_and_proven_by_another(self):
         line = "carried forward:: [[clock-t4]] - `r1` the owner runs it"
@@ -858,7 +858,7 @@ class WhatIsSorted(Base):
         self.assertEqual((got.requirements["clock-store-r3"]["state"], list(pile)), ("proven", []))
 
     def test_an_older_proof_settles_no_later_failure_of_a_task_merged_into_it(self):
-        for orders, want in (([worked("clock-t5", 1, 2), worked("clock-t4", 3, 4)], ("not proven", ["clock-store-r3"])), ([worked("clock-t5", 1, 9), worked("clock-t4", 3, 4)], ("proven", [])), ([], ("not proven", ["clock-store-r3"])),
+        for orders, want in (([worked("clock-t5", 1, 2), worked("clock-t4", 3, 4)], ("not proven", ["clock-store-r3"])), ([worked("clock-t5", 1, 9), worked("clock-t4", 3, 4)], ("not proven", ["clock-store-r3"])), ([worked("clock-t5", 5, 6), worked("clock-t4", 3, 4)], ("proven", [])), ([], ("not proven", ["clock-store-r3"])),
                              ([worked("clock-t5", 1, 2), worked("clock-t4", 3, 4), dict(worked("clock-t5", 7, 9), status="withdrawn", picked_at=None)], ("not proven", ["clock-store-r3"])),
                              ([worked("clock-t5", 1, 2), worked("clock-t4", 3, 4), dict(worked("clock-t4", 7, 9), status="open", picked_at=None)], ("not proven", ["clock-store-r3"])),
                              ([worked("clock-t5", 5, 6), worked("clock-t4", 3, 4), dict(worked("clock-t4", 7, 10), kind="built")], ("proven", [])),
@@ -876,7 +876,7 @@ class WhatIsSorted(Base):
         nothing = ("not proven", ["clock-store"])
         for log, orders, want in (((), [worked("clock-t5", 1, 2), worked("clock-t9", 3, 4)], nothing), ((), [], nothing), ((), [worked("clock-t5", 5, 6), worked("clock-t9", 3, 4)], ("proven", [])),
                                   ((), [worked("clock-t5", 4, 5), worked("clock-t9", 3, 9)], nothing), (["02-05 merged into [[clock-t9]]"], [worked("clock-t5", 1, 2), worked("clock-t9", 3, 4)], nothing),
-                                  (["02-05 merged into [[clock-t9]]"], [], nothing), (["02-05 merged into [[clock-t9]]"], [worked("clock-t5", 4, 5), worked("clock-t9", 3, 9)], ("proven", []))):
+                                  (["02-05 merged into [[clock-t9]]"], [], nothing), (["02-05 merged into [[clock-t9]]"], [worked("clock-t5", 4, 5), worked("clock-t9", 3, 9)], nothing)):
             with self.subTest(log=log, orders=orders):
                 self.setUp()
                 put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace("The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n"
@@ -897,6 +897,19 @@ class WhatIsSorted(Base):
                     task(t, "clock-g1", reqs=[("Two.", ["clock-store-r1"])], log=["02-05 merged into [[%s]]" % to] if to else ()) for t, to in (
                         ("clock-t3", "clock-t8"), ("clock-t5", None), ("clock-t8", "clock-t9"), ("clock-t9", None))])
                 self.assertEqual((got.requirements["clock-store-r1"]["state"], list(pile)), want)
+
+    def test_an_older_proof_of_a_task_that_a_change_s_builder_was_merged_into(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace("The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n"
+            "> - The store shall make two commits."))
+        for n, orders in enumerate(([("clock-t3", 3, 4), ("clock-t9", 1, 2)], [("clock-t3", 1, 2), ("clock-t9", 10, 20), ("clock-t5", 0, 3)])):
+            with self.subTest(orders=orders):
+                shutil.rmtree(os.path.join(self.old, "Conformance"))
+                put(self.old, "Home.md", "# Home %d\n" % n)
+                proved = orders[-1][0]
+                got, _ = self.pile(orders=[worked(*x) for x in orders], more=self.BUILT["more"] + [("Conformance/%s.md" % proved, conformance(proved, [(proved + "-r1", "t.py::x", "passing", "abc1234")]))],
+                                   tasks=self.BUILT["tasks"] + [task(t, "clock-g1", reqs=[("Once.", ["clock-store-r1"])], log=() if t == "clock-t9" else ["02-05 merged into [[clock-t9]]"]) for t in (
+                                       "clock-t3", "clock-t5", "clock-t9")])
+                self.assertEqual(got.requirements["clock-store-r1"]["state"], "not proven")
 
     def test_two_built_changes_of_one_requirement_the_last_one_s_words_are_its(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace("The store commits once.", "The store commits once.\n\n" + "\n\n".join(

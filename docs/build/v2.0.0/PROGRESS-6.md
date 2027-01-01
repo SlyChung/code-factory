@@ -501,3 +501,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   words; a task that went on beside the builder proves nothing of the new ones; the vault's own mark after a task (`built`) is none of its orders.
 - 2027-01-01 part 6, K3 and K4, joint review 21: 4 findings, all fixed, tests failing on the code before. An order withdrawn with no pick written down dates nothing; a merged task's failure is settled only where both times are known; each task a
   change's builder was merged into built the change too; the planner's charter has the sorting job and `sort`.
+- 2027-01-01 part 6, K3, joint review 22: 5 findings, all of what four rounds had added to tell which older result came first. That is one rule now, which can only err towards the planner: a proof is as old as its task's first pick, a failure and a
+  builder as young as their last end, and a merge settles nothing by itself. Tests failing on the code before.
