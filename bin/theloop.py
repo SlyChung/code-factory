@@ -1436,7 +1436,7 @@ def place_tells(config, state, lanes, running, gate_shut, send, busy_now, now, b
 
 
 def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now, bound, now, listening,
-                   holding=lambda: False, typed_now=None):
+                   holding=lambda: False, typed_now=None, other_line=()):
     """The third review of #44 (2): the kit goes by the monitor's lane and the board, not only by what an agent
     registers. A list-working agent whose session is up and whose lane has read idle (its turn over) for
     board.stopped_minutes has stopped:
@@ -1449,7 +1449,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
     v20.4 (K5): an idle lane first seen is counted from its turn's end (the Stop hook's stamp, in this session), where
     that is known and later than the loop last saw it working or typed into it, so a watcher restart does not cost
     board.stopped_minutes again and a line typed still starts the count again. typed_now: each agent typed to is added
-    to it (v21.5). -> [(stem, what)]."""
+    to it (v21.5). other_line: each a start's line went to in this pass, or is owed: a room among them is not hurried. -> [(stem, what)]."""
     import floor
     stopped = state.setdefault("stopped", {})
     stuck = state["stuck"] = {}                       # v2.0.0 (part 4, K6): the rooms told to go on that did not (bin/roomwatch.py)
@@ -1502,6 +1502,8 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
         soon = again = bound
         quick = bool(picked) and a["type"] == "room" and not lane.get("pane") and stem not in line
         quick = quick and not typist.at_prompt(config, stem)      # the owner answers that
+        if stem in other_line and halt.elapsed(config, s["since"], now) < bound:
+            quick = False
         # a pane's lane does not say whether subagents run; one in line for a place would lose it with its session
         if quick:                                 # v2.0.0 (part 4, K6): one session answers for many repositories
             if roomwatch.at_work(config, stem) or roomwatch.looked_at(config.session(stem)):       # it waits for what runs, or its owner reads it
@@ -2374,7 +2376,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     listening = set(idle) - ending
     out.extend(resume_tells(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, typed_now, now))
     out.extend(stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now | typed_now, bound,
-                              now, listening, holding, typed_now))
+                              now, listening, holding, typed_now,
+                              told_now | set(state.get("starts_owed") or ()) | set(state.get("clears_owed") or ())))
     listening -= ending                           # ... nor as one stopped at its prompt
     freed_now = {t["order"] for t in tells}
     start_failed = False

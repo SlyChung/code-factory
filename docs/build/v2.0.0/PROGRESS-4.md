@@ -191,3 +191,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the thirteenth review of K6 and K7: three findings, all fixed, their tests failing first: a room whose turn or last subagent ended less than
   45 seconds ago is told at the next look; a start counts from when it was made, not from its pass's beginning; one the owner is restarting is not closed
   either. The count now keeps when a subagent ended. Room down 16, left alone 26, at work 25, the last 18.
+- 2027-01-01, the fourteenth review of K6 and K7: three findings, all fixed, their tests failing first: a shut gate is no time in which a started session
+  could have begun; a subagent that ends while the pass runs has just ended too; a room whose start line is owed, or went in this pass, is not hurried.
+  Room down 16, left alone 26, at work 25, the last 21.

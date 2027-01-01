@@ -248,5 +248,42 @@ class TheThirteenthReview(D.Rooms):
         self.assertEqual((self.restarts(), "builders" in self.ended), ([], False))
 
 
+class TheFourteenthReview(D.Rooms):
+    stopped, told, found = A.TheFirstReview.stopped, A.TheFirstReview.told, A.TheFirstReview.found
+
+    def test_one_just_started_when_the_gate_shuts(self):
+        self.minutes(0, 1)
+        self.goes()
+        self.minutes(2, 3)
+        self.assertEqual(len(self.restarts()), 1)
+        self.lane("builders", state="offline", ctx=0, last_call=NOW)
+        self.gate = True
+        self.minutes(4, 30, 2)
+        self.gate = False
+        self.minutes(32, 34, 2)
+        self.assertEqual(self.letters("issues"), [])
+        self.minutes(36, 38, 2)
+        self.assertEqual(len(self.letters("issues")), 1)
+
+    def test_a_subagent_that_ends_during_the_pass(self):
+        import seats
+        self.addCleanup(setattr, seats.count, "read", seats.count.read)
+        one = seats.count.remembered({"stem": "builders", "agent": "a1"}, None, None, NOW + 2 * MIN + 8)
+        seats.count.read = lambda config: {"running": [], "waiting": [], "ended": [one]}
+        self.minutes(0, 0)
+        self.stopped()
+        self.minutes(2, 2)
+        self.assertEqual(self.told(), [])
+
+    def test_one_whose_start_line_is_owed(self):
+        import theloop
+        self.minutes(0, 0)
+        self.stopped()
+        theloop.write_state(self.config(), dict(theloop.read_state(self.config()), starts_owed={
+            "builders": {"at": NOW, "why": "past its cap", "since": NOW, "old": "s1", "cleared": NOW}}))
+        self.minutes(2, 2)
+        self.assertEqual(self.told(), [])
+
+
 if __name__ == "__main__":
     unittest.main()

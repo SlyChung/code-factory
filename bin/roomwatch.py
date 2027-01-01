@@ -146,7 +146,7 @@ def just_ended(config, stem, now):
         ends += [x.get("t") for x in seats.count.read(config)["ended"] if x.get("stem") == stem]
     except (seats.count.Unreadable, OSError):
         pass
-    return any(type(t) in (int, float) and 0 <= now - t < MOMENT for t in ends)
+    return any(type(t) in (int, float) and now - t < MOMENT for t in ends)
 
 
 def line(config, rec, stem, why):
@@ -247,6 +247,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
     if places.missed(last.get("t"), now) or last.get("shut"):     # what stood still was not looked at meanwhile
         for e in state.values():
             e.pop("still", None)
+            if e.get("begun"):
+                e["begun"] = [now, e["begun"][1]]
     state[PASS] = {"t": now}
     for stem in places.rooms(config):
         asked = agentup.asked(config, stem)            # an owner's down from here on ends the start
