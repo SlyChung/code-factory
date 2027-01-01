@@ -303,7 +303,9 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                 state.pop(stem, None)                  # never up while this was looking, or the owner's: theirs to start
                 continue
             if stem in (loop.get("idle") or {}) and not (rec is not None and places.busy(rec, stem)):
-                continue                               # it had nothing to do: the loop starts it when something comes
+                told = (loop.get("told") or {}).get(stem) or []
+                if rec is None or not any(theloop.told_key(o) in told for o in theloop.work_on_list(config, rec, stem, now)):
+                    continue                           # it had nothing to do: the loop starts it when something comes it was not told of
             first = "down" not in e
             e.pop("still", None)
             e.setdefault("down", now)

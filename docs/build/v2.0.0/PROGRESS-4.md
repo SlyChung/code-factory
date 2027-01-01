@@ -200,3 +200,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the sixteenth review of K6 and K7: two findings, both fixed, their tests failing first: a shut gate or its owner's look starts a hung room's
   clock again and forgets nothing else; one whose turn ended unheard of the monitor with an order picked stands still too. Room down 16, left alone 26, at
   work 25, the last 26.
+- 2027-01-01, the seventeenth review of K6 and K7: one finding, fixed, its test failing first: a room that registered idle, was told of an order and died
+  before its pick is started again. Room down 16, left alone 26, at work 25, the last 27.

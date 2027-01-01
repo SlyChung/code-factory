@@ -366,5 +366,24 @@ class TheSixteenthReview(D.Rooms):
         self.assertEqual(len(self.restarts()), 1)
 
 
+class TheSeventeenthReview(D.Rooms):
+    def test_one_that_died_told_of_an_order_it_had_not_picked(self):
+        """Registered idle, and told: the loop starts it for another order alone."""
+        import theloop
+        rec = self.board.load(self.vault)
+        rec.orders[self.wo]["status"] = "open"
+        self.addCleanup(setattr, self.board, "load", self.board.load)
+        self.board.load = lambda vault: rec
+        self.minutes(0, 1)
+        self.goes()
+        key = theloop.told_key(rec.orders[self.wo])
+        for told, count in (([], 0), ([key], 1)):
+            self.rw._write(self.config(), {"*": {"t": NOW}, "builders": {"up": NOW - HOUR}})
+            theloop.write_state(self.config(), dict(theloop.read_state(self.config()), idle={"builders": NOW}, told={"builders": told}))
+            for n in (0, 2):
+                self.rw.room_pass(self.config(), NOW + n * MIN, lanes={}, running=lambda s: s != "builders", holding=lambda: False)
+            self.assertEqual(len(self.restarts()), count)
+
+
 if __name__ == "__main__":
     unittest.main()
