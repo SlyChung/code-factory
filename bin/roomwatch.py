@@ -343,7 +343,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
         else:
             if up:
                 stop(stem)
-            made = True
+            made, before = True, now + int(time.monotonic() - t0)      # a down of the owner's during the start is later than this
             got = start(stem, line(config, rec, stem, why), asked)
             at = now + int(time.monotonic() - t0)      # others' starts came before it
             e = dict(e, tries=tries + [at])
@@ -358,7 +358,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             else:
                 out.append((stem, "started again: %s" % why))
                 e.pop("down", None)
-                e["up"], e["begun"] = at, [at, (lanes.get(stem) or {}).get("session")]
+                e["up"], e["begun"] = before, [at, (lanes.get(stem) or {}).get("session")]
                 _up_again(config, stem)
         if failed and not e.get("told"):
             kind = "broke" if unstarted else None if got else "stood" if up else "died"
@@ -376,11 +376,12 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
 
 
 def _up_again(config, stem):
-    """Its places are its own from now, not from the loop's next look (places._wants, places.set_aside)."""
+    """Its places are its own from now, not from the loop's next look (places._wants, places.set_aside), and nothing owed to the session before goes into
+    this one."""
     import theloop
     loop = theloop.read_state(config)
     had = json.dumps(loop, sort_keys=True)
-    for key in ("down", "stuck", "stopped"):
+    for key in ("down", "stuck", "stopped", "clears_owed", "starts_owed", "clear_checks"):
         if isinstance(loop.get(key), dict):
             loop[key].pop(stem, None)
     if isinstance(loop.get("aside"), list):

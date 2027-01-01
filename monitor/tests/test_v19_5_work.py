@@ -515,17 +515,18 @@ class Spend(unittest.TestCase):
     def test_the_days_for_each_requirement_and_the_subagents_for_each_order(self):
         """v2.0.0 (part 4, K7): a requirement is done at the last confirm of the orders that cover it, from their first pick."""
         import work_source
-        rec = types.SimpleNamespace(tasks={"t9": {"id": "t9", "body": [{"requirements": [{"id": "f", "text": "it does f"}]}]}}, orders={
+        rec = types.SimpleNamespace(tasks={"t9": {"id": "t9", "body": [{"requirements": [{"id": "f", "text": "it does f"}, {"id": "g", "text": "it does g", "past": 9}]}]}}, orders={
+            "wo9": {"id": "wo9", "status": "done", "covers": ["g"]}, "wo10": {"id": "wo10", "status": "done", "covers": ["g"]},
             "wo7": {"id": "wo7", "kind": "tests", "task": "t9", "status": "done", "covers": ["f"]},
             "wo8": {"id": "wo8", "kind": "code", "task": "t9", "status": "picked", "covers": []},
             "wo1": {"id": "wo1", "status": "done", "covers": ["a", "b"]}, "wo2": {"id": "wo2", "status": "done", "covers": ["b"]},
             "wo3": {"id": "wo3", "status": "picked", "covers": ["c"]}, "wo4": {"id": "wo4", "status": "done", "covers": ["c", "d"]},
             "wo5": {"id": "wo5", "status": "withdrawn", "covers": ["a"]}, "wo6": {"id": "wo6", "status": "done", "covers": ["e"]}})
-        rows = [{"order": "wo%d" % n, "picked": NOW - p * DAY} for n, p in ((1, 20), (2, 6), (3, 1), (4, 3), (6, 60), (7, 5), (8, 1))]
-        confirms = {"wo7": NOW - 4 * DAY, "wo1": NOW - 18 * DAY, "wo2": NOW - 2 * DAY, "wo4": NOW - 1 * DAY, "wo6": NOW - 40 * DAY}
+        rows = [{"order": "wo%d" % n, "picked": NOW - p * DAY} for n, p in ((1, 20), (2, 6), (3, 1), (4, 3), (6, 60), (7, 5), (8, 1), (9, 25), (10, 15))]
+        confirms = {"wo7": NOW - 4 * DAY, "wo9": NOW - 24 * DAY, "wo10": NOW - 14 * DAY, "wo1": NOW - 18 * DAY, "wo2": NOW - 2 * DAY, "wo4": NOW - 1 * DAY, "wo6": NOW - 40 * DAY}
         got = work_source.requirement_days(rec, rows, confirms, NOW)
-        self.assertEqual([(round(d, 6), round((NOW - at) / DAY, 6)) for d, at in got], [(2, 18), (18, 2), (2, 1)], "a, b, d")
-        self.assertEqual(work_source._week_and_all(got, NOW), {"count": 2, "median": 10, "most": 18, "of": 3, "usual": 2})
+        self.assertEqual([(round(d, 6), round((NOW - at) / DAY, 6)) for d, at in got], [(2, 18), (1, 14), (18, 2), (2, 1)], "a, g, b, d: g as the spec has it now")
+        self.assertEqual(work_source._week_and_all(got, NOW), {"count": 2, "median": 10, "most": 18, "of": 4, "usual": 2})
         self.assertEqual(work_source._week_and_all([], NOW)["of"], 0)
         self.assertEqual(self.s["figures"]["subagents_each"]["of"], len(self.s["confirmed"]["marks"]))
 

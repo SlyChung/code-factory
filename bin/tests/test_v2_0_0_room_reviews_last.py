@@ -235,7 +235,7 @@ class TheThirteenthReview(D.Rooms):
         self.floor.session_start = slow
         self.minutes(3, 3)
         e = self.rw.read(self.config())["builders"]
-        self.assertEqual([round((t - NOW) / MIN) for t in (e["up"], e["begun"][0], e["tries"][-1])], [7, 7, 7])
+        self.assertEqual([round((t - NOW) / MIN) for t in (e["up"], e["begun"][0], e["tries"][-1])], [3, 7, 7])
 
     def test_a_stuck_one_the_owner_is_restarting(self):
         at = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
@@ -283,6 +283,39 @@ class TheFourteenthReview(D.Rooms):
             "builders": {"at": NOW, "why": "past its cap", "since": NOW, "old": "s1", "cleared": NOW}}))
         self.minutes(2, 2)
         self.assertEqual(self.told(), [])
+
+
+class TheFifteenthReview(D.Rooms):
+    def test_one_its_owner_takes_down_as_the_kit_starts_it(self):
+        import time
+        was, self.late = time.monotonic, 0
+        self.addCleanup(setattr, time, "monotonic", was)
+        time.monotonic = lambda: was() + self.late
+        at = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        os.makedirs(at, exist_ok=True)
+        start = self.floor.session_start
+
+        def slow(config, stem, prompt, **more):
+            with open(os.path.join(at, "builders.owner"), "w") as h:
+                h.write("%d-12-34" % (self.now + 5))
+            self.late += 8
+            return start(config, stem, prompt, **more)
+        self.minutes(0, 1)
+        self.goes()
+        self.floor.session_start = slow
+        self.minutes(2, 3)
+        self.assertEqual(len(self.restarts()), 1)
+        self.goes()
+        self.minutes(5, 11, 2)
+        self.assertEqual((len(self.restarts()), self.letters("issues")), (1, []))
+
+    def test_what_was_owed_to_the_session_before(self):
+        import theloop
+        owed = {k: {"builders": {"at": NOW}, "smiths": {"at": NOW}} for k in ("clears_owed", "starts_owed", "clear_checks")}
+        theloop.write_state(self.config(), dict(theloop.read_state(self.config()), **owed))
+        self.rw._up_again(self.config(), "builders")
+        loop = theloop.read_state(self.config())
+        self.assertEqual([sorted(loop[k]) for k in owed], [["smiths"]] * 3)
 
 
 if __name__ == "__main__":

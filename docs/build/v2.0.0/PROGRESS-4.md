@@ -194,3 +194,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the fourteenth review of K6 and K7: three findings, all fixed, their tests failing first: a shut gate is no time in which a started session
   could have begun; a subagent that ends while the pass runs has just ended too; a room whose start line is owed, or went in this pass, is not hurried.
   Room down 16, left alone 26, at work 25, the last 21.
+- 2027-01-01, the fifteenth review of K6 and K7: three findings, all fixed, their tests failing first: an owner's `factory down` during the kit's start of
+  a room holds; what was owed to the session before goes into no new one; the days for a requirement the spec changed are those of the orders written since.
+  Room down 16, left alone 26, at work 25, the last 23.
