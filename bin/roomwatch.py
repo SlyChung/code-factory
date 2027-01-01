@@ -344,6 +344,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                            lambda: turn_is_over(config, e, stem, lane, worked), busy)
             unbegun = not_begun(config, e, stem, lane, now, worked)
             worked = max(worked or 0, lane.get("last_call") or 0)
+            if held and held.get("since", now) < e["up"]:
+                held = None                            # a turn of the session before this one, which the monitor's lane may still show
             if held and worked <= held.get("at", now) and lane and held.get("session") == lane.get("session") and fleetwatch.turn_over(lane) and busy:
                 why = "its turn was over with %s picked, and it did not go on when it was told" % held["order"]
             elif still:

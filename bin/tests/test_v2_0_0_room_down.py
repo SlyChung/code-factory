@@ -247,6 +247,13 @@ class Dead(Rooms):
         self.assertIn("builders", restarts.working_now(self.config())[0], "silent for long")
         runs[:] = [{"stem": "builders", "id": "i1", "agent": None, "since": now - 900}]
         self.assertNotIn("builders", restarts.working_now(self.config())[0], "one that never started")
+        folder = os.path.join(self.root, "subagents")
+        os.makedirs(folder)
+        for finished, known in ((False, True), (True, False)):
+            with open(os.path.join(folder, "agent-a7.meta.json"), "w") as h:
+                h.write('{"toolUseId": "i1", "finished": %s}' % str(finished).lower())
+            runs[:] = [{"stem": "builders", "id": "i1", "agent": None, "since": now - 900, "folder": folder}]
+            self.assertEqual("builders" in restarts.working_now(self.config())[0], known, "one whose start was not heard")
         runs.clear()
         self.command = True
         self.assertIn("builders", restarts.working_now(self.config())[0], "a command of its own")
@@ -391,6 +398,14 @@ class Stuck(Rooms):
         self.minutes(4, 4)
         self.assertEqual(([s for s in self.ended if s == "builders"], len(self.restarts())), (["builders"], 1))
         self.assertIn("did not go on when it was told", self.restarts()[0])
+
+    def test_one_the_millwright_had_started_again_meanwhile_is_not_ended_by_the_old_session_s_lane(self):
+        self.minutes(0, 0)
+        self.lane("builders", ctx=20000, session="s1", session_t0=NOW - HOUR)
+        self.minutes(2, 2)
+        self.began = NOW + 4 * MIN - 20
+        self.minutes(4, 4)
+        self.assertEqual(([s for s in self.ended if s == "builders"], self.restarts()), ([], []))
 
     def test_one_that_goes_on_is_left_alone_and_told_again_when_it_stops_later(self):
         self.minutes(0, 0)

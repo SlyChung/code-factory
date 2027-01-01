@@ -277,3 +277,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K1: the eleventh review of the merge with part 4, 1 finding, fixed, 1 test failing on the code before. After a long halt or shut gate, a room that is down is the millwright's to hear of within 20 minutes of the rooms' pass's last run. 316 tests of 10 files pass.
 - 2027-01-01 part 6, K1: the twelfth review of the merge with part 4, 2 findings, both fixed, 2 tests failing on the code before. No room is restarted by a request while its owner has it open, whatever is wrong with it; one failed look at an idle room that is down is
   forgotten at the next. 317 tests of 10 files pass.
+- 2027-01-01 part 6, K1: the thirteenth review of the merge with part 4, 2 findings, both fixed, 2 tests failing on the code before. The rooms' pass does not end a session just started for what the one before it did; a subagent whose start was not heard is looked at
+  again once it is known, so a whole restart does not wait for one that is over. 318 tests of 10 files pass.

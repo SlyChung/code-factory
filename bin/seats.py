@@ -34,7 +34,10 @@ def live(config, now, silent=False):
 
     def over(r):
         why = count.gone(r, now, config.places["silent_minutes"])
-        return why and not (silent and why.startswith("silent") or why == "never started" and count.started_as(r, known))
+        agent = why == "never started" and count.started_as(r, known)
+        if agent:                                 # it started, and its SubagentStart was not heard
+            why = count.gone(dict(r, agent=agent), now, config.places["silent_minutes"])
+        return why and not (silent and why.startswith("silent"))
     return {r["stem"] for r in runs if not over(r)}
 
 
