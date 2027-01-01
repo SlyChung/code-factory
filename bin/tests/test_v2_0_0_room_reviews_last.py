@@ -124,10 +124,17 @@ class TheEleventhReview(D.Rooms):
 class TheTwelfthReview(D.Rooms):
     stopped, told, found = A.TheFirstReview.stopped, A.TheFirstReview.told, A.TheFirstReview.found
 
+    def reported(self):
+        rec = self.board.load(self.vault)
+        rec.orders[self.wo]["status"] = "reported"
+        self.addCleanup(setattr, self.board, "load", self.board.load)
+        self.board.load = lambda vault: rec
+
     def test_one_whose_turn_ended_unheard_of_the_monitor(self):
         """Its lane stays "stale", then "offline"; its Stop hook says the turn is over."""
         import theloop
         self.addCleanup(setattr, theloop, "turn_ended", theloop.turn_ended)
+        self.reported()
         self.minutes(0, 0)
         theloop.turn_ended = lambda config, stem: NOW + 3 * MIN if stem == "builders" and self.now >= NOW + 3 * MIN else None
         self.stopped(state="stale")
@@ -316,6 +323,47 @@ class TheFifteenthReview(D.Rooms):
         self.rw._up_again(self.config(), "builders")
         loop = theloop.read_state(self.config())
         self.assertEqual([sorted(loop[k]) for k in owed], [["smiths"]] * 3)
+
+
+class TheSixteenthReview(D.Rooms):
+    stopped = A.TheFirstReview.stopped
+
+    def test_one_that_hangs_offline_when_its_owner_has_looked(self):
+        self.minutes(0, 0)
+        self.stopped(state="offline", session=None)
+        self.minutes(2, 4, 2)
+        self.watched_by = True
+        self.minutes(6, 6)
+        self.watched_by = False
+        self.minutes(8, 20, 2)
+        self.assertEqual(self.restarts(), [])
+        self.minutes(22, 22)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_one_that_hangs_offline_before_its_first_pick_when_the_gate_was_shut(self):
+        rec = self.board.load(self.vault)
+        rec.orders[self.wo]["status"] = "open"
+        self.addCleanup(setattr, self.board, "load", self.board.load)
+        self.board.load = lambda vault: rec
+        self.minutes(0, 0)
+        self.stopped(state="offline", session=None)
+        self.minutes(2, 4, 2)
+        self.gate = True
+        self.minutes(6, 6)
+        self.gate = False
+        self.minutes(8, 24, 2)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_one_whose_turn_ended_unheard_of_with_an_order_picked(self):
+        import theloop
+        self.addCleanup(setattr, theloop, "turn_ended", theloop.turn_ended)
+        theloop.turn_ended = lambda config, stem: NOW + MIN if stem == "builders" and self.now >= NOW + MIN else None
+        self.minutes(0, 0)
+        self.stopped(state="stale")
+        self.minutes(2, 6, 2)
+        self.stopped(state="offline", session=None)
+        self.minutes(8, 20, 2)
+        self.assertEqual(len(self.restarts()), 1)
 
 
 if __name__ == "__main__":

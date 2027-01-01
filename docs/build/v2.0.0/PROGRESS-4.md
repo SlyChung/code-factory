@@ -197,3 +197,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the fifteenth review of K6 and K7: three findings, all fixed, their tests failing first: an owner's `factory down` during the kit's start of
   a room holds; what was owed to the session before goes into no new one; the days for a requirement the spec changed are those of the orders written since.
   Room down 16, left alone 26, at work 25, the last 23.
+- 2027-01-01, the sixteenth review of K6 and K7: two findings, both fixed, their tests failing first: a shut gate or its owner's look starts a hung room's
+  clock again and forgets nothing else; one whose turn ended unheard of the monitor with an order picked stands still too. Room down 16, left alone 26, at
+  work 25, the last 26.

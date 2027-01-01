@@ -187,13 +187,14 @@ def not_begun(config, e, stem, lane, now, worked):
     return halt.elapsed(config, at, now) >= config.watch["room_restart_minutes"] * 60
 
 
-def silent(config, e, lane, now, tool, worked=None, over=lambda: False):
+def silent(config, e, lane, now, tool, worked=None, over=lambda: False, picked=False):
     """Whether its own turn has run for watch.room_silent_minutes with no tool call, no command and no subagent, as this has seen it turn after turn
     (e["still"]). The last call's own time says less: it is when a tool started, before a wait for a subagent or in a turn before this one. worked: when its hooks last saw a tool.
-    The monitor calls a turn it hears nothing of "stale", then "offline": its session is up, so it is a turn that stands still, if it was under way when it was last heard. One with a
+    The monitor calls a turn it hears nothing of "stale", then "offline": its session is up, so it is a turn that stands still, if it was under way when it was last heard, or an
+    order is picked: with one, a turn that is over unheard of the monitor stands still too. One with a
     call under way, to an MCP server say, has longer."""
     if (lane.get("state") not in ("working", "stale", "offline") or lane.get("subs_running")
-            or lane["state"] == "offline" and not e.get("still") or over() or tool()):      # one at its prompt goes "offline" too, when it is not heard of
+            or not picked and (lane["state"] == "offline" and not e.get("still") or over()) or tool()):      # one at its prompt goes "offline" too, when it is not heard of
         e.pop("still", None)
         if lane.get("state") == "idle":
             e["rested"] = now
@@ -246,7 +247,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
         state.pop(stem)
     if places.missed(last.get("t"), now) or last.get("shut"):     # what stood still was not looked at meanwhile
         for e in state.values():
-            e.pop("still", None)
+            if e.get("still"):
+                e["still"]["since"] = now
             if e.get("begun"):
                 e["begun"] = [now, e["begun"][1]]
     state[PASS] = {"t": now}
@@ -267,7 +269,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             busy = rec is not None and any(o["status"] == "picked" for o in places.busy(rec, stem))
             worked = theloop.turn_worked(config, stem)
             still = silent(config, e, lane, now, lambda: at_work(config, stem, tool), worked,
-                           lambda: turn_is_over(config, e, stem, lane, worked))
+                           lambda: turn_is_over(config, e, stem, lane, worked), busy)
             unbegun = not_begun(config, e, stem, lane, now, worked)
             worked = max(worked or 0, lane.get("last_call") or 0)
             if held and worked <= held.get("at", now) and lane and held.get("session") == lane.get("session") and fleetwatch.turn_over(lane) and busy:
@@ -292,8 +294,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                         worked >= max(e["up"] + STEADY, e["failing"]) or rec is not None and not busy and fleetwatch.turn_over(lane)):
                     # it has worked, or has nothing to: it came back, and what is next is a fault of its own. One not looked at has not
                     e, tries = {k: v for k, v in e.items() if k not in ("failing", "told") + KINDS}, []
-                if looked(stem):
-                    e.pop("still", None)               # its time begins when its owner leaves it
+                if e.get("still") and looked(stem):
+                    e["still"]["since"] = now          # its time begins when its owner leaves it
                 state[stem] = dict(e, tries=tries)
                 continue
         else:
