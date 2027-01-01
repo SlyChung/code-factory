@@ -198,6 +198,17 @@ class TheTell(Seats):
         self.seats.turn(self.config(), NOW + MIN, rec)
         self.assertEqual(waits(), [])
 
+    def test_whom_it_may_tell_is_looked_up_without_the_count_s_lock(self):
+        """The twenty-ninth review: a hook waits for the lock 4 seconds, and a look at tmux may take as long."""
+        self.places_now(5)
+        self.line("smiths", self.wo, NOW)
+
+        def may(stem):
+            with self.count.locked(self.config()):
+                return "busy"
+        self.assertEqual(self.seats.reachable(self.config(), NOW, may), {"smiths": "busy"})
+        self.assertEqual(self.waits()[0]["busy"], NOW)
+
     def test_a_retired_agent_s_claim_goes(self):
         """The twenty-third review: a free place was kept for it for good."""
         self.places_now(5)

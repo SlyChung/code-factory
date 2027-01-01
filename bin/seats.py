@@ -166,11 +166,13 @@ def said(config, claim, now, told=True):
 
 def reachable(config, now, may):
     """Since when each agent in line cannot be told of a place (`busy`), on its claims. -> {stem: why it cannot}."""
+    why = {s: may(s) for s in sorted({c["stem"] for c in count.read(config)["waiting"]}) if s in config.agents}      # slow: never under the lock
     with count.locked(config):
         state = count.read(config)
-        why = {s: may(s) for s in sorted({c["stem"] for c in state["waiting"]}) if s in config.agents}
         changed = False
         for c in state["waiting"]:
+            if c["stem"] not in why:
+                continue                          # in line since
             if bool(why.get(c["stem"])) != bool(c.get("busy")):
                 changed = True
                 if why.get(c["stem"]):

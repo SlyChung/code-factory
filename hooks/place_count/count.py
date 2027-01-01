@@ -16,7 +16,7 @@ costs what they cost, and one at least. So a parent and its first helper hold on
 
 Who may start one. The factory has so many places (`places` in <tools_dir>/floor/places.json, the watcher's), and each room and the inspection
 a baseline (config.baseline). Under its baseline an agent is an owner: its place may be lent, and then it has the very next one that frees.
-Past it, it borrows what nobody waits for. Who waits stands in line (`waiting`): owners first, then goal work before the punch list, then
+Past it, it borrows what nobody waits for. Who waits stands in line (`waiting`): goal work before the punch list, then owners first, then
 the higher score, then the longest wait; a place is kept for the one in front. The watcher tells it (bin/seats.py), and a claim not taken up in
 places.claim_minutes after that is dropped. One whose agent cannot be told for as long (its turn runs) keeps its turn in line, and no place
 empty. With no figure of the watcher's (it stopped), an agent has its baseline and no more.
@@ -32,6 +32,7 @@ import fcntl
 import json
 import os
 import re
+import signal
 import sys
 import time
 
@@ -654,7 +655,9 @@ def ask(config, stem, payload, now):
                 new["id"], new["again"] = "again-%s-%f" % (again, now), again
             why, waits = may_start(config, state, stem, new, st) or (None, False)
             same = [c for c in state["waiting"] if c["stem"] == stem and c.get("order") == new["order"]]
-            piece = [new["type"], str(again or (payload.get("tool_input") or {}).get("description") or "")]      # the same start tried again is one start
+            # the same start tried again is one start, however a room words it: by its type; the inspector's checkers of one phase, by their item
+            what = str(again or (payload.get("tool_input") or {}).get("description") or "")
+            piece = [new["type"]] + ([what] if (config.agents.get(stem) or {}).get("type") == "inspector" else [])
             if why is None:                       # it was told of a place, or waited for this one; a helper answers no claim
                 claim, told = claim_of(state, stem, new)
                 if claim and adds(state["running"], stem, new) > 0:
@@ -820,6 +823,7 @@ def main(argv, text, now=None):
 
 
 if __name__ == "__main__":
+    signal.alarm(8)                               # ends it, and the hook's line refuses; no `timeout`, which a Mac does not have
     text = sys.stdin.read()
     try:
         line = main(sys.argv[1:], text)

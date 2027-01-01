@@ -89,3 +89,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the twenty-seventh review of K3 and K4: one finding, fixed, its test failing first: only one of this same process is still running.
 - 2027-01-01, the twenty-eighth review of K3 and K4: two findings, fixed, the tests failing first: a place is kept for a report only where it may be
   ruled beside those under way; who a free place goes to is judged in one place (count.gets) for the hook and the watcher both. Count 79, places 47.
+- 2027-01-01, the twenty-ninth review of K3 and K4: three findings, fixed, the tests failing first: the count ends itself after 8 seconds and needs
+  no `timeout` (a Mac has none); a start tried again in other words is one in line; whom the watcher may tell is looked up without the count's lock.
+  Count 80, places 48. A full run on d97e4010: 12,316 of 12,321 passed, 5 skipped.

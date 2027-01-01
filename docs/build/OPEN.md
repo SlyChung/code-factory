@@ -554,6 +554,8 @@ K3 and K4, places:
   30 minutes, or when it never began within a minute of being let through.
 - **A place told as free is kept 5 minutes** for the agent it was told to, then goes to the next in line. One lent is kept from other borrowers of
   its list only: must-finish work, and an agent whose own place it is, still go before it, and it is told again.
+- **A room is in line once for an order and a type of subagent,** however often it asks: a second try is mostly the first in other words. Two of
+  one type for one order, refused together, are told of one place; the room asks again for the other. The inspector's checkers count by item.
 - **Must-finish work goes before the punch list even where the place is another room's own** (the brief: "wherever the place came from"); within one
   list the owner goes first. The inspection's own places are for its reports of either list.
 - **The places may be fewer than all the baselines together only where `places.most` is set lower.**
