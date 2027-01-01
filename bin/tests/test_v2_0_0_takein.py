@@ -1017,13 +1017,14 @@ class WhatIsSorted(Base):
             "ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], ["[[The Clock#^clock-ledger]]"])], more=gaps + [
             ("Board/record/questions/q-1.json", {"id": "q-1", "asked": "Is clock-store-r2 right?", "answer": None, "orders": []}),
             ("Decisions/D-0003 Bells, Two.md", decided % ("true", "D-0003 Bells, Two")), ("Questions/Later/How.md", asked % ("How", "D-0003 Bells, Two")),
+            ("Decisions/clock-g1/D-0005 Full.md", decided % ("true", "D-0005 Full")), ("Questions/Later/Full.md", (asked % ("Full", "D-0005 Full")).replace("parked:: [[clock-t2]]\n", "")),
             ("Decisions/D-0004 Sure.md", decided % ("confirmed", "D-0004 Sure")), ("Questions/Later/Why.md", asked % ("Why", "D-0004 Sure"))])
         self.assertEqual({(x["kind"], i): x["requirements"] for i, x in pile.items() if x["kind"] != "requirement"}, {("gap", "gap-1"): ["clock-store-r1"], ("question", "q-1"): ["clock-store-r2"],
-                                                                                       ("decision", "D-0003 Bells Two"): ["clock-store-r1"]})
-        self.assertEqual(got.requirements["clock-store-r1"]["open"], ["gap-1", "D-0003 Bells Two"])
+                                                                                       ("decision", "D-0003 Bells Two"): ["clock-store-r1"], ("decision", "D-0005 Full"): ["clock-store-r1", "p1-clock-r1"]})
+        self.assertEqual(got.requirements["clock-store-r1"]["open"], ["gap-1", "D-0003 Bells Two", "D-0005 Full"])
         self.assertEqual([got.fate["gaps", "gap-%d" % n] for n in (1, 2, 4)], ["to the planner", "stays", "stays"])
         done = got.told()
-        takein.set_aside(done, {"gap gap-1", "decision D-0003 Bells Two"})
+        takein.set_aside(done, {"gap gap-1", "decision D-0003 Bells Two", "decision D-0005 Full"})
         self.assertNotIn("otherwise", done["requirements"]["clock-store-r1"]["why"] or "")
 
     def test_a_failure_and_a_change_that_something_open_only_speaks_of_stay_on_the_list(self):
@@ -1053,6 +1054,15 @@ class WhatIsSorted(Base):
             self.assertEqual((r["why"], on()), (state, there))
         takein.set_aside(done, ())
         self.assertEqual(json.dumps(done, sort_keys=True), was)
+
+    def test_a_plan_that_stays_is_no_task_that_is_for_a_requirement_on_the_list(self):
+        led = ["[[The Clock#^clock-ledger]]"]
+        page = SPEC.replace("^clock-ledger-r1", "^clock-ledger-r1\n- The ledger shall say so. ^clock-ledger-r2")
+        got, pile = self.pile(tasks=self.BUILT["tasks"] + [task("ledger-t4", "ledger-g1", "claimed", [("It says.", ["clock-ledger-r2"])], led), task(
+            "ledger-t1", "ledger-g1", "planned", [("It says so.", ["clock-ledger-r2"])], led)], more=self.BUILT["more"] + [("Specs/The Clock.md", page), (
+                "Board/record/questions/q-1.json", {"id": "q-1", "asked": "Is clock-store-r1 and clock-ledger-r2 slow?", "answer": None, "orders": []})])
+        self.assertEqual(got.fate["tasks", "ledger-t1"], "stays")
+        self.assertEqual(got.asked["clock-ledger-r2"], ["ledger-t4"])
 
     def test_a_plan_of_a_section_worked_on_by_its_table_alone(self):
         table = SPEC.replace("- The ledger shall", "generates:: codes.json ^ledger-codes\n\n- The ledger shall")

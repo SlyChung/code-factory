@@ -249,7 +249,7 @@ class Older:
         got = provisional.from_texts([(p, t.decode("utf-8", "replace")) for p, t in sorted(texts.items())] + [
             (p, self.text(p)) for p in set(self.pages) | set(self.by_hand) if p.startswith("Decisions/") and p.endswith(".md")])
         told = {os.path.basename(p)[:-3]: [t.decode("utf-8", "replace"), *p.split("/")[1:-1]] for p, t in texts.items()}          # the folder is its goal's
-        self.provisional = [(d["title"], [t for q in d["questions"] for t in told.get(q, [])] + [self.text(d["rel"])]) for _, d in sorted(got["decisions"].items()) if d["provisional"] == "true"]
+        self.provisional = [(d["title"], [t for q in d["questions"] for t in told.get(q, [])] + [self.text(d["rel"]), *d["rel"].split("/")[1:-1]]) for _, d in sorted(got["decisions"].items()) if d["provisional"] == "true"]
         named = {q for d in got["decisions"].values() for q in d["questions"]}
         return {p: by_hand.get(p) for p in sorted(texts) if os.path.basename(p)[:-3] in named}
 
@@ -854,7 +854,7 @@ class Intake:
             told, past, hold = words([l for x in brought for l in lines_of(x) + [s for y in self._beside(rec, x["id"]) for s in texts_of(y)] + [str(y) for y in (x.get("front") or {}).get(
                 "tables") or []] + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])]], {x["id"] for x in brought})
             told = [i for i in told if i not in about + half + ids]
-            self._asked(about + half, tid)
+            own_part = about + half               # what it is for, or changes
             about = list(dict.fromkeys(about + half + told + [i for i in hold if i in self.spec or i in own_name.values()]))
             why = []
             if told or past:
@@ -882,6 +882,7 @@ class Intake:
             if not why:
                 self.fate["tasks", tid] = "stays"         # clearly a plan of what is not built: the goal is planned anew
                 continue
+            self._asked(own_part, tid)
             self.fate["tasks", tid] = "to the planner"
             for at in dict.fromkeys(at for at in sections if at[1]):
                 self.about.setdefault(at, []).append(tid)
