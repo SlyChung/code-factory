@@ -555,3 +555,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   builds; a suite is held for a change inside a submodule, and for one that git was told not to look at.
 - 2027-01-01 part 6, K3, joint review 45: 4 findings, all fixed, tests failing on the code before. Four ways in which git keeps quiet about a changed folder: one rule in their place. The disk is held against the commit with a list of git's made for it, in the folder and in
   each submodule, and a suite is held where git cannot say.
+- 2027-01-01 part 6, K3, joint review 46: 3 findings, all fixed, tests failing on the code before. A test that one process ran twice counts by its worst run, and the process came to its end only where each run did; what this clone or this user alone ignores holds a suite,
+  as does a file made executable in no commit.

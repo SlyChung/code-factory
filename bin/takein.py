@@ -1408,13 +1408,14 @@ def _named(folder, *args, env=None):
 
 def _compared(folder):
     """[(a repository: "" for the folder's own, or a submodule's path in it, its changed files, those in no commit, those it ignores)], as the disk
-    stands against the commit: with a list of git's made for it, so that nothing it was told to overlook, or to leave out of a status, is."""
+    stands against the commit: with a list of git's made for it, so that nothing it was told to overlook, or to leave out of a status, is. Ignored is
+    what the repository itself says: what this user or this clone alone ignores is in no other."""
     index = tempfile.mkdtemp(prefix="factory-index-")
     try:
-        env, own = {"GIT_INDEX_FILE": os.path.join(index, "index")}, ("--", ".", ":(exclude).claude", ":(exclude).factory", ":(exclude)CLAUDE.md")
+        env, own = {"GIT_INDEX_FILE": os.path.join(index, "index")}, ("--exclude-per-directory=.gitignore", "-z", "--", ".", ":(exclude).claude", ":(exclude).factory", ":(exclude)CLAUDE.md")
         _named(folder, "read-tree", "HEAD", env=env)
-        out = [("", _named(folder, "diff", "--name-only", "--ignore-submodules=dirty", "-z", "HEAD", env=env), _named(
-            folder, "ls-files", "-o", "--exclude-standard", "-z", *own, env=env), _named(folder, "ls-files", "-o", "-i", "--exclude-standard", "-z", *own, env=env))]
+        out = [("", _named(folder, "-c", "core.fileMode=true", "diff", "--name-only", "--ignore-submodules=dirty", "-z", "HEAD", env=env), _named(
+            folder, "ls-files", "-o", *own, env=env), _named(folder, "ls-files", "-o", "-i", *own, env=env))]
         parts = [l.split("\t", 1)[1] for l in _named(folder, "ls-files", "-s", "-z", env=env) if l.startswith("160000 ")]
     finally:
         shutil.rmtree(index, ignore_errors=True)
@@ -1505,17 +1506,20 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
         tests, ends = {}, []
         for n in sorted(os.listdir(folder)):
             if n.startswith("outcomes."):
-                last, end = {}, False
+                runs, end = [{}], False           # one process may run pytest more than once: each run ends with a line of its own
                 with open(os.path.join(folder, n), encoding="utf-8") as h:
                     for line in h:
                         with contextlib.suppress(ValueError):               # the last one of a run that was stopped
                             t = json.loads(line)
                             if "test" in t:
-                                last[t["root"], t["test"]] = t
+                                runs[-1][t["root"], t["test"]] = t
                             end = t.get("ended") in (0, 1, 5)        # to its own end, whatever the command around it says
-                ends.append(end)
+                            if "ended" in t:
+                                ends.append(end)
+                                runs.append({})
+                ends += [] if end else [False]
                 here = os.path.realpath(s["dir"])
-                for (root, node), t in last.items():      # a test in more files than one ran twice: the worst counts
+                for (root, node), t in (x for run in runs for x in run.items()):      # a test in two runs, or two files: the worst counts
                     path, _, name = node.partition("::")
                     name = re.sub(r"@[^\[\]]*$", "", name)               # no group of pytest-xdist's; and named by its file from the space's folder, whatever pytest calls its root
                     file = os.path.normpath(t.get("file") or os.path.join(root, path))

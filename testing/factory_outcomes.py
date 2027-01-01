@@ -46,6 +46,7 @@ def about(item):
 def pytest_runtest_protocol(item):
     """The test's tags, by the name its reports have. A pytest that a test starts is the test's own: it is not told of this plugin."""
     FOUND[item.nodeid] = about(item)
+    CALLED.discard(item.nodeid)                  # of an earlier run in this process
     kept = {k: os.environ[k] for k in OURS if k in os.environ}
     os.environ.pop("KIT_OUTCOMES", None)
     own = [p for p in kept.get("PYTEST_PLUGINS", "").split(",") if p and p != "factory_outcomes"]

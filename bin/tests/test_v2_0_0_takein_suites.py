@@ -535,6 +535,28 @@ class TheSuites(K.Base):
                     put(at, where + "conf.py", "1\n")
                     git(os.path.join(at, where), "update-index", how.replace("--", "--no-"), "conf.py")
 
+    def test_what_this_clone_alone_ignores_and_a_file_made_executable(self):
+        at = self.repo(os.path.join(self.root, "shop", "store"), {"run.sh": "echo\n"})
+        s = {"dir": at, "branch": "main"}
+        put(at, ".git/info/exclude", "fixture.json\n")
+        git(at, "config", "core.fileMode", "false")
+        self.assertIsNone(takein.not_its_branch(s))
+        put(at, "fixture.json", "")
+        self.assertIn("does not ignore: fixture.json", takein.not_its_branch(s) or "")
+        os.chmod(os.path.join(at, "run.sh"), 0o755)
+        self.assertIn("changes in no commit: run.sh", takein.not_its_branch(s) or "")
+
+    def test_one_process_that_runs_pytest_twice(self):
+        for first, second, how, ended in ((True, False, "failed", True), (False, True, "failed", True), (False, False, "passed", True), ("stop", False, "passed", False)):
+            with self.subTest(first=first, second=second):
+                shutil.rmtree(os.path.join(self.root, "shop"), ignore_errors=True)
+                self.repo(os.path.join(self.root, "shop", "store"), {
+                    "test_x.py": "import os, pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_a():\n    now = os.environ['NOW']\n    if now == 'stop': pytest.exit('x', 3)\n    assert now != 'True'\n",
+                    "run.py": "import os, pytest\nfor now in %r:\n    os.environ['NOW'] = now\n    pytest.main(['-q', '-p', 'no:cacheprovider'])\n" % ([str(first), str(second)],)})
+                config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s run.py"\n' % sys.executable)
+                got = takein.run_suite(config, "store", config.spaces["store"])
+                self.assertEqual(([t["how"] for t in got["tests"].values()], got["ended"]), ([how], ended))
+
     def test_a_submodule_whose_repository_is_gone(self):
         at, lib = (self.repo(os.path.join(self.root, *p), {"conf.py": "1\n"}) for p in (("shop", "store"), ("lib",)))
         git(at, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", lib, "lib")
@@ -552,10 +574,9 @@ class TheSuites(K.Base):
     def test_code_its_repository_ignores_is_named(self):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)
-        at = self.repo(os.path.join(self.root, "shop", "store"), {".gitignore": "local_store.py\nvenv\nbuild\nvendor\nshared\n", "test_x.py": "import local_store, pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_a(): pass\n"})
+        at = self.repo(os.path.join(self.root, "shop", "store"), {".gitignore": "local_store.py\nvenv\nbuild\nnode_modules\nvendor\nshared\n", "test_x.py": "import local_store, pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_a(): pass\n"})
         for p in "local_store.py", "build/a.py", "venv/b.py", "venv/pyvenv.cfg", "node_modules/c.py":
             put(at, p, "")
-        put(at, ".git/info/exclude", "node_modules\n")
         self.repo(os.path.join(at, "vendor", "lib"), {"a.py": ""})
         os.symlink("vendor/lib", os.path.join(at, "shared"))
         takein.take(config, self.old)
