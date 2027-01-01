@@ -669,8 +669,8 @@ def near_cap(config, since, now):
         pass
     out = {}
     for stem, a, b in rows:
-        if min(b, now) > max(a, since):
-            out[stem] = out.get(stem, 0) + min(b, now) - max(a, since)
+        if min(b, now) > max(a, since):           # a halted factory is near nothing
+            out[stem] = out.get(stem, 0) + halt.elapsed(config, max(a, since), min(b, now))
     return out
 
 
@@ -1483,12 +1483,18 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
                 since = ended                     # v20.4 (K5): from its turn's end, not the watcher's start
             s = stopped[stem] = {"since": since, "session": lane.get("session")}
         soon = again = bound
-        if picked and a["type"] == "room":        # v2.0.0 (part 4, K6): one session answers for many repositories
+        quick = bool(picked) and a["type"] == "room" and not lane.get("pane")      # a pane's lane does not say whether subagents run
+        if quick:                                 # v2.0.0 (part 4, K6): one session answers for many repositories
             # a turn of the watcher is a minute, and the start is the next one's: told, and started again, within so many
             told_in_, over_in = config.watch["room_notice_minutes"] * 60, config.watch["room_restart_minutes"] * 60
             soon, again = told_in_ - 60, max(60, over_in - told_in_ - 120)
-        if halt.elapsed(config, s["since"], now) < soon:
+        idle_for = halt.elapsed(config, s["since"], now)
+        if idle_for < soon:
             continue
+        if quick and idle_for < bound:            # one that waits for a command of its own has stopped for nothing yet
+            import agentup
+            if agentup.commands(config.session(stem)) is not False:
+                continue
         if not busy:
             listening.add(stem)
             told_at = (state.get("told_at") or {}).get(stem)
@@ -1513,7 +1519,10 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             oid = ", ".join(picked)
         key = "%s@%s" % (oid, lane.get("session"))
         n = nudged.get(stem) or {}
-        if n.get("key") != key or a["type"] == "room" and s["since"] - n["at"] >= bound:      # the line worked, a while ago
+        # it went on when told, and stopped again: told again, three times at most in a row
+        went_on = quick and s["since"] > n.get("at", 0) and (lane.get("last_call") or 0) > n.get("at", 0)
+        afresh = n.get("key") != key or went_on and s["since"] - n["at"] >= bound
+        if afresh or went_on and n.get("times", 1) < 3:
             if gate_shut():
                 out.append((stem, "stopped with %s picked; not typed, the usage gate is shut" % oid))
                 continue
@@ -1527,12 +1536,13 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             if not went_in(got):                  # v20.3 (K1): told only when it went in
                 out.append((stem, "stopped with %s picked: its line did not go in (%s)" % (oid, not_in(got))))
                 continue
-            nudged[stem] = {"key": key, "at": now, "order": oid}
+            nudged[stem] = {"key": key, "at": now, "order": oid, "times": 1 if afresh else n.get("times", 1) + 1}
             out.append((stem, "stopped with %s picked: told its endings" % oid))
-        elif a["type"] == "room" and halt.elapsed(config, max(n["at"], s["since"]), now) >= again:
+            continue
+        if quick and halt.elapsed(config, max(n["at"], s["since"]), now) >= again:
             stuck[stem] = {"order": oid, "session": lane.get("session"), "since": s["since"]}
             out.append((stem, "stopped with %s picked, and told: to be started again" % oid))
-        elif halt.elapsed(config, max(n["at"], s["since"]), now) >= bound:
+        if halt.elapsed(config, max(n["at"], s["since"]), now) >= bound:
             floor.find(config, stem, "%s has %s picked and its turn has ended with nothing filed, after a line naming "
                        "its endings: its session is idle and the order is not worked; look at the session, or factory "
                        "board stuck %s --where ... --why ..., then factory board free %s" % (stem, oid, oid, oid), now,

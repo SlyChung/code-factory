@@ -120,8 +120,9 @@ def build(agents, active=None, tasks=None, roster=None, work_packages=(), inbox=
 
     def named(a):
         """v2.0.0 (part 4, K7): (task, order) of the order a subagent's description names: its room may have several in work."""
-        said = {naming.number_in("orders", w) for w in re.findall(r"[\w-]+", str((a.get("task") or {}).get("title") or ""))} - {None}
-        return next(((tid, o) for tid, t in tasks.items() for o in t.get("orders") or [] if naming.number_in("orders", o) in said), None)
+        by = {naming.number_in("orders", o): (tid, o) for tid, t in tasks.items() for o in t.get("orders") or []}
+        words = re.findall(r"[\w-]+", str((a.get("task") or {}).get("title") or ""))
+        return next((by[n] for n in (naming.number_in("orders", w) for w in words) if n is not None and n in by), None)     # the first, as the count
 
     def own(a):
         name = a.get("name")

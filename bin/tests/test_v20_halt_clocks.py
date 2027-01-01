@@ -111,6 +111,8 @@ WALL = {
         "how old the week's meter is, against the clock that wrote it",
     ("bin/roomwatch.py", "room_pass", "now - t"): "v2.0.0 (part 4, K6): the spacing of the kit's own starts of a room: real time",
     ("bin/roomwatch.py", "room_pass", "now - tries[-1]"): "the same",
+    ("bin/roomwatch.py", "room_pass", "now - e['up']"): "how long the session has been up, as tmux says it",
+    ("bin/roomwatch.py", "room_pass", "now - o['broke']"): "how long ago another room's start failed: what is told, not a wait",
     ("bin/supply.py", "turn", "now - (cost.get('t') or 0)"):
         "how often the cost is read again: real time",
     ("bin/supply.py", "turn", "now - st['moved']"):

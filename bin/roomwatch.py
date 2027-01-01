@@ -4,7 +4,8 @@ One session answers for many repositories, so one that is gone stops them all. A
 
     dead     it was up, claude runs in its session no more, and the owner did not take it down (`factory down` leaves a mark: bin/factory-up)
     stuck    it holds an order picked, its turn is over, none of its subagents runs and the line that tells it to go on brought nothing
-             (theloop.stopped_agents, which finds it); or its turn runs, but no tool has for watch.room_silent_minutes, and it has none running
+             (theloop.stopped_agents, which finds it); or its turn runs, and for watch.room_silent_minutes this has seen no tool call of it, no
+             command and no subagent running
 
 A stuck one is told to go on after watch.room_notice_minutes and started again at watch.room_restart_minutes; a dead one is started again at the
 watcher's next turn. Its new session begins with a line that names each order it has in work, where it
@@ -24,9 +25,11 @@ STATE = os.path.join("watch", "rooms.json")
 GONE = 45                     # seconds a session is gone before it is taken as dead: another's restart ends it and starts it at once
 AGAIN = 3600.0                # down or stuck again this soon after a restart: it did not take
 SELDOM = 7200.0               # ... and then a try this often
-GO_ON = ("Your session was started again by the kit: %s. You have in work: %s. The subagents you had are gone, and what they wrote is in each "
-         "order's copy. For each, read `factory board show <wo>` and the copy as it stands, then give the rest of it to a subagent "
-         "(method/the-loop.md). factory board jobs %s")
+STEADY = 600.0                # up this long, it has come back: what was told of it is done with
+GO_ON = ("Your session was started again by the kit: %s. %sfactory board jobs %s")
+PICKED = ("You have in work: %s. The subagents you had are gone, and what they wrote is in each order's copy. For each, read `factory board show "
+          "<wo>` and the copy as it stands, then give the rest of it to a subagent (method/the-loop.md). ")
+REPORTED = "You have reported %s: wait for the verdict, and change nothing in the copy meanwhile. "
 
 
 def path(config):
@@ -85,19 +88,24 @@ def line(config, rec, stem, why):
     work = places.busy(rec, stem) if rec is not None else []
     if not work:
         return theloop.start_line(config, stem, names=[])
-    said = []
-    for o in work:
-        at = copies.path(config, o)
-        said.append("%s (%s%s)" % (o["id"], o["status"], ", its copy %s" % at if at else ""))
-    return GO_ON % (why, "; ".join(said), stem)
+
+    def said(status):
+        each = [(o["id"], copies.path(config, o)) for o in work if (o["status"] == "picked") == (status == "picked")]
+        return "; ".join("%s (%s%s)" % (oid, status, ", its copy %s" % at if at else "") for oid, at in each)
+    picked, reported = said("picked"), said("reported")
+    return GO_ON % (why, (PICKED % picked if picked else "") + (REPORTED % reported if reported else ""), stem)
 
 
-def silent(config, lane, now):
-    """Its own turn runs and no tool of it has for watch.room_silent_minutes."""
-    lane = lane or {}
-    last = max([t for t in (lane.get("last_call"), lane.get("session_t0")) if t is not None], default=None)
-    return (lane.get("state") == "working" and not lane.get("subs_running") and last is not None
-            and halt.elapsed(config, last, now) >= config.watch["room_silent_minutes"] * 60)
+def silent(config, e, lane, now, tool):
+    """Whether its own turn has run for watch.room_silent_minutes with no tool call, no command and no subagent, as this has seen it turn after turn
+    (e["still"]). The last call's own time says less: it is when a tool started, before a wait for a subagent or in a turn before this one."""
+    if lane.get("state") != "working" or lane.get("subs_running") or tool():
+        e.pop("still", None)
+        return False
+    seen, sig = e.get("still") or {}, [lane.get("session"), lane.get("last_call")]
+    if seen.get("sig") != sig:
+        seen = e["still"] = {"sig": sig, "since": now}
+    return halt.elapsed(config, seen["since"], now) >= config.watch["room_silent_minutes"] * 60
 
 
 def room_pass(config, now, lanes=None, running=None, start=None, stop=None, began=None, holding=None, looked=None, tool=None, tell=None):
@@ -114,7 +122,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
     if halt.door(config) or monitorwatch.window_open(config, now):
         return []
     running = running or (lambda s: theloop.tmux_running(config, s))
-    start = start or (lambda s, first: floor.session_start(config, s, first))
+    start = start or (lambda s, first, asked: floor.session_start(config, s, first, asked=asked))
     stop = stop or (lambda s: floor.session_stop(config, s))
     looked = looked or (lambda s: looked_at(config.session(s)))
     tool = tool or (lambda s: runs_a_tool(config, s))
@@ -125,29 +133,34 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
     lanes = theloop.read_lanes(config, now) if lanes is None else lanes
     loop = theloop.read_state(config)
     rec = board.load(config.vault_dir) if board.exists(config.vault_dir) else None
-    state, out = read(config), []
+    state, out, broke = read(config), [], False
     was = json.dumps(state, sort_keys=True)
     for stem in [s for s in state if s not in places.rooms(config)]:
         state.pop(stem)
     for stem in places.rooms(config):
-        e, up = state.get(stem) or {}, running(stem)
+        asked = agentup.asked(config, stem)            # an owner's down from here on ends the start
+        e, up = dict(state.get(stem) or {}), running(stem)
         tries = [t for t in e.get("tries") or [] if now - t < SELDOM]
         if up:
             e = dict(e, up=began(stem) or e.get("up") or now)
             e.pop("down", None)
             lane = lanes.get(stem) or {}
+            if lane.get("pane"):                       # no monitor: nothing says whether its subagents run
+                lane = {}
             held = (loop.get("stuck") or {}).get(stem)
             busy = rec is not None and any(o["status"] == "picked" for o in places.busy(rec, stem))
-            if held and held.get("session") == lane.get("session") and fleetwatch.turn_over(lane) and busy:
+            still = silent(config, e, lane, now, lambda: tool(stem))
+            if held and lane and held.get("session") == lane.get("session") and fleetwatch.turn_over(lane) and busy:
                 why = "its turn was over with %s picked, and it did not go on when it was told" % held["order"]
-            elif busy and silent(config, lane, now):
+            elif busy and still:
                 why = "its turn stood still for %d minutes" % config.watch["room_silent_minutes"]
             else:
                 why = None
             if why is None or looked(stem) or tool(stem):
-                if why is None:
-                    e.pop("failing", None)
-                    if not tries:                      # it has stayed up since the last try
+                if why is None and now - e["up"] >= STEADY:
+                    if e.pop("failing", None):         # it came back: what is next is a fault of its own
+                        tries = []
+                    if not tries:
                         e.pop("told", None)
                 state[stem] = dict(e, tries=tries)
                 continue
@@ -158,6 +171,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             if stem in (loop.get("idle") or {}) and not (rec is not None and places.busy(rec, stem)):
                 continue                               # it had nothing to do: the loop starts it when something comes
             first = "down" not in e
+            e.pop("still", None)
             e.setdefault("down", now)
             state[stem] = dict(e, tries=tries)
             if first:
@@ -166,8 +180,10 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             why = "its session was gone"
             if halt.elapsed(config, e["down"], now) < GONE:
                 continue
-            wait = ("something else is open in its session (on Health)" if floor.session_holds(config, stem) == agentup.OTHER else
+            wait = ("somebody has its session open" if looked(stem) else "something else is open in its session (on Health)" if floor.session_holds(config, stem) == agentup.OTHER else
                     "the factory holds to its pace, and it had nothing in work" if holding() and not (rec is not None and places.busy(rec, stem))
+                    else "another room's start has just failed" if broke else
+                    "its last start failed minutes ago (on Health)" if not tries and floor.start_failed(config, stem, now)
                     else fleetfresh.no_environment(config, stem))
             if wait:
                 out.append((stem, "not: down, not started again: %s" % wait))
@@ -178,11 +194,16 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
         elif e.get("told") and tries:                  # told already: the next try is in a while
             state[stem] = dict(e, tries=tries, failing=e.get("failing") or now)
             continue
+        elif broke:
+            out.append((stem, "not: %s; not started again yet: another room's start has just failed" % why))
+            continue
         else:
             if up:
                 stop(stem)
-            got = start(stem, line(config, rec, stem, why))
+            got = start(stem, line(config, rec, stem, why), asked)
             e = dict(e, tries=tries + [now])
+            e.pop("still", None)
+            broke = got == floor.START_FAILED          # each may wait minutes, and the next would mostly fail of the same
             if got in (floor.START_FAILED, floor.OCCUPIED):
                 failed = "%s, and it did not start again: %s" % (why, got)
             elif got:                                  # another start came first, the owner's down, a halt: no try of the kit's
@@ -194,30 +215,52 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                 e.pop("down", None)
                 e["up"] = now
         if failed and not e.get("told"):
-            e["told"] = e["failing"] = now
-            (tell or _tell)(config, stem, failed, now)
-            out.append((stem, "does not come back: the millwright and the owner are told (%s)" % failed))
+            same = broke and any(o.get("broke") and now - o["broke"] < AGAIN for s, o in state.items() if s != stem)
+            e.update(told=now, failing=now, **({"broke": now} if broke else {}))
         state[stem] = e
-        _write(config, state)                          # a start takes minutes at worst: what was done is on record
+        _write(config, state)                          # a start takes minutes at worst: what was done is on record, before it is told
+        if failed and e["told"] == now:
+            lost = (tell or _tell)(config, stem, failed, now, letters=not same)
+            out.append((stem, "does not come back: %s (%s)%s" % ("on Health, as another room's start failed too" if same else
+                                                                 "the millwright and the owner are told", failed, lost or "")))
     if json.dumps(state, sort_keys=True) != was:
         _write(config, state)
     return out
 
 
-def _tell(config, stem, failed, now):
+def _tell(config, stem, failed, now, letters=True):
+    """On Health; and a letter to the millwright, one to the owner and watch.alarm_cmd, but for a start that fails as another's did within the
+    hour: one cause is told once. -> what could not be told, in words, or ""."""
     import fleetagent
     import fleetwatch
     import floor
     subject = "%s does not come back" % stem
     floor.find(config, stem, "%s does not come back: %s. Its orders wait; factory attach %s shows what is there" % (stem, failed, stem), now,
                cause={"kind": "room down", "agent": stem})
-    for s, a in sorted(config.agents.items()):
-        if a["type"] == "millwright":
-            fleetagent.file_letter(config, s, "%s-down" % stem.replace("_", "-"), subject, "a reply: what brought it down",
-                                   "The kit started the room %s again and it did not take: %s. Find out why, as your charter's Diagnose says. The "
-                                   "kit tries again every two hours." % (stem, failed), next_free=True, sender=fleetwatch.SENDER)
-    fleetwatch.write_report(config, config.owner_mailbox, "%s-down" % stem.replace("_", "-"), subject,
-                            "The kit started the room %s again and it did not take: %s. The millwright has a letter. The kit tries again every two "
-                            "hours; `factory attach %s` shows what is there." % (stem, failed, stem), 1, now, ceiling=False, kind="room_report")
-    if config.watch.get("alarm_cmd"):
-        fleetwatch.run_alarm_cmd(config.watch["alarm_cmd"], "%s: %s" % (subject, failed))
+    if not letters:
+        return ""
+    more = " Other rooms that fail the same way within the hour are on Health alone."
+
+    def millwright():
+        for s, a in sorted(config.agents.items()):
+            if a["type"] == "millwright":
+                fleetagent.file_letter(config, s, "%s-down" % stem.replace("_", "-"), subject, "a reply: what brought it down",
+                                       "The kit started the room %s again and it did not take: %s. Find out why, as your charter's Diagnose says. The "
+                                       "kit tries again every two hours.%s" % (stem, failed, more), next_free=True, sender=fleetwatch.SENDER)
+
+    def owner():
+        fleetwatch.write_report(config, config.owner_mailbox, "%s-down" % stem.replace("_", "-"), subject,
+                                "The kit started the room %s again and it did not take: %s. The millwright has a letter. The kit tries again every two "
+                                "hours; `factory attach %s` shows what is there.%s" % (stem, failed, stem, more), 1, now, ceiling=False,
+                                kind="room_report")
+
+    def alarm():
+        if config.watch.get("alarm_cmd"):
+            fleetwatch.run_alarm_cmd(config.watch["alarm_cmd"], "%s: %s" % (subject, failed))
+    lost = []
+    for what in (millwright, owner, alarm):
+        try:
+            what()
+        except Exception as problem:                   # one that cannot be told keeps nothing from the others
+            lost.append("%s: %s" % (what.__name__, type(problem).__name__))
+    return "; not told: " + ", ".join(lost) if lost else ""

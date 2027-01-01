@@ -148,3 +148,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   days for each requirement done, subagents for each order and time near the cap. Tests first: 8 failed on the code before. Drawn and looked
   at with the sample, 1440 and 390 wide; the headline's overlap was found so. `method/may-do-without-asking.md` names no recipe's step: unchanged.
 - 2027-01-01, K6 and K7 on top of K5 as reviewed: the order a description names is asked of `hooks/names.py`, and the screen takes the order the server says.
+- 2027-01-01, the first review of K6 and K7: thirteen findings, all fixed, their tests failing first (14 failed on the code before): mostly a healthy room
+  taken as stuck (a turn just begun, the monitor down, a command of its own under way), an owner's down during the stop, one failed start a turn, and
+  what is told written before it is told. Room down 28.

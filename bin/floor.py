@@ -1119,8 +1119,9 @@ OCCUPIED = "something else is open in its session (on Health)"                 #
 START_AGAIN_MINUTES = 15          # v21.8: a start that failed is tried again by the job loop after this long
 
 
-def session_start(config, stem, prompt, model=None):
+def session_start(config, stem, prompt, model=None, asked=None):
     """Start the agent's session fresh, `factory-up up <stem>`, with prompt as its first (CLAUDE_ARGS, one argument).
+    asked (v2.0.0): agentup.asked's, taken before the stop this start follows: the owner's down since ends it.
     model (v19.3, K1): this start's model, in place of the agent's (FACTORY_START_MODEL). -> None, or why it did not
     start (v21.8): a job is told only to a session that started with it."""
     import shlex
@@ -1128,6 +1129,7 @@ def session_start(config, stem, prompt, model=None):
     if halt.door(config):                      # V20, the halt (H2): no session started for a job; the job waits
         return "the factory is halted"
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt), FACTORY_START_WAIT="0")   # another start's lock: next pass
+    env.update(asked or {})
     env.pop("FACTORY_START_MODEL", None)       # v21.11: none left over from another start
     if model:
         env["FACTORY_START_MODEL"] = model

@@ -158,6 +158,9 @@ class Line(unittest.TestCase):
                            work_packages=[{"box": "parcels", "tasks": ["p1-t7-builders"], "ask": "a work package: the code stage", "t": NOW}])
         self.assertEqual([lines["parcels/test-maker"][k] for k in ("task", "wo", "stage")], ["p1-t7-builders", "wo21", "code"])
         self.assertEqual(lines["parcels"]["wo"], "wo12")
+        sub["task"]["title"] = "wo21 the clock, the way wo12 has it"
+        lines = self.build([agent("parcels"), sub], active={}, tasks=tasks)
+        self.assertEqual(lines["parcels/test-maker"]["wo"], "wo21", "the first named, as the count has it")
 
     def test_no_path_or_argument_reaches_the_line(self):
         ledger = [dict(row(1, "parcels", "code"), tool="Edit /srv/toy/secret.py", task="p1-t4-builders")]

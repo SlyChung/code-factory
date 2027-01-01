@@ -584,9 +584,12 @@ K5, how many places:
 K6, a room that is down:
 
 - **Only a room is started again this way.** The inspector's and the vault's sessions are as before: Health, and part 6's letter to the millwright.
-- **"Stuck" is the kit's to see from outside:** the turn over with an order picked and nothing running, or no tool call for 15 minutes inside a turn. A
-  long thought is neither; a room that works on the wrong thing is not seen.
-- **A second fault within an hour of a restart counts as one that did not take.**
+- **"Stuck" is the kit's to see from outside:** the turn over with an order picked and nothing running, or for 15 minutes inside a turn no tool call,
+  command or subagent seen. With the monitor down nothing is taken as stuck. A long thought is neither; a room that works on the wrong thing is not seen.
+- **A second fault within an hour of a restart counts as one that did not take.** A room up for ten minutes after it was given up has come back.
+- **One that goes on when told and stops again is told again,** three times at most in a row, before it is started again.
+- **Rooms whose starts fail of one cause are one letter and one alarm:** one failed start a turn of the watcher, and the others within the hour are on
+  Health alone.
 - **A room that had registered idle and had nothing in work is left down:** the loop starts it when something comes, as before.
 
 ## Closed
