@@ -883,6 +883,23 @@ class NoneIsLost(Factory):
         os.utime(base + ".jsonl", (time.time() - 1900, time.time() - 1900))
         self.assertIsNone(self.ask("weavers"))
 
+    def test_a_letter_to_one_freed_as_silent_reaches_it_until_it_has_ended(self):
+        """The twenty-sixth review."""
+        self.watcher(1)
+        self.start("builders", "a1", "wo7")
+        base = self.folder("builders", "a1")
+        os.utime(base + ".jsonl", (time.time() - 1900, time.time() - 1900))
+        state = count.read(self.config)
+        state["running"][0]["since"] -= 3600
+        count.write(self.config, state)
+        self.start("weavers", "b1", "wo8")
+        send = lambda: self.hook("builders", "PreToolUse", tool_name="SendMessage", tool_use_id="m1", tool_input={"to": "a1", "message": "go on"})     # noqa: E731
+        self.assertIsNone(send())
+        self.assertEqual(count.read(self.config)["waiting"], [])
+        self.folder("builders", "a1", finished=True)
+        os.utime(base + ".jsonl", (time.time() - 1900, time.time() - 1900))
+        self.assertIn("REFUSED", send(), "it is started again")
+
     def test_a_silent_parent_whose_helper_runs_keeps_its_place(self):
         self.watcher(1)
         self.start("builders", "a1")

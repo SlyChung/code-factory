@@ -635,6 +635,8 @@ def ask(config, stem, payload, now):
             before = next((e for e in reversed(state["ended"]) if called(e)), None)
             if again is not None and (before is None or any(called(r) for r in state["running"])):
                 return None                       # a letter to a session, or to a subagent that runs: no start
+            if before and before.get("entry") and not ended_in(before["entry"].get("folder") or "", before["agent"]):
+                return None                       # freed as silent, and never said to have ended: it runs, and is counted once it goes on
             again = before["agent"] if before else None
             new = entry(payload, stem, now, state["running"], before)
             if again is not None:
@@ -772,7 +774,7 @@ def follow(config, stem, payload, now):
             here = session_process()
             how = {payload.get("reason"), payload.get("source")}
             # in the same process (a /clear, a /resume, a compaction) its background subagents run on, and only what waits is forgotten
-            goes_on = lambda r: bool(how & {"clear", "compact"}) or (                                                   # noqa: E731
+            goes_on = lambda r: bool(how & {"clear", "compact"}) or "startup" not in how and (                                                   # noqa: E731
                 event == "SessionStart" or "resume" in how) and here is not None and r.get("process") == here
 
             def over(r):                          # another session of the agent's, open beside it, ends nothing of this one's

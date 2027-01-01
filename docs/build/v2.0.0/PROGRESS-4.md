@@ -83,3 +83,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   refused a new session in the moment its server went with the last one; 4 of 4 alone since, and nothing of this part's is near it.
 - 2027-01-01, the twenty-fifth review of K3 and K4: two findings, fixed, the tests failing first: the same start tried again is one in line (its
   type and description are kept on the claim); the watcher frees what ended before it works out the places. Count 77, places 46.
+- 2027-01-01, the twenty-sixth review of K3 and K4: two findings, fixed, the tests failing first: a letter to a subagent freed as silent reaches it
+  while it has not ended; a session that starts up is a new process's, so the count's suite passes inside Claude Code too. Count 78.
+  A full run on 3fb5b381: 12,313 of 12,318 passed, 5 skipped.
