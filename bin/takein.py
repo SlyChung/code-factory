@@ -56,7 +56,7 @@ LOOK = 5                                                # seconds between two lo
 MADE = ("node_modules", "site-packages", "build", "dist", "__pycache__")          # what no commit holds, and nobody wrote
 MARKED = ("htmlcov", ".hypothesis", ".pytest_cache", ".ruff_cache", ".mypy_cache")          # a tool's own, with a .gitignore it writes there
 ORDER_RE = re.compile(r"(?i)^[\s*-]*(?:it |this )?(?:is |can |must |may )?(?:comes? |starts? |begins? |goes )?(?:after|waits? for|once|needs|follows|depends on|blocked by|builds on)\b:*"
-                      r"(?:[\s,]+(?:and|\[\[[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+(?:\|[^\[\]]*)?\]\]|[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+))+(?:\s+(?:is|are)\s+(?:done|finished|built|merged))?[\s.]*$")          # a line that gives an order of work, and nothing else
+                      r"(?:[\s,]+(?:and|\[\[[a-z0-9]+(?:-[a-z0-9]+)*-(?!r)[a-z]?[0-9]+(?:\|[^\[\]]*)?\]\]|[a-z0-9]+(?:-[a-z0-9]+)*-(?!r)[a-z]?[0-9]+))+(?:\s+(?:is|are)\s+(?:done|finished|built|merged))?[\s.]*$")          # a line that gives an order of work, and nothing else
 NO_TEST = "no test of the older factory proves it"
 UNBUILT = "a change of the spec waits to be built"
 LEFT_OUT = "its run did not come to every test that proves something"
@@ -730,16 +730,23 @@ class Intake:
         for at, state in self.sections.items():
             if at in self.prose and (state == "built" or any(i in built for i in self.of(at))):
                 self.sections[at] = "pending"
+        blocks = {b: list(ats) for b, ats in self.blocks.items() if b not in self.spec}          # {a block's name: the sections it is, or stands in}
+        for at in self.sections:
+            blocks.setdefault(at[1], []).append(at)
         vague, of_at = set(), {at: set(self.of(at)) for at in self.sections}          # worked on by a task that is done, and does not say which of it
         for tid, t in rec["tasks"].items():
             if self.over(tid):
                 says = [set(spec_ids(r)) for r in requirements_of(t)] or [set()]
-                for at in [at for b in (t.get("front") or {}).get("builds") or [] for at in self.ats(b)] + [at for at, ts in self.named.items() if tid in ts]:
+                for at in [at for b in (t.get("front") or {}).get("builds") or [] for at in self.ats(b)] + [at for at, ts in self.named.items() if tid in ts] + [
+                        at for b in (t.get("front") or {}).get("tables") or [] for at in blocks.get(linked(b)[1], [])]:
                     if not all(says) or not set().union(*says) & of_at.get(at, set()):
                         vague.add(at)
-        blocks, tasks_of, group = {b: list(ats) for b, ats in self.blocks.items() if b not in self.spec}, {}, {}
-        for at in self.sections:
-            blocks.setdefault(at[1], []).append(at)
+        tasks_of, group = {}, {}
+        same = {oid: [o.get("task")] for oid, o in rec["orders"].items()}          # {an order, a question, a run or a gap: the tasks it is of}
+        for kind in ("questions", "runs", "gaps"):
+            for y in rec[kind].values():
+                same[y.get("id")] = [t for k in ("holds", "orders") for i in y.get(k) or [] for t in same.get(i, [i] if i in rec["tasks"] else [])] + [
+                    o.get("task") for o in rec["orders"].values() if any(l.get("id") == y.get("id") for l in o.get("links") or [])]
         for tid, t in rec["tasks"].items():
             for gid in dict.fromkeys([linked((t.get("front") or {}).get("goal"))[0]] + [g for g, _ in self.carried.get(tid, [])]):
                 tasks_of.setdefault(gid, []).append(tid)
@@ -817,7 +824,7 @@ class Intake:
             for x in brought:
                 text = "\n".join(l for l in lines_of(x) + [l for y in self._beside(rec, x["id"]) for s in texts_of(y) for l in s.splitlines()] + [
                     str(y) for y in (x.get("front") or {}).get("tables") or []] + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])] if not ORDER_RE.match(l))
-                for i in dict.fromkeys(ID_RE.findall(text)):
+                for i in dict.fromkeys(y for i in ID_RE.findall(text) for y in same.get(i, [i])):
                     if owner.get(i, i) not in {y["id"] for y in brought}:
                         got, done = meant(i)
                         told, past, hold = told + got, past + [i] * done, hold + got * done
@@ -865,7 +872,7 @@ class Intake:
 
     def _beside(self, rec, tid):
         """What the older board keeps of a task beside its note: its orders, and the questions, runs and gaps that they or it wait for."""
-        orders = [o for o in self.orders_of.get(tid, []) if o.get("status") != "withdrawn"]
+        orders = self.orders_of.get(tid, [])      # one withdrawn too: what stopped it is written there
         mine, linked_to = {tid} | {o.get("id") for o in orders}, {l.get("id") for o in orders for l in o.get("links") or []}
         return orders + [y for kind in ("questions", "runs", "gaps") for y in rec[kind].values() if y.get("id") in linked_to or mine & {
             str(i) for k in ("holds", "orders") for i in y.get(k) or []}]

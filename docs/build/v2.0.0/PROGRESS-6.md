@@ -567,3 +567,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   names, and an order of work names tasks and goals alone. Of a project taken in, the planner has one phase to plan at a time, the next once the one before it is signed open (bin/floor.py, `one_phase`).
 - 2027-01-01 part 6, K3 and K4, joint review 51: 4 findings, all fixed, tests failing on the code before. A phase with every goal signed off holds no later one back; an unfinished task's words are every text of its orders, and of the questions, runs and gaps beside it;
   a finished task's name stands for each section it built and names no requirement of, by its marked tables too.
+- 2027-01-01 part 6, K3, joint review 52: 3 findings, all fixed, tests failing on the code before. An older order's ID, or a question's, a run's or a gap's, stands for its task; what is written on an order withdrawn counts; a section worked on by its marked table alone is worked on.

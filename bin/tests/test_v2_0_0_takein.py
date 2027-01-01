@@ -982,20 +982,29 @@ class WhatIsSorted(Base):
                 task("clock-t5", "clock-g1", "planned", [("It keeps.", ["clock-store-r2"])], log=["02-05 merged into [[clock-t2]]"])]
         done += [task("clock-t7", "clock-g1", "done", [("Codes.", [])], (), tables=["[[The Clock#^clock-codes]]"]),
                  task("clock-t8", "clock-g1", "done", [("It commits.", ["clock-store-r1"])], ["[[The Clock#^clock-store]]", "[[The Clock#^clock-strike]]"])]
-        asked = ("Board/record/questions/q-0001.json", {"id": "q-0001", "asked": "Is clock-store-r2 wrong?", "orders": []})
+        at_work = worked("clock-t6", 5, 6)
+        asked = ("Board/record/questions/q-0002.json", {"id": "q-0002", "asked": "Full?", "orders": [at_work["id"]]}), ("Board/record/questions/q-0001.json", {"id": "q-0001", "asked": "Is clock-store-r2 wrong?", "orders": []})
         table = SPEC.replace("## The ledger", "## It strikes\nstate:: built · tasks:: [[clock-t8]] ^clock-strike\n\n- The bell shall strike. ^clock-strike-r1\n\n## The ledger").replace("The store commits once.", "| a | b |\n| - | - |\n| 1 | 2 |\n\ngenerates:: codes.json ^clock-codes")
         for words, orders, front, named in (
                 (["Mend what tail-g1 left."], (), {}, all_of[2:]),
                 (["clock-t2 loses a tick."], (), {}, all_of[:2]), (["Mend what clock-t5 left."], (), {}, all_of[:2]),
                 (["clock-t7 left a code out."], (), {}, all_of), (["Mend what clock-t8 left."], (), {}, all_of[:1] + ["clock-strike-r1"]),
+                (["Mend what %s left." % at_work["id"]], [at_work], {}, all_of[2:]), (["After %s." % at_work["id"], "What q-0002 says."], [at_work], {}, all_of[2:]),
                 ((), [{"id": ORDER, "task": "ledger-t1", "status": "new", "text": "Mend clock-store-r1 too."}], {}, all_of[:1]),
                 ((), [{"id": ORDER, "task": "ledger-t1", "status": "new", "stuck": {"why": "clock-store-r1 makes two commits"}}], {}, all_of[:1]),
                 ((), [{"id": ORDER, "task": "ledger-t1", "status": "new", "links": [{"kind": "question", "id": "q-0001"}]}], {}, all_of[1:2]),
-                ((), (), {"tables": ["[[The Clock#^clock-codes]]"]}, all_of)):
+                ((), (), {"tables": ["[[The Clock#^clock-codes]]"]}, all_of),
+                ((), [dict(task="ledger-t1", id=ORDER, status="withdrawn", picked_at=1, notes=["clock-store-r1 makes two"], links=[{"kind": "question", "id": "q-0001"}])], {}, all_of[:2])):
             with self.subTest(words=words, front=front):
                 got, pile = self.pile(goals=goals, tasks=done + [task("ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], led, more=words, **front)],
-                                      orders=orders, more=[("Specs/The Clock.md", table), asked])
+                                      orders=orders, more=[("Specs/The Clock.md", table), *asked])
                 self.assertEqual(sorted(pile["ledger-t1"]["requirements"]), ["clock-ledger-r1"] + named)
+
+    def test_a_plan_of_a_section_worked_on_by_its_table_alone(self):
+        table = SPEC.replace("- The ledger shall", "generates:: codes.json ^ledger-codes\n\n- The ledger shall")
+        _, pile = self.pile(tasks=[task("clock-t7", "clock-g1", "done", [("Codes.", [])], (), tables=["[[The Clock#^ledger-codes]]"]), task(
+            "ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], ["[[The Clock#^clock-ledger]]"])], more=[("Specs/The Clock.md", table)])
+        self.assertIn("worked on already", pile["ledger-t1"]["why"])
 
     def test_a_plan_whose_words_name_a_section_built_in_part_or_a_goal_under_way(self):
         led = ["[[The Clock#^clock-ledger]]"]
