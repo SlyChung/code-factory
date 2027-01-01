@@ -139,3 +139,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   climbed from it; a jump a minute after another counts; the places go down from the number in force, not from the one behind goal work's cap. Supply 42.
 - 2027-01-01, the eleventh review of K5: one finding, fixed, its test failing first: a step down behind goal work's cap takes nothing from the number in
   force while that one is not too many. Supply 43.
+- 2027-01-01, the twelfth review of K5: one finding, fixed, its test failing first: on a step down the number behind goal work's cap goes to the answer at
+  once, so nothing too many opens when the cap lifts. Supply 43.

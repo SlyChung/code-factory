@@ -504,7 +504,12 @@ class Measured(S.Seats):
         with mock.patch.object(self.places, "_demand", side_effect=lambda config, rec, takes=1.0: (rec, 8)), mock.patch.object(
                 self.supply, "wanted", return_value=20.0):
             st, said = self.turn_at(20, places=8, paced=24, moved=NOW - HOUR)
-            self.assertEqual((st["places"], st["paced"]), (8, 23), said)
+            self.assertEqual((st["places"], st["paced"]), (8, 20), said)
+        for answer, behind in ((9.0, 9), (7.0, 8)):               # the twelfth review: 23 would have opened when the cap lifts
+            with mock.patch.object(self.places, "_demand", side_effect=lambda config, rec, takes=1.0: (rec, 8)), mock.patch.object(
+                    self.supply, "wanted", return_value=answer):
+                st, said = self.turn_at(20, places=8, paced=24, moved=NOW - HOUR)
+                self.assertEqual((st["places"], st["paced"]), (8, behind), said)
         with mock.patch.object(self.places, "_demand", side_effect=lambda config, rec, takes=1.0: (rec, 8)), mock.patch.object(
                 self.supply, "figures", return_value={"why": "new", "stay": False}):
             st, said = self.turn_at(70, NOW + HOUR, places=8, paced=24, cost=None)
