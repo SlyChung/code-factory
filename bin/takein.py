@@ -443,20 +443,17 @@ class Intake:
         return min(at) if at and all(isinstance(x, (int, float)) for x in at) else None
 
     def ended(self, tid):
-        """When the last of an older task's orders ended; None where the board does not say, or one goes on."""
-        at = [o.get("since") if o.get("status") in ("done", "withdrawn") else None for o in self.orders_of.get(tid, [])]
+        """When the last of an older task's orders ended; None where the board does not say, or one goes on. One nobody took up is no work; of one
+        withdrawn with no pick written down that cannot be told."""
+        at = [o.get("since") if o.get("status") == "done" or o.get("status") == "withdrawn" and o.get("picked_at") else None
+              for o in self.orders_of.get(tid, []) if self.begun(o)]
         return max(at) if at and all(isinstance(x, (int, float)) for x in at) else None
 
     def after(self, n, tid, when):
-        """Whether what the older task n proved is later than what tid left at that time: its work began after, or tid was merged into it and it did
-        not end before. Where the board does not say of another than those, it is not: the planner looks at it."""
-        began, ended, seen = self.began(n), self.ended(n), {tid}
-        if n == tid:
-            return False
-        while self.into.get(tid) and self.into[tid] not in seen:
-            tid = self.into[tid]
-            seen.add(tid)
-        return None not in (began, when) and began > when or n in seen and (None in (ended, when) or ended > when)
+        """Whether what the older task n proved is later than what tid left at that time: its work began after, or tid was merged into it and it
+        ended after. Where the board does not say, it is not: the planner looks at it."""
+        then = self.ended(n) if n in self._way(tid) else self.began(n)
+        return n != tid and None not in (then, when) and then > when
 
     def sent_on(self, tid, rid):
         """When the last goal that carried a requirement of an older task on was signed off; None where one does not say."""
@@ -471,17 +468,17 @@ class Intake:
         added one had no others. Another task read the new words where it began once they had ended, and the old ones where it ended before they
         began; one merged into them is theirs if it went on after they began. Where the board does not say, or two went on at once, a proof is
         taken for one of the old words, and a failure for one of the new."""
-        how, end = self.spec[rid].how, lambda t: self._merged_to(t) or t
+        how, into = self.spec[rid].how, {x for t in by for x in self._way(t)}          # what one was merged into built it too
         if how != "changed":
             return how == "added"
-        into = {end(t) for t in by}
-        if n in by or n in into:
+        if n in into:
             return True
-        began, ended, mine = [self.began(t) for t in into], [self.ended(t) for t in into], self.ended(n)
+        idle = {t for t in into if t in self.into and not self.orders_of.get(t) and (self.older.record["tasks"][t].get("left") or not self.finished(t))}          # merged before its work began
+        began, ended, mine = [self.began(t) for t in into - idle], [self.ended(t) for t in into - idle], self.ended(n)
         before = None if None in began or mine is None else mine <= min(began)
         if not passing:
             return not before
-        return end(n) in into and before is False or None not in ended and self.after(n, None, max(ended))
+        return bool(into & set(self._way(n))) and before is False or None not in ended and self.after(n, None, max(ended))
 
     def begun(self, o):
         """Whether an older order was ever taken up: one goes back to open with its question answered, and ends withdrawn once replaced. A board
@@ -608,6 +605,14 @@ class Intake:
         order does not say."""
         done = [t for (_, b), ts in self.named.items() if b == block for t in ts if t in self.older.record["tasks"] and self.over(t)]
         return "; %s, on its line, %s finished: one may have built it" % (", ".join(done), "is" if len(done) == 1 else "are") if done else ""
+
+    def _way(self, tid):
+        """An older task, what it was merged into, what that was, and so on."""
+        way = [tid]
+        while self.into.get(tid) and self.into[tid] not in way:
+            tid = self.into[tid]
+            way.append(tid)
+        return way
 
     def _merged_to(self, tid):
         seen = {tid}

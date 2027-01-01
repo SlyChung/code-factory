@@ -314,6 +314,12 @@ class WhatBecomesOfTheTask(Sorted):
 
 
 class ThePlannersJob(Sorted):
+    def test_its_charter_has_the_job_and_the_command(self):
+        with open(os.path.join(takein.KIT, "agents", "planner", "charter.md"), encoding="utf-8") as h:
+            jobs, writes = h.read().split("## What you write")
+        self.assertIn("- a sorting job:", jobs)
+        self.assertIn("`sort`", writes.split("##")[0])
+
     def jobs(self):
         return [(j["kind"], j["id"]) for j in floor.record_jobs(board.load(self.vault), "planner", config=self.cfg)]
 

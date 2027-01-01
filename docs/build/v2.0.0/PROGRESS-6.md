@@ -499,3 +499,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   where the board does not say, it goes to the planner. Any task on the way of its merges may have proven it, and the last of two callouts that change one requirement gives it its words.
 - 2027-01-01 part 6, K3, joint review 20: 4 findings, all fixed, tests failing on the code before. The times count for merged tasks too: a proof that ended before the failure settles nothing, and one that ended before a change was begun is of the old
   words; a task that went on beside the builder proves nothing of the new ones; the vault's own mark after a task (`built`) is none of its orders.
+- 2027-01-01 part 6, K3 and K4, joint review 21: 4 findings, all fixed, tests failing on the code before. An order withdrawn with no pick written down dates nothing; a merged task's failure is settled only where both times are known; each task a
+  change's builder was merged into built the change too; the planner's charter has the sorting job and `sort`.
