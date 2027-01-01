@@ -182,7 +182,7 @@ class TheFirstReview(Base):
         os.makedirs(os.path.join(self.tmp, "kiln", "shop"))
         with open(os.path.join(self.tmp, "kiln", "shop", ".env"), "w") as h:
             h.write("DB_PASSWORD=plainwords\n")
-        self.settings(rest='\n[agents.potters]\ntype = "trade"\nalso_dirs = ["kiln"]\n')
+        self.settings(rest='\n[agents.potters]\ntype = "room"\nalso_dirs = ["kiln"]\n')
         self.assertIn("secret files", outgoing.refusal(self.config, "sign in with plainwords") or "")
 
     def test_a_secret_anywhere_in_an_agent_s_folder(self):

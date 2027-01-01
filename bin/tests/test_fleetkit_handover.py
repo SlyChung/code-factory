@@ -21,7 +21,7 @@ V3_MANIFEST = """release = "v2.3.0"
 
 [[change]]
 what = "a check only v2.3.0's installer knows"
-agents = "type:trade"
+agents = "type:room"
 path = "{dir}/CLAUDE.md"
 check = "toy_check"
 expect = "x"

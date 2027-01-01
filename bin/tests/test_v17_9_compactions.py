@@ -25,7 +25,7 @@ import test_fleetmodels as M  # noqa: E402
 
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RECORD = os.path.join(KIT, "hooks", "compact_record", "record.py")
-TYPES = ("vault", "planner", "inspector", "trade", "millwright")      # v19.3 (K1): the planner in the orchestrator's place
+TYPES = ("vault", "planner", "inspector", "room", "millwright")      # v19.3 (K1): the planner in the orchestrator's place
 WRIGHT = '\n[agents.wright]\ntype = "millwright"\ndir = "wright"\n'
 
 
@@ -56,7 +56,7 @@ class TheHook(Fixture):
                "hook_event_name": "PostCompact", "compact_summary": "the summary: a secret plan"}
 
     def test_each_trigger_is_one_line_with_counts_only(self):
-        stem = self.stem_of("trade")
+        stem = self.stem_of("room")
         box = os.path.join(self.config().correspondence, self.config().mailbox(stem))
         os.makedirs(box, exist_ok=True)
         for n in (1, 2):
@@ -66,7 +66,7 @@ class TheHook(Fixture):
             self.assertEqual((code, out), (0, ""), err)
         lines, text = self.record()
         self.assertEqual([(l["agent"], l["type"], l["trigger"], l["inbox"], l["running"]) for l in lines],
-                         [(stem, "trade", "auto", 2, 0), (stem, "trade", "manual", 2, 0)])
+                         [(stem, "room", "auto", 2, 0), (stem, "room", "manual", 2, 0)])
         self.assertTrue(all(isinstance(l["t"], (int, float)) for l in lines))
         for secret in ("secret", "/somewhere", "s-1", "summary"):
             self.assertNotIn(secret, text, "never a path, an id or any text")
@@ -109,23 +109,23 @@ class IdleCompaction(Fixture):
         return fleetsettings.desired(self.config(), self.stem_of(kind))
 
     def test_absent_when_unset(self):
-        for kind in ("vault", "trade"):
+        for kind in ("vault", "room"):
             d = self.desired(kind)
             with self.subTest(kind=kind):
                 self.assertNotIn("idleCompaction", d)
                 self.assertNotIn("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", d.get("env", {}))
 
     def test_by_type_and_by_agent(self):
-        # v19.2 (K6): the vault, a trade and the inspector work from their job lists: their tables are read and ignored,
+        # v19.2 (K6): the vault, a room and the inspector work from their job lists: their tables are read and ignored,
         # nothing rendered. The orchestrator rendered its own table, and its type's; v19.3 (K1): the planner, which works
         # no list, does
-        self.write_toml('\n[idle_compaction.vault]\nenabled = false\n\n[idle_compaction.trade]\nmin_tokens = 150000\n'
+        self.write_toml('\n[idle_compaction.vault]\nenabled = false\n\n[idle_compaction.room]\nmin_tokens = 150000\n'
                         '\n[agents.planner]\ntype = "planner"\nidle_compaction = { enabled = true, min_tokens = 300000 }\n')
-        vault, trade, orch, insp = (self.desired(k) for k in ("vault", "trade", "planner", "inspector"))
+        vault, room, orch, insp = (self.desired(k) for k in ("vault", "room", "planner", "inspector"))
         self.assertNotIn("idleCompaction", vault)
         self.assertNotIn("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", vault["env"])
-        self.assertNotIn("idleCompaction", trade)
-        self.assertNotIn("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", trade.get("env", {}))
+        self.assertNotIn("idleCompaction", room)
+        self.assertNotIn("CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS", room.get("env", {}))
         self.assertIs(orch["idleCompaction"], True)
         self.assertEqual(orch["env"]["CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS"], "300000")
         self.assertNotIn("idleCompaction", insp)

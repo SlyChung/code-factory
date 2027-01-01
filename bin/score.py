@@ -15,10 +15,10 @@ The parts, added together (board.score_* settings; the defaults in brackets):
                         continues a chain (10): something unfinished waits on it, and it comes after one
                         a single order (5): nothing waits on it, and it comes after none
                         starts a chain (0): something waits on it, and it comes after none
-  idle agent (20)       for each idle trade that holds an order this one frees at once
+  idle agent (20)       for each idle room that holds an order this one frees at once
   frees (3)             for each work order that needs this one and no other
   frees later (1)       for each work order that needs exactly two, this one and one other
-An idle agent: a trade with no work order in work and none it could pick now. Ties go to the planner's rank, then the
+An idle agent: a room with no work order in work and none it could pick now. Ties go to the planner's rank, then the
 lower number. board.score = false turns it all off, and the kit orders and refuses as v21 did.
 """
 KINDS = ("finishes", "continues", "single", "starts")
@@ -140,10 +140,10 @@ def ready(rec):
 
 
 def idle_agents(config, rec):
-    """The trades with no work order in work and none they could pick now: a denial back on the list is work it can
-    pick, though it is not scored (review 1 of the v21.2 pull request), as places.trade_classes reads it."""
+    """The rooms with no work order in work and none they could pick now: a denial back on the list is work it can
+    pick, though it is not scored (review 1 of the v21.2 pull request), as places.room_classes reads it."""
     import places
-    return sorted(t for t in places.trades(config) if not places.in_work(rec, t) and not places.may_pick(config, rec, t))
+    return sorted(t for t in places.rooms(config) if not places.in_work(rec, t) and not places.may_pick(config, rec, t))
 
 
 def table(config, rec):

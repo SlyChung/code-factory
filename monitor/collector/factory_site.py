@@ -5,7 +5,7 @@ collector installs it once at start with use(). The sources read SITE at call ti
 The defaults below are generic: an owner mailbox "owner", no roster, UTC.
 
 Monitor kinds (the page's sections): an agent's `kind` in factory.toml, else its type. The vault, planner and
-inspector types are `core`; a trade is `trade`; `daemon` and `memory` are kinds a factory gives its specialists.
+inspector types are `core`; a room is `room`; `daemon` and `memory` are kinds a factory gives its specialists.
 The millwright and the desk are not part of the fleet and are left out.
 """
 import os

@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Decides whether one notice affects one repository, against a brief from the trade, and changes nothing. Use once per repository for a notice that might touch several.
+description: Decides whether one notice affects one repository, against a brief from the room, and changes nothing. Use once per repository for a notice that might touch several.
 model: haiku
 effort: medium
 maxTurns: 15

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""v21.5: a trade fills the places it is given.
+"""v21.5: a room fills the places it is given.
 
-K1  A trade at its own prompt, its background subagents running or not, is told every order it has a place for, in the
+K1  A room at its own prompt, its background subagents running or not, is told every order it has a place for, in the
     order to pick them, once for a set.
-K2  Past its context's threshold a trade is named no new order; its orders reach their verdicts, and it is cleared.
-K3  The capacity record counts the places a trade could fill now, and for how long; Health's red item at 30 minutes.
+K2  Past its context's threshold a room is named no new order; its orders reach their verdicts, and it is cleared.
+K3  The capacity record counts the places a room could fill now, and for how long; Health's red item at 30 minutes.
 K4  The watcher takes up a changed factory.toml, or says why not; `factory status` names settings behind it; the
     places line says what the next place waits for.
 
@@ -79,7 +79,7 @@ class ToldOfEveryOrder(Fill):
         """One in work with its subagents running, eight places, four pickable orders in four free repositories."""
         self.give(8)
         four = [self.order(r) for r in ("alpha", "beta", "gamma", "delta")]
-        self.after("alpha", "masons", [four[2]])                  # the third frees an order of an idle trade: first
+        self.after("alpha", "masons", [four[2]])                  # the third frees an order of an idle room: first
         self.at_its_prompt()
         return [four[2], four[0], four[1], four[3]]
 
@@ -137,7 +137,7 @@ class ToldOfEveryOrder(Fill):
         self.turn(NOW)
         self.assertEqual(self.told(), [four[:2]])
 
-    def test_places_given_to_one_trade_are_not_offered_to_the_next(self):
+    def test_places_given_to_one_room_are_not_offered_to_the_next(self):
         self.give(3)
         self.picked(self.order("alpha", "smiths"), "smiths")
         for stem, repos in (("builders", ("alpha", "beta", "gamma")), ("smiths", ("beta", "gamma", "delta"))):
@@ -336,10 +336,10 @@ class TheMeasure(Fill):
         self.assertEqual(self.findings("unfilled"), [])
         self.stand(NOW + 30 * MIN)
         self.assertEqual(len(self.findings("unfilled")), 1)
-        self.assertIn("1 place a trade could fill, 30 minutes: builders %s" % oid, self.findings("unfilled")[0])
+        self.assertIn("1 place a room could fill, 30 minutes: builders %s" % oid, self.findings("unfilled")[0])
         self.assertIn("unfilled", floor.RED_FINDINGS)
         line = self.places.status_line(self.config(), now=NOW + 30 * MIN)
-        self.assertIn("1 place a trade could fill, 30 minutes", line)
+        self.assertIn("1 place a room could fill, 30 minutes", line)
         self.picked(oid)
         self.stand(NOW + 32 * MIN)
         self.assertEqual(self.findings("unfilled"), [])
@@ -367,7 +367,7 @@ class TheMeasure(Fill):
         self.assertEqual((st["fillable"]["n"], st["fillable"]["seconds"]), (1, 10 * MIN))
         self.assertEqual(st["max"], 8)
 
-    def test_a_trade_past_its_threshold_is_not_counted(self):
+    def test_a_room_past_its_threshold_is_not_counted(self):
         self.order("alpha")
         self.give(8)
         self.at_its_prompt(ctx=95000)
@@ -386,7 +386,7 @@ class ReviewOne(Fill):
         self.at_its_prompt()
         return high, low
 
-    def test_a_place_is_not_kept_for_a_trade_named_no_new_order(self):
+    def test_a_place_is_not_kept_for_a_room_named_no_new_order(self):
         high, low = self.rival()
         self.refused(low, "kept for %s" % high)
         self.at_its_prompt("smiths", ctx=95000)
@@ -394,14 +394,14 @@ class ReviewOne(Fill):
         self.assertEqual((self.told("smiths"), self.told()), ([], [[low]]))
         self.picked(low)
 
-    def test_a_place_is_not_kept_for_a_trade_whose_session_is_down(self):
+    def test_a_place_is_not_kept_for_a_room_whose_session_is_down(self):
         high, low = self.rival()
         self.up.remove("smiths")
         self.turn(NOW)
         self.assertEqual(self.told(), [[low]])
         self.picked(low)
 
-    def test_a_trade_s_first_order_still_takes_no_place_when_another_is_down(self):
+    def test_a_room_s_first_order_still_takes_no_place_when_another_is_down(self):
         self.give(1)
         self.up.remove("smiths")
         self.order("alpha", "smiths")
@@ -472,7 +472,7 @@ class ReviewOne(Fill):
 
 class ReviewTwo(Fill):
     """Review 2 of v21.5: told of what its pick will take; told again after a stop; past the threshold it takes none."""
-    def test_two_orders_of_another_trade_in_one_repository_hold_one_place(self):
+    def test_two_orders_of_another_room_in_one_repository_hold_one_place(self):
         self.give(2)
         self.picked(self.order("alpha", "smiths"), "smiths")
         first, second = self.order("beta", "smiths"), self.order("beta", "smiths")     # one repository: one at a time
@@ -486,7 +486,7 @@ class ReviewTwo(Fill):
         self.picked(low)
         self.picked(first, "smiths")
 
-    def test_what_is_named_is_allowed_whichever_trade_picks_first_and_part_way(self):
+    def test_what_is_named_is_allowed_whichever_room_picks_first_and_part_way(self):
         self.give(2)
         a, b, c = self.order("alpha", "smiths"), self.order("beta", "smiths"), self.order("beta", "smiths")
         for high in (a, b, c):
@@ -580,7 +580,7 @@ class ReviewTwo(Fill):
         import floor
         config = self.config()
         self.places._write_state(config, {"places": 1, "t": NOW, "max": 8})
-        floor.find(config, "places", "1 place a trade could fill", NOW, cause={"kind": "unfilled"})
+        floor.find(config, "places", "1 place a room could fill", NOW, cause={"kind": "unfilled"})
         floor.find(config, "builders", "told and none picked", NOW, cause={"kind": "not taken", "agent": "builders"})
         floor.find(config, "factory.toml", "another", NOW, cause={"kind": "config"})
 
@@ -605,7 +605,7 @@ class ReviewThree(Fill):
         self.turn(NOW + 4 * MIN)
         self.assertEqual(self.typed_to("builders")[0], "/clear")
 
-    def test_a_trade_whose_clears_do_not_take_is_not_held_for_one(self):
+    def test_a_room_whose_clears_do_not_take_is_not_held_for_one(self):
         import theloop
         self.give(8)
         state = theloop.read_state(self.config())
@@ -630,7 +630,7 @@ class ReviewThree(Fill):
         self.turn(NOW + 6 * MIN)
         self.assertEqual(self.told(), [[oid], [oid]])
 
-    def test_an_idle_trade_that_died_after_it_was_told_holds_no_place(self):
+    def test_an_idle_room_that_died_after_it_was_told_holds_no_place(self):
         self.give(1)
         for r in ("alpha", "beta"):
             self.after("delta", "masons", [self.order(r, "smiths")])
@@ -648,7 +648,7 @@ class ReviewThree(Fill):
             self.turn(NOW + 2 * k * MIN)
         self.assertEqual(self.told(), [[low]])
 
-    def test_two_trades_cleared_in_one_pass_share_the_places(self):
+    def test_two_rooms_cleared_in_one_pass_share_the_places(self):
         import theloop
         self.give(2)
         self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
@@ -669,14 +669,14 @@ class ReviewThree(Fill):
             h.write("\n[floor]\nenabled = false\n")
         config = self.config()
         self.assertFalse(config.floor["enabled"])
-        floor.find(config, "places", "1 place a trade could fill", NOW, cause={"kind": "unfilled"})
+        floor.find(config, "places", "1 place a room could fill", NOW, cause={"kind": "unfilled"})
         self.turn(NOW)
         self.assertEqual(self.findings("unfilled"), [])
 
 
 class ReviewFour(Fill):
     """Review 4 of v21.5: a reading that goes missing, a line that did not go in, and places that fill each pass."""
-    def test_a_context_not_read_for_a_pass_keeps_a_trade_past_its_threshold_so(self):
+    def test_a_context_not_read_for_a_pass_keeps_a_room_past_its_threshold_so(self):
         self.give(8)
         oid = self.order("alpha")
         self.at_its_prompt(ctx=95000)
@@ -689,7 +689,7 @@ class ReviewFour(Fill):
         self.turn(NOW + 4 * MIN)
         self.assertEqual(self.told(), [[oid]])
 
-    def test_a_trade_whose_idle_line_did_not_go_in_is_not_typed_to_again_that_pass(self):
+    def test_a_room_whose_idle_line_did_not_go_in_is_not_typed_to_again_that_pass(self):
         import theloop
         import typist
         self.give(8)
@@ -762,9 +762,9 @@ class ReviewFive(Fill):
 
 
 class ReviewSix(Fill):
-    """Review 6 of v21.5: a trade that cannot be told now keeps nothing from one that can; an order ended between two
+    """Review 6 of v21.5: a room that cannot be told now keeps nothing from one that can; an order ended between two
     passes ends its session too."""
-    def test_places_offered_to_a_trade_in_housekeeping_are_told_to_the_next(self):
+    def test_places_offered_to_a_room_in_housekeeping_are_told_to_the_next(self):
         import housekeep
         self.give(2)
         for r in ("alpha", "beta", "gamma"):
@@ -827,7 +827,7 @@ class ReviewSeven(Fill):
         self.turn(NOW + 42 * MIN)
         self.assertEqual(len(self.told()), 1)
 
-    def test_part_way_through_its_picks_a_trade_keeps_its_places(self):
+    def test_part_way_through_its_picks_a_room_keeps_its_places(self):
         self.give(2)
         three = self.three("smiths")
         self.turn(NOW)
@@ -842,7 +842,7 @@ class ReviewSeven(Fill):
         for oid in three[1:]:
             self.picked(oid, "smiths")
 
-    def test_an_idle_trade_cleared_and_told_in_one_pass_is_told_once(self):
+    def test_an_idle_room_cleared_and_told_in_one_pass_is_told_once(self):
         import theloop
         self.sessions = True
         self.give(3)
@@ -858,7 +858,7 @@ class ReviewSeven(Fill):
         self.assertEqual(self.told("smiths"), [three], self.typed_to("smiths"))
         self.assertEqual(theloop.read_state(self.config())["places_told"]["smiths"]["session"], "s-new")
 
-    def test_a_trade_told_by_the_new_line_is_no_trade_not_told(self):
+    def test_a_room_told_by_the_new_line_is_no_room_not_told(self):
         import theloop
         self.give(3)
         self.turn(NOW)
@@ -873,7 +873,7 @@ class ReviewSeven(Fill):
 
 class ReviewEight(Fill):
     """Review 8 of v21.5: one line a pass, whoever typed it; only a pick is an answer."""
-    def test_a_stopped_trade_told_its_endings_is_told_its_places_at_the_next_pass(self):
+    def test_a_stopped_room_told_its_endings_is_told_its_places_at_the_next_pass(self):
         self.give(3)
         for k in range(5):                                         # stopped, its order picked: eight minutes
             self.lane("builders", state="idle", ctx=20000)
@@ -911,12 +911,12 @@ class ReviewEight(Fill):
             self.places._fillable(config, st, 8, NOW + 2 * k * MIN, load())
         self.board.withdraw(self.vault, first, self.order("alpha"), "planner", NOW + 14 * MIN)
         self.places._fillable(config, st, 8, NOW + 16 * MIN, load())
-        self.assertEqual(st["fillable"]["trades"]["builders"], 16 * MIN)
+        self.assertEqual(st["fillable"]["rooms"]["builders"], 16 * MIN)
 
 
 class ReviewNine(Fill):
-    """Review 9 of v21.5: a trade that takes nothing holds nothing back; a ceiling taken away under orders in work."""
-    def test_a_trade_named_as_picking_none_holds_no_place_from_another(self):
+    """Review 9 of v21.5: a room that takes nothing holds nothing back; a ceiling taken away under orders in work."""
+    def test_a_room_named_as_picking_none_holds_no_place_from_another(self):
         self.give(2)
         for r in ("alpha", "beta", "gamma"):
             self.order(r, "smiths")
@@ -931,7 +931,7 @@ class ReviewNine(Fill):
         self.assertEqual(self.told(), [[mine]])
         self.assertEqual(len(self.told("smiths")), 1)
 
-    def test_a_trade_whose_line_does_not_go_in_holds_no_place_from_another(self):
+    def test_a_room_whose_line_does_not_go_in_holds_no_place_from_another(self):
         import typist
         self.give(2)
         for r in ("alpha", "beta", "gamma"):
@@ -947,7 +947,7 @@ class ReviewNine(Fill):
             self.turn(NOW + 2 * k * MIN)
         self.assertEqual(self.told(), [[mine]])
 
-    def test_an_idle_trade_that_cannot_be_told_holds_no_place_from_another(self):
+    def test_an_idle_room_that_cannot_be_told_holds_no_place_from_another(self):
         self.give(2)
         self.turn(NOW - 2 * MIN)
         self.lane("smiths", state="working", ctx=20000, own="working")
@@ -1041,7 +1041,7 @@ class ReviewTen(Fill):
 
 
 class ReviewEleven(Fill):
-    """Review 11 of v21.5: no trade left between a report's wait and its threshold; a line that never goes in."""
+    """Review 11 of v21.5: no room left between a report's wait and its threshold; a line that never goes in."""
     def test_past_its_threshold_with_only_a_report_waited_out_it_is_cleared(self):
         self.give(3)
         self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
@@ -1057,7 +1057,7 @@ class ReviewEleven(Fill):
         self.turn(NOW + 38 * MIN)
         self.assertEqual(self.typed_to("builders").count("/clear"), 2)
 
-    def test_an_idle_trade_whose_line_does_not_go_in_holds_no_place_from_another(self):
+    def test_an_idle_room_whose_line_does_not_go_in_holds_no_place_from_another(self):
         import typist
         self.give(2)
         self.turn(NOW - 4 * MIN)
@@ -1078,7 +1078,7 @@ class ReviewEleven(Fill):
 
 
 class ReviewTwelve(Fill):
-    """Review 12 of v21.5: one place is told to one trade a pass."""
+    """Review 12 of v21.5: one place is told to one room a pass."""
     def test_a_line_that_goes_in_again_is_not_told_the_place_another_is_told(self):
         import typist
         self.give(1)
@@ -1098,7 +1098,7 @@ class ReviewTwelve(Fill):
 
 
 class ReviewThirteen(Fill):
-    """Review 13 of v21.5: what is offered holds whoever picks first; a trade named stays named; K2 with an order gone."""
+    """Review 13 of v21.5: what is offered holds whoever picks first; a room named stays named; K2 with an order gone."""
     def test_every_order_offered_may_be_picked_whoever_picks_first(self):
         import itertools
         self.give(2)
@@ -1116,13 +1116,13 @@ class ReviewThirteen(Fill):
         self.assertEqual(len(named), 3, got)                       # smiths' own first place, and the two extra
         for way in itertools.permutations(named):
             if any([i for s, i in way if s == t] != ids for t, ids in got.items()):
-                continue                                           # each trade picks its own in the order named
+                continue                                           # each room picks its own in the order named
             now = rec
             for stem, oid in way:
                 self.assertIsNone(self.places.refusal(config, now, stem, oid, 2, NOW, ()), (way, oid))
                 now = self.places.with_picked(self.config(), now, [oid])
 
-    def test_a_trade_named_stays_named_while_another_is_offered_its_place(self):
+    def test_a_room_named_stays_named_while_another_is_offered_its_place(self):
         import theloop
         self.give(1)
         self.picked(self.order("alpha", "smiths"), "smiths")
@@ -1136,7 +1136,7 @@ class ReviewThirteen(Fill):
         self.assertTrue(theloop.read_state(self.config())["places_told"]["smiths"]["named"])
         self.assertEqual(len([w for w in self.findings("not taken") if w.startswith("smiths")]), 1)
 
-    def test_past_its_threshold_a_trade_whose_last_order_was_withdrawn_is_cleared(self):
+    def test_past_its_threshold_a_room_whose_last_order_was_withdrawn_is_cleared(self):
         self.give(3)
         self.at_its_prompt(ctx=95000, subs=0)
         self.turn(NOW)
@@ -1154,8 +1154,8 @@ class ReviewThirteen(Fill):
 
 
 class ReviewFourteen(Fill):
-    """Review 14 of v21.5: a place gone is no trade's refusal; a watcher that turns seldom; v21's rule whole."""
-    def test_a_trade_named_is_named_no_more_once_its_place_is_gone_and_told_again_when_it_is_back(self):
+    """Review 14 of v21.5: a place gone is no room's refusal; a watcher that turns seldom; v21's rule whole."""
+    def test_a_room_named_is_named_no_more_once_its_place_is_gone_and_told_again_when_it_is_back(self):
         self.give(1)
         oid = self.order("alpha")
         for k in range(12):
@@ -1324,7 +1324,7 @@ class ReviewEighteen(Fill):
         self.assertEqual(theloop.work_on_list(self.config(), self.board.load(self.vault), "smiths")[0]["id"], a)
         return a, b
 
-    def test_at_its_prompt_a_trade_is_told_the_one_its_pick_allows(self):
+    def test_at_its_prompt_a_room_is_told_the_one_its_pick_allows(self):
         _, b = self.two()
         self.at_its_prompt("smiths")
         self.turn(NOW)
@@ -1341,7 +1341,7 @@ class ReviewEighteen(Fill):
 
 class ReviewNineteen(Fill):
     """Review 19 of v21.5: a pick made while the pass that told of it still runs goes by what that pass went by."""
-    def test_a_pick_right_after_the_line_goes_by_the_trades_set_aside_this_pass(self):
+    def test_a_pick_right_after_the_line_goes_by_the_rooms_set_aside_this_pass(self):
         import typist
         self.give(1)
         self.picked(self.order("alpha", "smiths"), "smiths")
@@ -1397,7 +1397,7 @@ class ReviewTwenty(Fill):
 
 
 class ReviewTwentyOne(Fill):
-    """Review 21 of v21.5: no trade is named for an offer that is no more: the ceiling gone, or the trade."""
+    """Review 21 of v21.5: no room is named for an offer that is no more: the ceiling gone, or the room."""
     def named(self):
         self.give(3)
         self.order("alpha", "smiths")
@@ -1417,7 +1417,7 @@ class ReviewTwentyOne(Fill):
         self.set_board("")
         self.gone()
 
-    def test_the_trade_retired_ends_it(self):
+    def test_the_room_retired_ends_it(self):
         self.named()
         with open(self.toml) as h:
             whole = h.read()
@@ -1578,8 +1578,8 @@ class ReviewTwentyFour(Fill):
 
 
 class ReviewTwentySeven(Fill):
-    """Review 27 of v21.5: an idle trade is told only what it may pick; a verdict ruled as places are switched on."""
-    def test_an_idle_trade_with_a_report_waiting_is_not_told_of_an_order_it_cannot_pick(self):
+    """Review 27 of v21.5: an idle room is told only what it may pick; a verdict ruled as places are switched on."""
+    def test_an_idle_room_with_a_report_waiting_is_not_told_of_an_order_it_cannot_pick(self):
         self.give(0)
         self.reported("alpha", "smiths")
         self.turn(NOW - 4 * MIN)
@@ -1664,7 +1664,7 @@ class ReviewTwentyNine(Fill):
         self.assertEqual(len(lines), 1, lines)
         self.assertIn("tests accepted", lines[0])
 
-    def test_an_idle_trade_down_with_its_housekeeping_open_holds_no_place(self):
+    def test_an_idle_room_down_with_its_housekeeping_open_holds_no_place(self):
         import housekeep
         self.addCleanup(setattr, housekeep, "open_run", housekeep.open_run)
         housekeep.open_run = lambda config, stem: ("alpha", {}) if stem == "smiths" else None
@@ -1682,7 +1682,7 @@ class ReviewTwentyNine(Fill):
 
 
 class ReviewThirty(Fill):
-    """Review 30 of v21.5: no place kept for a trade reworking a denial; nothing told beside a housekeeper at work."""
+    """Review 30 of v21.5: no place kept for a room reworking a denial; nothing told beside a housekeeper at work."""
     def denied(self, reopen):
         self.give(3)
         oid = self.order("alpha", "smiths")
@@ -1702,17 +1702,17 @@ class ReviewThirty(Fill):
         self.assertEqual(self.told(), [[mine]])
         self.picked(mine)
 
-    def test_no_place_is_kept_for_a_trade_with_a_denial_back_in_work(self):
+    def test_no_place_is_kept_for_a_room_with_a_denial_back_in_work(self):
         self.assertEqual(self.status(self.denied(False)), "picked")
         self.told_beside(1)
 
-    def test_one_place_is_kept_for_a_trade_with_a_denial_back_on_its_list(self):
+    def test_one_place_is_kept_for_a_room_with_a_denial_back_on_its_list(self):
         self.repo("zeta")
         self.board.pick(self.vault, self.order("zeta", "smiths"), "smiths", NOW)
         self.assertEqual(self.status(self.denied(True)), "open")
         self.told_beside(2)
 
-    def test_a_trade_with_work_in_hand_is_not_told_while_its_housekeeping_is_open(self):
+    def test_a_room_with_work_in_hand_is_not_told_while_its_housekeeping_is_open(self):
         import housekeep
         self.addCleanup(setattr, housekeep, "open_run", housekeep.open_run)
         housekeep.open_run = lambda config, stem: ("alpha", {}) if stem == "builders" else None
@@ -1747,7 +1747,7 @@ class ReviewThirtyThree(Fill):
 
 
 class ReviewThirtyFive(Fill):
-    """Review 35 of v21.5: a verdict that ends a trade's last order while the pass runs: cleared first, then told."""
+    """Review 35 of v21.5: a verdict that ends a room's last order while the pass runs: cleared first, then told."""
     def test_an_order_confirmed_during_the_pass_clears_its_session_before_the_next_is_told(self):
         self.confirmed_during_the_pass(1)
 
@@ -1807,7 +1807,7 @@ class ReviewThirtySix(Fill):
 
 
 class ReviewThirtyEight(ReviewTen):
-    """Review 38 of v21.5: an owed clear refuses new picks; the start line's own orders; a trade made an inspector."""
+    """Review 38 of v21.5: an owed clear refuses new picks; the start line's own orders; a room made an inspector."""
     test_with_no_ceiling_an_ending_clears_while_an_older_report_waits = None
     test_a_ceiling_taken_away_an_ending_clears_while_an_older_report_waits = None
     test_with_no_ceiling_two_reports_waiting_change_no_start_line = None
@@ -1842,7 +1842,7 @@ class ReviewThirtyEight(ReviewTen):
             names = theloop.start_offer(self.config(), "smiths", NOW)
             self.assertIn(b, theloop.start_line(self.config(), "smiths", NOW, names))
 
-    def test_a_trade_made_an_inspector_is_told_of_its_one_report(self):
+    def test_a_room_made_an_inspector_is_told_of_its_one_report(self):
         import theloop
         self.give(3)
         self.turn(NOW - 2 * MIN)
@@ -1873,9 +1873,9 @@ class ReviewThirtyNine(Fill):
 
 
 class ReviewForty(Fill):
-    """Reviews 40 and 41 of v21.5: a trade served last is named its first order, which needs no extra place, and no more
+    """Reviews 40 and 41 of v21.5: a room served last is named its first order, which needs no extra place, and no more
     that would take from the others."""
-    def test_a_trade_served_last_is_told_only_what_the_others_picks_leave_it(self):
+    def test_a_room_served_last_is_told_only_what_the_others_picks_leave_it(self):
         import typist
         self.give(2)
         self.turn(NOW - 6 * MIN)
@@ -1912,7 +1912,7 @@ class ReviewForty(Fill):
 
 class ReviewFortyTwo(Fill):
     """Review 42 of v21.5: a clear owed already keeps its own reason, and waits for a letter as it did."""
-    def test_a_trade_past_its_threshold_that_went_idle_is_not_cleared_over_a_letter(self):
+    def test_a_room_past_its_threshold_that_went_idle_is_not_cleared_over_a_letter(self):
         import theloop
         self.give(3)
         self.turn(NOW - 8 * MIN)
@@ -2174,7 +2174,7 @@ class ASettingChanged(Fill):
             h.write(re.sub(r'(?m)^dir = "smiths"$', 'dir = "elsewhere"', whole))
         self.assertEqual(self.fleetwatch.take_config(NOW + 2 * MIN).agents["smiths"]["dir"], "smiths")
         with open(self.toml, "w") as h:
-            h.write(whole + '\n[agents.weavers]\ntype = "trade"\ndir = "weavers"\n')
+            h.write(whole + '\n[agents.weavers]\ntype = "room"\ndir = "weavers"\n')
         self.assertIn("weavers", self.fleetwatch.take_config(NOW + 3 * MIN).agents)
 
     def test_a_time_zone_changed_is_taken_up_by_every_record(self):
@@ -2230,13 +2230,13 @@ class ASettingChanged(Fill):
             whole = h.read()
         self.assertIn("[agents.smiths]\n", whole)
         renamed = whole.replace("[agents.smiths]\n", "[agents.weavers]\n")
-        retyped = re.sub(r'(\[agents\.smiths\]\n(?:.+\n)*?)type = "trade"', r'\1type = "millwright"', whole)
+        retyped = re.sub(r'(\[agents\.smiths\]\n(?:.+\n)*?)type = "room"', r'\1type = "millwright"', whole)
         self.assertNotEqual(retyped, whole)
         for k, text in enumerate((renamed, retyped)):
             with open(self.toml, "w") as h:
                 h.write(text)
             config = self.fleetwatch.take_config(NOW + (k + 1) * MIN)
-            self.assertEqual((config.agents.get("smiths") or {}).get("type"), "trade")
+            self.assertEqual((config.agents.get("smiths") or {}).get("type"), "room")
             said = [f["what"] for f in floor.findings(config) if floor.finding_kind(f) == "config"]
             self.assertEqual(len(said), 1)
             self.assertIn("agents.smiths", said[0])

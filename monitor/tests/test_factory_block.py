@@ -21,7 +21,7 @@ class Config:
 
     def __init__(self, monitor=None):
         self.monitor = monitor or {}
-        self.agents = {"vault": {"type": "vault"}, "builders": {"type": "trade"}, "wright": {"type": "millwright"}}
+        self.agents = {"vault": {"type": "vault"}, "builders": {"type": "room"}, "wright": {"type": "millwright"}}
 
     def at_root(self, rel):
         return os.path.join("/factory", rel)

@@ -538,7 +538,7 @@ def health_doc(rec, holds, now, held_limit_hours, housekeeping, tz=None):
     for repo, r in sorted(((housekeeping or {}).get("runs") or {}).items()):
         got = r.get("returned") or {}
         age = now - r["started"] if r.get("started") else None
-        hk["rows"].append({"repository": repo, "trade": r.get("trade"), "started": r.get("started"), "age": age,
+        hk["rows"].append({"repository": repo, "room": r.get("room"), "started": r.get("started"), "age": age,
                            "outcome": r.get("outcome"), "late": bool(every and age is not None and age > every),
                            "returned": {"fixed": len(got.get("fixed") or []), "behaviour": len(got.get("behaviour") or []),
                                         "security": len(got.get("security") or []), "gaps": list(got.get("gaps") or [])}
@@ -1212,19 +1212,19 @@ class WorkSource:
             b["working"] = max(b["working"], len(l.get("working") or []))
             b["idle_with_work"] = max(b["idle_with_work"], len(l.get("idle_with_work") or []))
             b["n"] += 1
-        # v21.2 (K3): trade-hours in each class, each line for as long as it stands (v21.7: placelog.spans, which ends one
+        # v21.2 (K3): room-hours in each class, each line for as long as it stands (v21.7: placelog.spans, which ends one
         # at a halt or a shut gate); a v21 line has none
-        for l, start, end in placelog.spans(lines + placelog.stops(events), now, part="trades"):
+        for l, start, end in placelog.spans(lines + placelog.stops(events), now, part="rooms"):
             for h in range(int(start) // 3600 * 3600, int(end) + 1, 3600):
                 stood, b = min(end, h + 3600) - max(start, h), hours.get(h)
                 if b is None or stood <= 0:
                     continue
                 b["measured"] += stood
                 c = b["classes"] = b["classes"] or dict.fromkeys(IDLE_CLASSES, 0.0)
-                for cls in l["trades"].values():
+                for cls in l["rooms"].values():
                     if cls in c:
                         c[cls] += stood
-        for b in hours.values():                         # the mean count over the hour's measured time: trade-hours
+        for b in hours.values():                         # the mean count over the hour's measured time: room-hours
             if b["classes"] is not None:
                 b["classes"] = {k: round(v / b["measured"], 2) for k, v in b["classes"].items()}
             del b["measured"]

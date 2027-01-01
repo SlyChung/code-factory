@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""v19.4 (K5): a trade's housekeeper, bounded by the kit.
+"""v19.4 (K5): a room's housekeeper, bounded by the kit.
 
-    factory housekeep start                 the trade's: names the repository to tidy, or says none is due
+    factory housekeep start                 the room's: names the repository to tidy, or says none is due
     factory housekeep done [--fixed "<what>"]... [--behaviour "<path:line why>"]... [--security "<path: what>"]...
 
-`start` is refused while the trade has an order on its list, a run open, or a tree not clean. It names one crew
-repository of the trade's not tidied within housekeeping.every_days (never tidied first, then the longest untidied):
+`start` is refused while the room has an order on its list, a run open, or a tree not clean. It names one crew
+repository of the room's not tidied within housekeeping.every_days (never tidied first, then the longest untidied):
 one a housekeeping. It records the run (when it started, the commit it starts from, its deadline: housekeeping.minutes)
 and leaves a marker the repository's commit-msg hook reads. `done` records what the housekeeper returned: each
 behaviour finding a gap for the planner (a work-order gap), each security finding outside its limits a gap escalated
@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "hooks"))
 import names as naming  # noqa: E402
 
 DAY = 86400
-LIVE = ("new", "open", "picked", "held", "reported", "confirmed")   # an order on a trade's list, or waiting for its verdict
+LIVE = ("new", "open", "picked", "held", "reported", "confirmed")   # an order on a room's list, or waiting for its verdict
 STOPPED = "stopped"         # a stopped run's marker: the commit-msg hook refuses its late housekeeping commit
 STASH_MESSAGE = "factory: housekeeping past its time"
 USAGE = ('factory housekeep start | factory housekeep done [--fixed "<what>"]... [--behaviour "<path:line why>"]... '
@@ -75,20 +75,20 @@ def _locked(config):
 
 
 def last_runs(config):
-    """{repository: its last run}: started, head, deadline, trade, outcome (open, returned, stopped), returned, ended."""
+    """{repository: its last run}: started, head, deadline, room, outcome (open, returned, stopped), returned, ended."""
     with _locked(config) as runs:
         return json.loads(json.dumps(runs))
 
 
 def repositories(config, stem):
     import fleetkit
-    return [repo for repo, _, trade in fleetkit.crew(config) if trade == stem]
+    return [repo for repo, _, room in fleetkit.crew(config) if room == stem]
 
 
 def open_run(config, stem):
-    """-> (repository, run) of the trade's run open, or None."""
+    """-> (repository, run) of the room's run open, or None."""
     for repo, run in last_runs(config).items():
-        if run.get("trade") == stem and run.get("outcome") == "open":
+        if run.get("room") == stem and run.get("outcome") == "open":
             return repo, run
     return None
 
@@ -145,7 +145,7 @@ def start(config, stem, now):
     head = own.get("head", head)
     deadline = now + minutes * 60
     with _locked(config) as runs:
-        runs[repo] = {"trade": stem, "started": now, "head": head, "deadline": deadline, "outcome": "open",
+        runs[repo] = {"room": stem, "started": now, "head": head, "deadline": deadline, "outcome": "open",
                       "returned": None, "ended": None, **own}
     marker = os.path.join(open_dir(config), record_name(repo))
     with open(marker + ".tmp", "w") as h:
@@ -177,7 +177,7 @@ def _own_copy(config, repo, now):
 
 def as_order(run):
     """A run that worked in a copy, as copies.py and merging.py read an order."""
-    return {"id": run["branch"], "status": "confirmed", "agent": run["trade"], "since": run.get("ended"), "report": {"commit": run.get("commit")},
+    return {"id": run["branch"], "status": "confirmed", "agent": run["room"], "since": run.get("ended"), "report": {"commit": run.get("commit")},
             "copy": {"space": run["space"], "name": run["branch"], "base": run["head"], "slot": run["slot"]}}
 
 
@@ -235,9 +235,9 @@ def _close(config, repo, outcome, now, returned=None):
 def _stopped(config, repo, now):
     import board
     import floor
-    trade = (last_runs(config).get(repo) or {}).get("trade")
+    room = (last_runs(config).get(repo) or {}).get("room")
     picked = sorted(oid for oid, o in board.load(config.vault_dir).orders.items()
-                    if o.get("agent") == trade and o.get("status") == "picked")
+                    if o.get("agent") == room and o.get("status") == "picked")
     run = last_runs(config).get(repo) or {}
     outcome = "stopped"
     if run.get("copy"):
@@ -310,7 +310,7 @@ def done(config, stem, now, fixed=(), behaviour=(), security=()):
                                       "quarantined, nothing changed" % repo)
             return g
         filed.append(board.add(config.vault_dir, "gaps", make, stem, now, why="housekeeping")["id"])
-    if r.get("copy"):                              # v2.0.0 (part 3, K2): the kit merges what the trade committed there
+    if r.get("copy"):                              # v2.0.0 (part 3, K2): the kit merges what the room committed there
         import copies
         newest = copies.commit(r["copy"], "refs/heads/" + r["branch"])
         with _locked(config) as runs:
@@ -357,12 +357,12 @@ def resumed(config, since, now):
 
 
 def overdue(config, now):
-    """The loop's pass: each run past its deadline, put back and closed. -> [(repository, trade)]"""
+    """The loop's pass: each run past its deadline, put back and closed. -> [(repository, room)]"""
     out = []
     for repo, run in sorted(last_runs(config).items()):
         if run.get("outcome") == "open" and past_time(config, run, now):
             _stopped(config, repo, now)
-            out.append((repo, run.get("trade")))
+            out.append((repo, run.get("room")))
     return out
 
 
@@ -400,14 +400,14 @@ def body(config, argv, who, now=None):
 
 
 def housekeep_body(argv, ctx):
-    """`factory housekeep`, through the guard every fleet command shares: a trade's, in its own session."""
+    """`factory housekeep`, through the guard every fleet command shares: a room's, in its own session."""
     import board
     import fleetlib
     config = fleetlib.config()
     try:
         who, kind = board.caller(config)
-        if kind != "trade":
-            raise Refused("`factory housekeep` is a trade's: it runs in a trade's own session")
+        if kind != "room":
+            raise Refused("`factory housekeep` is a room's: it runs in a room's own session")
         body(config, argv, who)
     except (Refused, board.Refused, board.Unreadable) as problem:
         fleetlib.refuse(str(problem))

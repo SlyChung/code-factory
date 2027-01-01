@@ -6,7 +6,7 @@ on a reported order took reported -> picked (the move a denial takes) and the or
 stuck, done, ask, wait and idle took any agent's order or name.
 
   verbs     each wrong pair of verb and status is refused with one line naming the verb that takes the move
-  owners    one trade's verbs on another's order are refused; idle names only the caller; the owner may
+  owners    one room's verbs on another's order are refused; idle names only the caller; the owner may
   catch-up  an order a stray pick left picked goes back to reported, once; `factory check` names it before
 
     python3 -m unittest discover -s bin/tests -p 'test_v20_3_board_moves.py'
@@ -71,7 +71,7 @@ class VerbAndStatus(Moves):
 
 
 class TheCallersOwn(Moves):
-    def test_one_trade_s_verbs_on_another_s_order_are_refused(self):
+    def test_one_room_s_verbs_on_another_s_order_are_refused(self):
         def readers(*a):
             return self.run_board(*a, where="readers")
         self.refused(readers("pick", self.other), "builders's order", "readers")

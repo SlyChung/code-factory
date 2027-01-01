@@ -274,7 +274,7 @@ class TheCommand(ChangeOrders):
         self.assertIn("moved: clock-store-commits-r4", r.stdout)
         self.assertIn("^clock-store-commits-r4", self.page())
 
-    def test_a_trade_may_not(self):
+    def test_a_room_may_not(self):
         r = self.run_spec("apply", self.file(letter(section(added=[ADDED]))), where="builders")
         self.assertEqual(r.returncode, 2)
         self.assertIn("vault", r.stderr)

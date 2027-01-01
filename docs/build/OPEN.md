@@ -533,6 +533,20 @@ K3 and K4, the push and two at once:
 - **A red branch blames no order, and takes in only what makes it green.** Where a commit made by hand broke the branch, what is confirmed
   waits. An order of tests alone does go in: the code order that repairs the branch begins from its tests.
 
+### Q47 · Choices made building v2.0.0's part 4 (2026-12-31, for the owner to check)
+
+K1 and K2, the room and short orders:
+
+- **An order that names a function or a line is refused,** not only discouraged (the brief's own choice). A trap that names one is refused
+  too; a trap may name a file, and a text may not.
+- **An order of a chore of the owner's may name files in its text:** it says what he is to run.
+- **A generated file in an order's package is named in its traps,** as its room has to install it unchanged.
+- **The room's own session writes one file in a copy, the pending list,** which its page has it keep. Everything else is a subagent's.
+- **Which subagent wrote the tests is held by the fence only within an order of two phases** (`board.tests_and_code = "one"`). A tests order and a
+  code order are two copies already, and a subagent is held to one.
+- **A room may start any kind of subagent,** Claude Code's own among them. The fence holds each as it holds the kit's.
+- **The signed table's rows for the old page are answered by `ROOM-RULES.md`,** rule by rule, not row by row: the page is written anew.
+
 ## Closed
 
 - **Q41 · A `factory down` during a long start** (raised by the reviews of v21.9 → closed v21.10, 2026-12-26): built, in a

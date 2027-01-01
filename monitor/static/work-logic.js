@@ -316,7 +316,7 @@
     var found = f ? { title: "Also found this phase (phase " + f.phase + ")", tiles: [
       { n: f.already_true || 0, text: word(f.already_true || 0, "requirement") + " already true in the code" },
       { n: f.untestable || 0, text: word(f.untestable || 0, "requirement") + " that could not be tested as written" },
-      { n: f.split || 0, text: word(f.split || 0, "task") + " split across trades" },
+      { n: f.split || 0, text: word(f.split || 0, "task") + " split across rooms" },
       { n: f.replaced || 0, text: word(f.replaced || 0, "order") + " replaced after denials" }] } : null;
     return {
       empty: total ? null : "Nothing is unplanned: no gap is open, and every task has its work orders.",
@@ -854,7 +854,7 @@
     var housekeeping = { every: hk.every_days ? "every " + plural(hk.every_days, "day") : "",
       rows: (hk.rows || []).map(function (r) {
         return { repository: r.repository, last: r.age === null || r.age === undefined ? "never" : dur(r.age) + " ago",
-          tone: r.late ? "stuck" : "muted", text: (r.trade ? r.trade + " · " : "") + returnedText(r) };
+          tone: r.late ? "stuck" : "muted", text: (r.room ? r.room + " · " : "") + returnedText(r) };
       }),
       empty: !hk.read ? "No housekeeping record yet: the housekeeper writes it at its first run."
         : (hk.rows || []).length ? null : "No housekeeping run yet." };
@@ -964,14 +964,14 @@
     // v21.2 (K3): the places lent to the inspector and the reports queued past its limit, beside the places
     var lent = p.lent != null ? " · " + p.lent + " lent to the inspector" : "";
     var queued = p.queued ? " · " + p.queued + (p.queued === 1 ? " report" : " reports") + " queued" + (p.queued_why ? " (" + p.queued_why + ")" : "") : "";
-    // v21.5 (K3, K4): the places a trade could fill now and for how long; what the next place waits for
-    var fillable = p.fillable ? " · " + p.fillable + (p.fillable === 1 ? " place" : " places") + " a trade could fill, " +
+    // v21.5 (K3, K4): the places a room could fill now and for how long; what the next place waits for
+    var fillable = p.fillable ? " · " + p.fillable + (p.fillable === 1 ? " place" : " places") + " a room could fill, " +
       p.fillable_minutes + (p.fillable_minutes === 1 ? " minute" : " minutes") : "";
     return "Extra places " + p.places + " of " + p.max + " · " + p.used + " in use" +
       (p.inspector ? " (" + p.inspector + " for verdicts)" : "") + lent + queued + " · " + why +
       (p.next ? " · " + p.next : "") + fillable;
   }
-  // v21.2 (K3): why an idle trade is idle, in words, for its lane; null when it is not idle or nothing says
+  // v21.2 (K3): why an idle room is idle, in words, for its lane; null when it is not idle or nothing says
   function idleReason(w, name) {
     var p = w && w.places;
     var why = p && p.idle ? p.idle[name] : null;

@@ -29,7 +29,7 @@ NOW = C.W.NOW
 class Withdraw(C.Board):
     def setUp(self):
         super().setUp()
-        self.write_config('\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\n')
+        self.write_config('\n[board.may]\nroom = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\n')
 
     def add(self, *extra, covers=None):
         args = ["add", "order", "p1-t2-builders", "store-the-piece"] + list(extra)

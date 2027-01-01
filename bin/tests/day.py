@@ -146,10 +146,10 @@ class Day(V.Install):
     STEP = 10 * MIN
     HOURS = 24
     DENY = "wo561"                # the one order the inspector denies, once
-    RESTART_AT = 6 * 60             # minutes into the day the owner restarts a trade (`factory restart`)
+    RESTART_AT = 6 * 60             # minutes into the day the owner restarts a room (`factory restart`)
     RESTARTED = "builders"
-    NEVER_IDLE = ("dyers",)         # a trade that never registers idle: its lane alone says its turn is over
-    ENDING = {"readers": "ask", "carvers": "wait", "weavers": "run", "smiths": "stuck"}   # a trade's first ending
+    NEVER_IDLE = ("dyers",)         # a room that never registers idle: its lane alone says its turn is over
+    ENDING = {"readers": "ask", "carvers": "wait", "weavers": "run", "smiths": "stuck"}   # a room's first ending
     HALT_AT = 12 * 60               # V20, the halt addendum: minutes into the day the owner runs `factory halt`
     HALT_FOR = 60                   # ... and `factory resume` this many minutes later
 
@@ -158,8 +158,8 @@ class Day(V.Install):
         if self.AT_REST:
             self.to_rest()
         for i in range(10):                 # the first factory's ten letters for the millwright
-            self.letter("issues", "2026-11-2%d-%s-a-fault-%d.md" % (i % 8, C.TRADES[i % 7], i),
-                        [("From", C.TRADES[i % 7]), ("To", "issues"), ("Asking for", "a fix in your repo")],
+            self.letter("issues", "2026-11-2%d-%s-a-fault-%d.md" % (i % 8, C.ROOMS[i % 7], i),
+                        [("From", C.ROOMS[i % 7]), ("To", "issues"), ("Asking for", "a fix in your repo")],
                         hours_ago=10 + i)
         if self.WEEK_USED is not None:
             self.mid_week()
@@ -179,7 +179,7 @@ class Day(V.Install):
         self.config_cache = None
 
     def accepted_in_git(self):
-        """v2.0.0 (K4): the record names the tests commits its shape invented; each is its trade's own newest one instead."""
+        """v2.0.0 (K4): the record names the tests commits its shape invented; each is its room's own newest one instead."""
         with board.locked(self.P("vault")):
             rec, changed = board.load(self.P("vault")), []
             for o in rec.orders.values():
@@ -458,7 +458,7 @@ class Day(V.Install):
         return r.returncode, r.stdout + r.stderr
 
     def repo_in(self, stem, task):
-        """The repository of a trade's order: its task's space (v2.0.0, part 2)."""
+        """The repository of a room's order: its task's space (v2.0.0, part 2)."""
         space = self.config().spaces.get(((board.load(self.P("vault")).tasks.get(task) or {}).get("front") or {}).get("component")) or {}
         repo = space.get("dir") or self.P("%s/api" % stem)
         return repo if os.path.isdir(repo) else self.P(C.DIRS.get(stem, stem))
@@ -527,7 +527,7 @@ class Day(V.Install):
                 if n.endswith(".md") and theloop.letter_sender(os.path.join(box, n)) in ("factory", "kit"):
                     os.makedirs(os.path.join(box, "handled"), exist_ok=True)
                     os.rename(os.path.join(box, n), os.path.join(box, "handled", n))
-        if a.kind in ("trade", "inspector", "vault", "millwright"):
+        if a.kind in ("room", "inspector", "vault", "millwright"):
             self.board_cmd(a.stem, "idle", a.stem)
 
     def finish(self, config, a, oid):
@@ -555,7 +555,7 @@ class Day(V.Install):
         if ending:
             self.ended_once.add(a.stem)
         if ending == "ask":
-            to = config.inspector if a.kind == "trade" else config.vault_stem
+            to = config.inspector if a.kind == "room" else config.vault_stem
             self.board_cmd(a.stem, "ask", oid, "--to", to, "--question", "Which fixture does the order mean?",
                            "--where", "the order's second requirement")
             return

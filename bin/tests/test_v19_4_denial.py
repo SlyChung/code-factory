@@ -59,7 +59,7 @@ class Refused(Denial):
         r = self.deny("the chore is half done", oid=oid)
         self.assertEqual(r.returncode, 0, r.stderr)
         # the review of #46: denied again, it is stuck, and its text names no empty list of requirements
-        self.assertEqual(self.board.load(self.vault).orders[oid]["status"], "picked", "a denial returns it to its trade")
+        self.assertEqual(self.board.load(self.vault).orders[oid]["status"], "picked", "a denial returns it to its room")
         r = self.run_board("done", oid, "--commit", "abc1235", where="readers")
         self.assertEqual(r.returncode, 0, r.stderr)
         r = self.deny("still half done", oid=oid)

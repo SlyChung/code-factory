@@ -144,7 +144,7 @@ class Budget(Orders):
                     " start_sizes TEXT NOT NULL, picked REAL, ended REAL, how TEXT, on_record INTEGER NOT NULL,"
                     " calls INTEGER NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL,"
                     " cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL)")
-        row = "INSERT INTO orders VALUES(?, 'builders', 'trade', 'm', '[]', '[]', ?, ?, 'done', 1, 3, ?, ?, ?, ?)"
+        row = "INSERT INTO orders VALUES(?, 'builders', 'room', 'm', '[]', '[]', ?, ?, 'done', 1, 3, ?, ?, ?, ?)"
         con.execute(row, (self.wo, NOW - 600, NOW - 60, 1000, 2000, 150000, 50000))        # 203,000: over
         con.execute(row, (self.other, NOW - 600, None, 1000, 2000, 900000, 0))             # not ended: not counted
         con.commit()
@@ -177,7 +177,7 @@ class ThePage(unittest.TestCase):
         with open(os.path.join(KIT, "method", "planning.md")) as h:
             text = h.read()
         for row in ("| Already true in the code? | no order", "| Can it be tested as written? | next | a `task` gap for the vault",
-                    "| Does it touch more than one trade? | a task for each trade, this one its own part | one task |",
+                    "| Does it touch more than one room? | a task for each room, this one its own part | one task |",
                     "| Does a piece need another order's result, or change the same part of the code as one? | linked after that order | a free order"):
             self.assertIn(row, text)
         self.assertIn("split an order you expect to exceed it", text)

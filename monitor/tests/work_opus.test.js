@@ -17,7 +17,7 @@ function doc() {
       { seat: "test-inspector", label: "the test-inspector subagent", weighted: 0, share: 0, models: [] }],
     kinds: { code: { orders: 2, weighted: 18000, median: 9000, points: 0.42 },
       tests: { orders: 1, weighted: 3000, median: 3000, points: null } },
-    denied_passes: [{ order: "p1-t1501-wo3-store-the-piece-tests", agent: "builders", type: "trade", denied_at: 1, first: 3300, second: 1500 }],
+    denied_passes: [{ order: "p1-t1501-wo3-store-the-piece-tests", agent: "builders", type: "room", denied_at: 1, first: 3300, second: 1500 }],
     incomplete_days: ["2026-11-17"]
   });
   d.spend.confirmed.marks[0].points = { pct: 1.64, shared: 1 };

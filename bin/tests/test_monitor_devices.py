@@ -34,7 +34,7 @@ vault = "vault"
 correspondence = "mail"
 
 [agents.builders]
-type = "trade"
+type = "room"
 """
 
 

@@ -25,7 +25,7 @@ class Resume(F.Floor):
     def test_no_type_resumes_by_itself_at_a_usage_limit(self):
         got = self.settings()
         self.assertEqual(sorted({self.config().agents[s]["type"] for s in got}),
-                         ["inspector", "millwright", "planner", "trade", "vault"])
+                         ["inspector", "millwright", "planner", "room", "vault"])
         for stem, data in got.items():
             self.assertIs(data.get("autoContinueAtUsageLimit"), False, stem)
 

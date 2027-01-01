@@ -31,7 +31,7 @@ WEEK = 7 * 86400.0
 
 
 class WakeAfterClear(Wd.Watched):
-    def test_a_clear_in_a_hold_types_the_clear_alone_and_the_trade_is_told_once_it_lifts(self):
+    def test_a_clear_in_a_hold_types_the_clear_alone_and_the_room_is_told_once_it_lifts(self):
         config = self.config()
         self.turn(NOW)                                 # builders works self.wo (picked in setUp)
         T.holding_reading(config, NOW + MIN)

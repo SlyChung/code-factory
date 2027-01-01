@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""v22.3 (K2): goal work first. A trade with a must-finish order ready is named no punch-list order and picks none; the
+"""v22.3 (K2): goal work first. A room with a must-finish order ready is named no punch-list order and picks none; the
 inspector takes must-finish reports first, and a punch-list one that has waited board.verdict_wait_minutes with them; extra
-places open only for work that must finish; a trade with nothing else ready does punch-list work; and punch-list work stops
+places open only for work that must finish; a room with nothing else ready does punch-list work; and punch-list work stops
 at the week's line, must-finish work at the line plus its lead.
 
     python3 -m unittest discover -s bin/tests -p 'test_v22_3_goal_first.py'
@@ -39,7 +39,7 @@ class Picking(P.Phases):
         self.assertGreater(table[first]["total"], table[must]["total"], "the higher score is the punch-list order's")
         return first, must
 
-    def test_a_trade_with_a_must_finish_order_ready_is_named_and_picks_no_punch_list_one(self):
+    def test_a_room_with_a_must_finish_order_ready_is_named_and_picks_no_punch_list_one(self):
         punch, must = self.punch_that_scores_higher()
         self.assertEqual(self.offered()["smiths"][0], must)
         why = self.refusal(punch, "smiths")
@@ -95,7 +95,7 @@ class Picking(P.Phases):
         other = self.work("p5-t1002-smiths", "smiths")
         self.assertIn("%s was denied and is back in work" % denied, self.refusal(other, "smiths"))
 
-    def test_a_free_place_is_kept_for_another_trade_s_must_finish_order(self):
+    def test_a_free_place_is_kept_for_another_room_s_must_finish_order(self):
         for t, stem in (("p5-t1001-smiths", "masons"), (self.a, "smiths")):
             self.board.pick(self.vault, self.work(t, stem), stem, NOW)
         must = self.work("p5-t1002-smiths", "masons")
@@ -157,7 +157,7 @@ class ExtraPlaces(P.Phases):
         self.assertEqual(self.step(NOW), (0, 0, 0), "nothing must finish now")
         self.assertIn("paced", self.places.read_state(self.config()))
         one, two = self.work("p5-t1001-smiths", "masons"), self.work("p5-t1002-smiths", "masons")
-        self.assertEqual(self.step(NOW + 2 * MIN), (1, 1, 1), "the second of one trade needs a place, the first none")
+        self.assertEqual(self.step(NOW + 2 * MIN), (1, 1, 1), "the second of one room needs a place, the first none")
         self.board.pick(self.vault, one, "masons", NOW)
         self.assertEqual(self.step(NOW + 4 * MIN)[0], 1)
         self.board.pick(self.vault, two, "masons", NOW)

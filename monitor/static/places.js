@@ -1,5 +1,5 @@
 // v21.7: the Places screen. Reads GET /api/places and draws, from the top: five counts, where every place is (the pool,
-// each trade, the inspector), and the history over 24 hours or 14 days. Read-only; createElement only. app.js calls
+// each room, the inspector), and the history over 24 hours or 14 days. Read-only; createElement only. app.js calls
 // FleetPlaces.show(ctx) when the view opens and tick(ctx) once a second. places-logic.js words it.
 (function () {
   "use strict";
@@ -41,9 +41,9 @@
       append(el("span", "pl-what"), [el("span", null, v.repo), el("span", "pl-mut", v.detail)]),
       append(el("span", "pl-lbl pl-state"), [mark(v.mark), el("span", null, v.state)])]);
   }
-  function tradesNode(d) {
-    var out = d.trades.map(function (t) {
-      return panel(t.agent, P.tradeHead(t), t.rows.map(function (r) { return rowNode(d, r); }).concat(
+  function roomsNode(d) {
+    var out = d.rooms.map(function (t) {
+      return panel(t.agent, P.roomHead(t), t.rows.map(function (r) { return rowNode(d, r); }).concat(
         t.more ? [el("p", "pl-mut pl-more", "and " + t.more + " more waiting")] : []));
     });
     if (d.folded.agents.length) out.push(append(el("div", "pl-fold"), [el("b", "pl-cap", d.folded.agents.join(" · ")),
@@ -134,8 +134,8 @@
       S.error ? el("p", "pl-bad", "Not read again since " + P.clock(d, d.now) + ": " + S.error) : null,
       still ? el("p", still.bad ? "pl-bad" : null, still.text) : null,
       append(el("div", "pl-tiles"), P.counts(d).map(function (t) { return tile(t, tones[t.key]); })),
-      append(el("section", "pl-sec"), [head("Where every place is", d.why || (d.ceiling ? null : "Each trade has its own place; extra places are off")),
-        append(el("div", "pl-flow"), [poolNode(d), arrow(false), tradesNode(d), arrow(d.counts.lent > 0), inspectorNode(d)]),
+      append(el("section", "pl-sec"), [head("Where every place is", d.why || (d.ceiling ? null : "Each room has its own place; extra places are off")),
+        append(el("div", "pl-flow"), [poolNode(d), arrow(false), roomsNode(d), arrow(d.counts.lent > 0), inspectorNode(d)]),
         el("p", "pl-mut", "As read at " + (d.now_iso || "").slice(11, 19) + "." + (kept ? " " + kept : ""))]),
       historyNode(d)]);
     if (was && b.querySelectorAll) Array.prototype.forEach.call(b.querySelectorAll(".pl-order"), function (n) {

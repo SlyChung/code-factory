@@ -163,11 +163,11 @@ test("the pace line under the top line: holding, running, or none", () => {
 // v19.6 (K2): Health names a definition never measured and one that started over agents.start_size_warn
 test("subagents never measured, and over the start-size warning", () => {
   const d = doc();
-  d.health.subagents = { unmeasured: ["trade/review", "vault/reader"], warn: 30000,
-    over: [{ definition: "trade/scout", start: 41000, probe: true }] };
+  d.health.subagents = { unmeasured: ["room/review", "vault/reader"], warn: 30000,
+    over: [{ definition: "room/scout", start: 41000, probe: true }] };
   const s = W.healthView(d).subagents;
-  assert.equal(s.unmeasured, "2 subagent definitions never measured: trade/review, vault/reader. factory probe measures them.");
-  assert.deepEqual(s.over, ["trade/scout started at 41k, over the warning of 30k (by a probe)"]);
+  assert.equal(s.unmeasured, "2 subagent definitions never measured: room/review, vault/reader. factory probe measures them.");
+  assert.deepEqual(s.over, ["room/scout started at 41k, over the warning of 30k (by a probe)"]);
   d.health.subagents = { unmeasured: [], over: [], warn: null };
   assert.deepEqual(W.healthView(d).subagents, { unmeasured: null, over: [] });
   delete d.health.subagents;
@@ -175,14 +175,14 @@ test("subagents never measured, and over the start-size warning", () => {
 });
 
 // v19.6 (K3): an agent whose session reported another model than the one before it; the first review of #49
-// (figures 2): each agent against its own, so a trade is named, and the move stands a day, so not "its last session"
+// (figures 2): each agent against its own, so a room is named, and the move stands a day, so not "its last session"
 test("a moved model is said, once per agent", () => {
   const d = doc();
   d.health.models = [{ type: "planner", agent: "planner", session: "s-3", from: "Opus 5", to: "Opus 5.5",
-    t: 1764000000 }, { type: "trade", agent: "gauges", session: "s-4", from: "Sonnet", to: "Opus", t: 1764000000 }];
+    t: 1764000000 }, { type: "room", agent: "gauges", session: "s-4", from: "Sonnet", to: "Opus", t: 1764000000 }];
   assert.deepEqual(W.healthView(d).models,
     ["The planner's model moved: a session reported Opus 5.5, the one before it Opus 5.",
-     "The model of gauges (trade) moved: a session reported Opus, the one before it Sonnet."]);
+     "The model of gauges (room) moved: a session reported Opus, the one before it Sonnet."]);
   d.health.models = [];
   assert.deepEqual(W.healthView(d).models, []);
   delete d.health.models;

@@ -47,7 +47,7 @@ class Endings(D.DrainCase):
         self.assertNotIn("factory board stuck", err)
         self.assertEqual(f.run("s1")[0], 0)
 
-    def test_a_trade_with_extra_places_is_told_that_running_subagents_need_no_ending(self):
+    def test_a_room_with_extra_places_is_told_that_running_subagents_need_no_ending(self):
         """v21.5: the kit tells it to hand each order to background subagents and end its turn."""
         f = self.factory(mail=False, extra_toml="\n[board]\nextra_places_max = 3\n")
         self.board(f, "picked", kind="code")

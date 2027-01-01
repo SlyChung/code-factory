@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""theloop.py -- v19.2 (K1, K5, K6): every agent that works orders (trade, inspector, vault, millwright) runs one loop,
+"""theloop.py -- v19.2 (K1, K5, K6): every agent that works orders (room, inspector, vault, millwright) runs one loop,
 and the kit keeps its sessions clean. Standard library only.
 
   1. the session starts clear and reads its job list (`factory board jobs <stem>`)
@@ -24,7 +24,7 @@ import names as naming  # noqa: E402
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-LIST_TYPES = ("trade", "inspector", "vault", "millwright")
+LIST_TYPES = ("room", "inspector", "vault", "millwright")
 CLEAR = "/clear"
 START_LINE = ("Your session is clear. Read your job list, factory board jobs %s, and pick the top open order "
               "(method/the-loop.md); with nothing open: housekeeping, then factory board idle %s.")
@@ -287,7 +287,7 @@ def housekeeping_overdue(config, now):
     """v19.4 (K5): each housekeeping run past housekeeping.minutes, put back (what it changed stashed) and closed, with
     a Health finding for a day. -> [(stem, what)]"""
     import housekeep
-    return [(trade, "housekeeping in %s past its time: put back" % repo) for repo, trade in housekeep.overdue(config, now)]
+    return [(room, "housekeeping in %s past its time: put back" % repo) for repo, room in housekeep.overdue(config, now)]
 
 
 def merge_orders(config, rec, now):
@@ -525,7 +525,7 @@ def pace_refused(config, oid, now=None):
 
 
 def winding_down(config, state):
-    """v21.5 (K4): {trade: the orders it was given under a ceiling since taken away}: followed as several until they end
+    """v21.5 (K4): {room: the orders it was given under a ceiling since taken away}: followed as several until they end
     (a report past its wait, the session cleared for it, is followed no more). {} with a ceiling, or where none was."""
     import places
     if places.enabled(config):
@@ -594,12 +594,12 @@ def pick_refused(config, stem, oid, now=None):
 
 
 def score_refused(config, rec, stem, oid, now=None):
-    """v21.2 (K1): a trade's pick of a ready work order, refused when another ready order of its own scores higher
+    """v21.2 (K1): a room's pick of a ready work order, refused when another ready order of its own scores higher
     (bin/score.py); with the score off, or for any other agent, never. The owner's pick never comes here."""
     import closing as lists
     import score
     o = rec.orders.get(oid)                       # v22.3 (K2): goal work first, whatever the score
-    if (config.agents.get(stem) or {}).get("type") != "trade":       # ... and (K6) the vault's chores wait for the check too
+    if (config.agents.get(stem) or {}).get("type") != "room":       # ... and (K6) the vault's chores wait for the check too
         why = lists.waits(config, rec, o, now) if o is not None else None
         return (SEVERAL_REFUSED % why) if why else None
     why = (lists.refusal(config, rec, stem, o, now) if o is not None else None) or score.refusal(config, rec, stem, oid, now)
@@ -607,7 +607,7 @@ def score_refused(config, rec, stem, oid, now=None):
 
 
 def several_refused(config, rec, stem, oid, now=None):
-    """v21 (K2, K3): a trade's or the inspector's pick, in a factory with extra places. A work order: one to a
+    """v21 (K2, K3): a room's or the inspector's pick, in a factory with extra places. A work order: one to a
     repository from its pick to its verdict, a denial back on the list first, and a second or later one only on a free
     extra place (places.refusal). An order outside the count (mail, issue, answer, gap, merge): one such at a time,
     needing no place. A reported order no longer makes the session wait, and an ending no longer ends the session: the
@@ -620,7 +620,7 @@ def several_refused(config, rec, stem, oid, now=None):
     if since is not None and places.is_work(o) and not _new_session(config, stem, since):
         return SEVERAL_REFUSED % ("your session is past its threshold and takes no new order: end those it has in work, "
                                   "and the kit clears it and tells you of this one")
-    if (config.agents.get(stem) or {}).get("type") == "trade" and places.is_work(o):
+    if (config.agents.get(stem) or {}).get("type") == "room" and places.is_work(o):
         why = places.refusal(config, rec, stem, oid, now=now)
         return (SEVERAL_REFUSED % why) if why else None
     other = sorted(x["id"] for x in rec.orders.values() if x.get("agent") == stem and x["status"] == "picked"
@@ -634,7 +634,7 @@ def several_refused(config, rec, stem, oid, now=None):
 
 
 def finishing_since(state, stem):
-    """v21.5 (K2): since when a trade has been past its context's threshold with orders in work, or None."""
+    """v21.5 (K2): since when a room has been past its context's threshold with orders in work, or None."""
     got = state.get("finishing")
     return got.get(stem) if isinstance(got, dict) else None
 
@@ -785,7 +785,7 @@ def overdue(config, state, lanes, failed, now, running=lambda stem: False):
 
 
 def places_line(config, rec, stem, names, start=False):
-    """v21.5 (K1): the one line that names every order a trade has a place for, in the order to pick them."""
+    """v21.5 (K1): the one line that names every order a room has a place for, in the order to pick them."""
     import places
     said = "; ".join(places.order_words(config, rec, i) for i in names)
     if start:
@@ -830,9 +830,9 @@ def tells_end(state, ids, now, rec=None):
 
 
 def offers_end(state, now, rec=None, stem=None, held=False, off=False):
-    """v21.7: tells_end for what one trade was told it has places for, taken off its record. stem None: every trade, and
+    """v21.7: tells_end for what one room was told it has places for, taken off its record. stem None: every room, and
     what each was told at its idle too. held: only a pace hold ends them, and what it lets go on is still to be picked
-    by a trade whose own place is free: a hold leaves no extra one. off: extra places are off, so only those end."""
+    by a room whose own place is free: a hold leaves no extra one. off: extra places are off, so only those end."""
     import places
 
     def stays(s, i):
@@ -851,8 +851,8 @@ def offers_end(state, now, rec=None, stem=None, held=False, off=False):
 
 
 def tells_of_gone(state, rec, lanes, running, now):
-    """v21.7: tells_end for what a trade's session was told, when that session is gone: down, or another in its place. An
-    offer stays on its own record (places_told), where trade_tell and not_taken find it."""
+    """v21.7: tells_end for what a room's session was told, when that session is gone: down, or another in its place. An
+    offer stays on its own record (places_told), where room_tell and not_taken find it."""
     by = state.setdefault("told_orders", {})
     for part in (by, state.get("places_told") or {}):
         for stem, t in list(part.items()):
@@ -895,7 +895,7 @@ def told_session(state, stem, session):
 
 
 def gone_since(state, lanes):
-    """v21.7: [(when, order)]: what a trade's session was told and another has taken the place of since, from that one's
+    """v21.7: [(when, order)]: what a room's session was told and another has taken the place of since, from that one's
     start: for the record of the tells, which reads the new session's picks before the loop's pass ends the offer."""
     out = []
     for part in ("told_orders", "places_told"):
@@ -954,12 +954,12 @@ def same_places(state, rec, stem, names, session):
 
 
 def start_offer(config, stem, now=None):
-    """v21.5 (K1): two or more orders a trade's new session may take at once, told by its start line; [] for one with an
+    """v21.5 (K1): two or more orders a room's new session may take at once, told by its start line; [] for one with an
     order in work (told what it has first), with something else at the top of its list, or in a hold."""
     import board
     import fleetwatch
     import places
-    if (config.agents.get(stem) or {}).get("type") != "trade" or not places.multi(config, stem):
+    if (config.agents.get(stem) or {}).get("type") != "room" or not places.multi(config, stem):
         return []
     if not board.exists(config.vault_dir) or fleetwatch.pace_holds(config, now):
         return []
@@ -1170,7 +1170,7 @@ def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, type
 
 
 def can_be_told(config, rec, state, lane, stem):
-    """v21.5 (K1): whether a trade's session can be told of orders now: at its own prompt (its subagents' turns do not hold
+    """v21.5 (K1): whether a room's session can be told of orders now: at its own prompt (its subagents' turns do not hold
     the tell back), no clear or start line owed first, no housekeeping run open, which is never typed into, and with
     nothing in work, a work order at the top of its list (the idle tell's rules)."""
     import fleetwatch
@@ -1194,8 +1194,8 @@ def work_first(config, rec, stem):
     return bool(top) and places.is_work(top[0]) and not housekeep.open_run(config, stem)
 
 
-def trade_tell(config, rec, state, lane, stem, names, send, now, box=True):
-    """v21.5 (K1): a trade at its own prompt told, once for a set, every order it has a place for. box:
+def room_tell(config, rec, state, lane, stem, names, send, now, box=True):
+    """v21.5 (K1): a room at its own prompt told, once for a set, every order it has a place for. box:
     whether its input box could be read this pass. -> [(stem, what)]"""
     import fleetwatch
     import places
@@ -1229,7 +1229,7 @@ def trade_tell(config, rec, state, lane, stem, names, send, now, box=True):
 
 
 def still_its(config, rec, state, stem, now):
-    """Of the orders a trade was told, those it may still pick, whether or not this pass offers their places to another."""
+    """Of the orders a room was told, those it may still pick, whether or not this pass offers their places to another."""
     import places
     if stem in (state.get("aside") or ()):
         return []
@@ -1239,7 +1239,7 @@ def still_its(config, rec, state, stem, now):
 
 
 def not_taken(config, rec, state, offer, holding, now):
-    """v21.5: a trade told of orders it has places for that picks none of them in board.told_pick_minutes is named on
+    """v21.5: a room told of orders it has places for that picks none of them in board.told_pick_minutes is named on
     Health, while that holds; it is not told the same set again. Counted only while the watcher turns, no hold stands and
     an order named is still its to pick. -> [(stem, what)]"""
     import floor
@@ -1268,10 +1268,10 @@ def not_taken(config, rec, state, offer, holding, now):
 
 def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, busy_now, listening, now, offer,
                   boxes=None, reached=None):
-    """v21 (K2, K4): told once, between its turns, what a place lets it take beside what it has in work: a trade every
+    """v21 (K2, K4): told once, between its turns, what a place lets it take beside what it has in work: a room every
     order it has a place for (v21.5, K1: offer, places.fill's), the inspector how many reports it may rule at once
     when that is more than one; v22.2 (K2): and each report that comes in while its order-inspectors are at work, at its
-    own prompt, so a report never waits for another's inspection to end. reached: each trade told is added to it."""
+    own prompt, so a report never waits for another's inspection to end. reached: each room told is added to it."""
     import fleetwatch
     import housekeep
     import places
@@ -1284,12 +1284,12 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
         checking = any(o.get("agent") == stem and o.get("kind") == "phase" and o.get("status") == "picked" for o in rec.orders.values())
         if hold and not checking:                 # v22.3 (K6): beside a check, what a hold lets go on is told in a hold too
             continue
-        if a["type"] == "trade" and places.multi(config, stem):
+        if a["type"] == "room" and places.multi(config, stem):
             if not running(stem):                 # down: its next session is told afresh
                 offers_end(state, now, rec, stem)
             elif stem not in busy_now:
                 before = (state.get("places_told") or {}).get(stem)
-                out.extend(trade_tell(config, rec, state, lanes.get(stem) or {}, stem, offer.get(stem) or [], send, now,
+                out.extend(room_tell(config, rec, state, lanes.get(stem) or {}, stem, offer.get(stem) or [], send, now,
                                       (boxes or {}).get(stem, True)))
                 after = (state.get("places_told") or {}).get(stem)
                 if reached is not None and after and after is not before:
@@ -1711,13 +1711,13 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
 
     starts = state.setdefault("starts_owed", {})     # v20.3 (K1): cleared, its start line waits for the new session
     for stem in list(state.get("places_told") or {}):     # v21.5: an offer to one that is offered none any more: no
-        if not places.multi(config, stem) or config.agents[stem]["type"] != "trade":     # ceiling, or no such trade
+        if not places.multi(config, stem) or config.agents[stem]["type"] != "room":     # ceiling, or no such room
             offers_end(state, now, rec, stem)
     for stem, sent in sorted(sent_at_start.items()):
         counted_late(stem, sent)
     winding = winding_down(config, state)
     state["several"] = {s: t for s, t in (state.get("several") or {}).items()     # v21.5: none of an agent that is no
-                        if (config.agents.get(s) or {}).get("type") == "trade"    # trade any more
+                        if (config.agents.get(s) or {}).get("type") == "room"    # room any more
                         and (places.enabled(config) or s in winding)}
     multi = lambda stem: places.multi(config, stem) or stem in winding       # noqa: E731  v21 (K3)
 
@@ -1778,7 +1778,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         return True
 
     def in_hand(stem):
-        """A trade's orders in work. v21.5: the ceiling taken away, a report its session was cleared for is none of them,
+        """A room's orders in work. v21.5: the ceiling taken away, a report its session was cleared for is none of them,
         as with no ceiling all along."""
         return [o for o in places.busy(rec, stem) if stem not in winding or o["id"] not in waited]
 
@@ -1960,11 +1960,11 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
                 and (agents.get(who) or {}).get("order") != oid and (config.agents.get(who) or {}).get("type") in LIST_TYPES):
             agents[who] = {"order": oid, "phase": "working", "since": now}
     had = state.get("finishing") if isinstance(state.get("finishing"), dict) else {}
-    finishing, over = set(), set()                # v21.5 (K2): trades past their context's threshold, orders in work;
+    finishing, over = set(), set()                # v21.5 (K2): rooms past their context's threshold, orders in work;
     # over: the same with board.finish_before_clear false, its subagents running, so its clear waits
 
     def several(stem):
-        """v21 (K3): a trade's orders in work, each followed on its own: a verdict told as it comes; the session
+        """v21 (K3): a room's orders in work, each followed on its own: a verdict told as it comes; the session
         cleared only once nothing is in work (an ending, or past the verdict wait with only reports left). v21.5 (K2):
         past its context's threshold it is named no new order, so that end comes; with board.finish_before_clear false,
         v21's: cleared there with orders in work, its new session then told each."""
@@ -2068,7 +2068,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     for stem, a in sorted(config.agents.items()):
         if a["type"] not in LIST_TYPES:
             continue
-        if multi(stem) and a["type"] == "trade":
+        if multi(stem) and a["type"] == "room":
             several(stem)
             continue
         st = agents.get(stem) or {}
@@ -2195,12 +2195,12 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         last = (lanes.get(stem) or {}).get("last_call") or 0     # its own: it runs from now, or its picks would go by
         if typist.new_session(config, stem, had[stem], 0) and typist.stamped(config, stem) <= last:
             state["finishing"][stem] = now
-    # v21.5: ... and the trades whose session is down, but for one this pass will start (registered idle, work on its
+    # v21.5: ... and the rooms whose session is down, but for one this pass will start (registered idle, work on its
     # list it was not told of): neither is named an order, and no place is kept for either, here or at a pick
     # (places.set_aside)
     import floor
     absent = set()
-    for t in places.trades(config):
+    for t in places.rooms(config):
         had_told = (state.get("told") or {}).get(t) or []
         if not running(t) and not (t in idle and not floor.start_failed(config, t, now) and any(told_key(o) not in had_told for o in work_on_list(config, rec, t, now))):
             absent.add(t)
@@ -2210,14 +2210,14 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     disk = read_state(config)                     # said at once: an agent told below picks while this pass still types,
     if (disk.get("aside") or [], disk.get("finishing") or {}) != (state["aside"], state["finishing"]):    # and its
         write_state(config, dict(disk, aside=state["aside"], finishing=state["finishing"]))    # pick reads both there
-    # v21.5: a trade whose last order ended since the pass began (`several` followed it by the first reading) is told
+    # v21.5: a room whose last order ended since the pass began (`several` followed it by the first reading) is told
     # nothing now: the next pass clears its session for that end, and tells the new one
     ending = {t for t, track in state["several"].items() if track and multi(t) and not in_hand(t)}
-    offer = {}                                    # v21.5 (K1): every order each trade has a place for now
+    offer = {}                                    # v21.5 (K1): every order each room has a place for now
     if places.enabled(config) and not holding():
         aside |= ending
         offer = places.fill(config, rec, now, skip=aside)
-        # what is offered to a trade that cannot be told now (its own turn runs, housekeeping) keeps nothing from one
+        # what is offered to a room that cannot be told now (its own turn runs, housekeeping) keeps nothing from one
         # that can: the pick would allow it. One told of any of it keeps it while it picks, until it is named as picking
         # none; one whose last line did not go in keeps nothing either, and is still tried: each of these is offered
         # what is left once the others are served, so no place is told to two
@@ -2278,7 +2278,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         keys = {told_key(o) for o in work}
         had = [k for k in told.get(stem) or [] if k in keys]
         new = [o for o in work if told_key(o) not in had]
-        if (config.agents.get(stem) or {}).get("type") == "trade":      # an inspector's are the trades' orders
+        if (config.agents.get(stem) or {}).get("type") == "room":      # an inspector's are the rooms' orders
             tells_end(state, [k.rsplit("@", 1)[0] for k in told.get(stem) or [] if k not in keys], now, rec)
         told[stem] = had
         if new and new[0]["status"] == "open" and places.is_work(new[0]) and (
@@ -2297,7 +2297,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         line = tell_line(rec, new[0], stem, new[0]["id"] in freed_now,
                          (config.agents.get(stem) or {}).get("type") == "inspector")
         rule_key = None
-        names = offer.get(stem) or []             # v21.5 (K1): a trade is told every order it has a place for
+        names = offer.get(stem) or []             # v21.5 (K1): a room is told every order it has a place for
         if new[0]["status"] != "open" or not places.is_work(new[0]):     # its tests accepted, or a letter: that first
             names = []
         elif len(names) > 1 or names and names[0] != new[0]["id"]:     # the pick's first, not the list's
@@ -2351,7 +2351,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         told_to, old = told_session(state, stem, session)     # started, or behind a clear: the next session seen
         if what == "started":
             told_to, old = None, session
-        if (config.agents.get(stem) or {}).get("type") == "trade":      # an inspector's are the trades' orders
+        if (config.agents.get(stem) or {}).get("type") == "room":      # an inspector's are the rooms' orders
             state["told_orders"][stem] = {"session": told_to, "old": old,
                                           "orders": [k.rsplit("@", 1)[0] for k in told[stem]]}
         if names:

@@ -3,7 +3,7 @@
 
   Board     the vault claims three tasks in one commit: the orchestrator's three spans share their start; one task is
             still claimed (its span open), two were proposed done at different times
-  Letters   two work packages to one trade stamped the same minute: the trade's two spans share their start, both open
+  Letters   two work packages to one room stamped the same minute: the room's two spans share their start, both open
   Result    read() returns, the spans in a fixed order (an open one last), the orchestrator's tokens land on its tasks,
             and GET /api/efficiency answers 200
   Sort      a span whose start is unknown is dropped and counted, never guessed
@@ -22,7 +22,7 @@ import efficiency_source as ES
 import history_store as H
 import names  # noqa: E402  (hooks/, on the path from the collector)
 
-ROSTER = {"vault": "vault", "orchestrator": "orchestrator", "inspector": "inspector", "builders": "trade"}
+ROSTER = {"vault": "vault", "orchestrator": "orchestrator", "inspector": "inspector", "builders": "room"}
 TASKS = ("p1-t1-builders", "p1-t2-builders", "p1-t3-builders")
 
 

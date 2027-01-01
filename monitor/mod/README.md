@@ -44,7 +44,7 @@ event is read, and nothing of the path leaves it.
 | `spec` | reads and writes in the vault; a command naming it |
 | `code` | an edit in a crew repository, outside its tests |
 | `tests` | an edit in a repository's tests (`tests/`, `test/`, `__tests__/`, `test_*.py`, `*_test.py`, `*.test.js` ...); a command that runs a test runner (`pytest`, `python -m unittest`, `node --test`, `npm test`, `make test` ...) |
-| `review` | every call of the inspector, and of a trade's `review` subagent, but its mail |
+| `review` | every call of the inspector, and of a room's `review` subagent, but its mail |
 | `setup` | reads and writes in the run-request queue; a command that builds or checks an environment (`conda`, `pip install`, `factory check` ...) |
 | `orientation` | a read of a crew repository's files, or of a folder holding one (the collector moves a turn's orientation to `code` or `tests` when an edit lands in the same turn) |
 | `startup` | the session's calls until the first one that is not a read of its own rules (its `CLAUDE.md`, its overlay, the kit's `agents/` and `method/`) |

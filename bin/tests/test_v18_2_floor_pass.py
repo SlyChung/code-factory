@@ -3,14 +3,14 @@
 filed work order, acts on each, and files what it read from that mailbox; the orchestrator's inbox then holds only
 what needs judgment.
 
-  filed     a work order filed in a trade's mailbox under a number the kit issued: tests out
-  tests     a trade's `done` for the tests stage: the inspector gets `an inspection` with the commit and the trade's
+  filed     a work order filed in a room's mailbox under a number the kit issued: tests out
+  tests     a room's `done` for the tests stage: the inspector gets `an inspection` with the commit and the room's
             "passes when" lines, exactly: tests with the inspector
-  accepted  Verdict `tests accepted`: the code stage released to the trade: code out; only when the verdict names the
-            order's task, its commit is the tests commit the trade reported, and the order is with the inspector
-  rejected  Verdict `tests rejected`: the tests stage returned to the trade, linking the verdict: tests returned; a
+  accepted  Verdict `tests accepted`: the code stage released to the room: code out; only when the verdict names the
+            order's task, its commit is the tests commit the room reported, and the order is with the inspector
+  rejected  Verdict `tests rejected`: the tests stage returned to the room, linking the verdict: tests returned; a
             second rejection is the orchestrator's, told with both verdicts
-  code      a trade's `done` for the code stage: code done
+  code      a room's `done` for the code stage: code done
   left      a letter with no typed line, one signed `factory`, the owner's mailbox; nothing sent twice
 
     python3 -m unittest discover -s bin/tests -p 'test_v18_2_floor_pass.py'
@@ -47,14 +47,14 @@ class Floor(W.Watch):
         os.utime(path, (NOW - minutes_old * 60, NOW - minutes_old * 60))
         return path
 
-    def work_order(self, number, task="p1-t2-builders", trade="builders"):
-        return self.put(trade, "2026-11-13-orchestrator-%s-the-store.md" % short(number),
-                        [("From", "orchestrator"), ("To", trade), ("Asking for", "a work package: the tests stage"),
+    def work_order(self, number, task="p1-t2-builders", room="builders"):
+        return self.put(room, "2026-11-13-orchestrator-%s-the-store.md" % short(number),
+                        [("From", "orchestrator"), ("To", room), ("Asking for", "a work package: the tests stage"),
                          ("Task", task)])
 
-    def done(self, number, stage, commit, task="p1-t2-builders", trade="builders", body=PASSES, slug=None):
-        return self.put("orchestrator", "2026-11-13-%s-%s-%s.md" % (trade, short(number), slug or "done-" + stage),
-                        [("From", trade), ("To", "orchestrator"), ("Asking for", "awareness, no action"), ("Task", task),
+    def done(self, number, stage, commit, task="p1-t2-builders", room="builders", body=PASSES, slug=None):
+        return self.put("orchestrator", "2026-11-13-%s-%s-%s.md" % (room, short(number), slug or "done-" + stage),
+                        [("From", room), ("To", "orchestrator"), ("Asking for", "awareness, no action"), ("Task", task),
                          ("Order", number), ("Stage", stage), ("Commit", commit)], body)
 
     def verdict(self, value, commit, task="p1-t2-builders", slug=None):
@@ -71,9 +71,9 @@ class Floor(W.Watch):
         import floor
         return floor.orders(self.config())[number]
 
-    def issue(self, task="p1-t2-builders", trade="builders"):
+    def issue(self, task="p1-t2-builders", room="builders"):
         import floor
-        return floor.issue(self.config(), task, trade)
+        return floor.issue(self.config(), task, room)
 
     def box(self, stem, handled=False):
         d = os.path.join(self.root, "mail", stem, "handled") if handled else os.path.join(self.root, "mail", stem)
@@ -98,7 +98,7 @@ class Floor(W.Watch):
         self.floor_pass()
         self.assertEqual(self.order(n)["stage"], "tests out")
         self.assertEqual(self.box("builders"), ["2026-11-13-orchestrator-%s-the-store.md" % short(n)],
-                         "the trade's letter stays the trade's")
+                         "the room's letter stays the room's")
 
     def test_a_work_order_under_a_number_the_kit_never_issued_is_not_recorded(self):
         self.work_order("wo7")
@@ -121,7 +121,7 @@ class Floor(W.Watch):
         self.assertIn("**Asking for:** an inspection", text)
         self.assertIn("**Commit:** abc1234", text)
         self.assertIn("**Order:** %s" % n, text)
-        self.assertIn(PASSES.split("\n", 1)[1].strip(), text, "the trade's passes-when lines, exactly")
+        self.assertIn(PASSES.split("\n", 1)[1].strip(), text, "the room's passes-when lines, exactly")
         self.assertFalse(os.path.exists(done), "the done letter is filed")
         self.assertIn(os.path.basename(done), self.box("orchestrator", handled=True))
         self.assertIn(("inspector", ), [(p[0],) for p in self.poked], "the inspector is poked")
@@ -183,7 +183,7 @@ class Floor(W.Watch):
     def test_a_verdict_for_an_order_not_with_the_inspector_releases_nothing(self):
         n = self.issue()
         self.work_order(n)
-        self.floor_pass()                                                # tests out: the trade has not reported
+        self.floor_pass()                                                # tests out: the room has not reported
         v = self.verdict("tests accepted", "abc1234")
         self.floor_pass()
         self.assertEqual(self.order(n)["stage"], "tests out")
@@ -228,7 +228,7 @@ class Floor(W.Watch):
         self.assertTrue(os.path.exists(v))
 
     # -------------------------------------------------------------- the review of #35 (item 1): who wrote it
-    def test_a_verdict_a_trade_wrote_releases_nothing(self):
+    def test_a_verdict_a_room_wrote_releases_nothing(self):
         n = self.issue()
         self.at_inspector(n)
         v = self.put("orchestrator", "2027-01-15-builders-t2-tests-accepted.md",
@@ -236,7 +236,7 @@ class Floor(W.Watch):
                       ("Commit", "abc1234")])
         self.assert_nothing_released(n, v)
 
-    def test_a_verdict_named_for_the_inspector_but_from_a_trade_releases_nothing(self):
+    def test_a_verdict_named_for_the_inspector_but_from_a_room_releases_nothing(self):
         n = self.issue()
         self.at_inspector(n)
         v = self.put("orchestrator", "2027-01-15-inspector-t2-tests-accepted.md",

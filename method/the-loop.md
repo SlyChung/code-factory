@@ -1,8 +1,8 @@
 # The loop
 
-> **Every agent that works orders (a trade, the inspector, the vault, the millwright) works one order at a time from
+> **Every agent that works orders (a room, the inspector, the vault, the millwright) works one order at a time from
 > its job list, ends each order on a form, and starts the next with a clear session.** Where the factory gives extra
-> places, a trade or the inspector holds more (below). This page is read when a form is needed; each form below is
+> places, a room or the inspector holds more (below). This page is read when a form is needed; each form below is
 > also a skill, which loads only when it is used.
 
 ## The loop
@@ -22,7 +22,7 @@
 ## Several orders at once
 
 Where `board.extra_places_max` is set, the kit moves extra places each pass from where the week will land, and a
-trade or the inspector may hold more than one order in work:
+room or the inspector may hold more than one order in work:
 
 - **As many orders to a space as its `orders_at_once` (2), from pick to merge,** each in its own copy (`method/merging.md`); one,
   where copies are off. A further pick there is refused, by name.
@@ -35,8 +35,8 @@ trade or the inspector may hold more than one order in work:
   the order, its requirements and its space's page. **While more than one order is in work you read no
   code and write none:** you start subagents, read what they return, and file each order's form by itself.
 - **Tests do not share.** Each order's run in its copy, by `factory copy test <wo>`, and touch no store, port or file outside it.
-- The kit clears your session only once nothing is in work. A trade past its context's threshold is named no new order
-  until then, and a pick is refused. An inspector past its cap, or a trade whose reports wait too long, is cleared before; the new session is
+- The kit clears your session only once nothing is in work. A room past its context's threshold is named no new order
+  until then, and a pick is refused. An inspector past its cap, or a room whose reports wait too long, is cleared before; the new session is
   told each order in work and takes each up from `factory board show <wo>`.
 
 ## Which order goes next
@@ -49,7 +49,7 @@ list is worked first, unscored; in a phase with two lists a must-finish order co
 - its kind, exactly one: it **finishes a chain** (it comes after another order and nothing waits on it, 15), it
   **continues one** (it comes after one and something waits on it, 10), it is **a single order** (5), or it **starts a
   chain** (0);
-- **20 for each idle trade** (nothing in work, nothing it could pick) holding an order this one frees at once;
+- **20 for each idle room** (nothing in work, nothing it could pick) holding an order this one frees at once;
 - **3 for each order it frees at once** (that order needs it and no other) and **1 for each it frees a step later**
   (that order needs exactly it and one other), whoever's that order is.
 
@@ -101,7 +101,7 @@ factory board stuck <wo> --where "<where it stopped>" --why "<why nothing can be
 factory board ask <wo> --to <who> --question "<the question>" --where "<where it stopped>" [--default "<yours>"] [--choices "<one> | <another>"]
 ```
 
-- **To whoever owns the answer:** the vault for the spec, another trade for its code, the vault for anything only
+- **To whoever owns the answer:** the vault for the spec, another room for its code, the vault for anything only
   the owner decides.
 - **Give your default when you have one,** so the answer can be one word: yes.
 - The order is held; **stop: the kit clears your session.** You are told when it is free.
@@ -109,14 +109,16 @@ factory board ask <wo> --to <who> --question "<the question>" --where "<where it
 ## File a run request
 
 **When:** the order needs a command you may not run (CI, a machine install, anything as root). A library is
-none: the planner asks for it, or a trade for its own room, `factory board add version`; anyone else writes to the planner.
+none: the planner asks for it, or a room for itself, `factory board add version`; anyone else writes to the planner.
 
 ```
 factory board run <wo> --command "<the exact command>" --why "<why>" --where "<where it stopped>"
     --cwd <dir> --user <user> --changes "<what it changes>" --undo "<how it is undone>" --batch <batch>
 ```
 
-- **One request is one purpose;** two jobs are two requests.
+- **One request is one purpose;** two jobs are two requests. Several of one shape: file the first alone and the rest
+  `--after` it.
+- **One you no longer need:** `mv` it into the queue's `withdrawn/`, then append `withdrawn: <reason>` with the Edit tool.
 - **On a mail, answer or issue order, add `--task <task>`:** the task the run is for, which must exist. The
   millwright's issue order may leave it out: its request names the issues letter.
 - **The console's other fields go the same way, when needed:** `--kind`, `--check`, `--output`, `--notify`, `--refiles`,
@@ -137,7 +139,7 @@ factory board wait <wo> --on <the other wo> --where "<where it stopped>"
 
 ## Send mail
 
-**When:** something has no status to carry: a note to another trade, an issue for the millwright, a change a design
+**When:** something has no status to carry: a note to another room, an issue for the millwright, a change a design
 session asked for, an install report. **A letter never carries a status:** done, stuck, a question, a run request
 and a verdict are forms.
 
@@ -149,5 +151,5 @@ and a verdict are forms.
 
 1. Your mailbox: read each letter, act on it, file it in `handled/`. Leave nothing at the top.
 2. Your repositories: each tree clean, on its branch; anything else is an order to file, never a quiet fix.
-3. A trade, its housekeeper: `factory housekeep start`, then by `method/housekeeping.md`.
+3. A room, its housekeeper: `factory housekeep start`, then by `method/housekeeping.md`.
 4. Then register idle: `factory board idle <you>`.

@@ -2,7 +2,7 @@
 """The review of #27 (v17.6), items 2 and 3, the first commits of v17.7's pull request.
 
   2  the vault's readers read the vault's pages only: the read hook holds them as the vault, which reads no repository
-     in a trade's crew (CODE_BLIND); neither definition names a repository as a place to look
+     in a room's crew (CODE_BLIND); neither definition names a repository as a place to look
   3  Sonnet is the vault's default for subagents, not a ceiling: the vault never names a model when it sends a reader
      (its charter), and the template denies the Agent tool's model where the CLI documents such a rule
 
@@ -35,7 +35,7 @@ class TheReadersReadTheVaultOnly(unittest.TestCase):
                 if kind == "vault":
                     self.assertIn("the vault's pages", flat)
                     # v19.7 (R0566, to code): the read hook holds the reader as the vault, which reads no code
-                    self.assertNotIn("You read no repository in a trade's crew", flat)
+                    self.assertNotIn("You read no repository in a room's crew", flat)
                     self.assertIn("The read hook holds you as the vault, which reads no code.", flat)
 
 

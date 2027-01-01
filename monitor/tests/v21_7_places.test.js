@@ -23,7 +23,7 @@ test("the five counts, and the last four add up to the first", () => {
 });
 
 test("each row says its place, its state and since when, and opens its order on the Board", () => {
-  const d = doc(), rows = d.trades[0].rows.map((r) => P.row(d, r));
+  const d = doc(), rows = d.rooms[0].rows.map((r) => P.row(d, r));
   assert.deepEqual(rows.map((r) => [r.place, r.order, r.repo, r.detail, r.state]), [
     ["Own", "wo41", "shuttle_lib", "picked 14:00 · 10 min", "Working"],
     ["Extra", "wo42", "warp_lib", "reported 13:58 · 12 min", "Lent to inspector"],
@@ -34,12 +34,12 @@ test("each row says its place, its state and since when, and opens its order on 
     ["Waits", "wo47", "shuttle_lib", "behind wo41", "Repository in use"]]);
   assert.equal(rows[0].href, "#/board/p1-t1841-builders");
   assert.deepEqual(L.parseRoute(rows[0].href).view, "board");
-  assert.equal(P.tradeHead(d.trades[0]), "holds 2 places · could fill 4 more");
+  assert.equal(P.roomHead(d.rooms[0]), "holds 2 places · could fill 4 more");
   assert.equal(P.foldNote(d), "5 own places free · no work");
 });
 
 test("a place that could be filled is plain with its words, and striped only when the document says 10 minutes", () => {
-  const d = doc(), r = Object.assign({}, d.trades[0].rows[2]);
+  const d = doc(), r = Object.assign({}, d.rooms[0].rows[2]);
   assert.match(P.row(d, r).cls, /stripe-stale-soft/);
   r.stripe = false;
   assert.equal(P.row(d, r).cls, "could");
@@ -110,7 +110,7 @@ test("a release installed marks its column and is named among the events", () =>
 });
 
 test("no place to fill is no lack of work while nothing is matched to one", () => {
-  const d = (o) => { const x = Object.assign(doc(), { turning: true, stopped: null, trades: [] }, o); x.counts = Object.assign({}, x.counts, { could: 0 }); return x; };
+  const d = (o) => { const x = Object.assign(doc(), { turning: true, stopped: null, rooms: [] }, o); x.counts = Object.assign({}, x.counts, { could: 0 }); return x; };
   const words = (o) => { const c = P.counts(d(o)); return [c[3].note, c[4].label]; };
   assert.deepEqual(words({}), ["no order waits for one", "Free, no work"]);
   assert.deepEqual(words({ holding: true }), ["picks wait for the hold to lift", "Free"]);
@@ -122,11 +122,11 @@ test("no place to fill is no lack of work while nothing is matched to one", () =
 });
 
 test("orders that wait are never said to be none", () => {
-  const words = (trades) => { const d = doc(); const c = P.counts(Object.assign(d, { trades, counts: Object.assign({}, d.counts, { could: 0 }) }));
+  const words = (rooms) => { const d = doc(); const c = P.counts(Object.assign(d, { rooms, counts: Object.assign({}, d.counts, { could: 0 }) }));
     return [c[3].note, c[4].label]; };
   const t = (holds, state) => ({ agent: "weavers", holds, could: 0, rows: [{ state }] });
   assert.deepEqual(words([t(1, "working")]), ["no order waits for one", "Free, no work"]);
-  assert.deepEqual(words([t(0, "waits")]), ["no order that waits can take one", "Free"], "its trade is down");
+  assert.deepEqual(words([t(0, "waits")]), ["no order that waits can take one", "Free"], "its room is down");
   assert.deepEqual(words([t(1, "waits")]), ["no order that waits can take one", "Free, no work"], "its own place is held");
 });
 

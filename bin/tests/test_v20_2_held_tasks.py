@@ -126,7 +126,7 @@ class Held(F4.Fourth):
     def test_a_run_request_claimed_before_any_pass_saw_it_waiting_holds_it(self):
         import board
         board.change(self.vault, "p1-t60-builders", {"holds": []}, "kit", NOW - 7000)
-        claimed = "2026-12-01-trade-t60-the-key-again"
+        claimed = "2026-12-01-room-t60-the-key-again"
         self.running(claimed)
         self.turn(NOW)
         self.assertEqual(self.state("p1-t60-builders"), "held")

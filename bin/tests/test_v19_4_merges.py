@@ -22,7 +22,7 @@ import watched as Wd  # noqa: E402
 
 NOW, MIN = Wd.NOW, Wd.MIN
 CONFIG = ('\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'
-          '\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\n'
+          '\n[board.may]\nroom = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\n'
           'inspector = ["rule", "pick", "checked", "stuck", "idle"]\n')
 
 
@@ -54,8 +54,8 @@ class Merges(Wd.Watched):
         os.makedirs(self.records, exist_ok=True)
 
     def commit(self, stem, message="a change"):
-        r = subprocess.run(["git", "-C", self.repos[stem], "-c", "user.name=Trade", "-c",
-                            "user.email=trade@example.invalid", "commit", "-q", "--allow-empty", "-m", message],
+        r = subprocess.run(["git", "-C", self.repos[stem], "-c", "user.name=Room", "-c",
+                            "user.email=room@example.invalid", "commit", "-q", "--allow-empty", "-m", message],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         return self.head(stem), r
@@ -220,7 +220,7 @@ class TheOrder(Merges):
 
 
 class Review46(Merges):
-    """The review of #46: a verdict a trade's session waits for ranks above an open merge order on the inspector's list
+    """The review of #46: a verdict a room's session waits for ranks above an open merge order on the inspector's list
     (finding 6, the owner's ruling); a merge order picked after the pass read the record is skipped, not raised
     (finding 8)."""
 

@@ -63,7 +63,7 @@ class AFreshFactory(unittest.TestCase):
         toml = os.path.join(root, "factory", "factory.toml")
         return root, toml, env, run
 
-    def test_init_then_new_trade_works_whatever_the_user_name(self):
+    def test_init_then_new_room_works_whatever_the_user_name(self):
         for user, stem in NAMES.items():
             with self.subTest(user=user):
                 root, toml, env, run = self.factory(user)
@@ -72,7 +72,7 @@ class AFreshFactory(unittest.TestCase):
                     text = h.read()
                 self.assertIn('mailbox = "%s"' % stem, text)
                 env["FACTORY_TOML"] = toml
-                run("new", "trade", "shop", "--dir", "shop", "--apply")
+                run("new", "room", "shop", "--dir", "shop", "--apply")
                 letters = [os.path.basename(p) for p in glob.glob(os.path.join(root, "mail", "**", "*.md"),
                                                                   recursive=True)]
                 signed = [n for n in letters if (mailnames.parse(n) or {}).get("sender") == stem]
@@ -124,7 +124,7 @@ class AFreshFactory(unittest.TestCase):
         run("init", "--yes")
         self.set_owner(toml, "ci-runner", "ci-runner")         # as v20's init wrote it on such a server
         env["FACTORY_TOML"] = toml
-        r = run("new", "trade", "shop", "--dir", "shop", "--apply", ok=False)
+        r = run("new", "room", "shop", "--dir", "shop", "--apply", ok=False)
         self.assert_one_clear_line(r)
         self.assertIn("ci_runner", r.stdout + r.stderr)        # the stem it could be
 
@@ -133,7 +133,7 @@ class AFreshFactory(unittest.TestCase):
         run("init", "--yes")
         self.set_owner(toml, "李雷", None)
         env["FACTORY_TOML"] = toml
-        self.assert_one_clear_line(run("new", "trade", "shop", "--dir", "shop", "--apply", ok=False))
+        self.assert_one_clear_line(run("new", "room", "shop", "--dir", "shop", "--apply", ok=False))
 
     def test_a_working_mailbox_is_kept_as_it_is(self):
         import factory_config
@@ -188,7 +188,7 @@ class TheOwnersBox(unittest.TestCase):
         for box in ("issues", "vault", "runs", "everybody", "builders"):
             with self.subTest(box=box):
                 self.assert_stops(self.config({"name": "x", "mailbox": box},
-                                              agents={"builders": {"type": "trade"}}), repr(box))
+                                              agents={"builders": {"type": "room"}}), repr(box))
 
     def test_the_old_lowercased_folder_without_the_cleaned_one_stops_with_the_rename(self):
         self.assert_stops(self.config({"name": "Jane Doe"}, folders=["jane doe"]), "jane doe", "jane_doe", "rename")

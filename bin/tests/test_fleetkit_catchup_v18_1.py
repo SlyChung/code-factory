@@ -5,7 +5,7 @@ v18's catch-up test (test_fleetkit_catchup_v18.py) passed while the real install
 crew repository, every import line in it was already right, and its window's work bypassed the fence. This sibling
 keeps that toy and adds the first factory's shapes (every name invented):
 
-  - a trade whose folder is a repository with a tracked CLAUDE.md and a relative import line of its own page, as the
+  - a room whose folder is a repository with a tracked CLAUDE.md and a relative import line of its own page, as the
     factory was made; and one whose import names a page that is no longer there (a listed edit for the millwright);
   - the inspector's settings (the orchestrator's until v19.3 retired it) already holding part of the release's changes (v17.8's and v17.9's hooks, added by
     hand toward what factory.toml gives) with its window left at the old default, its settings record v17's;
@@ -32,9 +32,9 @@ SOURCES = {                                 # a window's shipped file -> the kit
     ".claude/agents/reader.md": "agents/vault/reader.md",
     ".claude/agents/second-reader.md": "agents/vault/second-reader.md",
     ".claude/skills/gap-hunt/SKILL.md": "agents/vault/skills/gap-hunt/SKILL.md",
-    ".claude/agents/scout.md": "agents/trade/scout.md",
-    ".claude/agents/test-maker.md": "agents/trade/test-maker.md",
-    ".claude/skills/tests-stage/SKILL.md": "agents/trade/skills/tests-stage/SKILL.md",
+    ".claude/agents/scout.md": "agents/room/scout.md",
+    ".claude/agents/test-maker.md": "agents/room/test-maker.md",
+    ".claude/skills/tests-stage/SKILL.md": "agents/room/skills/tests-stage/SKILL.md",
 }
 
 
@@ -67,7 +67,7 @@ class FirstFactory(V18.CatchUpV18):
         d = self.P(stem)
         with open(os.path.join(d, "CLAUDE.md"), "w") as h:
             h.write(text)
-        for args in (["init", "-q", "-b", "main"], ["add", "CLAUDE.md"], ["commit", "-q", "-m", "the trade's rules"]):
+        for args in (["init", "-q", "-b", "main"], ["add", "CLAUDE.md"], ["commit", "-q", "-m", "the room's rules"]):
             r = subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@example.invalid"] + args,
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)

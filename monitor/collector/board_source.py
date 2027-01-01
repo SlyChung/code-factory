@@ -558,7 +558,7 @@ def floor_log():
 
 class Derive:
     """One build of both documents from what was read. owed: owed_letters(); loops: [[agent, ...]]; agents: the fleet's
-    agents (for stale); crew: {component: trade}; queue: read_queue()'s waiting list."""
+    agents (for stale); crew: {component: room}; queue: read_queue()'s waiting list."""
 
     def __init__(self, vault, owed=(), loops=(), agents=(), crew=None, queue=(), now=None, week=None, tz=None):
         self.tz = tz or datetime.timezone.utc

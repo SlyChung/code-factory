@@ -14,7 +14,7 @@ const ROSTER = ["vault", "orchestrator", "inspector", "pipeworks", "parcels", "d
   "reels", "sluice", "kiln"];
 
 function factory(extra) {
-  return Object.assign({ owner: { mailbox: "amelia", name: "Amelia" }, roster: ROSTER.map((n, i) => ({ name: n, kind: i < 3 ? "core" : "trade" })),
+  return Object.assign({ owner: { mailbox: "amelia", name: "Amelia" }, roster: ROSTER.map((n, i) => ({ name: n, kind: i < 3 ? "core" : "room" })),
     outside: [{ name: "millwright", kind: "millwright", mailbox: "issues" }], waiting_stale_days: 7, mail_old_hours: 24 }, extra || {});
 }
 function edge(from, to, letters) {
@@ -103,7 +103,7 @@ function laidOut(snap, w, h, pinned) {
   return { g, s, steps };
 }
 function bigFactory(n) {
-  const roster = Array.from({ length: n - 1 }, (_, i) => ({ name: i < 3 ? ["vault", "orchestrator", "inspector"][i] : "t" + i, kind: i < 3 ? "core" : "trade" }));
+  const roster = Array.from({ length: n - 1 }, (_, i) => ({ name: i < 3 ? ["vault", "orchestrator", "inspector"][i] : "t" + i, kind: i < 3 ? "core" : "room" }));
   const edges = [];
   for (let i = 3; i < n - 1; i += 3) edges.push(edge("orchestrator", "t" + i, [L1(i)]));
   return { factory: factory({ roster, outside: [] }), mail_edges: edges };

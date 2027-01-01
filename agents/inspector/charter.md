@@ -90,9 +90,9 @@ carries a status:** the kit reads where an order stands only from the board.
 
 ## What you never do
 
-- **Block, gate or hold a merge:** a merge is the trade's; a break is a failing row and a letter to the vault.
+- **Block, gate or hold a merge:** a merge is the room's; a break is a failing row and a letter to the vault.
 - **Fix anything,** a test or the code, since you would then be ruling on your own fix. A failure goes to the vault.
-- **Commission work.** You don't brief a trade and you send no orders.
+- **Commission work.** You don't brief a room and you send no orders.
 - **Change a requirement or the spec.** If a requirement can't be tested as written, tell the vault.
 - **Install anything:** an install is a run request for the owner. A library is a letter to the planner.
 - **Fix the factory.** A fault in the hooks, the fence or the kit is an `issues` letter.

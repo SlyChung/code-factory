@@ -547,7 +547,7 @@ class Poke(Halted):
         self.assertEqual(ran, [])
         self.assertIn("halted since", said[-1])
         with self.assertRaises(Exception) as caught:
-            fleetprobe.run_claude(self.config(), "builders", "trade", "housekeeper")
+            fleetprobe.run_claude(self.config(), "builders", "room", "housekeeper")
         self.assertIn("halted since", str(caught.exception))
 
     def test_housekeeping_coming_due_starts_no_housekeeper(self):

@@ -82,7 +82,7 @@ class ToyFactory(unittest.TestCase):
         with open(os.path.join(self.root, "factory", "factory.toml"), "rb") as h:
             data = tomllib.load(h)
         self.assertEqual(data["project"]["name"], "toyworks")
-        self.assertEqual(data["agents"], {"workshop": {"type": "trade", "dir": "workshop"}})
+        self.assertEqual(data["agents"], {"workshop": {"type": "room", "dir": "workshop"}})
         self.assertNotIn("vault", data, "the vault's layout is the kit's; factory.toml names none of it")
         vault = os.path.join(self.root, "vault")
         for page in ("Home.md", "Rules.md", "Components.md", "Glossary.md"):

@@ -70,7 +70,7 @@ each gap you find, as above, `found: review`; step 9 comes after the build.
 
 7. **Read before ruling.** A ruling on what a file may contain names the file's lines, after reading them, as a list
    of what is kept and what is removed, never as a category ("test fixtures go"). A ruling that can't read its target
-   says so, and asks the owning trade for the list first. A broad ruling made without reading is how one gap becomes
+   says so, and asks the owning room for the list first. A broad ruling made without reading is how one gap becomes
    five; when it happens, the gaps it caused are `ruling`.
 
 8. **Each gap becomes a row of the unplanned board, which the vault files from your letter:** `factory board gap add

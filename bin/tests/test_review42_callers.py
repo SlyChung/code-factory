@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The review of #42 (v19.0, item 1): `factory order` and `factory window` let an agent's session through (v19.0), and
-until now rested on the fence alone to say which agent: a session in no agent's folder, or a trade's with the fence
+until now rested on the fence alone to say which agent: a session in no agent's folder, or a room's with the fence
 absent, could take a work order's number. Each command now checks who runs it, as `factory board` does: inside a
 session, refused in no agent's folder, and refused to a type other than its own (`order` the orchestrator's, `window`
 the millwright's). The owner's own shell is unchanged.
@@ -40,7 +40,7 @@ class Callers(W.Watch):
         self.assertEqual(r.returncode, 2, r.stdout)
         self.assertIn("none of this factory's agents", r.stderr)
 
-    def test_an_order_from_a_trade_s_folder_is_refused_without_the_fence(self):
+    def test_an_order_from_a_room_s_folder_is_refused_without_the_fence(self):
         r = self.run_factory("order", "new", "p1-t2-builders", "builders", where="builders")
         self.assertEqual(r.returncode, 2, r.stdout)
         self.assertIn("`factory order` is the planner's", r.stderr)          # v19.3 (K1): the orchestrator's was
@@ -49,7 +49,7 @@ class Callers(W.Watch):
         r = self.run_factory("order", "new", "p1-t2-builders", "builders", where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
 
-    def test_a_window_from_a_trade_s_folder_is_refused(self):
+    def test_a_window_from_a_room_s_folder_is_refused(self):
         r = self.run_factory("window", "check", where="builders")
         self.assertEqual(r.returncode, 2)
         self.assertIn("`factory window` is the millwright's", r.stderr)

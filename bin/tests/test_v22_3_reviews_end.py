@@ -24,9 +24,9 @@ class TheCheck(C.Checking):
         self.lane("inspector", ctx=20000)
         self.turn(NOW)
         told = []
-        for n, (task, repo, trade) in enumerate((("p5-t1070-smiths", "delta", "masons"), ("p5-t1071-smiths", "gamma", "smiths"))):
+        for n, (task, repo, room) in enumerate((("p5-t1070-smiths", "delta", "masons"), ("p5-t1071-smiths", "gamma", "smiths"))):
             at = NOW + (n * 10 + 5) * MIN
-            oid = self.reported(self.work(self.task(task, repo, needed=R1), trade, at=at), at)
+            oid = self.reported(self.work(self.task(task, repo, needed=R1), room, at=at), at)
             self.lane("inspector", ctx=20000)
             self.turn(at + MIN)
             self.turn(at + 2 * MIN)                   # a line saying its check is still picked may go first

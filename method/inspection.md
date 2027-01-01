@@ -62,7 +62,7 @@ no fault, nor is one whose change the permission classifier refused, with its `i
 ## Several reports at once
 
 Where the factory gives extra places, a report keeps the place its order was picked on: at the report the place is
-yours to rule with, at the verdict it goes back to the trade (confirmed, free for its next pick; denied, the order is
+yours to rule with, at the verdict it goes back to the room (confirmed, free for its next pick; denied, the order is
 back in work on it). **A ruling takes no place of its own.** Every place holding
 a report is ruled on at once, each in a copy of its own, the longest waiting first; the kit names them, and one that comes in
 meanwhile as it comes: start its `order-inspector` beside the others. Past

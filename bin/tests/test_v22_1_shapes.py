@@ -85,6 +85,19 @@ class Shapes(unittest.TestCase):
             self.assertEqual(f.read(), "other")
         self.assertEqual(built, ["first", "second"])
 
+    def test_a_value_only_a_class_below_has_counts_too(self):
+        """An overridden method reads LOUD, which the setUp's own class does not know: two shapes, not one."""
+        cls, built = a_shape()
+
+        class Below(cls):
+            LOUD = False
+            SAYS = property(lambda self: "LOUD" if self.LOUD else "quiet")
+        self.begin(Below, "first").doCleanups()
+        two = self.begin(type("Louder", (Below,), {"LOUD": True}), "second")
+        with open(two.file) as f:
+            self.assertEqual(f.read(), "LOUD")
+        self.assertEqual(built, ["first", "second"])
+
     def test_two_at_once_each_have_their_own_folder(self):
         cls, built = a_shape()
         self.begin(cls, "first").doCleanups()

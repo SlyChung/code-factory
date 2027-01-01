@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """v21 (K2, K3, K4): several orders in work at once.
 
-K2  Reports waiting for a verdict, past the one the inspector is on, take the extra places first; the trades' second
+K2  Reports waiting for a verdict, past the one the inspector is on, take the extra places first; the rooms' second
     and later orders get the rest: an order denied and come back, a code order whose tests are confirmed, a new tests
     order. A pick that needs a place there is none of is refused with one line saying what holds the places.
-K3  A trade has one order to a repository from its pick to its verdict; a report no longer makes it wait; its session
+K3  A room has one order to a repository from its pick to its verdict; a report no longer makes it wait; its session
     is cleared only when nothing is in work or past its context's cap, and a new session takes up each order in work;
     an order nobody works is named.
 K4  The inspector rules several reports at once, one to a repository; its session is cleared once nothing is left.
@@ -22,9 +22,9 @@ import watched as Wd  # noqa: E402
 
 NOW, MIN = Wd.NOW, Wd.MIN
 REPOS = ("alpha", "beta", "gamma", "delta")
-REPORTERS = {"alpha": "readers", "beta": "masons", "gamma": "smiths"}   # each report from a trade of its own
+REPORTERS = {"alpha": "readers", "beta": "masons", "gamma": "smiths"}   # each report from a room of its own
 SCORE_OFF = "\n[board]\nextra_places_max = 3\nscore = false\n"
-EXTRA = '\n[agents.masons]\ntype = "trade"\ndir = "masons"\n\n[agents.smiths]\ntype = "trade"\ndir = "smiths"\n'
+EXTRA = '\n[agents.masons]\ntype = "room"\ndir = "masons"\n\n[agents.smiths]\ntype = "room"\ndir = "smiths"\n'
 
 
 class Several(Wd.Watched):
@@ -84,9 +84,9 @@ class Several(Wd.Watched):
 
 class InspectionsFirst(Several):
     """v21.2 (K2) changes what these read: a report waiting holds the place its order was picked on, lent to the
-    inspector, and reserves none of its own, so reports of other trades no longer take a trade's second place."""
+    inspector, and reserves none of its own, so reports of other rooms no longer take a room's second place."""
 
-    def test_three_reports_waiting_and_two_places_leave_a_trade_its_second_order(self):
+    def test_three_reports_waiting_and_two_places_leave_a_room_its_second_order(self):
         for repo in ("alpha", "beta", "gamma"):
             self.reported(repo)
         self.give(2)
@@ -96,10 +96,10 @@ class InspectionsFirst(Several):
         self.give(1)
         self.picked(self.order("alpha"))
         why = self.refused(self.order("delta"), "no extra place free")
-        self.assertIn("1 held by trades' second orders (builders ", why)
+        self.assertIn("1 held by rooms' second orders (builders ", why)
         self.assertEqual(why.count("\n"), 1, "one line")
 
-    def test_a_report_ruled_frees_nothing_a_trade_s_second_order_waits_for(self):
+    def test_a_report_ruled_frees_nothing_a_room_s_second_order_waits_for(self):
         self.reported("alpha")
         self.reported("beta")
         self.give(1)
@@ -111,7 +111,7 @@ class InspectionsFirst(Several):
         self.give(1)
         self.picked(self.order("delta"))
 
-    def test_the_three_kinds_of_trade_order_are_taken_in_order(self):
+    def test_the_three_kinds_of_room_order_are_taken_in_order(self):
         self.write_config(Wd.CONFIG + EXTRA + SCORE_OFF)          # v21.2 (K1): v21's classes, with the score off
         self.give(1)
         denied = self.order("alpha")
@@ -132,7 +132,7 @@ class InspectionsFirst(Several):
         self.refused(tests, "%s comes first: a code order whose tests are confirmed" % code)
         self.picked(code)
 
-    def test_a_lower_order_leaves_the_last_place_to_another_trade_s_higher_one(self):
+    def test_a_lower_order_leaves_the_last_place_to_another_room_s_higher_one(self):
         self.write_config(Wd.CONFIG + EXTRA + SCORE_OFF)          # v21.2 (K1): v21's classes, with the score off
         self.give(1)
         readers_first = self.order("alpha", agent="readers")
@@ -207,7 +207,7 @@ class TheClear(Several):
         self.turn(NOW)
         alpha = self.order("alpha")
         self.picked(alpha)
-        self.lane("builders", ctx=95000)                          # past the trade's cap of 80,000
+        self.lane("builders", ctx=95000)                          # past the room's cap of 80,000
         self.turn(NOW + MIN)
         typed = self.typed_to("builders")
         self.assertEqual(typed[0], "/clear", typed)
@@ -431,7 +431,7 @@ class TheInspector(Several):
 
 
 class TheSubagentLimit(Several):
-    def test_a_trade_and_the_inspector_may_run_subagents_for_every_place_they_may_hold(self):
+    def test_a_room_and_the_inspector_may_run_subagents_for_every_place_they_may_hold(self):
         import factory_config
         import fleetsettings
         cli = str(factory_config.cli_subagents())

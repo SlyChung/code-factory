@@ -23,7 +23,7 @@ import names as naming
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV = "FACTORY_TOML"
-TYPES = ("vault", "planner", "inspector", "trade", "millwright", "desk")
+TYPES = ("vault", "planner", "inspector", "room", "millwright", "desk")
 FOR_ONE_JOB = ("planner", "desk")           # started fresh by the kit for one job and stopped after, never standing or typed to
 CORE = ("vault", "planner", "inspector")  # one of each in every factory, named or not
 RETIRED_TYPES = {"orchestrator": "v19.3"}       # v19.3 (K10): read into Config.retired; the kit starts and writes it nothing
@@ -220,7 +220,7 @@ DEFAULTS = {
         "front_door_secret_header": "X-Factory-Front-Door",
     },
     # v16.7 (K3): `factory fresh` restarts an agent fresh when it is idle (idle_minutes) and its context is large
-    # (threshold); agents: the agents it watches (None: every trade)
+    # (threshold); agents: the agents it watches (None: every room)
     "fresh": {
         "enabled": True,
         "agents": None,
@@ -265,11 +265,12 @@ DEFAULTS = {
         "clear_owed_minutes": 60,            # the second review of #44 (F8): an owed clear, or no lanes, this long: Health
         "stopped_minutes": 10,               # the third review of #44 (2): a lane idle this long is a stopped agent
         "told_minutes": 10,                  # first-day faults (K3): an order's end not cleared and told this long: Health
-        "tests_and_code": "two",             # v19.2 (K4): two linked orders per trade's piece; "one": one order, two phases
+        "tests_and_code": "two",             # v19.2 (K4): two linked orders per room's piece; "one": one order, two phases
         "denials_before_stuck": 1,           # v19.2's addendum (A1): denials that go back to the agent; the next is stuck
+        "order_words": 120,      # v2.0.0 (part 4, K2): an order's own text and traps, its requirements apart
         "text_words": 300,       # the second review of #43: a free-text field past this many words is refused
         "order_budget": None,    # v19.3 (K4): {kind of order: tokens}; an order that ended over it is a line on Health
-        # v21 (K1): extra places, for the whole factory, on top of one order in work for each trade and the inspector.
+        # v21 (K1): extra places, for the whole factory, on top of one order in work for each room and the inspector.
         # Unset or 0: none, as v20.6. Each pass the kit sets them from where the week will land: one for each
         # place_step points by which the landing (the reading now, plus the burn over the last burn_hours carried to
         # the reset) falls short of the pace's ceiling, never over extra_places_max; up by one a pass once the
@@ -280,7 +281,7 @@ DEFAULTS = {
         "shortfall_minutes": 30,
         # v21.2 (K1): which order goes next. Every work order that can be picked now has a total, worked out when read
         # (bin/score.py): its kind (finishes a chain, continues one, a single order, starts one), score_idle_agent for
-        # each idle trade it frees an order of at once, score_frees_now for each order it frees at once and
+        # each idle room it frees an order of at once, score_frees_now for each order it frees at once and
         # score_frees_later for each it frees a step later. The highest is listed first and a lower pick is refused.
         # score = false: v21's order and refusals, line for line
         "score": True,
@@ -306,11 +307,11 @@ DEFAULTS = {
         "page_words": 600,           # v2.0.0 (part 2, K3): the words a space's page, its repository's CLAUDE.md, may run to
         "vault_strict": [],          # v2.0.0 (part 2, K1): the paths in the vault that count so; a repository's are its space's
         "second_look_denies": ["loses data", "records something false", "stops for good", "security hole"],
-        # v21.5 (K3): places a trade could fill, standing unfilled this long, are a red item on Health; so is a trade told
+        # v21.5 (K3): places a room could fill, standing unfilled this long, are a red item on Health; so is a room told
         # of orders it has places for that picks none of them in told_pick_minutes
         "unfilled_minutes": 30,
         "told_pick_minutes": 15,
-        # v21.5 (K2): a trade past its context's threshold (fresh.<type>.threshold) with orders in work is named no new
+        # v21.5 (K2): a room past its context's threshold (fresh.<type>.threshold) with orders in work is named no new
         # order; those it holds reach their verdicts, and it is cleared then. false: v21's, cleared with orders in work
         # and its new session told each
         "finish_before_clear": True,
@@ -337,7 +338,7 @@ DEFAULTS = {
             "inspector": ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer",
                           "fault",           # v22.2 (K5): a fault found later in confirmed work, whoever finds it
                           "check"],          # v22.3 (K6): the phase check
-            "trade": ["add version",         # v2.0.0 (part 2, K2): a library for its own room
+            "room": ["add version",         # v2.0.0 (part 2, K2): a library for its own room
                       "pick", "done", "stuck", "ask", "run", "wait", "idle", "answer", "fault"],
             "millwright": ["pick", "stuck", "ask", "run", "idle", "answer"],
         },
@@ -363,8 +364,8 @@ DEFAULTS = {
     },
     # v19.3 (K1): the planner's models by job (a spec job; a task's orders and a stuck order) and how close spec
     # commits must fall to make one job
-    # v19.4 (K5): a trade's housekeeper tidies one repository a housekeeping, each at most once in every_days, and is
-    # put back past minutes; a trade hands its log-reader any output over trade.log_lines lines
+    # v19.4 (K5): a room's housekeeper tidies one repository a housekeeping, each at most once in every_days, and is
+    # put back past minutes; a room hands its log-reader any output over room.log_lines lines
     "housekeeping": {
         "every_days": 7,
         "minutes": 20,
@@ -390,7 +391,7 @@ DEFAULTS = {
     "repair": {                          # v20.5: the millwright's repair of the installed kit
         "window_minutes": 60,            # a repair window `factory repair open` opens without --minutes closes after this
     },
-    "trade": {
+    "room": {
         "log_lines": 200,
     },
     "planner": {
@@ -506,7 +507,7 @@ TYPE_DEFAULTS = {
     "vault": ("opus", 400000),
     "planner": ("opus", 400000),          # v19.3 (K1): its model by job is [planner]'s
     "inspector": ("sonnet", 200000),      # v17.8 (K3)
-    "trade": ("sonnet", 150000),      # v16.7 (K1): its main session coordinates; its subagents read
+    "room": ("sonnet", 150000),      # v16.7 (K1): its main session coordinates; its subagents read
     "millwright": ("sonnet", 400000),
     "desk": ("haiku", 200000),            # v2.0.0 (part 5, K2): the cheapest; it words notices, and decides nothing
 }
@@ -514,9 +515,9 @@ TYPE_DEFAULTS = {
 
 # v17.8 (K2): the fresh pass's numbers by type: idle minutes, the context it counts as large, the handoff note's words.
 # [fresh.<type>] changes one for a type, an agent's own `fresh` table for that agent; fresh.threshold and
-# fresh.idle_minutes, as before v17.8, are the trade's. The millwright is never restarted fresh.
+# fresh.idle_minutes, as before v17.8, are the room's. The millwright is never restarted fresh.
 FRESH_TYPES = {
-    "trade": {"idle_minutes": 5, "threshold": 80000, "note_words": 150},
+    "room": {"idle_minutes": 5, "threshold": 80000, "note_words": 150},
     "vault": {"idle_minutes": 15, "threshold": 120000, "note_words": 300},
     "inspector": {"idle_minutes": 15, "threshold": 120000, "note_words": 150},
 }
@@ -534,7 +535,7 @@ SUBAGENT_LIMITS = {"concurrent": 3, "depth": 1}
 # from Claude Code 2.1.172, and the depth variable is read from 2.1.217 (code.claude.com/docs/en/sub-agents and its
 # CHANGELOG, read 2026-12-24); on an older one the order-inspector has no Agent tool and does its helpers' work itself
 TYPE_SUBAGENT_LIMITS = {"inspector": {"depth": 2}}
-# v21 (K3): a session may hold 1 + board.extra_places_max orders, each through its own subagents: a trade's or the
+# v21 (K3): a session may hold 1 + board.extra_places_max orders, each through its own subagents: a room's or the
 # inspector's concurrent limit is multiplied by that, never past the CLI's own default of 20 at once
 # (code.claude.com/docs/en/sub-agents: "By default, at least 20 subagents can run at once in a session")
 CLI_SUBAGENTS = 20
@@ -566,10 +567,10 @@ EFFORT_DEFAULT = "medium"
 FRESH_RANGES = {"idle_minutes": (1, 1440), "threshold": (1000, 1000000), "note_words": (50, 1000)}
 
 
-# v15 (K6): a trade's subagents (agents/trade/<name>.md) and the models agents.<stem>.subagent_models may name.
-# v17.6 (K1, K2): the subagents of each type: the trade's scout, the vault's two readers, the inspector's scout (the
-# trade's file); a type not listed has none, and subagent_models is refused for it
-SUBAGENTS_BY_TYPE = {"trade": ("test-maker", "implementation", "review", "triage", "scout",
+# v15 (K6): a room's subagents (agents/room/<name>.md) and the models agents.<stem>.subagent_models may name.
+# v17.6 (K1, K2): the subagents of each type: the room's scout, the vault's two readers, the inspector's scout (the
+# room's file); a type not listed has none, and subagent_models is refused for it
+SUBAGENTS_BY_TYPE = {"room": ("test-maker", "implementation", "review", "triage", "scout",
                                "housekeeper", "log-reader"),          # v19.4 (K5)
                      "vault": ("reader", "scribe", "mail-clerk"),     # v19.3 (K5): second-reader is the planner's
                      # v19.3 (K5): the planner's readers and drafters; its own session holds the plan
@@ -579,12 +580,12 @@ SUBAGENTS_BY_TYPE = {"trade": ("test-maker", "implementation", "review", "triage
                      "inspector": ("scout", "test-inspector", "test-runner", "code-checker",
                                    "order-inspector",                       # v22.2 (K1): one for each report
                                    "phase-checker")}                        # v22.3 (K6): one for each item of a check
-SUBAGENT_NAMES = SUBAGENTS_BY_TYPE["trade"]
+SUBAGENT_NAMES = SUBAGENTS_BY_TYPE["room"]
 SUBAGENT_MODELS = ("opus", "sonnet", "haiku", "fable", "inherit")
 
 
 # v17.6 (K3): the kit's skills by type (agents/<type>/skills/<name>/SKILL.md), installed into .claude/skills/
-SKILLS_BY_TYPE = {"vault": ("gap-hunt",), "trade": ("tests-stage",),
+SKILLS_BY_TYPE = {"vault": ("gap-hunt",), "room": ("tests-stage",),
                   "planner": ("plan-a-phase", "write-a-tasks-orders", "file-a-gap"),     # v19.3 (K5)
                   "inspector": ("inspect-a-tests-order", "inspect-a-code-order", "work-a-merge")}    # v19.4 (K2)
 
@@ -592,7 +593,7 @@ SKILLS_BY_TYPE = {"vault": ("gap-hunt",), "trade": ("tests-stage",),
 # v19.2 (K2): the loop's forms each type uses, rendered from method/the-loop.md by bin/kitskills.py. v19.4: installed
 # with the type's own skills; until then only upgrades/v19.2.toml put them in place, so an agent made new had none.
 FORMS_BY_TYPE = {
-    "trade": ("report-done", "report-stuck", "ask-a-question", "file-a-run-request", "wait-on-an-order", "send-mail",
+    "room": ("report-done", "report-stuck", "ask-a-question", "file-a-run-request", "wait-on-an-order", "send-mail",
               "housekeeping"),
     "inspector": ("report-stuck", "ask-a-question", "file-a-run-request", "wait-on-an-order", "send-mail",
                   "housekeeping"),
@@ -612,10 +613,10 @@ def subagents_of(kind):
 
 
 def subagent_source(kind, name):
-    """The kit's file a subagent's definition is copied from, relative to agents/: <type>/<name>.md, or the trade's
+    """The kit's file a subagent's definition is copied from, relative to agents/: <type>/<name>.md, or the room's
     when the type shares it (the inspector's scout)."""
     own = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "agents", kind, name + ".md")
-    return "%s/%s.md" % (kind if os.path.isfile(own) else "trade", name)
+    return "%s/%s.md" % (kind if os.path.isfile(own) else "room", name)
 
 
 def _gate_number(value):
@@ -858,6 +859,8 @@ class Config:
                      "inspector": os.path.normpath(os.path.join(self.layout["factory"], "inspector"))}
         tables = {}
         self.retired, self.retired_lines = {}, []        # v19.3 (K10)
+        if "trade" in data:                              # v2.0.0 (part 4, K1): read by nobody, it would change nothing and say nothing
+            raise ConfigError("%s: [trade] is a table of v21 and before: v2.0.0 calls a trade a room; write [room]" % self.path)
         for stem, entry in agents.items():
             if not isinstance(entry, dict):
                 raise ConfigError("%s: agents.%s is not a table" % (self.path, stem))
@@ -869,8 +872,12 @@ class Config:
                                           "nothing, and its folder and mailbox stay" % (stem, kind, RETIRED_TYPES[kind]))
                 continue
             if kind == "specialist":
-                raise ConfigError('%s: agents.%s.type is "specialist", which v10 retired: a specialist is a trade whose crew '
-                                  'is one repository. Write type = "trade"' % (self.path, stem))
+                raise ConfigError('%s: agents.%s.type is "specialist", which v10 retired: a specialist is a room whose crew '
+                                  'is one repository. Write type = "room"' % (self.path, stem))
+            if kind == "trade":                            # v2.0.0 (part 4, K1)
+                raise ConfigError('%s: agents.%s.type is "trade", which v2.0.0 calls a room: write type = "room". A factory of the kit\'s first '
+                                  'generation (v21 and before) is not brought over: v2.0.0 is installed fresh, in new folders (`factory init`)' % (
+                                      self.path, stem))
             if kind not in TYPES:
                 raise ConfigError("%s: agents.%s.type is %r; expected one of %s" % (self.path, stem, kind, ", ".join(TYPES)))
             tables[stem] = dict(entry, type=kind)
@@ -909,16 +916,16 @@ class Config:
                 raise ConfigError("%s: agents.%s.context %r is not a whole number from %d to %d: Claude Code takes the "
                                   "window only there and ignores any other in silence" % (
                                       self.path, stem, context, CONTEXT_MIN, CONTEXT_MAX))
-            env = entry.get("env", "auto" if kind == "trade" else "-")
-            if env == "auto" and kind != "trade":         # v2.0.0 (part 2, K2): an environment of the kit's is built for a room
-                raise ConfigError("%s: agents.%s.env: \"auto\" is a trade's, whose environment the kit builds from the list of versions; "
+            env = entry.get("env", "auto" if kind == "room" else "-")
+            if env == "auto" and kind != "room":         # v2.0.0 (part 2, K2): an environment of the kit's is built for a room
+                raise ConfigError("%s: agents.%s.env: \"auto\" is a room's, whose environment the kit builds from the list of versions; "
                                   "name one, or \"-\" for none" % (self.path, stem))
             if "branch" in entry:                        # v2.0.0 (part 2, K1)
                 raise ConfigError("%s: agents.%s.branch: a branch is a space's now: write it in [spaces.<name>]" % (self.path, stem))
             aliases = entry.get("aliases", [])
             if not isinstance(aliases, list) or not all(isinstance(x, str) and x for x in aliases):
                 raise ConfigError("%s: agents.%s.aliases is not a list of names" % (self.path, stem))
-            # v15 (K6): a trade's subagent's model, {subagent: model}; the definitions as released when unset
+            # v15 (K6): a room's subagent's model, {subagent: model}; the definitions as released when unset
             subs = entry.get("subagent_models", {})
             names = subagents_of(kind)                  # v17.6: each type's own subagents; none, refused
             if not isinstance(subs, dict) or any(k not in names or v not in SUBAGENT_MODELS for k, v in subs.items()):
@@ -975,7 +982,7 @@ class Config:
         self.fresh_given = dict(f_given) if isinstance(f_given, dict) else {}   # v19.2 (K6): what the file sets
         self.fresh_types = {}
         for kind, base in FRESH_TYPES.items():
-            own = dict(base, **({"idle_minutes": f["idle_minutes"], "threshold": f["threshold"]} if kind == "trade" else {}))
+            own = dict(base, **({"idle_minutes": f["idle_minutes"], "threshold": f["threshold"]} if kind == "room" else {}))
             own.update(self.fresh_table(f.get(kind), "fresh.%s" % kind))
             self.fresh_types[kind] = own
         for key in list(f):
@@ -984,7 +991,7 @@ class Config:
                     key, key, RETIRED_TYPES[key]))
                 continue
             if isinstance(f[key], dict) and key not in FRESH_TYPES:
-                raise ConfigError("%s: fresh.%s: the fresh pass restarts a trade, the vault or the "
+                raise ConfigError("%s: fresh.%s: the fresh pass restarts a room, the vault or the "
                                   "inspector, never a %s" % (self.path, key, key))
         for stem, a in self.agents.items():
             self.fresh_table(a.get("fresh"), "agents.%s.fresh" % stem)
@@ -996,7 +1003,7 @@ class Config:
             f["agents"] = [a for a in f["agents"] if a not in self.retired]
         if f.get("agents") is not None and (not isinstance(f["agents"], list)
                                             or any(a not in self.agents for a in f["agents"])):
-            raise ConfigError("%s: fresh.agents is a list of the agents' names (left out: every trade)" % self.path)
+            raise ConfigError("%s: fresh.agents is a list of the agents' names (left out: every room)" % self.path)
         self.subagent_limits = self.subagent_limits_table(data.get("subagents", {}))    # v19.6 (K2)
         self.effort, self.subagent_effort = self.effort_table(data.get("effort", {}))     # v19.6 (K3)
         ic = data.get("idle_compaction", {}) or {}          # v17.9 (K2)
@@ -1014,8 +1021,8 @@ class Config:
         for stem, a in self.agents.items():
             self.idle_compaction_table(a.get("idle_compaction"), "agents.%s.idle_compaction" % stem)
         self.housekeeping = self.section(data, "housekeeping")     # v19.4 (K5)
-        self.trade = self.section(data, "trade")
-        for where, key in (("housekeeping", "every_days"), ("housekeeping", "minutes"), ("trade", "log_lines")):
+        self.room = self.section(data, "room")
+        for where, key in (("housekeeping", "every_days"), ("housekeeping", "minutes"), ("room", "log_lines")):
             v = getattr(self, where).get(key)
             if type(v) is not int or v <= 0:
                 raise ConfigError("%s: %s.%s is a whole number above 0" % (self.path, where, key))
@@ -1027,7 +1034,7 @@ class Config:
             raise ConfigError("%s: repair.window_minutes is a whole number above 0" % self.path)
         self.board = self.section(data, "board")             # v19.1 (K3)
         for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
-                    "clear_owed_minutes", "stopped_minutes", "told_minutes", "text_words",
+                    "clear_owed_minutes", "stopped_minutes", "told_minutes", "text_words", "order_words",
                     "unfilled_minutes", "told_pick_minutes"):
             v = self.board.get(key)
             if type(v) is not int or v <= 0:
@@ -1374,9 +1381,9 @@ class Config:
                 raise ConfigError("%s.%s is not a setting (room, dir, %s)" % (where, wrong[0], ", ".join(SPACE_DEFAULTS)))
             space = dict(SPACE_DEFAULTS, **entry)
             room = space.get("room")
-            if room not in self.agents or self.agents[room]["type"] != "trade":
+            if room not in self.agents or self.agents[room]["type"] != "room":
                 raise ConfigError("%s is in no room: `room` is the stem of the agent that works there (%s), not %r" % (
-                    where, ", ".join(s for s, a in self.agents.items() if a["type"] == "trade") or "this factory has none", room))
+                    where, ", ".join(s for s, a in self.agents.items() if a["type"] == "room") or "this factory has none", room))
             folder = space.setdefault("dir", os.path.join(self.agents[room]["dir"], name))
             if not isinstance(folder, str) or not folder.strip():
                 raise ConfigError("%s.dir is a folder, relative to project.root" % where)
@@ -1577,7 +1584,7 @@ class Config:
     def fresh_for(self, stem):
         """v17.8 (K2): the fresh pass's numbers for one agent: its type's, then its own `fresh` table."""
         a = self.agents[stem]
-        return dict(self.fresh_types.get(a["type"], FRESH_TYPES["trade"]), **(a.get("fresh") or {}))
+        return dict(self.fresh_types.get(a["type"], FRESH_TYPES["room"]), **(a.get("fresh") or {}))
 
     def at_root(self, path):
         """An absolute path for a setting: relative to project.root unless absolute; ~ and $VARS expand."""

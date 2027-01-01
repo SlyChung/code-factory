@@ -572,8 +572,8 @@ def numbers(config):
 
 
 def rooms(config):
-    """Each agent whose environment is built from the list: a trade whose `env` is "auto"."""
-    return [s for s, a in config.agents.items() if a["type"] == "trade" and a["env"] == "auto"]
+    """Each agent whose environment is built from the list: a room whose `env` is "auto"."""
+    return [s for s, a in config.agents.items() if a["type"] == "room" and a["env"] == "auto"]
 
 
 # ---------------------------------------------------------------- an environment
@@ -1268,7 +1268,7 @@ def ask(config, who, words, why, now, room=None, space=None, after=()):
         raise board.Refused("add version: %s is no space of this factory" % space)
     if space is not None and len(libraries) != 1:
         raise board.Refused("add version: --space says where one library is built from: name that one alone")
-    if (config.agents.get(who) or {}).get("type") == "trade":            # a trade asks for its own room
+    if (config.agents.get(who) or {}).get("type") == "room":            # a room asks for itself
         if [r for r in asked if r != who]:
             raise board.Refused("add version: %s asks for its own room only; the planner asks for the others" % who)
         asked = asked or [who]

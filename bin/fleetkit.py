@@ -19,7 +19,7 @@ Raises fleetlib.Refused (exit 2, nothing changed) or fleetlib.Failed (exit 1).
      factories in ops.dispatch_dir, the managed settings (one fixed entry for every factory on the machine: the
      dispatcher; and the refusal of the fleet commands), this factory's append-only seal command, and its merge
      trigger (V7): post-commit and post-merge in <dispatch_dir>/githooks/<slug>/, made core.hooksPath of every
-     repository in every trade's crew (never the vault's) and read back. A repository with git hooks of its own, or a
+     repository in every room's crew (never the vault's) and read back. A repository with git hooks of its own, or a
      hook path that is not this factory's, is refused before anything changes
   7. when vN is a new release, the vault gets a letter (`a vault update`) carrying the upgrade's `factory:` line, from
      the release's CHANGELOG, to keep as a decision note (v11); then project.kit_release in factory.toml becomes vN. A
@@ -151,7 +151,7 @@ def kit_file(release, rel):
 
 def expand(config, manifest, release=None):
     """-> list of (path, check, expect, what). Refuses a malformed manifest or a path no window may open. A same_as change's
-    expect is a kit file (agents/trade/review.md), read as the release has it: the file must be byte for byte that one."""
+    expect is a kit file (agents/room/review.md), read as the release has it: the file must be byte for byte that one."""
     refuse = lib().refuse
     changes = manifest.get("change", [])
     if not isinstance(changes, list):
@@ -284,7 +284,7 @@ def closes_job(release, slugs):
 
 
 def wanted_bytes(config, path, raw):
-    """v15 (K6): a trade's subagent definition is the release's file with the model in force on its one `model:` line
+    """v15 (K6): a room's subagent definition is the release's file with the model in force on its one `model:` line
     (agents.<stem>.subagent_models, or a running trial), and (v19.6, K3) its `effort:` line from factory.toml; any
     other file is the release's, byte for byte."""
     import fleetmodels
@@ -293,7 +293,7 @@ def wanted_bytes(config, path, raw):
         return raw
     real = os.path.realpath(path)
     import factory_config
-    for stem, a in config.agents.items():                    # v17.6: every type's subagents, not only a trade's
+    for stem, a in config.agents.items():                    # v17.6: every type's subagents, not only a room's
         if name in factory_config.subagents_of(a["type"]) and real == os.path.realpath(
                 os.path.join(config.at_root(a["dir"]), ".claude", "agents", name + ".md")):
             text = raw.decode("utf-8")              # v19.6 (K3): and the effort factory.toml gives it
@@ -1468,7 +1468,7 @@ def apply_release(argv, ctx, config):
             import floor
             will_hold = dict(floor.read(config)["orders"])
             for p in (found if config.floor["enabled"] and not flight_error else []):
-                will_hold.setdefault(p["order"], {"trade": p["trade"], "task": p["task"],
+                will_hold.setdefault(p["order"], {"room": p["room"], "task": p["task"],
                                                   "stage": p["stage"] or floor.UNPLACED})
         except Exception:
             will_hold = {}

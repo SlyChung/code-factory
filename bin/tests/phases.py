@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """v22.3: an invented shop's phases, for the tests of the two lists (bin/closing.py). Phase 5 holds the goal p5-shop1 with
-two requirements, phase 6 the goal p6-shop2; each trade has a repository of its own to work in (test_v21_several). A command
+two requirements, phase 6 the goal p6-shop2; each room has a repository of its own to work in (test_v21_several). A command
 runs as `factory board` runs it, may-table and all, on the test's clock, in this process."""
 import json
 import os
@@ -47,7 +47,7 @@ class Phases(V.Several):
             self.sign("open")
 
     def withdraw_toy(self):
-        """The toy factory's own orders, out of the trades' way."""
+        """The toy factory's own orders, out of the rooms' way."""
         with self.board.locked(self.vault):
             rec = self.rec()
             for o in rec.orders.values():

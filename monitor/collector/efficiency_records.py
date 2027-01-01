@@ -17,7 +17,7 @@ git. Nothing judges: a mistake is counted when its record exists.
 What is returned holds counts, names, board IDs and times: never a subject, a path, a title or a body.
 
 Approximate, and the screen says so: tests rejected is the inspector's letter about a task whose name or subject says
-rejected (the inspector writes its verdict in words, not a field); a trade's active task runs from the work package it
+rejected (the inspector writes its verdict in words, not a field); a room's active task runs from the work package it
 received to its next letter about that task; the orchestrator's from a task's claim to its being proposed done, from the
 board's history.
 """
@@ -503,7 +503,7 @@ def _gained(vault):
 
 def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.utc, names=None):
     """-> {history, done, proven, tasks_done, mistakes, rework_from, active}. roster: {stem: type}; crew: {repository
-    path: trade}; names: {repository path: its space}, the folder's name where it is not given; tz: the project's time zone, for
+    path: room}; names: {repository path: its space}, the folder's name where it is not given; tz: the project's time zone, for
     days."""
     import board
     tasks = read_tasks(vault)
@@ -511,14 +511,14 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
     if history is None:      # not a repository: the board as it stands
         history = {tid: [(t["t"], t["state"])] for tid, t in tasks.items()}
     names = {repo: (names or {}).get(repo) or os.path.basename(repo) for repo in crew}
-    by_component = {names[repo]: trade for repo, trade in crew.items()}
+    by_component = {names[repo]: room for repo, room in crew.items()}
     letters = read_letters(mail, _known(vault) if board.exists(vault) else naming.Known(tasks=set(tasks) | set(history)))
     # v21.9: each letter looked at once here, never all of them again for a task or a work package
-    packaged, sent = {}, {}                       # {task: the first trade given a package for it}; {(sender, task): [t]}
+    packaged, sent = {}, {}                       # {task: the first room given a package for it}; {(sender, task): [t]}
     for L in letters:
         for tid in L["tasks"]:
             sent.setdefault((L["sender"], tid), []).append(L["t"])
-            if L["ask"].startswith("a work package") and roster.get(L["box"]) == "trade":
+            if L["ask"].startswith("a work package") and roster.get(L["box"]) == "room":
                 packaged.setdefault(tid, L["box"])
 
     def agent_of(tid):
@@ -532,7 +532,7 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
         return packaged.get(tid)
 
     def sub_for(agent, sub):
-        return sub if roster.get(agent) == "trade" else ""
+        return sub if roster.get(agent) == "room" else ""
 
     done, proven, tasks_done, mistakes, rework = {}, [], [], [], {}
     unbuilt = board.unbuilt(vault)                # v22.3 (K3): merged, dropped or moved: no work done
@@ -585,13 +585,13 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
         if r["kind"] in ("run failed", "run denied"):
             mistakes.append({"kind": r["kind"], "agent": r["agent"], "sub": "", "task": r["task"], "t": r["t"]})
     commits, edits = {}, []
-    for repo, trade in crew.items():
+    for repo, room in crew.items():
         edits += [{"repo": names[repo], "t": t, "sha": sha, "subject": subject}
                   for t, sha, subject in rules_edits(repo)]        # v17.4 (K4)
         for t, s in commit_subjects(repo):
             commits.setdefault(names[repo], []).append((t, s.startswith("Revert ")))
             if s.startswith("Revert "):
-                mistakes.append({"kind": "revert", "agent": trade, "sub": "", "task": None, "t": t})
+                mistakes.append({"kind": "revert", "agent": room, "sub": "", "task": None, "t": t})
     if kit:
         for t, s in commit_subjects(kit):
             if s.startswith("review:"):
@@ -599,9 +599,9 @@ def read(vault, mail, runs, roster, owner, crew, kit=None, tz=datetime.timezone.
     mistakes.sort(key=lambda m: (m["t"] or 0, m["kind"]))
 
     active = {}
-    for L in letters:          # a trade's work package, the inspector's inspection: to its next letter about the task
+    for L in letters:          # a room's work package, the inspector's inspection: to its next letter about the task
         kind = roster.get(L["box"])
-        wanted = "a work package" if kind == "trade" else "an inspection" if kind == "inspector" else None
+        wanted = "a work package" if kind == "room" else "an inspection" if kind == "inspector" else None
         if not wanted or not L["ask"].startswith(wanted):
             continue
         for tid in L["tasks"]:
@@ -657,8 +657,8 @@ def read_gaps(vault):
 
 def clip_to_done(active, history):
     """v17.6 (K6): a span ends, at the latest, when its task is done (the board's first `done` at or after its start),
-    and a span that starts once its task is done is dropped: a row's task is never a finished one. A trade's span ran
-    to its next letter about the task, so a trade that wrote none held the task for weeks (11-15's subagent rows)."""
+    and a span that starts once its task is done is dropped: a row's task is never a finished one. A room's span ran
+    to its next letter about the task, so a room that wrote none held the task for weeks (11-15's subagent rows)."""
     for agent, spans in active.items():
         kept = []
         for t0, t1, tid in spans:

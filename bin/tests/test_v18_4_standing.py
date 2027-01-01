@@ -382,7 +382,7 @@ class Boundary(Standing):
         rid, path = self.by_template("peek", {"b1": self.P("builders/b.txt")})
         self.assertEqual(self.parse(rid, path)["block"], "cat %s" % self.P("builders/b.txt"))
 
-    def test_the_vault_is_refused_a_trade_s_repository(self):
+    def test_the_vault_is_refused_a_room_s_repository(self):
         import standing
         why = standing.boundary(self.config(), "vault", self.P("builders/a.txt"), self.P("builders"))
         self.assertIn("crew", why)
@@ -445,15 +445,15 @@ class TheOwnerSeesThem(Standing):
 
 
 class Pages(unittest.TestCase):
-    """A3.8: what no hook can see is a page's: the trade's page carries the rule; the mail folder's README the form."""
+    """A3.8: what no hook can see is a page's: the room's page carries the rule; the mail folder's README the form."""
 
     def words(self, *path):
         with open(os.path.join(T.KIT, *path)) as h:
             text = h.read()
         return len(text.split()), " ".join(text.replace("**", "").split())
 
-    def test_the_trade_s_rule(self):
-        n, text = self.words("agents", "trade", "implementation.md")
+    def test_the_room_s_rule(self):
+        n, text = self.words("agents", "room", "implementation.md")
         self.assertLess(n, 1500)
         self.assertIn("A request by standing approval is never used to read what your own hooks refuse you.", text)
 

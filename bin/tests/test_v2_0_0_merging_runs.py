@@ -54,7 +54,7 @@ class Runs(Space):
         import floor
         import housekeep
         with housekeep._locked(self.config()) as runs:
-            runs["/gone"] = {"branch": "housekeeping-1", "trade": "builders", "space": "gone", "head": self.main(), "slot": 1, "started": NOW,
+            runs["/gone"] = {"branch": "housekeeping-1", "room": "builders", "space": "gone", "head": self.main(), "slot": 1, "started": NOW,
                              "outcome": "merging", "commit": self.main()}
         self.merging.merging_pass(self.config(), NOW + 1, start=lambda *w: None)
         [f] = floor.findings(self.config())
@@ -417,7 +417,7 @@ class Runs(Space):
             self.assertEqual(len(places.may_pick(config, rec, "builders", NOW)), 2)
             self.assertEqual(len(places.kept_for(config, rec, "weighers", theirs, (), NOW)), 1)
             st = N(on=["1"], phases={"1": {"opened": 1}}, still=lambda *a: None)
-            with mock.patch.object(closing, "of", return_value=st), mock.patch.object(places, "trades", return_value=["builders"]):
+            with mock.patch.object(closing, "of", return_value=st), mock.patch.object(places, "rooms", return_value=["builders"]):
                 self.assertEqual(closing.demand(config, rec), 1)
 
     def test_work_the_branch_holds_already_is_done_with_no_merge_and_no_suite(self):

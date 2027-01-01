@@ -1,8 +1,8 @@
 """v21.2 (K1, K3): the dashboard and the export say which order goes next and why an agent is idle.
 
   - the export's new columns, empty on a line written before v21.2 (not measured, never zero)
-  - Efficiency's hours carry the trade-hours in each idle class, None for an hour of v21 lines
-  - Lanes' places carry the places lent, the reports queued and each idle trade's reason
+  - Efficiency's hours carry the room-hours in each idle class, None for an hour of v21 lines
+  - Lanes' places carry the places lent, the reports queued and each idle room's reason
   - the work document gives each ready order its score, and names each report waiting past the verdict wait
 
     python3 -m unittest discover -s tests -p 'test_v21_2_measure.py'     (in monitor/)
@@ -24,7 +24,7 @@ from test_v19_2_order_costs import UTC, T0
 sys.path.insert(0, os.path.join(os.path.dirname(REPO), "bin", "tests"))
 sys.path.insert(0, os.path.join(os.path.dirname(REPO), "bin"))
 
-NEW = ("trades_working", "trades_verdict", "trades_can_pick", "trades_behind", "trades_question", "trades_no_work",
+NEW = ("rooms_working", "rooms_verdict", "rooms_can_pick", "rooms_behind", "rooms_question", "rooms_no_work",
        "lent", "queued", "longest_wait_minutes", "ready_finishes", "ready_continues", "ready_single", "ready_starts",
        "ready_idle")
 
@@ -35,7 +35,7 @@ def v21_line(t):
 
 
 def v21_2_line(t):
-    return dict(v21_line(t), trades={"builders": "working", "readers": "behind", "masons": "behind",
+    return dict(v21_line(t), rooms={"builders": "working", "readers": "behind", "masons": "behind",
                                      "smiths": "question"},
                 lent=2, queued=1, longest_wait=12.5, ready={"finishes": 1, "continues": 0, "single": 2, "starts": 3},
                 ready_idle=1)
@@ -80,7 +80,7 @@ class TheWorkDocument(unittest.TestCase):
         class Config:
             board = {"extra_places_max": 2}
             gate = {"threshold": 87, "meter_file": os.path.join(d, "meter.json")}
-            agents = {"builders": {"type": "trade"}, "readers": {"type": "trade"}}
+            agents = {"builders": {"type": "room"}, "readers": {"type": "room"}}
             vault_dir = d
             layout = {"tools_dir": d}              # v22.3: the wait of a report leaves a halt out
 
@@ -101,7 +101,7 @@ class TheWorkDocument(unittest.TestCase):
     def test_idle_classes_by_the_hour_and_an_hour_of_v21_lines_not_measured(self):
         d = tempfile.mkdtemp(prefix="fm-v21-2w-")
         now = 1800000000.0
-        src = self.source(d, now, [v21_line(now - 7200), v21_2_line(now - 100), dict(v21_2_line(now - 50), trades={
+        src = self.source(d, now, [v21_line(now - 7200), v21_2_line(now - 100), dict(v21_2_line(now - 50), rooms={
             "builders": "working", "readers": "no work", "masons": "behind", "smiths": "question"})])
         import board
         rec = board.Record()
@@ -117,7 +117,7 @@ class TheWorkDocument(unittest.TestCase):
         """v21.7: a line is written at every change, the target's too: ten in ten minutes weigh no more than those."""
         d = tempfile.mkdtemp(prefix="fm-v21-7w-")
         lo = 1800000000.0
-        at = lambda m, cls: dict(v21_2_line(lo + 60 * m), trades={"builders": cls})      # noqa: E731
+        at = lambda m, cls: dict(v21_2_line(lo + 60 * m), rooms={"builders": cls})      # noqa: E731
         lines = [at(m, "no work") for m in range(0, 50, 5)] + [at(50 + m, "can pick") for m in range(10)]
         import board
         _, cap = self.source(d, lo + 7200, lines).places(board.Record(), lo + 7200)
@@ -128,7 +128,7 @@ class TheWorkDocument(unittest.TestCase):
     def test_no_time_of_a_halt_is_time_in_a_class(self):
         d = tempfile.mkdtemp(prefix="fm-v21-7h-")
         lo = 1800000000.0
-        at = lambda m, cls: dict(v21_2_line(lo + 60 * m), trades={"builders": cls})      # noqa: E731
+        at = lambda m, cls: dict(v21_2_line(lo + 60 * m), rooms={"builders": cls})      # noqa: E731
         with open(os.path.join(d, "place-events.jsonl"), "w") as h:
             h.write(json.dumps({"t": lo + 6 * 60, "event": "stopped", "why": "halt"}) + "\n")
         import board
@@ -136,7 +136,7 @@ class TheWorkDocument(unittest.TestCase):
         got = cap["hours"][0]["classes"]
         self.assertEqual((got["no work"], got["can pick"]), (0.2, 0.8), "1 minute before it, 4 after it")
 
-    def test_lanes_say_each_idle_trade_s_reason(self):
+    def test_lanes_say_each_idle_room_s_reason(self):
         d = tempfile.mkdtemp(prefix="fm-v21-2l-")
         now = 1800000000.0
         src = self.source(d, now, [])

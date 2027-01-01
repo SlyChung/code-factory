@@ -113,7 +113,7 @@ change alone.
 | `gap add <phase> <level> "<what is missing>" [--kind <kind>] [--holds <id>,...]`, `gap close <gap> --by <what filled it>` | a gap | the vault and the planner |
 | `gap escalate <gap> --why "<why>"`, `--default`, `--choices` | the owner's gap | the vault |
 | `add order <task> <what-it-does> [--after <wo>,...] [--covers <requirement>,...] [--risk <which>] [--text "<text>"]` | a work order, numbered by the kit | the planner |
-| `add version <library>==<version> ... --why "<why>" [--space <space>]`; `withdraw <wo> --why "<why>"` | a change of version; given up | the planner; a trade for its room |
+| `add version <library>==<version> ... --why "<why>" [--space <space>]`; `withdraw <wo> --why "<why>"` | a change of version; given up | the planner; a room for itself |
 | `met <requirement> [--task <task>] --where "<where>"` | a requirement already true in the code: no order, `met::` under it | the planner |
 | `withdraw <wo> --replaced-by <wo>` | an order stuck by denials, or never picked, replaced | the planner |
 | `rule <wo> --answer <file>` | the ruling on a reported order, from its order-inspector's answer (`method/inspection.md`) | the inspector |

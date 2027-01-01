@@ -149,15 +149,15 @@ class Served(EE.Endpoint):
 
     def test_the_document_carries_the_order_rows(self):
         order = "wo7"
-        self.store.track_orders(lambda stem: order if stem == "trade-a" else None)
+        self.store.track_orders(lambda stem: order if stem == "room-a" else None)
         self.at(2.1)
-        self.store.observe("agent", agent("trade-a", kind="trade", t=self.t[0]))
-        self.store.observe("agent", agent("trade-a/scout", kind="subagent", parent="trade-a", t=self.t[0],
+        self.store.observe("agent", agent("room-a", kind="room", t=self.t[0]))
+        self.store.observe("agent", agent("room-a/scout", kind="subagent", parent="room-a", t=self.t[0],
                                           model="Haiku", context_tokens=9000))
-        self.store.observe("tool_call", {"id": "trade-a/scout", "t": iso(self.t[0]), "tool": "Read"})
-        self.store.observe("agent", agent("trade-a/scout", kind="subagent", parent="trade-a", t=self.t[0],
+        self.store.observe("tool_call", {"id": "room-a/scout", "t": iso(self.t[0]), "tool": "Read"})
+        self.store.observe("agent", agent("room-a/scout", kind="subagent", parent="room-a", t=self.t[0],
                                           model="Haiku", context_tokens=15000, tokens={"input": 300, "output": 20}))
-        self.store.refresh_orders({order: {"agent": "trade-a", "type": "trade", "picked": self.t[0]}})
+        self.store.refresh_orders({order: {"agent": "room-a", "type": "room", "picked": self.t[0]}})
         code, doc = self.src.doc("")
         self.assertEqual(code, 200)
         (r,) = doc["orders"]

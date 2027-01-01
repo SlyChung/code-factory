@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """v21.7: the Places screen's sample document, from bin/placelog.py itself over an invented factory: the board of the
-layout the owner agreed. Six trades and eight extra places at 14:10; one order in work, one lent to the inspector, four
+layout the owner agreed. Six rooms and eight extra places at 14:10; one order in work, one lent to the inspector, four
 that could be filled, one behind the first; a day of lines behind it, and a fortnight before that. SYNTHETIC: every name,
 number and time is invented.
 
@@ -25,7 +25,7 @@ PATH = os.path.join(os.path.dirname(HERE), "samples", "fleet-monitor-places", "s
 TZ = datetime.timezone(datetime.timedelta(hours=-5))
 NOW = datetime.datetime(2026, 12, 22, 14, 10, 32, tzinfo=TZ).timestamp()
 MIN, HOUR = 60.0, 3600.0
-TRADES = ("weavers", "dyers", "spinners", "fullers", "carders", "finishers")
+ROOMS = ("weavers", "dyers", "spinners", "fullers", "carders", "finishers")
 REPOS = {41: "shuttle_lib", 42: "warp_lib", 43: "reed_lib", 44: "heddle_lib", 45: "beam_lib", 46: "treadle_lib",
          47: "shuttle_lib"}
 # working, lent, could be filled, free: an hour each, from 15:00 the day before
@@ -37,7 +37,7 @@ def config(root):
     return types.SimpleNamespace(
         root=root, vault_dir=root, timezone="EST5EDT", layout={"tools_dir": "tools"},
         board={"extra_places_max": 8, "inspector_rulings": 4}, agents=dict(
-            {t: {"type": "trade"} for t in TRADES}, inspector={"type": "inspector"}),
+            {t: {"type": "room"} for t in ROOMS}, inspector={"type": "inspector"}),
         gate={"meter_file": "tools/usage/meter.json", "threshold": 87, "owner_reserve": 0},
         at_root=lambda p: os.path.join(root, p))
 

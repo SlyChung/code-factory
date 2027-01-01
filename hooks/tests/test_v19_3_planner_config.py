@@ -49,7 +49,7 @@ class Planner(T.ConfigCase):
 
     def test_an_orchestrator_table_is_read_as_retired(self):
         c = self.load('[agents.orchestrator]\nmodel = "opus"\n[agents.orch]\ntype = "orchestrator"\ndir = "o"\n'
-                      '[agents.builders]\ntype = "trade"\n')
+                      '[agents.builders]\ntype = "room"\n')
         self.assertNotIn("orchestrator", c.agents)
         self.assertNotIn("orch", c.agents)
         self.assertEqual(sorted(c.retired), ["orch", "orchestrator"])
@@ -58,7 +58,7 @@ class Planner(T.ConfigCase):
         self.assertEqual(c.planner, "planner")
 
     def test_old_orchestrator_settings_are_taken_and_ignored(self):
-        c = self.load('[agents.builders]\ntype = "trade"\n[fresh.orchestrator]\nidle_minutes = 20\n'
+        c = self.load('[agents.builders]\ntype = "room"\n[fresh.orchestrator]\nidle_minutes = 20\n'
                       '[idle_compaction.orchestrator]\nenabled = false\n[board.may]\norchestrator = ["add order"]\n'
                       '[floor]\norchestrator_idle_minutes = 10\n')
         self.assertNotIn("orchestrator", c.board["may"])
@@ -68,13 +68,13 @@ class Planner(T.ConfigCase):
 
     def test_a_retired_stem_in_fresh_agents_is_dropped_with_a_line(self):
         # the review of #45 (planner 10): it stopped the whole config, with a reason that did not say why
-        c = self.load('[agents.builders]\ntype = "trade"\n[agents.orchestrator]\nmodel = "opus"\n'
+        c = self.load('[agents.builders]\ntype = "room"\n[agents.orchestrator]\nmodel = "opus"\n'
                       '[fresh]\nagents = ["orchestrator", "builders"]\n')
         self.assertEqual(c.fresh["agents"], ["builders"])
         self.assertTrue(any(line.startswith("fresh.agents: orchestrator") for line in c.retired_lines), c.retired_lines)
 
     def test_a_gate_escalation_to_a_retired_agent_goes_to_the_owner_with_a_line(self):
-        c = self.load('[agents.builders]\ntype = "trade"\n[agents.orchestrator]\nmodel = "opus"\n'
+        c = self.load('[agents.builders]\ntype = "room"\n[agents.orchestrator]\nmodel = "opus"\n'
                       '[gate]\nescalate_to = "orchestrator"\n')
         self.assertIsNone(c.gate["escalate_to"])
         self.assertTrue(any(line.startswith("gate.escalate_to: orchestrator") for line in c.retired_lines),

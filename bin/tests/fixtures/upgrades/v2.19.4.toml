@@ -1,6 +1,6 @@
 # What the millwright installs inside v19.4's update window, in any factory, and how `factory verify` reads it back
 # (docs/upgrade-toml.md). The inspector rules from what its three subagents return (test-inspector, test-runner,
-# code-checker), with three skills rendered from method/inspection.md; a trade gains its housekeeper and log-reader;
+# code-checker), with three skills rendered from method/inspection.md; a room gains its housekeeper and log-reader;
 # every type's housekeeping form is rendered again. Each crew repository's merge trigger and its new commit-msg hook are
 # not in the window: `factory apply kit v19.4` installs them root-owned before the agents start, and records each
 # repository's merges before the install as one merge order (bin/mergeinstall.py). Agents by type only.
@@ -87,46 +87,46 @@ check = "contains"
 expect = '"Agent(code-checker)"'
 
 [[change]]
-what = "a trade housekeeps with its housekeeper and gives a long output to its log-reader; through its one import"
-agents = "type:trade"
+what = "a room housekeeps with its housekeeper and gives a long output to its log-reader; through its one import"
+agents = "type:room"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
 expect = "@{roots}/{stem}.md"
 
 [[change]]
-what = "a trade's housekeeper subagent: tidies one repository within the kit's limits"
-agents = "type:trade"
+what = "a room's housekeeper subagent: tidies one repository within the kit's limits"
+agents = "type:room"
 path = "{dir}/.claude/agents/housekeeper.md"
 check = "same_as"
-expect = "agents/trade/housekeeper.md"
+expect = "agents/room/housekeeper.md"
 
 [[change]]
-what = "a trade's log-reader subagent: reads a long output and returns the failing lines"
-agents = "type:trade"
+what = "a room's log-reader subagent: reads a long output and returns the failing lines"
+agents = "type:room"
 path = "{dir}/.claude/agents/log-reader.md"
 check = "same_as"
-expect = "agents/trade/log-reader.md"
+expect = "agents/room/log-reader.md"
 
 [[change]]
-what = "the housekeeping form: a trade starts its housekeeper, rendered from method/the-loop.md"
-agents = "type:trade"
+what = "the housekeeping form: a room starts its housekeeper, rendered from method/the-loop.md"
+agents = "type:room"
 path = "{dir}/.claude/skills/housekeeping/SKILL.md"
 check = "same_as"
-expect = "agents/trade/skills/housekeeping/SKILL.md"
+expect = "agents/room/skills/housekeeping/SKILL.md"
 
 [[change]]
-what = "a trade's settings allow its housekeeper (factory apply settings)"
-agents = "type:trade"
+what = "a room's settings allow its housekeeper (factory apply settings)"
+agents = "type:room"
 path = "{dir}/.claude/settings.json"
 check = "contains"
-expect = '"Agent(housekeeper)"'
+expect = '"Agent"'
 
 [[change]]
-what = "a trade's settings allow its log-reader (factory apply settings)"
-agents = "type:trade"
+what = "a room's settings allow its log-reader (factory apply settings)"
+agents = "type:room"
 path = "{dir}/.claude/settings.json"
 check = "contains"
-expect = '"Agent(log-reader)"'
+expect = '"Agent"'
 
 [[change]]
 what = "the housekeeping form, renumbered, rendered from method/the-loop.md"

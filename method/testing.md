@@ -1,6 +1,6 @@
 # Testing
 
-**Done means tests green and merged.** **Green and merged is what the trade reports; the inspector's run at
+**Done means tests green and merged.** **Green and merged is what the room reports; the inspector's run at
 that commit confirms it.** An order in its own copy is reported green there, and the kit merges it once confirmed (`method/merging.md`). So "green" has to mean something.
 
 ## What a green run must include
@@ -51,7 +51,7 @@ item updates within the window"* is a different instruction from *"we have no sa
 
 **Every test proves one requirement, and says which:** it is tagged with the requirement's ID (in Python,
 `@pytest.mark.req("clock-store-commits-r1")`). **An untagged test is
-refused,** and so is a tag that is in neither the spec, nor a task, nor the old tags; a test the trade did not mean to keep is deleted, never left untagged.
+refused,** and so is a tag that is in neither the spec, nor a task, nor the old tags; a test the room did not mean to keep is deleted, never left untagged.
 
 - **A test from before this factory keeps its old tag,** and counts for the requirement `Board/Old tags.md` lists beside it
   (`| Old tag | Requirement |`, a row a pair). `factory check` names one not listed, and refuses the list where an old
@@ -60,7 +60,7 @@ refused,** and so is a tag that is in neither the spec, nor a task, nor the old 
 - **A requirement the code already meets gets a test marked as covering existing behaviour,** which passes. That is
   how an existing test is adopted: tagged with the ID and marked, never copied.
 - **A test that needs root, a network or real data: its requirement is marked `run:: owner` and the test
-  `run="owner"`;** the trade doesn't run it.
+  `run="owner"`;** the room doesn't run it.
 - An order may change the frozen tests of a requirement it covers that the spec changed or dropped since they were accepted
   (`method/spec-system.md`). A task's `replaces:` adds those of other tasks' own that it names. Each is rewritten to the
   new words, failing on the current code, or retired where the behaviour goes away. Its tag stays, but one of a replaced
@@ -86,7 +86,7 @@ test whose code has not landed. **The list is never in a test,** so a frozen tes
   `clock-store-commits-r1 tests/test_clock.py::test_new`, several apart by spaces. Its accepted tests still run and pass, untouched.
 - **A frozen test must be one that can pass:** its tests commit says, per new test, what it passes when, and the
   inspector refuses two that cannot both hold before freezing them.
-- **The trade adds the IDs with the tests commit and takes them off with the code.** The inspector refuses a
+- **The room adds the IDs with the tests commit and takes them off with the code.** The inspector refuses a
   task done while any of its IDs is listed.
 - **On a merge, only a requirement that is not listed can break.** A line that names tests lists those alone: the ID's
   others can break.

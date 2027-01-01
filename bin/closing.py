@@ -408,7 +408,7 @@ def waits(config, rec, o, now=None):
 
 
 def refusal(config, rec, stem, o, now=None):
-    """Why a trade's pick of o waits: (waits), or a must-finish order of its own is ready."""
+    """Why a room's pick of o waits: (waits), or a must-finish order of its own is ready."""
     why = waits(config, rec, o, now)
     if why or not tier(rec, o):
         return why
@@ -425,14 +425,14 @@ def refusal(config, rec, stem, o, now=None):
 
 def demand(config, rec):
     """K2: the extra places must-finish work could fill now, or None when no open phase has lists (nothing caps them): for
-    each trade its goal work ready, one to a repository, beside all it has in hand (a punch-list order in work keeps its place),
+    each room its goal work ready, one to a repository, beside all it has in hand (a punch-list order in work keeps its place),
     less the one that needs no extra place; and the items of a phase check still to run."""
     st = of(rec)
     if not any(is_live(st.phases[n]) for n in st.on) and not any(st.left_over(t) and not st.done(t) for t in rec.tasks):
         return None
     import places
     total = 0
-    for t in places.trades(config):
+    for t in places.rooms(config):
         ready, left = [], [o for o in places.pickable(rec, t) if not tier(rec, o) and not waits(config, rec, o)]
         for o in left:
             if places.clash(rec, o, places.in_work(rec, t) + ready) is None:
@@ -1285,7 +1285,7 @@ def at_once(config, rec, now=None):
     if not places.enabled(config):
         return 1
     sh = places.share(config, rec, now=now)
-    return max(1, min(most, 1 + sh["places"] - sh["trades_used"]))
+    return max(1, min(most, 1 + sh["places"] - sh["rooms_used"]))
 
 
 def strongest(config):

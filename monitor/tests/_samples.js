@@ -3,8 +3,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const SAMPLES = path.join(__dirname, "..", "samples");
-const TOY_ROSTER = [["vault", "core"], ["orchestrator", "core"], ["inspector", "core"], ["pipeworks", "trade"],
-  ["parcels", "trade"], ["dragline", "daemon"], ["sandpit", "daemon"], ["trove", "memory"], ["graph", "memory"]];
+const TOY_ROSTER = [["vault", "core"], ["orchestrator", "core"], ["inspector", "core"], ["pipeworks", "room"],
+  ["parcels", "room"], ["dragline", "daemon"], ["sandpit", "daemon"], ["trove", "memory"], ["graph", "memory"]];
 const TOY_OWNER = "amelia";
 const TOY_OWNER_NAME = "Amelia";
 const TOY_SESSIONS = ["claude_alpha", "claude_beta", "claude_gamma", "claude_sigma"];

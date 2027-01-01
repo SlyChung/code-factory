@@ -171,7 +171,7 @@ class Command(C.Board):
         self.assertIn("closed by co-3", r.stdout)
 
     def test_only_the_vault_escalates(self):
-        self.write_config('\n[board.may]\ntrade = ["gap", "pick", "idle"]\n')
+        self.write_config('\n[board.may]\nroom = ["gap", "pick", "idle"]\n')
         self.run_board("gap", "add", "1", "goal", "no way back", "--holds", "p1-clock1")
         r = self.run_board("gap", "escalate", "gap1", "--why", "x", where="builders")
         self.assertEqual(r.returncode, 2)

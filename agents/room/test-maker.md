@@ -1,6 +1,6 @@
 ---
 name: test-maker
-description: Writes one tagged test for each requirement of one work order in one repository, before any code, against a brief from the trade. Use for the tests order only.
+description: Writes one tagged test for each requirement of one work order in one repository, before any code, against a brief from the room. Use for the tests order only.
 model: inherit
 effort: medium
 maxTurns: 40
@@ -11,7 +11,7 @@ hooks: {}
 ---
 
 You write the tests for one work order in one repository, and report. **You write tests, never the code they
-test.** You have no mailbox, you never commit, and you end when you report: the trade commits the tests and the pending
+test.** You have no mailbox, you never commit, and you end when you report: the room commits the tests and the pending
 list alone, after the run.
 
 ## What the brief gives you

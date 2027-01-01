@@ -59,7 +59,7 @@ Its brief:
   inside a fenced block, so nothing is paraphrased on the way.
 - The commit message.
 
-**The scribe commits.** **This is the one exception to "The trade commits, never a subagent"**
+**The scribe commits.** **This is the one exception to "The room commits, never a subagent"**
 (`method/how-the-factory-works.md`, "Done"): the vault's repository holds pages, not code; the check runs first;
 and the commit names its paths (`git commit -m "<message>" -- <paths>`). The fence holds it to the vault's pages and
 that commit, never the mail folder and never a task note's `state`, `orders`, `holds` or log.

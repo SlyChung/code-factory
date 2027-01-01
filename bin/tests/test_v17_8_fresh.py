@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """v17.8 (K2): the vault, the orchestrator and the inspector start fresh between jobs.
 
-  covered    fresh.agents left out means every trade, the vault, the orchestrator and the inspector; never the
+  covered    fresh.agents left out means every room, the vault, the orchestrator and the inspector; never the
              millwright
   numbers    their own defaults: idle 15 minutes, large over 120,000, a note of 300 words for the vault and 150 for the
-             others; a trade's stay 5 minutes, 80,000, 150 words; [fresh.<type>] or an agent's own `fresh` table changes
+             others; a room's stay 5 minutes, 80,000, 150 words; [fresh.<type>] or an agent's own `fresh` table changes
              either number
-  clear      as for a trade (inbox empty, no subagent, no request running); the inspector also holds while an
+  clear      as for a room (inbox empty, no subagent, no request running); the inspector also holds while an
              inspection is in hand (a letter asking `an inspection` at its inbox's top)
   the note   outside the vault's notes: never listed by the vault check, never served by the mailroom's vault or file
              tools (.factory is a never-served folder)
   record     the fresh pass's record carries the agent's type
   the page   method/handoff.md holds the rule; each charter carries one line pointing there
 
-v19.2 (K6): the vault, the inspector and a trade work from their job lists and are no longer restarted (the kit clears
+v19.2 (K6): the vault, the inspector and a room work from their job lists and are no longer restarted (the kit clears
 their sessions at each order's end); of the three, the orchestrator was the one the pass still restarted. v19.3 (K1,
 K10): the orchestrator retired and the planner is never one of the pass's agents, so none is restarted. Its tests of the
 conditions (busy, small, a letter waiting) and of the line's word cap, run on the orchestrator, retired with it; no
@@ -62,8 +62,8 @@ class Core(F.Fresh):
         self.assertEqual(out["inspector"], F.LISTED)
         self.assertEqual((self.said, self.restarted), ([], []))
 
-    def test_a_trade_keeps_its_numbers(self):
-        # v19.2 (K6): a trade is not restarted even on its own numbers (idle 6 minutes, 90,000)
+    def test_a_room_keeps_its_numbers(self):
+        # v19.2 (K6): a room is not restarted even on its own numbers (idle 6 minutes, 90,000)
         out = dict(self.run_pass({"builders": self.lane(ctx=90000, idle_minutes=6)}))
         self.assertEqual(out["builders"], F.LISTED)
         self.assertEqual(self.restarted, [])
@@ -77,15 +77,15 @@ class Numbers(F.Fresh):
         self.assertEqual(cfg.fresh_for("builders"), {"idle_minutes": 5, "threshold": 80000, "note_words": 150})
 
     def test_an_override_by_type_and_by_agent(self):
-        self.write_config('\n[fresh.vault]\nidle_minutes = 30\n\n[fresh.trade]\nthreshold = 90000\n')
+        self.write_config('\n[fresh.vault]\nidle_minutes = 30\n\n[fresh.room]\nthreshold = 90000\n')
         cfg = self.config()
         self.assertEqual(cfg.fresh_for("keeper")["idle_minutes"], 30)
         self.assertEqual(cfg.fresh_for("builders")["threshold"], 90000)
         with open(self.toml) as h:
             text = h.read()
         with open(self.toml, "w") as h:
-            h.write(text.replace('[agents.readers]\ntype = "trade"\ndir = "readers"\n',
-                                 '[agents.readers]\ntype = "trade"\ndir = "readers"\nfresh = { threshold = 60000 }\n'))
+            h.write(text.replace('[agents.readers]\ntype = "room"\ndir = "readers"\n',
+                                 '[agents.readers]\ntype = "room"\ndir = "readers"\nfresh = { threshold = 60000 }\n'))
         cfg = self.config()
         self.assertEqual(cfg.fresh_for("readers")["threshold"], 60000)
         self.assertEqual(cfg.fresh_for("builders")["threshold"], 90000)
@@ -137,7 +137,7 @@ class ThePage(unittest.TestCase):
         self.assertNotIn("nothing but what it waits on", page)
         self.assertLess(len(page.split()), 2000)
         self.assertIn("handoff.md", open(os.path.join(KIT, "method", "README.md")).read())
-        for kind in ("vault", "planner", "inspector", "trade", "millwright"):
+        for kind in ("vault", "planner", "inspector", "room", "millwright"):
             text = open(os.path.join(KIT, "agents", kind, "charter.md")).read()
             with self.subTest(charter=kind):
                 # v19.2 (K6): a type that works from a list keeps no note; v19.3 (K1): nor the planner, started fresh for

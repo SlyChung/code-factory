@@ -4,63 +4,63 @@
    "number": "wo11",
    "stage": "code out",
    "task": "p1-t4-builders",
-   "trade": "pipeworks",
+   "room": "pipeworks",
    "waits_on": "pipeworks"
   },
   "wo12": {
    "number": "wo12",
    "stage": "tests with the inspector",
    "task": "p1-t4-builders",
-   "trade": "pipeworks",
+   "room": "pipeworks",
    "waits_on": "inspector"
   },
   "wo13": {
    "number": "wo13",
    "stage": "tests out",
    "task": "p1-t5-builders",
-   "trade": "pipeworks",
+   "room": "pipeworks",
    "waits_on": "pipeworks"
   },
   "wo14": {
    "number": "wo14",
    "stage": "code done",
    "task": "p1-t6-builders",
-   "trade": "pipeworks",
+   "room": "pipeworks",
    "waits_on": null
   },
   "wo15": {
    "number": "wo15",
    "stage": "tests returned",
    "task": "p1-t9-builders",
-   "trade": "pipeworks",
+   "room": "pipeworks",
    "waits_on": "orchestrator"
   },
   "wo16": {
    "number": "wo16",
    "stage": "tests out",
    "task": "p1-t10-builders",
-   "trade": "pipeworks",
+   "room": "pipeworks",
    "waits_on": "pipeworks"
   },
   "wo7": {
    "number": "wo7",
    "stage": "code done",
    "task": "p1-t2-builders",
-   "trade": "pipeworks",
+   "room": "pipeworks",
    "waits_on": null
   },
   "wo8": {
    "number": "wo8",
    "stage": "code done",
    "task": "p1-t2-builders",
-   "trade": "pipeworks",
+   "room": "pipeworks",
    "waits_on": null
   },
   "wo9": {
    "number": "wo9",
    "stage": "code done",
    "task": "p1-t3-builders",
-   "trade": "pipeworks",
+   "room": "pipeworks",
    "waits_on": null
   }
  }

@@ -37,14 +37,14 @@ owner a letter. **Read the vault before asking anyone.**
   README.md        # points here; the project's notes, kept by the vault
   everybody/       # broadcasts (layout.broadcast)
   <owner>/  vault/  planner/  inspector/  issues/
-  <trade>/
+  <room>/
   runs/            # run requests (layout.runs): not a mailbox; written by `factory board run`
   _frozen/         # retired mailboxes; never written
 ```
 
 **Every mailbox has a `handled/` and is named for its agent's stem,** but `issues`, the millwright's.
 **A mailbox exists before its agent,** or the first letter has nowhere to go: `factory new`
-makes it. **A subagent has no mailbox;** mail is its trade's.
+makes it. **A subagent has no mailbox;** mail is its room's.
 
 **`To:` names the agent; the component a letter concerns goes in `Component:`, straight after `To:`.** The
 drain hook quotes only a letter's first lines, and `Asking for:` must stay inside them.
@@ -106,7 +106,7 @@ inspector's list, which rules on the board; a task done puts a `built` order on 
 
 ### Refusing a job
 
-**A trade may refuse a work order:** one letter to the vault, `Asking for: a decision`, naming
+**A room may refuse a work order:** one letter to the vault, `Asking for: a decision`, naming
 the order and the reasons, then take the next job. **A refusal never goes back to the agent that sent the
 job.**
 
@@ -182,7 +182,7 @@ its `built` orders, not from letters.**
 
 | The question is | Send it to |
 | --- | --- |
-| between you and one other agent | that agent. Trades answer each other |
+| between you and one other agent | that agent. Rooms answer each other |
 | a spec, a contract, or the picture across components | the vault |
 | above what the vault can settle | the vault, `a decision`, naming the owner |
 | when or in what order a job is done | the board: the planner's orders, the kit's routing; whether it is worth doing is the owner's |

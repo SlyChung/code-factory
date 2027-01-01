@@ -184,7 +184,7 @@ export class Controller {
   }
   _setState(s) { this.loop = undefined; if (this.sm.set(s)) this._emit(this._stateMsg()); }
   // v21.5: a subagent's permission prompt draws the session as waiting, as before; `loop` says what the main loop itself
-  // is meanwhile (idle at its prompt, or working), which the kit tells a trade of its places by. No event says that a
+  // is meanwhile (idle at its prompt, or working), which the kit tells a room of its places by. No event says that a
   // prompt was approved, so the drawn state stays until the main loop's next. With the main loop idle a prompt is a
   // subagent's, named or not.
   _stateMsg() { return M.state(this.sm.state, this.loop); }
@@ -320,7 +320,7 @@ export class Controller {
   _pctOf(tokens) { return (tokens / ((this.limit && this.limit.value) || this.window || DEFAULT_WINDOW)) * 100; }
 
   // v15 (K2): the call's category. startup: the session's calls until the first that is not a read of its own rules.
-  // review: the inspector's work and a trade's `review` subagent's, mail staying mail.
+  // review: the inspector's work and a room's `review` subagent's, mail staying mail.
   _activity(d, sub) {
     if (!sub && this.startup) {
       if (d.rules) return 'startup';

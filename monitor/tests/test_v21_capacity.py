@@ -95,7 +95,7 @@ class TheWorkDocument(unittest.TestCase):
         class Config:
             board = {"extra_places_max": 2}
             gate = {"threshold": 87, "meter_file": os.path.join(d, "meter.json")}
-            agents = {"builders": {"type": "trade"}}
+            agents = {"builders": {"type": "room"}}
             vault_dir = d
 
             def at_root(self, p):

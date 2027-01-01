@@ -35,7 +35,7 @@ SAMPLE = os.path.join(REPO, "samples", "fleet-monitor-mail-health", "sample-mail
 # The vault pages a factory may still name in its settings (vault.decision_log, vault.moved_paths): v11 reads them only
 # when named, never at a default path that assumes a layout; the decisions are Decisions/ notes (vault.decisions).
 LOG, MOVED = os.path.join("Old Pages", "Decision Log.md"), os.path.join("Old Pages", "Moved Paths.md")
-TRADES, DAEMONS = ("pipeworks", "parcels"), ("trove", "dragline", "sandpit", "graph")
+ROOMS, DAEMONS = ("pipeworks", "parcels"), ("trove", "dragline", "sandpit", "graph")
 ASK_LINE = {"hands": "please run the install script", "decision": "which option do you approve",
             "awareness": "for your information"}
 
@@ -86,8 +86,8 @@ def sample_tree(root):
 
         def agent(g, i):
             name = hs.groups()[g]
-            if name == "trades":
-                return TRADES[i % 2]
+            if name == "rooms":
+                return ROOMS[i % 2]
             if name == "daemons":
                 return DAEMONS[i % 4]
             if name == "planner":                            # v19.3: the toy's column 1 is its retired orchestrator
@@ -106,12 +106,12 @@ def sample_tree(root):
                 files.append([take(from_q) if s == 5 else agent(s, i), "everybody"])
         assert len(files) == r["files"], day
         flags = [None] * len(files)                          # "wo" | "ack" | "copy-of-<j>"
-        td = [i for i, f in enumerate(files) if f[1] in TRADES + DAEMONS]
+        td = [i for i, f in enumerate(files) if f[1] in ROOMS + DAEMONS]
         orch_td = [i for i in td if files[i][0] == "orchestrator"]
         n_orch = min(r["woOrch"], len(orch_td))
         pick = orch_td[:n_orch] + [i for i in td if files[i][0] != "orchestrator"][:r["woTD"] - n_orch]
         assert len(pick) == r["woTD"], day
-        rest = [i for i, f in enumerate(files) if f[1] not in TRADES + DAEMONS]
+        rest = [i for i, f in enumerate(files) if f[1] not in ROOMS + DAEMONS]
         pick += rest[:r["wo"] - r["woTD"]]
         assert len(pick) == r["wo"], day
         for i in pick:
@@ -223,7 +223,7 @@ class CommandLine(Base):
 class RoundTrip(Base):
     def test_the_sample_comes_back_from_a_letter_tree(self):
         """Every field a letter tree determines, for all 36 days. The sample is synthetic, and three of its fields are
-        not always derivable from letters: woOrch where it exceeds the orchestrator's letters to trades and daemons that
+        not always derivable from letters: woOrch where it exceeds the orchestrator's letters to rooms and daemons that
         day (7 days), frz on the freeze days, which carry no _frozen/ letter (frz is checked in Rules), and dist on 7
         quiet days (below). Words, median and the cap come from sizes and are checked in Rules."""
         notes = sample_tree(self.root)
@@ -277,7 +277,7 @@ class Rules(Base):
         self.assertEqual([hs.group_of(n, factory_site.SITE.roster) for n in
                           ("vault", "orchestrator", "inspector", "pipeworks", "parcels", "dragline", "sandpit", "trove",
                            "graph", "amelia", "claude_alpha")],
-                         ["vault", "planner", "inspector", "trades", "trades", "daemons", "daemons", "daemons",
+                         ["vault", "planner", "inspector", "rooms", "rooms", "daemons", "daemons", "daemons",
                           "daemons", "amelia", "design"])
 
     def test_ask_kinds(self):
@@ -648,7 +648,7 @@ class Stems(Base):
         self.letter("vault/2026-10-11-orchestrator-t2-claim.md", "a vault update: claimed")
         # the owner, 18:42: a vault update to anyone but the vault (a rule on the recipient)
         self.letter("parcels/2026-10-11-orchestrator-t2-misfiled.md", "a vault update: to the wrong box")  # wrong
-        self.letter("amelia/2026-10-11-pipeworks-t2-for-you.md", "a work package: from a trade")             # wrong
+        self.letter("amelia/2026-10-11-pipeworks-t2-for-you.md", "a work package: from a room")             # wrong
         self.letter("vault/2026-10-11-pipeworks-t2-question.md", "a reply: anything else")                  # other stem
         day = self.days()["2026-10-11"]
         self.assertEqual((day["stems"], day["badStem"]), (9, 4))

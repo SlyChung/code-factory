@@ -1,5 +1,5 @@
 // The Efficiency screen (v15, K5). Reads GET /api/efficiency and draws, from the top: the headline (weighted tokens per
-// requirement proven this week), where the tokens went (a bar a day by activity), the agents (sortable; a trade opens to
+// requirement proven this week), where the tokens went (a bar a day by activity), the agents (sortable; a room opens to
 // its subagents), model changes and trials, startup, and the share outside the fleet; the weights in use and what is
 // approximate at the foot. createElement only (no markup strings). A reading screen: nothing animates.
 // app.js calls FleetEfficiency.show(ctx) when the view opens and FleetEfficiency.tick(ctx) once a second while shown.
@@ -697,12 +697,12 @@
       g, el("p", null, c.text), idleNode(c)]);
   }
 
-  // v21.2 (K3): the trades idle in each class, by hour, a line a class, with each release marked
+  // v21.2 (K3): the rooms idle in each class, by hour, a line a class, with each release marked
   function idleNode(c) {
     var d = c.idle;
     if (!d || !d.points.length) return el("p", "ef-note", d ? d.text : "");
     var g = svg("svg", { viewBox: "0 0 100 40", preserveAspectRatio: "none", class: "ef-taskline", role: "img",
-                         "aria-label": "trades idle in each class, by hour" });
+                         "aria-label": "rooms idle in each class, by hour" });
     var y = function (v) { return (38 - 34 * v / d.top).toFixed(2); };
     var X = function (p) { return (2 + 96 * p.x).toFixed(2); };
     c.marks.forEach(function (m) {
@@ -716,7 +716,7 @@
     });
     var key = el("p", "ef-small");
     d.classes.forEach(function (k, i) { key.appendChild(el("span", "ef-idle-key ef-idle-" + i, d.words[k])); });
-    return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Trades idle, by why, by hour"), g, key,
+    return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Rooms idle, by why, by hour"), g, key,
       el("p", null, d.text)]);
   }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v21 (K1): a moving limit. Each trade and the inspector may have one order in work; on top of that the factory has
+"""v21 (K1): a moving limit. Each room and the inspector may have one order in work; on top of that the factory has
 extra places, moved each watcher turn between 0 and board.extra_places_max from where the week will land: one for each
 board.place_step points by which the landing falls short of the pace's ceiling. Up by one a turn, only once the
 shortfall has held board.shortfall_minutes; down at once; no memory of a past shortfall. Unset, nothing changes.

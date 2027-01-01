@@ -404,7 +404,7 @@ class HistoryStore:
                 if "effort" not in {r[1] for r in self.db.execute("PRAGMA table_info(%s)" % table).fetchall()}:
                     self.db.execute("ALTER TABLE %s ADD COLUMN effort TEXT NOT NULL DEFAULT ''" % table)
             if "about" not in {r[1] for r in self.db.execute("PRAGMA table_info(subagent_runs)").fetchall()}:
-                # v22.2 (K5): the order a run's description names, whoever holds it (an inspector's names a trade's)
+                # v22.2 (K5): the order a run's description names, whoever holds it (an inspector's names a room's)
                 self.db.execute("ALTER TABLE subagent_runs ADD COLUMN about TEXT NOT NULL DEFAULT ''")
             lanes = {r[1] for r in self.db.execute("PRAGMA table_info(lanes_now)").fetchall()}
             for col, kind in (("session", "TEXT"), ("session_t0", "REAL"),        # v19.2 (A6): the lane's session
@@ -1658,8 +1658,8 @@ class HistoryStore:
 
         # Weekly usage in the window (stage 4): points with their source, the reset drop, burn per bin, the span's total.
         usage = self._usage(sample_rows, last3, frm, to, n, size)
-        # usage_pts: each row's share of the points used in the span, by weighted tokens; a trade's own
-        # row covers the trade only, its specialists report their own. With no token figure at all: by tool calls.
+        # usage_pts: each row's share of the points used in the span, by weighted tokens; a room's own
+        # row covers the room only, its specialists report their own. With no token figure at all: by tool calls.
         for g in specialists:
             g["weighted_tokens"] = sum(weight_by.get(i, 0) for i in groups[(g["parent"], g["name"])]["ids"])
         rows_w = [a["weighted_tokens"] for a in agents] + [g["weighted_tokens"] for g in specialists]

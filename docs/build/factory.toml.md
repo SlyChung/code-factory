@@ -93,13 +93,13 @@ nothing and writes nothing for it, and its folder and mailbox stay.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `type` | required, except in a table named `vault`, `planner` or `inspector` | `vault`, `planner`, `inspector`, `trade`, `millwright`, `desk` (v2.0.0; at most one, `[desk]` below). `specialist` is refused since v10: write `trade` (a crew of one repository); `orchestrator` is read as retired since v19.3 |
+| `type` | required, except in a table named `vault`, `planner` or `inspector` | `vault`, `planner`, `inspector`, `room`, `millwright`, `desk` (v2.0.0; at most one, `[desk]` below). `specialist` is refused since v10: write `room` (a crew of one repository); `orchestrator` is read as retired since v19.3 |
 | `dir` | `"<stem>"`; the core three: as above | working directory and fence lane |
 | `also_dirs` | `[]` | further lanes the agent owns |
-| `env` | `"auto"` for a trade, else `"-"` | `auto` = `<slug>_<stem>`, a trade's alone (v2.0.0): the kit builds it from the list of versions; `-` = none; else that env |
+| `env` | `"auto"` for a room, else `"-"` | `auto` = `<slug>_<stem>`, a room's alone (v2.0.0): the kit builds it from the list of versions; `-` = none; else that env |
 | `model` | by type (BRIEF) | `opus` for the vault and the planner, `haiku` for the desk, `sonnet` otherwise; the planner's model by job is `[planner]`'s |
-| `context` | by type (BRIEF) | 400000 for the vault, the planner (v19.3) and the millwright; 200000 for the desk and the inspector (v17.8: the two on Sonnet re-read less each request); 150000 for a trade (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
-| `subagent_models` | none (v15): a subagent's model, `{ review = "haiku" }`, for one of its type's subagents: a trade's, the vault's (`reader`, `scribe`, `mail-clerk`), the planner's or the inspector's, each listed with its default in the table below (v19.4); refused for a type with none; `opus`, `sonnet`, `haiku`, `fable` or `inherit`. `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
+| `context` | by type (BRIEF) | 400000 for the vault, the planner (v19.3) and the millwright; 200000 for the desk and the inspector (v17.8: the two on Sonnet re-read less each request); 150000 for a room (v16.7: its main session coordinates, its subagents do the heavy reading). A whole number from 100000 to 1000000 (v15.4: Claude Code ignores any other window) |
+| `subagent_models` | none (v15): a subagent's model, `{ review = "haiku" }`, for one of its type's subagents: a room's, the vault's (`reader`, `scribe`, `mail-clerk`), the planner's or the inspector's, each listed with its default in the table below (v19.4); refused for a type with none; `opus`, `sonnet`, `haiku`, `fable` or `inherit`. `factory apply settings` writes the definition with that one `model:` line; `verify` checks it so | none |
 | `all_correspondence` | `true` for vault | may write any mailbox |
 | `poke` | `true` | mailroom may wake it in tmux |
 | `kind` | from `type` | monitor grouping; ELIOT overrides trunk, graph to `memory`, dragoman, sandman to `daemon` |
@@ -112,20 +112,20 @@ nothing and writes nothing for it, and its folder and mailbox stay.
 
 ### Every subagent and its default model (v19.4)
 
-Each type's subagents, as the kit installs them (`agents/<type>/<name>.md`; the inspector's `scout` is the trade's
+Each type's subagents, as the kit installs them (`agents/<type>/<name>.md`; the inspector's `scout` is the room's
 file), and the model its definition's `model:` line sets. `inherit` runs on the agent's own `model`.
 `agents.<stem>.subagent_models` changes one for one agent. `tests/test_v19_4_models_table.py` holds this table to the
 definitions.
 
 | Type | Subagent | Model |
 | --- | --- | --- |
-| trade | `test-maker` | inherit |
-| trade | `implementation` | inherit |
-| trade | `review` | inherit |
-| trade | `triage` | haiku |
-| trade | `scout` | haiku |
-| trade | `housekeeper` | sonnet |
-| trade | `log-reader` | haiku |
+| room | `test-maker` | inherit |
+| room | `implementation` | inherit |
+| room | `review` | inherit |
+| room | `triage` | haiku |
+| room | `scout` | haiku |
+| room | `housekeeper` | sonnet |
+| room | `log-reader` | haiku |
 | vault | `reader` | haiku |
 | vault | `scribe` | sonnet |
 | vault | `mail-clerk` | haiku |
@@ -152,12 +152,12 @@ defaults would change orchestrator and inspector to 400k, which is a C-phase cha
 [agents.vault]        type = "vault";        dir = "_claude_docs/_claude_docs"; model = "opus"; context = 400000
 [agents.orchestrator] type = "orchestrator"; context = 500000
 [agents.inspector]    type = "inspector";    context = 500000
-[agents.pipelines]    type = "trade";        also_dirs = ["monitor"]
-[agents.parsers]      type = "trade"
-[agents.graph]        type = "trade";        kind = "memory"
-[agents.trunk]        type = "trade";        kind = "memory"
-[agents.dragoman]     type = "trade";        dir = "daemons/dragoman"; kind = "daemon"
-[agents.sandman]      type = "trade";        dir = "daemons/sandman";  env = "-"; kind = "daemon"
+[agents.pipelines]    type = "room";        also_dirs = ["monitor"]
+[agents.parsers]      type = "room"
+[agents.graph]        type = "room";        kind = "memory"
+[agents.trunk]        type = "room";        kind = "memory"
+[agents.dragoman]     type = "room";        dir = "daemons/dragoman"; kind = "daemon"
+[agents.sandman]      type = "room";        dir = "daemons/sandman";  env = "-"; kind = "daemon"
 [agents.millwright]   type = "millwright";   dir = "factory"; poke = false
 ```
 
@@ -173,12 +173,12 @@ and `a_b` are one name).
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `room` | required | the stem of the agent whose room it is in, a `type = "trade"` agent |
+| `room` | required | the stem of the agent whose room it is in, a `type = "room"` agent |
 | `dir` | `"<the room's dir>/<name>"` | its folder, at any depth in the room's `dir` or `also_dirs`; never the vault's, another agent's, or inside another space |
 | `branch` | `"main"` | the branch its merge trigger watches (v10; it was `agents.<stem>.branch`, which is refused now) |
 | `test` | none | the command that runs its whole suite, from a clean checkout: what git ignores is not there before a merge, so it installs or builds that itself (`npm ci && npm test`); `factory check` names a space with none |
 | `orders_at_once` | 2 | how many orders it takes at once, from pick to merge. One, whatever it says, where its orders have no copies of their own |
-| `own_copies` | `board.own_copies` | whether each order works in its own copy (v2.0.0, part 3, K1; `method/merging.md`); `false`: in the space's own folder, one at a time, merged by its trade |
+| `own_copies` | `board.own_copies` | whether each order works in its own copy (v2.0.0, part 3, K1; `method/merging.md`); `false`: in the space's own folder, one at a time, merged by its room |
 | `source` | found | the folders in it its modules are imported from, like `["src"]`; found: `src` where it holds a module, and the top. `[]`: it has none, so a run of its tests counts by its exit code alone |
 | `relies_on` | `[]` | the spaces it relies on. Its suite runs too before an order marked `contract` in one of them is merged |
 | `remote` | none | v2.0.0 (part 3, K3): where the kit pushes its branch and the versions' tags after a merge: `https://github.com/<owner>/<repository>.git`, or a folder's absolute path. After a change, `factory push setup` |
@@ -353,7 +353,7 @@ are `<tools_dir>/monitor/figures.json`, both owner files.
 | `history_db` | `"$XDG_STATE_HOME/<slug>-monitor/history.sqlite3"` | same shape |
 | `status_cmd` | none | `"pipelines/status/bin/eliot status --json"` |
 | `title` | `"FLEET"` | same |
-| `health_groups` | from agent types plus `design` and the owner | `vault, orchestrator, inspector, trades, daemons, design, owner` |
+| `health_groups` | from agent types plus `design` and the owner | `vault, orchestrator, inspector, rooms, daemons, design, owner` |
 | `recompute_at` | `"03:00"` | same |
 | `working_day_files` | 20 | 20 |
 | `pace_tolerance` | 1.0 | 1.0 |
@@ -402,7 +402,7 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 | `notice_cmd` | unset | v18.4: a command the watcher runs when the queue needs you, as a list (`["/usr/local/bin/notify", "--to", "phone"]`), without a shell, one line of counts as its last argument (never a request's name, task, sender or purpose), 20 seconds at most. Run once when the requests waiting reach `notice_waiting`, and once for each request waiting longer than `notice_hours`; never per pass. Unset: nothing runs; the Board's badge says the same either way. |
 | `notice_waiting` | 5 | v18.4: the number of requests waiting at which the notice is run and the Board's badge shows. It is told again only after the count falls below. |
 | `notice_hours` | 4 | v18.4: a request waiting longer than this (it holds its task) is told of once, and shows on the badge. |
-| `here_minutes` | 60 | v18.4: `factory here` with no minutes opens a window this long: every agent with work in flight (an order not finished: its trade and whoever it waits on) is told once to file now what it will need you for. A second call extends it and tells nobody; `--end` closes it. With the usage gate shut nobody is told. |
+| `here_minutes` | 60 | v18.4: `factory here` with no minutes opens a window this long: every agent with work in flight (an order not finished: its room and whoever it waits on) is told once to file now what it will need you for. A second call extends it and tells nobody; `--end` closes it. With the usage gate shut nobody is told. |
 | `here_lengths` | [30, 60, 120] | v18.4: the dashboard's "I'm here" buttons, in minutes; the collector refuses any other length. |
 | `standing` | true | v18.4: standing approvals run. False: none runs; a request by template waits for you as any request does. |
 | `standing_per_day` | 10 | v18.4: a template approved without a cap runs at most this many times a day; `factory standing approve --cap N` sets its own, `--no-cap` none. Past it, a request by template waits for you. |
@@ -411,7 +411,7 @@ or subagent per minute per activity) is never pruned by `history_retention_days`
 
 ## `[fresh]` (`factory fresh`, v16.7; v17.8 by type)
 
-**v19.2: ignored for a type that works from a list** (trade, inspector, vault, millwright): the kit clears its session
+**v19.2: ignored for a type that works from a list** (room, inspector, vault, millwright): the kit clears its session
 at each order's end instead (`method/the-loop.md`). The keys are read, and a bare `factory check` names each one set
 for such a type as ignored. **V20: so they restart no agent:** every type the pass covered works from a list, the
 planner is started for one job a session and the millwright is never restarted; `factory fresh` says so for each.
@@ -420,18 +420,18 @@ What follows is the pass as it ran before v19.2.
 | Key | Default | Notes |
 | --- | --- | --- |
 | `enabled` | true | The fresh pass of `factory watch` (v16.8; `factory fresh --watch` runs the same loop). |
-| `agents` | unset: every trade, the vault and the inspector (v17.8) | The agents the watcher restarts. The millwright is never restarted. |
-| `threshold` | 80000 | The trade's: a context over this many tokens is large. 1000 to 1000000. Same as `[fresh.trade] threshold`. |
-| `idle_minutes` | 5 | The trade's: no tool call for this long is idle. 1 to 1440. Same as `[fresh.trade] idle_minutes`. |
+| `agents` | unset: every room, the vault and the inspector (v17.8) | The agents the watcher restarts. The millwright is never restarted. |
+| `threshold` | 80000 | The room's: a context over this many tokens is large. 1000 to 1000000. Same as `[fresh.room] threshold`. |
+| `idle_minutes` | 5 | The room's: no tool call for this long is idle. 1 to 1440. Same as `[fresh.room] idle_minutes`. |
 
-**v17.8: each type's own numbers,** in `[fresh.trade]`, `[fresh.vault]`, `[fresh.orchestrator]` or `[fresh.inspector]`,
+**v17.8: each type's own numbers,** in `[fresh.room]`, `[fresh.vault]`, `[fresh.orchestrator]` or `[fresh.inspector]`,
 and one agent's in its own `[agents.<stem>.fresh]`, which wins. Each takes `idle_minutes` (1 to 1440), `threshold`
 (1000 to 1000000) and `note_words`, the handoff note's cap (50 to 1000). A table for any other type, or any other
 key, is refused.
 
 | Type | `idle_minutes` | `threshold` | `note_words` |
 | --- | --- | --- | --- |
-| trade | 5 | 80000 | 150 |
+| room | 5 | 80000 | 150 |
 | vault | 15 | 120000 | 300 |
 | orchestrator | 15 | 120000 | 150 |
 | inspector | 15 | 120000 | 150 |
@@ -455,13 +455,13 @@ neither unless told: left out, nothing is rendered and Claude Code's own default
 | `enabled` | not rendered | true or false: the settings' `idleCompaction`. |
 | `min_tokens` | not rendered | A whole number from 100000 (the CLI's documented minimum, to which it raises a smaller one in silence, so the kit refuses one) to 1000000: the settings' env `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`. |
 
-By type in `[idle_compaction.trade]`, `[idle_compaction.vault]` and so on, or for one agent in its own
+By type in `[idle_compaction.room]`, `[idle_compaction.vault]` and so on, or for one agent in its own
 `[agents.<stem>.idle_compaction]`, which wins. `factory apply settings` writes them. Health shows each agent's values
 as its settings render them, so a session running without them is visible.
 
 **How it sits with the fresh pass:** the two are apart: idle compaction is Claude Code's own setting, which the fresh
 pass never reads. While `fresh.enabled` is on, the fresh pass acts first (an agent idle past its type's
-`idle_minutes`, 15, a trade's 5, large and clear starts fresh, v17.8), so idle compaction is what happens to an agent
+`idle_minutes`, 15, a room's 5, large and clear starts fresh, v17.8), so idle compaction is what happens to an agent
 the fresh pass skipped: its inbox was not empty, a request of its was running, its note was not written in time, or
 it is not in `fresh.agents` (the millwright never is). Every compaction is recorded
 (`<tools_dir>/watch/compactions.jsonl`) and marked on Health idle (50 minutes idle or more), between jobs or mid-job.
@@ -531,16 +531,16 @@ into it, with the factory down.
 | `told_minutes` | 10 | The first-day faults brief (K3): an agent whose order ended (done, stuck or held) with work left on its job list is cleared and told. Not within this many minutes (the halt's time left out; never while the usage gate is shut), Health names it, kept while that holds, and the owner gets one letter (none while the monitor's heartbeat is stale: that stop has its own). A whole number above 0. |
 | `denials_before_stuck` | 1 | v19.2 (A1): how many of an order's denials go back to its agent; the next one makes the order stuck, with its notes as why. v19.3 (K4): stuck so, it is the planner's job, which writes its replacement and withdraws it (`factory board withdraw <wo> --replaced-by <wo>`); one stuck by the stuck form stays the owner's. Counted again from the owner's `free`. A whole number, 1 or more. |
 | `order_budget` | none | v19.3 (K4): tokens by kind of order, a table of `tests`, `code` and `single` to a whole number above 0 (`[board.order_budget]`, `tests = 200000`). An order that ended over its kind's budget is one line on Health, from the monitor's record of each order's cost (input, output, cache reads and cache writes together); nothing is refused or stopped. The planner splits an order it expects to exceed it. None set: nothing is flagged. |
-| `tests_and_code` | `"two"` | v19.2: `"two"`: `factory board add order` writes two linked orders for a trade's piece, tests then code; the code order opens once the tests order is confirmed, which freezes its tests. `"one"`: one order that reports tests, then code. An order in flight at the install finishes as one. |
-| `extra_places_max` | none | v21 (K1): the ceiling of extra places for the whole factory, on top of one order in work for each trade and the inspector. Unset or 0: none, and nothing changes from v20.6. Set, the watcher moves the places each turn between 0 and this from where the week will land; a trade may then hold a second or later work order in another repository, and the inspector rule several reports at once (`inspector_rulings`). v21.2 (K2): a report keeps the place its order was picked on, lent to the inspector; a ruling takes none of its own. A trade's subagent limit (`[subagents]` `concurrent`) is multiplied by 1 + this, the inspector's by `inspector_rulings`, never past 20. The owner means to start the first factory at 3. |
+| `tests_and_code` | `"two"` | v19.2: `"two"`: `factory board add order` writes two linked orders for a room's piece, tests then code; the code order opens once the tests order is confirmed, which freezes its tests. `"one"`: one order that reports tests, then code. An order in flight at the install finishes as one. |
+| `extra_places_max` | none | v21 (K1): the ceiling of extra places for the whole factory, on top of one order in work for each room and the inspector. Unset or 0: none, and nothing changes from v20.6. Set, the watcher moves the places each turn between 0 and this from where the week will land; a room may then hold a second or later work order in another repository, and the inspector rule several reports at once (`inspector_rulings`). v21.2 (K2): a report keeps the place its order was picked on, lent to the inspector; a ruling takes none of its own. A room's subagent limit (`[subagents]` `concurrent`) is multiplied by 1 + this, the inspector's by `inspector_rulings`, never past 20. The owner means to start the first factory at 3. |
 | `place_step` | 10 | v21 (K1): one extra place for each this many points by which the landing (the weekly reading plus the burn carried to the reset) falls short of the pace's ceiling (`gate.threshold` less `gate.owner_reserve`). |
 | `burn_hours` | 6 | v21 (K1): the stretch the burn is read over, from the readings the watcher keeps one a turn; readings spanning under an hour give no landing and no place. |
 | `shortfall_minutes` | 30 | v21 (K1): how long the landing must give more places than there are before the places go up, by one a turn; they go down at once. |
-| `unfilled_minutes` | 30 | v21.5 (K3): places a trade could fill (a free place and an order it could pick, one to a repository), standing unfilled this long, are a red item on Health until there are none. A stretch with no watcher turn (a halt, a shut gate) is not counted; in a hold there are none. |
-| `told_pick_minutes` | 15 | v21.5: a trade told of orders it has places for that picks none of them in this long is a red item on Health while that holds. It is not told the same set again. |
-| `finish_before_clear` | true | v21.5 (K2): a trade past its context's threshold (`fresh.<type>.threshold`) with orders in work is named no new order; those it holds reach their verdicts, it is cleared, and it is told again. false: v21's rule, cleared there with orders in work and its new session told each. |
-| `score` | true | v21.2 (K1): every work order that can be picked now has a score, worked out when read (`bin/score.py`, `method/the-loop.md`): `factory board jobs` lists them by it, a trade's pick of a lower one is refused naming the higher, and a free extra place is kept for the highest across the factory. false: v21's job list and refusals, line for line. |
-| `score_idle_agent` | 20 | v21.2 (K1): points for each idle trade (no work order in work, none it could pick) that holds an order this one frees at once. A whole number, 0 or more, as each point value is. |
+| `unfilled_minutes` | 30 | v21.5 (K3): places a room could fill (a free place and an order it could pick, one to a repository), standing unfilled this long, are a red item on Health until there are none. A stretch with no watcher turn (a halt, a shut gate) is not counted; in a hold there are none. |
+| `told_pick_minutes` | 15 | v21.5: a room told of orders it has places for that picks none of them in this long is a red item on Health while that holds. It is not told the same set again. |
+| `finish_before_clear` | true | v21.5 (K2): a room past its context's threshold (`fresh.<type>.threshold`) with orders in work is named no new order; those it holds reach their verdicts, it is cleared, and it is told again. false: v21's rule, cleared there with orders in work and its new session told each. |
+| `score` | true | v21.2 (K1): every work order that can be picked now has a score, worked out when read (`bin/score.py`, `method/the-loop.md`): `factory board jobs` lists them by it, a room's pick of a lower one is refused naming the higher, and a free extra place is kept for the highest across the factory. false: v21's job list and refusals, line for line. |
+| `score_idle_agent` | 20 | v21.2 (K1): points for each idle room (no work order in work, none it could pick) that holds an order this one frees at once. A whole number, 0 or more, as each point value is. |
 | `score_finishes` | 15 | v21.2 (K1): an order that comes after another and that nothing unfinished waits on. |
 | `score_continues` | 10 | v21.2 (K1): an order that comes after another and that something unfinished waits on. |
 | `score_single` | 5 | v21.2 (K1): an order that comes after none and that nothing waits on. |
@@ -561,6 +561,7 @@ into it, with the factory down.
 | `replacements_before_question` | 2 | v22.3 (K4): a must-finish order denied past `denials_before_stuck` after this many replacements is not replaced again: its requirement becomes a question to the vault. A whole number, 0 or more. |
 | `phase_check_points` | 10 | v22.3 (K6): the points of the week's usage a phase check may use; at them it stops and lists what it did not cover. It does not start with fewer left inside the gate. |
 | `phase_check_where` | none | v22.3 (K6): where the phase check may try the running product, in words its `phase-checker` reads: a test copy, never the owner's data. Unset, the system-level tests are run instead, and the check says so. |
+| `order_words` | 120 | v2.0.0 (part 4, K2): the words a work order's own text and traps may be, together, its requirements apart. A whole number above 0. |
 | `text_words` | 300 | A free-text field of a board command (a title, a requirement, an edited line, a question, an answer, a note) past this many words is refused. The run log keeps each as its word count, never its text. |
 | `may` | the table below | Who may run which writing command, by agent type. Reading (`jobs`, `show`) is anyone's; the owner, in their own shell, may run any; the kit resolves links and closes the orders it makes. A type left out keeps its default row; a row names only board commands. |
 
@@ -575,7 +576,7 @@ planner = ["add goal", "add task", "add requirement", "edit", "add order", "gap"
            # v19.3: the planner writes the board from the spec; the vault the spec
 inspector = ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer", "fault",
              "check"]           # v22.3: the phase check
-trade = ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer", "fault"]
+room = ["pick", "done", "stuck", "ask", "run", "wait", "idle", "answer", "fault"]
 millwright = ["pick", "stuck", "ask", "run", "idle", "answer"]
 ```
 
@@ -601,15 +602,15 @@ then <...>` line (`method/spec-system.md`). The kit checks every requirement a c
 | --- | --- | --- |
 | `requirement_form` | `"refuse"` | `"refuse"`: a new or changed requirement out of the form refuses the change order whole, or the commit. `"warn"`: it is reported and taken. A requirement that exists unchanged is only ever warned about, either way. |
 
-## `[housekeeping]` (a trade's housekeeper, v19.4)
+## `[housekeeping]` (a room's housekeeper, v19.4)
 
-At housekeeping, with nothing on its list, a trade runs `factory housekeep start`; its `housekeeper` tidies the one
+At housekeeping, with nothing on its list, a room runs `factory housekeep start`; its `housekeeper` tidies the one
 repository the kit names (`method/housekeeping.md`). The write fence and the repository's `commit-msg` hook hold its
 limits.
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `every_days` | 7 | A repository of the trade's crew is due when it was last tidied this many days ago, or never. One repository a housekeeping; none starts while an order is on the trade's list or a tree is not clean. A whole number, 1 or more. |
+| `every_days` | 7 | A repository of the room's crew is due when it was last tidied this many days ago, or never. One repository a housekeeping; none starts while an order is on the room's list or a tree is not clean. A whole number, 1 or more. |
 | `minutes` | 20 | The run's time. Past it the fence refuses the housekeeper's writes, the `commit-msg` hook refuses its commit, and the loop puts back what it changed (`git stash`, with a message saying housekeeping) and puts it on Health for a day. A whole number, 1 or more. |
 
 ## `[halt]` (V20, the halt addendum)
@@ -660,11 +661,11 @@ What goes to the tracker, and when. It holds with or without an agent of type `d
 | `wait_minutes` | 60 | How long a notice waits for the desk's words before the kit's own go out, 0 to 1440 |
 | `session_minutes` | 15 | How long one of its sessions runs at most, 1 to 240 |
 
-## `[trade]` (v19.4)
+## `[room]` (v19.4)
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `log_lines` | 200 | A trade gives any output longer than this many lines to its `log-reader` subagent, which returns the failing lines, each with its place and a one-line cause. A whole number, 1 or more. |
+| `log_lines` | 200 | A room gives any output longer than this many lines to its `log-reader` subagent, which returns the failing lines, each with its place and a one-line cause. A whole number, 1 or more. |
 
 ## `[subagents]` (v19.6)
 

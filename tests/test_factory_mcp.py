@@ -73,11 +73,11 @@ type = "vault"
 dir = "vault"
 
 [agents.builders]
-type = "trade"
+type = "room"
 dir = "builders"
 
 [agents.quiet]
-type = "trade"
+type = "room"
 dir = "quiet"
 poke = false
 """
@@ -398,7 +398,7 @@ class FactoryMode(Mailroom):
         m._project(name)
         os.makedirs(os.path.join(self.root, "correspondence", "pipes"))
         with open(self.toml, "a") as h:
-            h.write('\n[agents.pipes]\ntype = "trade"\ndir = "pipes"\n')
+            h.write('\n[agents.pipes]\ntype = "room"\ndir = "pipes"\n')
         os.utime(self.toml, (2000000000, 2000000000))
         self.assertIn("pipes", m.list_projects()[name]["mailboxes"])
         with open(self.toml, "a") as h:
@@ -502,7 +502,7 @@ class FiguresServed(FactoryMode):
         folder = os.path.join(self.root, "_tools", "monitor")
         os.makedirs(folder)
         with open(os.path.join(folder, "figures.json"), "w") as h:
-            json.dump({"taken": time.time(), "snapshot": {"agents": [{"id": "builders", "kind": "trade",
+            json.dump({"taken": time.time(), "snapshot": {"agents": [{"id": "builders", "kind": "room",
                                                                        "state": "idle"}]}}, h)
         got = m.agents("toyworks")
         self.assertEqual([r["agent"] for r in got["rows"]], ["builders"])

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """v20.6: the kit's hooks run under the factory's own Python, and never fail in silence.
 
-The first factory's trades run in conda environments whose Python is 3.10. Their sessions inherit it, and every hook
+The first factory's rooms run in conda environments whose Python is 3.10. Their sessions inherit it, and every hook
 command was a bare `python3`, so the hooks ran under 3.10, could not import factory_config (tomllib, 3.11+), and exited
 0 having done nothing: no `.session-started` stamp, so the kit never saw the new session after /clear and typed no start
-line until the 10-minute fallback (31 of 31 clears for one trade, 14 to 15 minutes each); and the Stop hook's settings
+line until the 10-minute fallback (31 of 31 clears for one room, 14 to 15 minutes each); and the Stop hook's settings
 helper failed, so mail was never checked at a turn's end.
 
   settings    every hook command in every type's settings, and the status line, names ops.system_python (the fence
@@ -84,7 +84,7 @@ class Settings(C.Fixture):
         got = fleetkit.expand(self.config(), {"change": [{
             "check": "settings_hook", "event": "SessionStart", "path": "{dir}/.claude/settings.json",
             "expect": "{python} {hooks}/permission_record/record.py --config {config} {stem}", "what": "x",
-            "agents": "type:trade"}]})
+            "agents": "type:room"}]})
         self.assertTrue(got[0]["expect"].startswith("/opt/py311/bin/python3 "), got[0]["expect"])
 
 
@@ -117,7 +117,7 @@ class OlderReleases(C.Fixture):
         config = self.config()
         c = fleetkit.expand(config, {"change": [
             {"check": "settings_hook", "event": "SessionStart", "path": "{dir}/.claude/settings.json", "what": "x",
-             "expect": "python3 {hooks}/compact_keep/keep.py trade", "agents": "type:trade"}]})[0]
+             "expect": "python3 {hooks}/compact_keep/keep.py room", "agents": "type:room"}]})[0]
         self.assertIsNotNone(fleetkit.read_back(c, json.dumps(fleetsettings.desired(config, c["agent"]))))
 
 
@@ -129,7 +129,7 @@ class LoudHooks(C.Fixture):
 
     def test_record_without_tomllib_says_so_and_exits_1(self):
         _, python = old_python(self.tmp)
-        stem = self.stem_of("trade")
+        stem = self.stem_of("room")
         code, out, err = self.run_under(python, RECORD, stem, {"hook_event_name": "SessionStart", "source": "clear",
                                                                "session_id": "s-1"})
         self.assertEqual((code, out), (1, ""), err)
@@ -138,21 +138,21 @@ class LoudHooks(C.Fixture):
         self.assertIn(sys.executable, err, "the interpreter it ran under")
 
     def test_record_with_tomllib_stamps_and_says_nothing(self):
-        stem = self.stem_of("trade")
+        stem = self.stem_of("room")
         code, out, err = self.run_under(sys.executable, RECORD, stem, {"hook_event_name": "SessionStart",
                                                                        "source": "clear", "session_id": "s-1"})
         self.assertEqual((code, out, err), (0, "", ""))
 
     def test_compact_record_without_tomllib_says_so_and_exits_1(self):
         _, python = old_python(self.tmp)
-        code, out, err = self.run_under(python, COMPACT, self.stem_of("trade"), {"hook_event_name": "PostCompact",
+        code, out, err = self.run_under(python, COMPACT, self.stem_of("room"), {"hook_event_name": "PostCompact",
                                                                                  "trigger": "auto"})
         self.assertEqual((code, out), (1, ""), err)
         self.assertIn("tomllib", err)
 
     @unittest.skipUnless(PY310, "no python3.10 on PATH and FACTORY_TEST_PY310 unset")
     def test_record_under_a_real_python_3_10(self):
-        code, out, err = self.run_under(PY310, RECORD, self.stem_of("trade"), {"hook_event_name": "SessionStart",
+        code, out, err = self.run_under(PY310, RECORD, self.stem_of("room"), {"hook_event_name": "SessionStart",
                                                                                "source": "clear", "session_id": "s"})
         self.assertEqual((code, out), (1, ""), err)
         self.assertIn("3.10", err)

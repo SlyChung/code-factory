@@ -98,7 +98,7 @@ class Citations(Vault):
 
     def test_the_vault_is_never_read_as_a_space(self):
         subprocess.run(["git", "-C", self.vault, "init", "-q"], check=True, capture_output=True)
-        self.settings('dir = "."\n')            # a trade whose folder holds the vault as well as its repository
+        self.settings('dir = "."\n')            # a room whose folder holds the vault as well as its repository
         _, stats = self.found()
         self.assertEqual(stats["repositories"], 1)
 

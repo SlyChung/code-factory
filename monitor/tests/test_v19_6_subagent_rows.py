@@ -25,7 +25,7 @@ UTC = datetime.timezone.utc
 DAY = 86400.0
 
 
-def probe(name, size, t=T0 + 50, kind="trade", agent=WHO):
+def probe(name, size, t=T0 + 50, kind="room", agent=WHO):
     return {"t": t, "agent": agent, "type": kind, "name": name, "model": "haiku", "start_size": size, "probe": True,
             "outcome": "measured" if size is not None else "no subagent message came"}
 
@@ -79,24 +79,24 @@ class Days(Subagents):
 
 
 class Health(unittest.TestCase):
-    DEFS = [("trade", "scout"), ("trade", "review"), ("vault", "reader")]
+    DEFS = [("room", "scout"), ("room", "review"), ("vault", "reader")]
 
     def test_never_measured_and_over_the_warning_are_named(self):
         starts = [{"name": "scout", "agent": "a", "t": 10.0, "start_size": 9000, "probe": False},
                   {"name": "scout", "agent": "a", "t": 20.0, "start_size": 41000, "probe": True},
                   {"name": "reader", "agent": "v", "t": 15.0, "start_size": 12000, "probe": False}]
         got = work_source.subagent_health(self.DEFS, starts, warn=30000)
-        self.assertEqual(got["unmeasured"], ["trade/review"])
-        self.assertEqual(got["over"], [{"definition": "trade/scout", "start": 41000, "probe": True}])
+        self.assertEqual(got["unmeasured"], ["room/review"])
+        self.assertEqual(got["over"], [{"definition": "room/scout", "start": 41000, "probe": True}])
         self.assertEqual(got["warn"], 30000)
 
     def test_without_a_warning_only_the_unmeasured(self):
         got = work_source.subagent_health(self.DEFS, [], warn=None)
-        self.assertEqual((got["unmeasured"], got["over"]), (["trade/scout", "trade/review", "vault/reader"], []))
+        self.assertEqual((got["unmeasured"], got["over"]), (["room/scout", "room/review", "vault/reader"], []))
 
     def test_a_probe_that_measured_nothing_is_not_a_measure(self):
         starts = [{"name": "review", "agent": "a", "t": 1.0, "start_size": None, "probe": True}]
-        self.assertIn("trade/review", work_source.subagent_health(self.DEFS, starts, warn=None)["unmeasured"])
+        self.assertIn("room/review", work_source.subagent_health(self.DEFS, starts, warn=None)["unmeasured"])
 
 
 
@@ -147,7 +147,7 @@ class Source(unittest.TestCase):
         import test_v19_5_work as T
         doc = self.doc()
         sub = doc["health"]["subagents"]
-        self.assertEqual(sub["over"], [{"definition": "trade/scout", "start": 41000, "probe": True}])
+        self.assertEqual(sub["over"], [{"definition": "room/scout", "start": 41000, "probe": True}])
         self.assertEqual(len(sub["unmeasured"]), 20, "every definition but the scout")
         (d,) = doc["spend"]["subagent_days"]
         self.assertEqual((d["name"], d["frm"]), ("scout", T.NOW - 14 * DAY))

@@ -118,24 +118,24 @@ def order_rows(store, lo, hi, tz):
 
 CAPACITY_COLS = ("t", "allowed", "in_use", "working", "idle_with_work", "idle_without", "waiting", "agents_working",
                  "agents_idle_with_work",
-                 # v21.2 (K3): trades by class, the places lent, the reports queued, the longest wait, the ready orders by
+                 # v21.2 (K3): rooms by class, the places lent, the reports queued, the longest wait, the ready orders by
                  # kind and those carrying idle-agent points; empty on a line written before v21.2 (not measured)
-                 "trades_working", "trades_verdict", "trades_can_pick", "trades_behind", "trades_question",
-                 "trades_no_work", "lent", "queued", "longest_wait_minutes", "ready_finishes", "ready_continues",
+                 "rooms_working", "rooms_verdict", "rooms_can_pick", "rooms_behind", "rooms_question",
+                 "rooms_no_work", "lent", "queued", "longest_wait_minutes", "ready_finishes", "ready_continues",
                  "ready_single", "ready_starts", "ready_idle",
-                 "fillable", "fillable_minutes",     # v21.5 (K3): places a trade could fill, and how long; empty before
+                 "fillable", "fillable_minutes",     # v21.5 (K3): places a room could fill, and how long; empty before
                  # v21.7: the places open and by state, the ceiling, the target and the reading they came from; empty before
                  "places_own", "places_extra", "places_working", "places_lent", "places_could_be_filled",
                  "places_free", "ruling", "ceiling", "target", "week_used", "week_landing", "pace_hold")
-TRADE_CLASSES = ("working", "verdict", "can pick", "behind", "question", "no work")     # bin/places.py's, in order
+ROOM_CLASSES = ("working", "verdict", "can pick", "behind", "question", "no work")     # bin/places.py's, in order
 READY_KINDS = ("finishes", "continues", "single", "starts")
 
 
 def measured(r):
     """v21.2 (K3): a capacity line's new figures, in CAPACITY_COLS' order; each "" on a line without them."""
-    trades = r.get("trades") if isinstance(r.get("trades"), dict) else None
+    rooms = r.get("rooms") if isinstance(r.get("rooms"), dict) else None
     ready = r.get("ready") if isinstance(r.get("ready"), dict) else None
-    out = [("" if trades is None else sum(1 for c in trades.values() if c == k)) for k in TRADE_CLASSES]
+    out = [("" if rooms is None else sum(1 for c in rooms.values() if c == k)) for k in ROOM_CLASSES]
     out += [r.get(k, "") if r.get(k) is not None else "" for k in ("lent", "queued", "longest_wait")]
     out += [("" if ready is None else ready.get(k, 0)) for k in READY_KINDS]
     out += [r.get(k, "") if r.get(k) is not None else "" for k in ("ready_idle", "fillable", "fillable_minutes")]
@@ -151,7 +151,7 @@ RECORD_DAYS = 366             # v21.7: the most days one request of the places' 
 
 def places_doc(config, query, tz):
     """v21.7: GET /api/places-record?from=YYYY-MM-DD&to=YYYY-MM-DD: what happened to each place, and the place-hours by
-    the hour, the factory's, each trade's and the inspector's; the last fortnight with no `from`."""
+    the hour, the factory's, each room's and the inspector's; the last fortnight with no `from`."""
     import placelog
     import places
     try:

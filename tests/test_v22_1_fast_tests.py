@@ -122,7 +122,7 @@ class WhatCovers(unittest.TestCase):
 
     def test_each_folder(self):
         for path, needs in {
-                "agents/trade/charter.md": ["tests/test_agents.py"],
+                "agents/room/charter.md": ["tests/test_agents.py"],
                 "method/inspection.md": ["tests/test_method_mail.py", "tests/test_agents.py"],
                 "mail/PROTOCOL.md": ["tests/test_method_mail.py"],
                 "bin/places.py": ["bin/tests/test_v21_places.py", "bin/tests/test_v21_5_fill.py"],
@@ -174,7 +174,7 @@ class WhatCovers(unittest.TestCase):
 
     def test_a_file_nothing_is_known_to_cover_picks_everything_and_says_which(self):
         for path in ("a-new-folder/thing.bin", "bin/zz_no_test_names_this.py", "zz-top.cfg"):
-            run, why = self.cover("agents/trade/charter.md", path)
+            run, why = self.cover("agents/room/charter.md", path)
             self.assertIn(path, why)
 
     def test_the_core_and_the_folders_files_are_there(self):

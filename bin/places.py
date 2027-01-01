@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """places.py -- v21 (K1, K2, K5): several orders in work at once, a moving limit set by the pace, inspections first.
 
-The base is v20.6's rule: each trade and the inspector may have one order in work. On top of that the whole factory
+The base is v20.6's rule: each room and the inspector may have one order in work. On top of that the whole factory
 has extra places, which the watcher moves each turn between 0 and board.extra_places_max (unset or 0: none, and
 nothing changes from v20.6):
 
@@ -15,12 +15,12 @@ nothing changes from v20.6):
              for board.shortfall_minutes; down at once. It keeps no memory of a past shortfall: an empty list for a day
              builds no claim to more places later (the proportional part of a control loop with a dead band, no more).
 
-What an extra place is: a second or later work order in work (picked or reported) for one trade, or a second or later
+What an extra place is: a second or later work order in work (picked or reported) for one room, or a second or later
 report the inspector rules at once. Mail, issue, answer, gap, merge and check orders, the vault, the planner and the
 millwright are outside the count. Reports waiting for a verdict, past the one the inspector is on, take the places
-first (one a repository: the inspector rules two reports of one repository in turn); the trades' second and later
+first (one a repository: the inspector rules two reports of one repository in turn); the rooms' second and later
 orders get the rest, in this order: an order denied and come back, a code order whose tests are confirmed, a new tests
-order (K2). A trade has one order to a repository, from its pick to its verdict (K3).
+order (K2). A room has one order to a repository, from its pick to its verdict (K3).
 
 Records, beside the loop's in <tools_dir>/floor/:
   places.json     the state: places, since when the target has stood above them, the readings kept
@@ -30,8 +30,8 @@ Records, beside the loop's in <tools_dir>/floor/:
   capacity.jsonl  K5: one line at each change and at least every MEASURE_EVERY seconds: places allowed and in use, the
                   agents with an order in work, idle with work on their list, idle with none, the reports waiting
 
-v21.5: every order a trade has a place for is worked out here, in the order to pick them (fill), so the kit can name them
-all at once; how many places a trade could fill now and does not, and for how long, is kept each turn (unfilled).
+v21.5: every order a room has a place for is worked out here, in the order to pick them (fill), so the kit can name them
+all at once; how many places a room could fill now and does not, and for how long, is kept each turn (unfilled).
 Standard library only.
 """
 import copy
@@ -69,8 +69,8 @@ def enabled(config):
 
 
 def multi(config, stem):
-    """An agent that may hold several orders in work: a trade or the inspector, in a factory with a ceiling."""
-    return enabled(config) and (config.agents.get(stem) or {}).get("type") in ("trade", "inspector")
+    """An agent that may hold several orders in work: a room or the inspector, in a factory with a ceiling."""
+    return enabled(config) and (config.agents.get(stem) or {}).get("type") in ("room", "inspector")
 
 
 def _folder(config):
@@ -376,7 +376,7 @@ def step(config, now=None, rec=None):
     st["target"], st["max"] = want, mx                            # v21.5 (K4): the ceiling the watcher goes by now
     st["board"] = {k: v for k, v in config.board.items()          # v21.7: and the board's other settings, but board.may
                    if v is None or isinstance(v, (bool, int, float, str))}      # (a table) and any JSON cannot write
-    st["agents"] = {s: a["type"] for s, a in config.agents.items() if a.get("type") in ("trade", "inspector")}
+    st["agents"] = {s: a["type"] for s, a in config.agents.items() if a.get("type") in ("room", "inspector")}
     st["spaces"] = config.spaces                                  # v2.0.0 (part 2, K1): an order's space, by them too
     import fleetwatch
     st["holding"] = bool(fleetwatch.pace_holds(config, now))      # ... and the pace it goes by
@@ -422,7 +422,7 @@ def repo_of(rec, o):
         return o.get("repo") or o["copy"]["space"]
     t = rec.tasks.get(o.get("task") or "") or {}
     name = (t.get("front") or {}).get("component")
-    return None if name == "owner" else name or None         # v2.0.0: an owner's chore, whose run a trade asks for
+    return None if name == "owner" else name or None         # v2.0.0: an owner's chore, whose run a room asks for
 
 
 def is_work(o):
@@ -491,8 +491,8 @@ def order_class(rec, o):
     return 2
 
 
-def trades(config):
-    return sorted(s for s, a in config.agents.items() if a.get("type") == "trade")
+def rooms(config):
+    return sorted(s for s, a in config.agents.items() if a.get("type") == "room")
 
 
 def inspectors(config):
@@ -500,7 +500,7 @@ def inspectors(config):
 
 
 def pickable(rec, stem):
-    """A trade's open work orders it could take now: nothing unresolved, its repository free of its own orders, and none on
+    """A room's open work orders it could take now: nothing unresolved, its repository free of its own orders, and none on
     the punch list of a phase being checked (v22.3, K6)."""
     import board
     import closing
@@ -511,14 +511,14 @@ def pickable(rec, stem):
 
 
 def share(config, rec, places=None, now=None):
-    """How the places split now. -> {places, inspector, trades, waiting, trades_used, used, lent}. v21.2 (K2): a
+    """How the places split now. -> {places, inspector, rooms, waiting, rooms_used, used, lent}. v21.2 (K2): a
     ruling takes no place of its own; a reported order keeps the place it was picked on, lent to the inspector
-    (lent: the trades' reports waiting), so every extra place is the trades' (inspector stays 0, for old readers)."""
+    (lent: the rooms' reports waiting), so every extra place is the rooms' (inspector stays 0, for old readers)."""
     places = allowed(config, now) if places is None else places
     waiting = to_rule(rec)
-    used = sum(max(0, len(in_work(rec, t)) - 1) for t in trades(config))
-    return {"places": places, "inspector": 0, "trades": places, "waiting": len(waiting),
-            "trades_used": used, "used": used, "lent": len([o for o in waiting if is_work(o)])}
+    used = sum(max(0, len(in_work(rec, t)) - 1) for t in rooms(config))
+    return {"places": places, "inspector": 0, "rooms": places, "waiting": len(waiting),
+            "rooms_used": used, "used": used, "lent": len([o for o in waiting if is_work(o)])}
 
 
 def rulings_limit(config):
@@ -564,9 +564,9 @@ def to_rule_now(config, rec, stem=None, now=None):
 
 
 def refusal(config, rec, stem, oid, places=None, now=None, aside=None):
-    """K2, K3: why a trade's pick of a work order needs what it may not have, or None. One order to a repository; a
+    """K2, K3: why a room's pick of a work order needs what it may not have, or None. One order to a repository; a
     denial back on its list worked first; a second or later order only on a free extra place, the reports waiting
-    served first and the trades' orders in K2's order. aside: the trades no place is kept for (set_aside)."""
+    served first and the rooms' orders in K2's order. aside: the rooms no place is kept for (set_aside)."""
     o = rec.orders.get(oid)
     if o is None or not is_work(o):
         return None
@@ -608,7 +608,7 @@ def refusal(config, rec, stem, oid, places=None, now=None, aside=None):
     if not mine:
         return None
     sh = share(config, rec, places, now)
-    free = sh["trades"] - sh["trades_used"]
+    free = sh["rooms"] - sh["rooms_used"]
     if free <= 0:
         return holds(config, rec, sh, now)
     ahead = kept_for(config, rec, stem, o, set_aside(config) if aside is None else aside, now)
@@ -620,18 +620,18 @@ def refusal(config, rec, stem, oid, places=None, now=None, aside=None):
 
 
 def set_aside(config):
-    """v21.5: the trades the loop's last pass named no order to, so no place is kept for one: past its context's
+    """v21.5: the rooms the loop's last pass named no order to, so no place is kept for one: past its context's
     threshold with orders in work, or its session down."""
     import theloop
     return theloop.read_state(config).get("aside") or ()
 
 
 def kept_for(config, rec, stem, o, aside=(), now=None):
-    """The orders on other trades' lists, each beside an order in work (so needing an extra place), that a free extra
+    """The orders on other rooms' lists, each beside an order in work (so needing an extra place), that a free extra
     place is kept for ahead of `o`: v21, a lower order class; v21.2 (K1) with the score on, a denial back on its list,
-    or a higher score across the factory, the highest first. v21.5: a place is kept only for what its pick would allow: none for a trade in `aside`, which can take
+    or a higher score across the factory, the highest first. v21.5: a place is kept only for what its pick would allow: none for a room in `aside`, which can take
     none now, or with a denial back in work, worked first; one alone for a denial back on its list; one between two
-    orders of one trade in one repository."""
+    orders of one room in one repository."""
     import closing
     import score
     cls, tier = order_class(rec, o), closing.tier(rec, o)
@@ -646,7 +646,7 @@ def kept_for(config, rec, stem, o, aside=(), now=None):
         denied = [x for x in found if order_class(rec, x) == 0]
         return [min(denied, key=lambda x: pick_key(config, rec, scores, x))] if denied else found
 
-    others = [x for t in trades(config) if t != stem and t not in aside for x in may(t)]
+    others = [x for t in rooms(config) if t != stem and t not in aside for x in may(t)]
 
     def one_each(orders):
         kept = []
@@ -673,7 +673,7 @@ def ahead_words(config, rec, x):
     return CLASSES[order_class(rec, x)]
 
 
-# ---------------------------------------------------------------- every order a trade may take now (v21.5, K1)
+# ---------------------------------------------------------------- every order a room may take now (v21.5, K1)
 
 def begun(config, rec, o):
     """An open order as its pick leaves it, the copy it would have too: clash counts by those (v2.0.0, part 3)."""
@@ -695,7 +695,7 @@ def _with_picked(config, rec, oid):
 
 
 def pick_key(config, rec, scores, o):
-    """The order in which a trade's pickable orders are picked: a denial back on its list first; then the higher score,
+    """The order in which a room's pickable orders are picked: a denial back on its list first; then the higher score,
     or with the score off v21's class; ties by the planner's rank, then the lower number."""
     import board
     import closing
@@ -707,11 +707,11 @@ def pick_key(config, rec, scores, o):
 
 
 def fill(config, rec, now=None, places=None, skip=(), later=()):
-    """v21.5 (K1): {trade: [order ids]}: every order each trade may pick now, in the order to pick them. Each is allowed
-    by the pick's own rules (refusal) once those named to it before are picked, whether or not the other trades have
+    """v21.5 (K1): {room: [order ids]}: every order each room may pick now, in the order to pick them. Each is allowed
+    by the pick's own rules (refusal) once those named to it before are picked, whether or not the other rooms have
     picked theirs: one to a repository, a denial first, the higher score first, no more than the free places, a place
-    kept for a higher order elsewhere (so an order those rules hold back is named once they do not). The trade with the highest
-    order goes first, and a place given to one is not offered to the next. Trades in `skip` are offered nothing, and no place
+    kept for a higher order elsewhere (so an order those rules hold back is named once they do not). The room with the highest
+    order goes first, and a place given to one is not offered to the next. Rooms in `skip` are offered nothing, and no place
     is kept for them; those in `later` are served once the others are, of what is left and takes nothing from them, but
     for the first order of one with nothing in work: it is always its to pick. Among the others, whoever picks
     first, each may be picked: one that would be refused once the others' are is not named (review 13). Nothing is
@@ -720,7 +720,7 @@ def fill(config, rec, now=None, places=None, skip=(), later=()):
     barred = set()
 
     def refused(out):
-        """The first order of each trade that is refused once the others in `out` have picked theirs."""
+        """The first order of each room that is refused once the others in `out` have picked theirs."""
         found = []
         for stem, ids in out.items() if len(out) > 1 else ():
             read = with_picked(config, rec, [i for t in out if t != stem for i in out[t]])
@@ -756,9 +756,9 @@ def _fill(config, rec, now, places, skip, later, barred):
         scores = score.table(config, rec) if score.on(config) else {}
         return sorted(((pick_key(config, rec, scores, o), o["id"]) for o in pickable(rec, stem)))
 
-    first = {t: open_to(rec, t) for t in trades(config) if t not in skip}
+    first = {t: open_to(rec, t) for t in rooms(config) if t not in skip}
     for stem in sorted((t for t in first if first[t]), key=lambda t: (t in later, first[t][0], t)):
-        got, alone = [], rec                      # alone: the record with this trade's own picks and no other's
+        got, alone = [], rec                      # alone: the record with this room's own picks and no other's
         while True:
             oid = next((i for _, i in open_to(read, stem) if i not in barred and refusal(config, read, stem, i, places, now, skip) is None
                         and (alone is read or refusal(config, alone, stem, i, places, now, skip) is None)), None)
@@ -783,11 +783,11 @@ def order_words(config, rec, oid):
     return "%s (%s)" % (oid, score.words(s)) if s else oid
 
 
-# ---------------------------------------------------------------- places a trade could fill and does not (v21.5, K3)
+# ---------------------------------------------------------------- places a room could fill and does not (v21.5, K3)
 
 def unpicked(o):
-    """Whether an order named to a trade is one it has not picked: still open, or held or withdrawn from its list since,
-    which is no answer of the trade's."""
+    """Whether an order named to a room is one it has not picked: still open, or held or withdrawn from its list since,
+    which is no answer of the room's."""
     o = o or {}
     return o.get("status") in ("open", "new", "withdrawn") or (o.get("status") == "held" and not o.get("picked_at"))
 
@@ -818,9 +818,9 @@ def counted(config, seconds, last, now, gap=None):
 
 
 def _fillable(config, st, places, now, rec=None):
-    """The state's `fillable`: {n, seconds, last, orders, stood, trades}: the places a trade could fill now (fill),
-    and how long that has stood: the longest any order in it has been one of them, or a trade offered some has picked
-    none. None in a hold, with no ceiling, or while the board cannot be read; a trade the
+    """The state's `fillable`: {n, seconds, last, orders, stood, rooms}: the places a room could fill now (fill),
+    and how long that has stood: the longest any order in it has been one of them, or a room offered some has picked
+    none. None in a hold, with no ceiling, or while the board cannot be read; a room the
     kit names no order to (set_aside) is not counted. -> the record read, for the measure."""
     was, got = st.get("fillable") or {}, {}
     try:
@@ -834,27 +834,27 @@ def _fillable(config, st, places, now, rec=None):
     n = sum(len(ids) for ids in got.values())
     had = was.get("stood") or {}                  # each order's own time: places filled each pass, new ones opening,
     stood = {i: counted(config, had[i], was.get("last"), now) if i in had else 0 for ids in got.values() for i in ids}
-    offered, before = {}, was.get("orders") or {}  # are not places that stood; and each trade's, while it is offered
+    offered, before = {}, was.get("orders") or {}  # are not places that stood; and each room's, while it is offered
     for t in got:                                 # some and has picked none: a higher order arriving does not start it again
         none = before.get(t) and all(unpicked(rec.orders.get(i)) for i in before[t])
-        offered[t] = counted(config, (was.get("trades") or {}).get(t), was.get("last"), now) if none else 0
-    st["fillable"] = {"n": n, "orders": got, "last": now, "stood": stood, "trades": offered,
+        offered[t] = counted(config, (was.get("rooms") or {}).get(t), was.get("last"), now) if none else 0
+    st["fillable"] = {"n": n, "orders": got, "last": now, "stood": stood, "rooms": offered,
                       "seconds": max([*stood.values(), *offered.values()], default=0)}
     return rec
 
 
 def fillable(st, now=None):
-    """-> (the places a trade could fill now, the whole minutes that has stood); none once the watcher stopped turning."""
+    """-> (the places a room could fill now, the whole minutes that has stood); none once the watcher stopped turning."""
     f = (st.get("fillable") or {}) if turning(st, now) else {}
     return f.get("n") or 0, int((f.get("seconds") or 0) // 60)
 
 
 def fillable_words(n, minutes):
-    return "%d place%s a trade could fill, %d minute%s" % (n, "" if n == 1 else "s", minutes, "" if minutes == 1 else "s")
+    return "%d place%s a room could fill, %d minute%s" % (n, "" if n == 1 else "s", minutes, "" if minutes == 1 else "s")
 
 
 def unfilled(config, st=None, now=None):
-    """Whether places a trade could fill have stood unfilled board.unfilled_minutes: Health's red item, while it holds."""
+    """Whether places a room could fill have stood unfilled board.unfilled_minutes: Health's red item, while it holds."""
     n, minutes = fillable(read_state(config) if st is None else st, now)
     return bool(enabled(config) and n and minutes >= config.board.get("unfilled_minutes", 30))
 
@@ -865,7 +865,7 @@ def _name_unfilled(config, st, now):
     try:
         import floor
         words = fillable_words(*fillable(st, now))
-        floor.find(config, "places", "%s: %s; look at the sessions named, or factory board jobs <trade>" % (
+        floor.find(config, "places", "%s: %s; look at the sessions named, or factory board jobs <room>" % (
             words, "; ".join("%s %s" % (s, ", ".join(ids)) for s, ids in sorted(st["fillable"]["orders"].items()))),
             now, cause={"kind": "unfilled"})
         return [("*", "not: %s: on Health" % words)]
@@ -898,11 +898,11 @@ def holds(config, rec, sh=None, now=None):
     why = ("the week lands at %s of a ceiling of %s" % (land.get("landing"), land.get("ceiling"))
            if "landing" in land else land.get("why") or "no landing yet")
     seconds = ["%s %s" % (t, ", ".join(x["id"] for x in in_work(rec, t)[1:]))
-               for t in trades(config) if len(in_work(rec, t)) > 1]
+               for t in rooms(config) if len(in_work(rec, t)) > 1]
     if not settings(config)[0]:
         return "no extra places: board.extra_places_max is unset"
-    return ("no extra place free: %d now (%s), %d held by trades' second orders%s" % (
-        sh["places"], why, sh["trades_used"], (" (%s)" % "; ".join(seconds)) if seconds else ""))
+    return ("no extra place free: %d now (%s), %d held by rooms' second orders%s" % (
+        sh["places"], why, sh["rooms_used"], (" (%s)" % "; ".join(seconds)) if seconds else ""))
 
 
 # ---------------------------------------------------------------- the measure (K5)
@@ -950,28 +950,28 @@ def measure(config, now, rec=None, places=None, changed=False, log=None):
     return line
 
 
-TRADE_CLASSES = ("working", "verdict", "can pick", "behind", "question", "no work")   # v21.2 (K3), in precedence
+ROOM_CLASSES = ("working", "verdict", "can pick", "behind", "question", "no work")   # v21.2 (K3), in precedence
 CLASS_WORDS = {"working": "working", "verdict": "waiting on a verdict", "can pick": "idle with an order it could pick",
                "behind": "idle, held behind another agent's order", "question": "idle, held on a question or a run request",
                "no work": "idle with no work"}
 
 
 def may_pick(config, rec, stem, now=None):
-    """v22.3 (K2): a trade's pickable work orders less those that the lists hold back now (closing.waits)."""
+    """v22.3 (K2): a room's pickable work orders less those that the lists hold back now (closing.waits)."""
     import closing
     now = time.time() if now is None else now
     return [o for o in pickable(rec, stem) if not closing.waits(config, rec, o, now)]
 
 
-def trade_classes(config, rec, info=None, now=None):
-    """v21.2 (K3): every trade in exactly one class, the first that fits (TRADE_CLASSES): working (a picked work order);
+def room_classes(config, rec, info=None, now=None):
+    """v21.2 (K3): every room in exactly one class, the first that fits (ROOM_CLASSES): working (a picked work order);
     waiting on a verdict (every work order in work reported); idle with an order it could pick; idle, held behind
     another agent's order (an order of its own needs one, all the way down); idle, held on a question or a run request
     (one waits on that, itself or through what it needs); idle with no work. -> {stem: class}"""
     import score
     info = score.needs(rec) if info is None else info
     out = {}
-    for stem in trades(config):
+    for stem in rooms(config):
         work = in_work(rec, stem)
         if any(o["status"] == "picked" for o in work):
             out[stem] = "working"
@@ -992,7 +992,7 @@ def trade_classes(config, rec, info=None, now=None):
 
 
 def why_idle(config, rec, now):
-    """v21.2 (K3): the capacity record's new fields: each trade's class, the places lent to the inspector, the reports
+    """v21.2 (K3): the capacity record's new fields: each room's class, the places lent to the inspector, the reports
     queued past its limit, the longest a report has waited (minutes), the ready orders by kind and how many of them
     carry idle-agent points."""
     import score
@@ -1000,7 +1000,7 @@ def why_idle(config, rec, now):
     scores = score.table(config, rec)
     waiting = to_rule(rec)
     _, queued, _ = to_rule_now(config, rec, now=now)
-    return {"trades": trade_classes(config, rec, info, now), "lent": len([o for o in waiting if is_work(o)]),
+    return {"rooms": room_classes(config, rec, info, now), "lent": len([o for o in waiting if is_work(o)]),
             "queued": queued if enabled(config) else 0,
             "queued_why": rulings_cap(config)[1] if queued and enabled(config) else None,      # v22.2 (K2)
             "longest_wait": max((round((now - (o.get("since") or now)) / 60.0, 1) for o in waiting), default=0),
@@ -1009,7 +1009,7 @@ def why_idle(config, rec, now):
 
 
 def as_watched(config, st, now=None, still=None):
-    """The settings with the ceiling, the board's other settings and the trades the watcher goes by now (its state's),
+    """The settings with the ceiling, the board's other settings and the rooms the watcher goes by now (its state's),
     while it turns: for the monitor, whose own are its start's. still: a halt or a shut gate, in which the watcher runs
     and works out no places: the ones it went by before it."""
     if type(st.get("max")) is not int or not (still or turning(st, now)):
@@ -1018,8 +1018,8 @@ def as_watched(config, st, now=None, still=None):
     board = st.get("board")                       # v21.7; none from a watcher of an earlier kit
     config.board = dict(config.board, **(board if isinstance(board, dict) else {}))
     config.board["extra_places_max"] = st["max"]
-    if isinstance(st.get("agents"), dict):        # v21.7: a trade added or retired since the monitor's start
-        config.agents = dict({s: a for s, a in config.agents.items() if a.get("type") not in ("trade", "inspector")},
+    if isinstance(st.get("agents"), dict):        # v21.7: a room added or retired since the monitor's start
+        config.agents = dict({s: a for s, a in config.agents.items() if a.get("type") not in ("room", "inspector")},
                              **{s: dict(config.agents.get(s) or {}, type=t) for s, t in st["agents"].items()})
     if isinstance(st.get("spaces"), dict):        # v2.0.0 (part 2, K1): one added since then
         config.spaces = st["spaces"]
@@ -1038,7 +1038,7 @@ def lanes_view(config, rec=None, now=None, follow=False):
     n = allowed(config, now)                  # review 2 of #57: at the caller's time, not the wall clock
     free, minutes = fillable(st, now) if mx else (0, 0)
     sh = share(config, rec, n, now) if rec is not None else {"places": n, "used": 0, "waiting": 0, "inspector": 0,
-                                                               "trades": n, "trades_used": 0}
+                                                               "rooms": n, "rooms_used": 0}
     agents = {}
     idle = {}
     extra = {"lent": 0, "queued": 0, "queued_why": None, "longest_wait": 0}
@@ -1048,7 +1048,7 @@ def lanes_view(config, rec=None, now=None, follow=False):
             if got:
                 agents[stem] = got
         why = why_idle(config, rec, time.time() if now is None else now)    # v21.2 (K3)
-        idle = {s: CLASS_WORDS[c] for s, c in why["trades"].items() if c not in ("working", "verdict")}
+        idle = {s: CLASS_WORDS[c] for s, c in why["rooms"].items() if c not in ("working", "verdict")}
         extra = {k: why[k] for k in extra}
     return dict({"max": mx, "next": next_step(config, st, time.time() if now is None else now) if mx else None,
                  "fillable": free, "fillable_minutes": minutes, "places": sh["places"], "used": min(sh["places"], sh["used"]),

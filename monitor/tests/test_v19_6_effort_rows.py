@@ -64,7 +64,7 @@ class Moved(Subagents):
         self.context(dt + 5, sid, 100, 10)
 
     def moved(self):
-        return work_source.moved_models(self.store.session_models(), {WHO: "trade"}, self.store.session_models()[-1]["t0"])
+        return work_source.moved_models(self.store.session_models(), {WHO: "room"}, self.store.session_models()[-1]["t0"])
 
     def test_a_changed_model_is_said_once_and_stands(self):
         self.session(0, "s-1", "Sonnet")
@@ -72,7 +72,7 @@ class Moved(Subagents):
         self.assertEqual(self.moved(), [])
         self.session(200, "s-3", "Opus")
         (line,) = self.moved()
-        self.assertEqual((line["type"], line["from"], line["to"], line["agent"]), ("trade", "Sonnet", "Opus", WHO))
+        self.assertEqual((line["type"], line["from"], line["to"], line["agent"]), ("room", "Sonnet", "Opus", WHO))
         self.session(300, "s-4", "Opus")
         # the first review of #49 (figures 2): the move stands (a day), named at the session that moved, not raised again
         self.assertEqual([m["session"] for m in self.moved()], ["s-3"])
@@ -81,14 +81,14 @@ class Moved(Subagents):
         # the first review of #49 (figures 2): two agents of a type may run on different models
         self.session(0, "s-1", "Sonnet")
         got = work_source.moved_models(self.store.session_models() + [
-            {"session": "s-9", "agent": "other-trade", "t0": self.store.session_models()[0]["t0"] + 50,
-             "model": "Haiku"}], {WHO: "trade", "other-trade": "trade"})
+            {"session": "s-9", "agent": "other-room", "t0": self.store.session_models()[0]["t0"] + 50,
+             "model": "Haiku"}], {WHO: "room", "other-room": "room"})
         self.assertEqual(got, [])
 
     def test_a_session_with_no_model_reported_is_skipped(self):
         self.session(0, "s-1", "Sonnet")
         rows = self.store.session_models() + [{"session": "s-2", "agent": WHO, "t0": 1e12, "model": None}]
-        self.assertEqual(work_source.moved_models(rows, {WHO: "trade"}), [])
+        self.assertEqual(work_source.moved_models(rows, {WHO: "room"}), [])
 
 
 if __name__ == "__main__":

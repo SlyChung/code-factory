@@ -36,9 +36,9 @@ class Commands(unittest.TestCase):
         for w in self.WANT:
             self.assertIn(w, table, w)
 
-    def test_fresh_says_it_restarts_the_long_lived_agents_not_only_a_trade(self):
+    def test_fresh_says_it_restarts_the_long_lived_agents_not_only_a_room(self):
         line = factorycli.USAGE[factorycli.USAGE.index("  fresh --once"):].split("\n  mail", 1)[0]
-        self.assertNotIn("an idle trade", line)
+        self.assertNotIn("an idle room", line)
         # V20 (K3): every type the pass covered works orders and is cleared at each order's end (v19.2), so the line
         # says why none is restarted, and names no handoff note
         self.assertIn("why none is restarted", line)

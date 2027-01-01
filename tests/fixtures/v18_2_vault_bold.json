@@ -46,7 +46,7 @@
   "The vault, except its conformance folder, and the factory's mail folder. Nothing else.",
   "Write to no component repository, no agent's directory and no part of the kit.",
   "Overlays are yours to write, every agent's but your own and the millwright's; the \"This factory\" block on each is the kit's.",
-  "Each trade reads only its own.",
+  "Each room reads only its own.",
   "When you change one, name the agent in your digest as needing a restart:",
   "Commit every vault edit, at least once at the end of each task.",
   "Git is the archive:",

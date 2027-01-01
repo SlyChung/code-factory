@@ -210,7 +210,7 @@ class Made(unittest.TestCase):
         self.assertEqual(c.launcher["session_prefix"], "rehearsal-")
         self.assertEqual(c.monitor["port"], self.marker["port"])
         self.assertEqual(c.mcp["port"], self.marker["port"] + 1)
-        self.assertEqual(sorted(a["type"] for a in c.agents.values()), ["inspector", "planner", "trade", "vault"])
+        self.assertEqual(sorted(a["type"] for a in c.agents.values()), ["inspector", "planner", "room", "vault"])
         for stem, a in c.agents.items():
             self.assertEqual(a["model"], rehearsal.CHEAPEST, stem)
             subs = factory_config.subagents_of(a["type"])
@@ -227,7 +227,7 @@ class Made(unittest.TestCase):
         import board
         rec = board.load(self.config.vault_dir)
         orders = sorted((oid, o["task"], o["agent"]) for oid, o in rec.orders.items())
-        self.assertEqual([o[2] for o in orders], [rehearsal.TRADE] * 4)
+        self.assertEqual([o[2] for o in orders], [rehearsal.ROOM] * 4)
         self.assertEqual(sorted({o[1] for o in orders}), ["p1-t1-workshop", "p1-t2-workshop"])
         self.assertEqual(rec.goals["p1-toy1"]["front"]["state"], "working")
 
@@ -250,10 +250,10 @@ class Removed(unittest.TestCase):
                     os.path.join(m.tmp, "home", ".claude", "projects", factory_config.slug_of(     # v21.6
                         os.path.join(os.path.dirname(config.at_root(config.gate["meter_file"])), "check"))),
                     os.path.join(m.tmp, "home", ".claude", "projects",
-                                 factory_config.slug_of(config.at_root(config.agents[rehearsal.TRADE]["dir"]))),
-                    os.path.join(m.tmp, "home", "miniconda3", "envs", config.naming["env_prefix"] + rehearsal.TRADE + "__1"),    # v2.0.0
+                                 factory_config.slug_of(config.at_root(config.agents[rehearsal.ROOM]["dir"]))),
+                    os.path.join(m.tmp, "home", "miniconda3", "envs", config.naming["env_prefix"] + rehearsal.ROOM + "__1"),    # v2.0.0
                     os.path.join(m.dispatch, "githooks", slug)]
-        self.others = [os.path.join(m.tmp, "home", "miniconda3", "envs", "realfac_%s__1" % rehearsal.TRADE),
+        self.others = [os.path.join(m.tmp, "home", "miniconda3", "envs", "realfac_%s__1" % rehearsal.ROOM),
                        os.path.join(m.tmp, "state", m.real_slug + "-drain"),
                        os.path.join(m.tmp, "state", m.real_slug + "-monitor"),
                        os.path.join(m.tmp, "home", ".claude", "projects", factory_config.slug_of(m.real)),
@@ -350,7 +350,7 @@ class Read(unittest.TestCase):
         c, t = self.config, time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1))   # noon: one day's events
         if t < time.time() + 60:        # after the make, which logs each order's making at the real clock: past noon,
             t = time.mktime(time.localtime(t + 86400)[:3] + (12, 0, 0, 0, 0, -1))  # tomorrow's, or the making follows
-        trade, inspector = rehearsal.TRADE, c.inspector
+        room, inspector = rehearsal.ROOM, c.inspector
         rec = board.load(c.vault_dir)
         first = sorted(oid for oid, o in rec.orders.items() if o["task"] == "p1-t1-workshop")
         other = sorted(oid for oid, o in rec.orders.items() if o["task"] == "p1-t2-workshop")
@@ -378,7 +378,7 @@ class Read(unittest.TestCase):
         for n, oid in enumerate(first):
             at = t + n * 300
             board.settle(c.vault_dir, at)
-            as_(trade, "pick", oid, at=at + 10)
+            as_(room, "pick", oid, at=at + 10)
             if n == 0:                              # a test that waits for its code is merged: the suite is green meanwhile
                 write(oid, "test_lighter.py", "import unittest\nimport pytest\nimport widgets\n\n\nclass Lighter(unittest.TestCase):\n"
                                               "    @pytest.mark.req('t1-r1')\n    def test_lighter(self):\n"
@@ -387,15 +387,15 @@ class Read(unittest.TestCase):
             elif n == 1:
                 write(oid, "widgets.py", "\n\ndef lighter_than(grams):\n    return []\n")
                 write(oid, "pending-requirements.txt", "", "w")
-            as_(trade, "done", oid, "--commit", commit(oid), "--test", "t1-r1=test_widgets.py", at=at + 60)
+            as_(room, "done", oid, "--commit", commit(oid), "--test", "t1-r1=test_widgets.py", at=at + 60)
             as_(inspector, "rule", oid, "confirm", at=at + 120)
             self.assertEqual(merging.work(c, "widgets", at + 130), [(oid, "merged")])      # the kit's, before the order after it opens
-        theloop.record_clear(c, trade, "cleared", "%s confirmed" % first[1], t + 480)
+        theloop.record_clear(c, room, "cleared", "%s confirmed" % first[1], t + 480)
         # p1-t2-workshop's tests: denied, and denied again past board.denials_before_stuck
         board.settle(c.vault_dir, t + 500)
-        as_(trade, "pick", other[0], at=t + 540)
+        as_(room, "pick", other[0], at=t + 540)
         for n in range(c.board["denials_before_stuck"] + 1):
-            as_(trade, "done", other[0], "--commit", commit(other[0]), "--test", "t2-r1=test_gadgets.py",
+            as_(room, "done", other[0], "--commit", commit(other[0]), "--test", "t2-r1=test_gadgets.py",
                 at=t + 600 + n * 60)
             as_(inspector, "rule", other[0], "deny", "--failed", "t2-r1", "the total of an empty list is not 0",
                 at=t + 630 + n * 60)
@@ -404,8 +404,8 @@ class Read(unittest.TestCase):
         os.makedirs(os.path.dirname(db), exist_ok=True)
         with sqlite3.connect(db) as h:
             h.execute("CREATE TABLE sessions(session TEXT PRIMARY KEY, agent TEXT NOT NULL, t0 REAL, start_size INTEGER)")
-            h.execute("INSERT INTO sessions VALUES ('s-2', ?, ?, 20000)", (trade, t + 500))
-            for n, stem in enumerate(sorted(set(c.agents) - {trade})):     # package 19: every agent's first session
+            h.execute("INSERT INTO sessions VALUES ('s-2', ?, ?, 20000)", (room, t + 500))
+            for n, stem in enumerate(sorted(set(c.agents) - {room})):     # package 19: every agent's first session
                 h.execute("INSERT INTO sessions VALUES (?, ?, ?, 20000)", ("s-first-%d" % n, stem, t + 20 + n))
         # V20 addendum (A4): the pace held while p1-t1-workshop's code order ran to its verdict, and lifted before p1-t2-workshop's pick;
         # `factory probe` measured every subagent definition
@@ -454,7 +454,7 @@ class Read(unittest.TestCase):
             h.execute("CREATE TABLE IF NOT EXISTS ledger(minute INTEGER NOT NULL, agent TEXT NOT NULL, calls INTEGER "
                       "NOT NULL DEFAULT 0)")
             for t in calls:
-                h.execute("INSERT INTO ledger VALUES (?, ?, 1)", (int(t // 60), rehearsal.TRADE))
+                h.execute("INSERT INTO ledger VALUES (?, ?, 1)", (int(t // 60), rehearsal.ROOM))
 
     def sessions(self, t, stems):
         db = self.config.at_root(self.config.monitor["history_db"])
@@ -484,7 +484,7 @@ class Read(unittest.TestCase):
 
     def test_a_page_that_imports_another_charter_reads_seen_to_fail(self):
         import fleetagent
-        stem = rehearsal.TRADE
+        stem = rehearsal.ROOM
         other = os.path.join(self.m.tmp, "an-old-charter.md")
         with open(other, "w") as h:
             h.write("# an older charter\n")
@@ -503,19 +503,19 @@ class Read(unittest.TestCase):
     def test_a_charter_v19_7_did_not_sign_reads_seen_to_fail(self):
         signed = os.path.join(self.m.tmp, "files.sha256")
         with open(signed, "w") as h:
-            h.write("%s  agents/trade/charter.md\n" % ("0" * 64))
+            h.write("%s  agents/room/charter.md\n" % ("0" * 64))
         self.sessions(time.time(), sorted(self.config.agents))
         with mock.patch.object(rehearsal, "V19_7_SIGNED", signed):
             row = self.rows()["charter"]
         self.assertTrue(row.startswith("seen to fail"), row)
-        self.assertIn("agents/trade/charter.md", row)
+        self.assertIn("agents/room/charter.md", row)
 
     def test_a_model_call_after_the_grace_reads_seen_to_fail(self):
         t = time.time()
         self.halted(t, t + 3600, calls=[t + 11 * 60])
         row = self.rows()["halt"]
         self.assertTrue(row.startswith("seen to fail"), row)
-        self.assertIn(rehearsal.TRADE, row)
+        self.assertIn(rehearsal.ROOM, row)
 
     def test_a_halt_shorter_than_an_hour_is_not_seen(self):
         t = time.time()
@@ -538,7 +538,7 @@ class Read(unittest.TestCase):
         import board
         import theloop
         c, t = self.config, time.time()
-        theloop.record_clear(c, rehearsal.TRADE, "did not take", "wo confirmed", t)
+        theloop.record_clear(c, rehearsal.ROOM, "did not take", "wo confirmed", t)
         board.job_log(c.vault_dir, "start", "spec@0a1b2c3d", c.planner, t)
         board.job_log(c.vault_dir, "start", "spec@0a1b2c3d", c.planner, t + 60)
         rows = self.rows()
@@ -554,7 +554,7 @@ class Read(unittest.TestCase):
         self.hold(t)
         self.assertTrue(self.rows()["pace"].startswith("not seen"), self.rows()["pace"])
         board.settle(c.vault_dir, t + 5)
-        board.run(["pick", new], c, rehearsal.TRADE, t + 10, out=lambda *_: None)
+        board.run(["pick", new], c, rehearsal.ROOM, t + 10, out=lambda *_: None)
         row = self.rows()["pace"]
         self.assertTrue(row.startswith("seen to fail"), row)
         self.assertIn(new, row)
@@ -563,7 +563,7 @@ class Read(unittest.TestCase):
         """The owner's hand on the board between the hold and the next pick: picking did not resume by itself."""
         t = self.sample()
         import board
-        board.idle(self.config.vault_dir, rehearsal.TRADE, "owner", t + 470)    # the owner's move on the board
+        board.idle(self.config.vault_dir, rehearsal.ROOM, "owner", t + 470)    # the owner's move on the board
         self.assertEqual(self.rows()["pace"], "not seen")
 
     def test_a_probe_that_measured_nothing_reads_seen_to_fail(self):

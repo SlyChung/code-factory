@@ -615,7 +615,7 @@ def _suites(config, space, o, at, tip):
                     _clone(name, other["dir"], other["branch"], there, relied[name])
                     copies.bring_env(other["dir"], there)
                     why = one(name, there, [(space, at)])
-                    if why:                          # its trade's own, where it is red without this order too
+                    if why:                          # its room's own, where it is red without this order too
                         copies.opened(there)
                         copies.git(there, "checkout", "-q", "-f")
                         copies.git(there, "clean", "-qffdx")
@@ -877,7 +877,7 @@ class Halted(Exception):
 
 
 def _housekeeping(config, space, state, clock, stop, alone=None):
-    """Merge what a trade's housekeeping committed in its copy (bin/housekeep.py), as an order is. Nobody has ruled on it, so the inspector gets
+    """Merge what a room's housekeeping committed in its copy (bin/housekeep.py), as an order is. Nobody has ruled on it, so the inspector gets
     a merge order for it. One that does not go in is left on its branch, and Health says why. -> (its branch, what became of it), or None."""
     import housekeep
     for repo, run in housekeep.to_merge(config, space):

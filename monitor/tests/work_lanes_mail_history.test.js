@@ -28,7 +28,7 @@ test("a subagent's lane names the subagent's parent and the subagent's own model
   assert.equal(W.subagentLabel(sub, null), "subagent of builders · Sonnet", "without a record: the model the lane reports");
   assert.equal(W.subagentLabel({ kind: "subagent", name: "triage", parent: "builders", model: null }, null),
     "subagent of builders · model not reported");
-  assert.equal(W.subagentLabel({ kind: "trade", name: "builders", model: "Sonnet" }, doc()), null);
+  assert.equal(W.subagentLabel({ kind: "room", name: "builders", model: "Sonnet" }, doc()), null);
 });
 
 const MAIL = [

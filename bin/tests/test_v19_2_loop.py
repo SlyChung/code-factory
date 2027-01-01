@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v19.2 (K1, K5, K6): the loop. An agent that works orders (trade, inspector, vault, millwright) starts each order with a
+"""v19.2 (K1, K5, K6): the loop. An agent that works orders (room, inspector, vault, millwright) starts each order with a
 clear session, works one order a session, and the kit clears its session when the order ends: held on a link it
 filed, stuck, or confirmed done. After a done report the session waits for the verdict: a denial's notes reach the same
 session, which works on; past board.verdict_wait_minutes it is cleared, and a later denial returns the order open with
@@ -28,7 +28,7 @@ class Loop(Fm.Forms):
         super().setUp()
         self.write_config(
             '\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'
-            '\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n')
+            '\n[board.may]\nroom = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n')
         os.makedirs(os.path.join(self.root, "inspector"), exist_ok=True)
         import theloop
         self.loop = theloop

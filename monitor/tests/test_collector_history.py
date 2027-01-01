@@ -302,10 +302,10 @@ class Query(Base):
 
     def test_roster_order_and_identity(self):
         for a in ("graph", "pipeworks", "vault"):
-            self.store.observe("agent", agent(a, kind="trade" if a == "pipeworks" else "core", model="Sonnet"))
+            self.store.observe("agent", agent(a, kind="room" if a == "pipeworks" else "core", model="Sonnet"))
         d = self.q(T0, T0 + 60, 1)
         self.assertEqual([a["id"] for a in d["agents"]], ["vault", "pipeworks", "graph"])
-        self.assertEqual(d["agents"][1]["kind"], "trade")
+        self.assertEqual(d["agents"][1]["kind"], "room")
         self.assertEqual(d["agents"][1]["model"], "Sonnet")
 
     def test_specialists_group_by_parent_and_name_and_live_rows_start_at_spawn(self):
