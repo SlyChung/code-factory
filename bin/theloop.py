@@ -1444,6 +1444,8 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
     reset = state.setdefault("stopped_reset", {})     # v20.4 (K5): when the loop last saw it busy, or typed into it
     down = state.setdefault("down", {})
     nudged = state.setdefault("nudged", {})
+    looked_at, state["stopped_looked"] = state.get("stopped_looked"), now
+    missed = looked_at is None or not 0 <= now - looked_at < 300
     line = in_line(config)
     found = {}
     out = []
@@ -1485,9 +1487,13 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
         soon = again = bound
         quick = bool(picked) and a["type"] == "room" and not lane.get("pane")      # a pane's lane does not say whether subagents run
         if quick:                                 # v2.0.0 (part 4, K6): one session answers for many repositories
-            # a turn of the watcher is a minute, and the start is the next one's: told, and started again, within so many
+            # told, and started again, within so many, by a watcher that looks each MAIL_EVERY seconds
+            import fleetwatch
             told_in_, over_in = config.watch["room_notice_minutes"] * 60, config.watch["room_restart_minutes"] * 60
-            soon, again = told_in_ - 60, max(60, over_in - told_in_ - 120)
+            soon, again = max(0, told_in_ - fleetwatch.MAIL_EVERY), max(60, over_in - told_in_ - fleetwatch.MAIL_EVERY)
+            n = nudged.get(stem) or {}
+            if s["since"] <= n.get("at", 0) < (lane.get("last_call") or 0):      # it went on, and ended, between two looks
+                s["since"] = max(lane["last_call"], min(now, turn_ended(config, stem) or 0))
         idle_for = halt.elapsed(config, s["since"], now)
         if idle_for < soon:
             continue
@@ -1539,7 +1545,9 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             nudged[stem] = {"key": key, "at": now, "order": oid, "times": 1 if afresh else n.get("times", 1) + 1}
             out.append((stem, "stopped with %s picked: told its endings" % oid))
             continue
-        if quick and halt.elapsed(config, max(n["at"], s["since"]), now) >= again:
+        if missed:
+            n["unseen"] = now                     # the gate was shut meanwhile, or the factory halted: it could not go on
+        if quick and halt.elapsed(config, max(n["at"], s["since"], n.get("unseen", 0)), now) >= again:
             stuck[stem] = {"order": oid, "session": lane.get("session"), "since": s["since"]}
             out.append((stem, "stopped with %s picked, and told: to be started again" % oid))
         if halt.elapsed(config, max(n["at"], s["since"]), now) >= bound:

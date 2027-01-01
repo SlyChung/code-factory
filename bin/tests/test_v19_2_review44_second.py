@@ -61,7 +61,7 @@ class F1TheWatcherRunsTheLoop(Wd.Watched):
 
     def test_the_loop_runs_after_the_floor_pass(self):
         got = self.turn()
-        self.assertEqual(list(got), ["runs", "floor", "loop", "mail", "open", "morning"])
+        self.assertEqual(list(got), ["runs", "floor", "loop", "rooms", "mail", "open", "morning"])
 
     def test_one_turn_frees_an_order_whose_question_was_answered(self):
         q = self.ask()

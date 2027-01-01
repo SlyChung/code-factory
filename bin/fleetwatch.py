@@ -1339,7 +1339,7 @@ def loop_pass(config, now):
     return theloop.loop_pass(config, now)
 
 
-PASSES = ("runs", "floor", "rooms", "loop", "mail", "open", "morning")
+PASSES = ("runs", "floor", "loop", "rooms", "mail", "open", "morning")
 
 
 def halt_pass(config, now, found=None):

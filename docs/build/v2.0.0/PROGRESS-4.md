@@ -151,3 +151,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the first review of K6 and K7: thirteen findings, all fixed, their tests failing first (14 failed on the code before): mostly a healthy room
   taken as stuck (a turn just begun, the monitor down, a command of its own under way), an owner's down during the stop, one failed start a turn, and
   what is told written before it is told. Room down 28.
+- 2027-01-01, the second review of K6 and K7: eight findings, all fixed, their tests failing first: the rooms' pass runs after the loop's, so two and five
+  minutes hold at the watcher's own two-minute pace; a turn the monitor calls stale or offline stands still too; a shut gate's hours count for nothing;
+  a session is not closed while the owner is closing it or where there is nothing to start it on. Room down 36.

@@ -23,8 +23,10 @@ import halt
 
 STATE = os.path.join("watch", "rooms.json")
 GONE = 45                     # seconds a session is gone before it is taken as dead: another's restart ends it and starts it at once
+PASS = "*"                    # when the pass last ran, beside the rooms
 AGAIN = 3600.0                # down or stuck again this soon after a restart: it did not take
 SELDOM = 7200.0               # ... and then a try this often
+MISSED = 300.0                # no turn of the watcher's passes for this long (a shut gate, a halt): what stood still was not looked at
 STEADY = 600.0                # up this long, it has come back: what was told of it is done with
 GO_ON = ("Your session was started again by the kit: %s. %sfactory board jobs %s")
 PICKED = ("You have in work: %s. The subagents you had are gone, and what they wrote is in each order's copy. For each, read `factory board show "
@@ -96,20 +98,21 @@ def line(config, rec, stem, why):
     return GO_ON % (why, (PICKED % picked if picked else "") + (REPORTED % reported if reported else ""), stem)
 
 
-def silent(config, e, lane, now, tool):
+def silent(config, e, lane, now, tool, worked=None):
     """Whether its own turn has run for watch.room_silent_minutes with no tool call, no command and no subagent, as this has seen it turn after turn
-    (e["still"]). The last call's own time says less: it is when a tool started, before a wait for a subagent or in a turn before this one."""
-    if lane.get("state") != "working" or lane.get("subs_running") or tool():
+    (e["still"]). The last call's own time says less: it is when a tool started, before a wait for a subagent or in a turn before this one. worked: when its hooks last saw a tool.
+    The monitor calls a turn it hears nothing of "stale", then "offline": its session is up, so it is a turn that stands still."""
+    if lane.get("state") not in ("working", "stale", "offline") or lane.get("subs_running") or tool():
         e.pop("still", None)
         return False
-    seen, sig = e.get("still") or {}, [lane.get("session"), lane.get("last_call")]
+    seen, sig = e.get("still") or {}, [lane.get("session"), lane.get("last_call"), worked]
     if seen.get("sig") != sig:
         seen = e["still"] = {"sig": sig, "since": now}
     return halt.elapsed(config, seen["since"], now) >= config.watch["room_silent_minutes"] * 60
 
 
 def room_pass(config, now, lanes=None, running=None, start=None, stop=None, began=None, holding=None, looked=None, tool=None, tell=None):
-    """The watcher's, before the loop's own. -> [(stem, what)]"""
+    """The watcher's, after the loop's own, which finds the rooms that stopped. -> [(stem, what)]"""
     import agentup
     import board
     import fleetagent
@@ -135,8 +138,13 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
     rec = board.load(config.vault_dir) if board.exists(config.vault_dir) else None
     state, out, broke = read(config), [], False
     was = json.dumps(state, sort_keys=True)
+    looked_for = (state.pop(PASS, None) or {}).get("t")
     for stem in [s for s in state if s not in places.rooms(config)]:
         state.pop(stem)
+    if looked_for is None or not 0 <= now - looked_for < MISSED:
+        for e in state.values():
+            e.pop("still", None)
+    state[PASS] = {"t": now}
     for stem in places.rooms(config):
         asked = agentup.asked(config, stem)            # an owner's down from here on ends the start
         e, up = dict(state.get(stem) or {}), running(stem)
@@ -149,14 +157,20 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                 lane = {}
             held = (loop.get("stuck") or {}).get(stem)
             busy = rec is not None and any(o["status"] == "picked" for o in places.busy(rec, stem))
-            still = silent(config, e, lane, now, lambda: tool(stem))
+            still = silent(config, e, lane, now, lambda: tool(stem), theloop.turn_worked(config, stem))
             if held and lane and held.get("session") == lane.get("session") and fleetwatch.turn_over(lane) and busy:
                 why = "its turn was over with %s picked, and it did not go on when it was told" % held["order"]
             elif busy and still:
                 why = "its turn stood still for %d minutes" % config.watch["room_silent_minutes"]
             else:
                 why = None
-            if why is None or looked(stem) or tool(stem):
+            if why is not None and owner_took_it_down(config, stem, e["up"]):
+                state.pop(stem, None)                  # the owner is closing it now
+                continue
+            nothing = why and fleetfresh.no_environment(config, stem)
+            if nothing:                                # closed, it could not start: it keeps what it knows
+                out.append((stem, "not: %s; not started again: %s" % (why, nothing)))
+            if why is None or nothing or looked(stem) or tool(stem):
                 if why is None and now - e["up"] >= STEADY:
                     if e.pop("failing", None):         # it came back: what is next is a fault of its own
                         tries = []
@@ -180,15 +194,17 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             why = "its session was gone"
             if halt.elapsed(config, e["down"], now) < GONE:
                 continue
-            wait = ("somebody has its session open" if looked(stem) else "something else is open in its session (on Health)" if floor.session_holds(config, stem) == agentup.OTHER else
-                    "the factory holds to its pace, and it had nothing in work" if holding() and not (rec is not None and places.busy(rec, stem))
+            wait = ("somebody has its session open" if looked(stem)
+                    else "something else is open in its session (on Health)" if floor.session_holds(config, stem) == agentup.OTHER
+                    else "the factory holds to its pace, and it had nothing in work"
+                    if holding() and not (rec is not None and places.busy(rec, stem))
                     else "another room's start has just failed" if broke else
                     "its last start failed minutes ago (on Health)" if not tries and floor.start_failed(config, stem, now)
                     else fleetfresh.no_environment(config, stem))
             if wait:
                 out.append((stem, "not: down, not started again: %s" % wait))
                 continue
-        failed = None
+        failed, unstarted = None, False
         if tries and now - tries[-1] < AGAIN and not e.get("told"):
             failed = "%s, %d minutes after the kit had started it again" % (why, (now - tries[-1]) // 60)
         elif e.get("told") and tries:                  # told already: the next try is in a while
@@ -203,7 +219,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             got = start(stem, line(config, rec, stem, why), asked)
             e = dict(e, tries=tries + [now])
             e.pop("still", None)
-            broke = got == floor.START_FAILED          # each may wait minutes, and the next would mostly fail of the same
+            broke = unstarted = got == floor.START_FAILED      # each may wait minutes, and the next would mostly fail of the same
             if got in (floor.START_FAILED, floor.OCCUPIED):
                 failed = "%s, and it did not start again: %s" % (why, got)
             elif got:                                  # another start came first, the owner's down, a halt: no try of the kit's
@@ -215,8 +231,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                 e.pop("down", None)
                 e["up"] = now
         if failed and not e.get("told"):
-            same = broke and any(o.get("broke") and now - o["broke"] < AGAIN for s, o in state.items() if s != stem)
-            e.update(told=now, failing=now, **({"broke": now} if broke else {}))
+            same = unstarted and any(o.get("broke") and now - o["broke"] < AGAIN for s, o in state.items() if s != stem)
+            e.update(told=now, failing=now, **({"broke": now} if unstarted else {}))
         state[stem] = e
         _write(config, state)                          # a start takes minutes at worst: what was done is on record, before it is told
         if failed and e["told"] == now:

@@ -52,8 +52,9 @@ class Rooms(V.Several):
         self.up = [s for s in self.up if s != stem]
         self.lanes.pop(stem, None)
 
-    def minutes(self, first, last):
-        for n in range(first, last + 1):
+    def minutes(self, first, last, step=1):
+        """The watcher's turns; its own pace is a step of 2."""
+        for n in range(first, last + 1, step):
             self.now = NOW + n * MIN
             self.turn(self.now)
 
@@ -176,21 +177,21 @@ class Stuck(Rooms):
     def test_told_within_two_minutes_and_started_again_within_five(self):
         self.minutes(0, 0)
         self.lane("builders", ctx=20000, session="s1", session_t0=NOW - HOUR)
-        self.minutes(1, 3)
+        self.minutes(2, 2)
         self.assertEqual(len(self.told()), 1)
         self.assertEqual(self.restarts(), [])
-        self.minutes(4, 6)
+        self.minutes(4, 4)
         self.assertEqual(([s for s in self.ended if s == "builders"], len(self.restarts())), (["builders"], 1))
         self.assertIn("did not go on when it was told", self.restarts()[0])
 
     def test_one_that_goes_on_is_left_alone_and_told_again_when_it_stops_later(self):
         self.minutes(0, 0)
         self.lane("builders", ctx=20000, session="s1", session_t0=NOW - HOUR)
-        self.minutes(1, 3)
+        self.minutes(2, 2)
         self.lane("builders", state="working", ctx=20000, last_call=NOW + 4 * MIN, session="s1", session_t0=NOW - HOUR)
-        self.minutes(4, 15)
-        self.lane("builders", ctx=20000, session="s1", session_t0=NOW - HOUR)
-        self.minutes(16, 18)
+        self.minutes(4, 14, 2)
+        self.lane("builders", ctx=20000, session="s1", session_t0=NOW - HOUR, last_call=NOW + 4 * MIN)
+        self.minutes(16, 16)
         self.assertEqual((len(self.told()), self.restarts()), (2, []))
 
     def test_one_with_a_subagent_or_a_command_or_the_owner_at_it_is_not_stuck(self):
@@ -220,7 +221,7 @@ class Stuck(Rooms):
 
 class TheFirstReview(Rooms):
     def stopped(self, **more):
-        self.lane("builders", **dict(dict(ctx=20000, session="s1", session_t0=NOW - HOUR), **more))
+        self.lane("builders", **dict(dict(ctx=20000, session="s1", session_t0=NOW - HOUR, last_call=NOW), **more))
 
     def told(self):
         return [l for l in self.typed_to("builders") if "ended" in l and self.wo in l]
@@ -268,14 +269,14 @@ class TheFirstReview(Rooms):
     def test_one_that_went_on_and_stopped_again_is_told_again(self):
         self.minutes(0, 0)
         self.stopped()
-        self.minutes(1, 3)
+        self.minutes(2, 2)
         self.assertEqual(len(self.told()), 1)
-        for n in (4, 9, 14, 19):
+        for n in (4, 8, 12):
             self.lane("builders", state="working", ctx=20000, last_call=NOW + n * MIN, session="s1", session_t0=NOW - HOUR)
             self.minutes(n, n)
             self.stopped(last_call=NOW + n * MIN)
-            self.minutes(n + 1, n + 2)
-            if n < 14:
+            self.minutes(n + 2, n + 2)
+            if n < 12:
                 self.assertEqual(self.restarts(), [])
         self.assertEqual(len(self.told()), 3, "three times at most in a row")
 
@@ -361,6 +362,101 @@ class TheFirstReview(Rooms):
         self.addCleanup(setattr, halt, "spans", halt.spans)
         halt.spans = lambda config: [(NOW + 10 * MIN, None)]
         self.assertEqual(theloop.near_cap(self.config(), NOW - HOUR, NOW + 60 * HOUR), {"builders": 10 * MIN})
+
+
+class TheSecondReview(Rooms):
+    stopped, told, found = TheFirstReview.stopped, TheFirstReview.told, TheFirstReview.found
+
+    def each(self, *minutes):
+        for n in minutes:
+            self.minutes(n, n)
+
+    def test_a_short_turn_between_two_looks_is_going_on(self):
+        self.minutes(0, 0)
+        self.stopped()
+        self.minutes(1, 1)
+        self.assertEqual(len(self.told()), 1)
+        self.stopped(last_call=NOW + MIN + 20)          # thirty seconds of work, over before the next look
+        self.minutes(2, 2)
+        self.assertEqual((len(self.told()), self.restarts()), (2, []))
+
+    def test_a_turn_the_monitor_hears_nothing_of(self):
+        for state in ("stale", "offline"):
+            with self.subTest(state=state):
+                self.launched.clear()
+                self.rw._write(self.config(), {})
+                self.lane("builders", state="working", ctx=20000, last_call=NOW, session=state, session_t0=NOW - HOUR)
+                self.minutes(0, 2)
+                self.lane("builders", state=state, ctx=20000, last_call=NOW, session=state, session_t0=NOW - HOUR)
+                self.minutes(3, 17)
+                self.assertEqual(len(self.restarts()), 1)
+
+    def test_the_owner_closing_it_now(self):
+        self.minutes(0, 0)
+        self.stopped()
+        self.minutes(1, 1)
+        at = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        os.makedirs(at, exist_ok=True)
+        with open(os.path.join(at, "builders.owner"), "w") as h:
+            h.write("%d-12-34" % (NOW + 90))
+        self.minutes(2, 9)
+        self.assertEqual((self.restarts(), "builders" in self.ended), ([], False))
+
+    def test_one_with_nothing_to_start_on_keeps_its_session(self):
+        self.minutes(0, 0)
+        self.stopped()
+        self.no_env = "its environment is being built"
+        self.minutes(1, 9)
+        self.assertEqual((self.restarts(), "builders" in self.ended), ([], False))
+        self.no_env = None
+        self.minutes(10, 11)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_a_fault_of_its_own_beside_a_failed_start_is_told(self):
+        """smiths is stuck again in the turn builders' start fails."""
+        import roomwatch
+        import theloop
+        oid = self.order("beta", "smiths")
+        self.board.pick(self.vault, oid, "smiths", NOW)
+        roomwatch._write(self.config(), {"*": {"t": NOW}, "builders": {"up": NOW - HOUR, "down": NOW - 5 * MIN},
+                                         "smiths": {"up": NOW - 20 * MIN, "tries": [NOW - 20 * MIN]}})
+        theloop.write_state(self.config(), dict(theloop.read_state(self.config()), stuck={"smiths": {"order": oid, "session": "s"}}))
+        lanes = {"smiths": {"state": "idle", "own_state": "idle", "session": "s", "subs_running": 0, "last_call": NOW - HOUR}}
+        self.why, told = self.floor.START_FAILED, []
+        roomwatch.room_pass(self.config(), NOW, lanes=lanes, running=lambda s: s != "builders", holding=lambda: False,
+                            tell=lambda config, stem, failed, now, letters=True: told.append((stem, letters)))
+        self.assertEqual(sorted(t for t in told if t[0] in ("builders", "smiths")), [("builders", True), ("smiths", True)])
+
+    def test_a_gate_shut_meanwhile_is_no_time_it_stood(self):
+        self.minutes(0, 0)
+        self.stopped()
+        self.minutes(1, 1)
+        self.gate = True
+        self.each(2, 60, 120)
+        self.gate = False
+        self.each(180)
+        self.assertEqual(self.restarts(), [])
+        self.each(182)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_a_turn_seen_before_a_shut_gate_and_after(self):
+        self.lane("builders", state="working", ctx=20000, last_call=NOW, session="s1", session_t0=NOW - HOUR)
+        self.minutes(0, 2)
+        self.gate = True
+        self.each(3, 60)
+        self.gate = False
+        self.minutes(61, 70)
+        self.assertEqual(self.restarts(), [])
+
+    def test_two_and_five_minutes_at_the_watcher_s_own_pace(self):
+        import fleetwatch
+        self.assertEqual(fleetwatch.MAIL_EVERY, 2 * MIN)
+        self.minutes(0, 0)
+        self.stopped()                                  # its turn ends just after a look
+        self.each(2)
+        self.assertEqual((len(self.told()), self.restarts()), (1, []))
+        self.each(4)
+        self.assertEqual(len(self.restarts()), 1)
 
 
 class NearItsCap(Rooms):
