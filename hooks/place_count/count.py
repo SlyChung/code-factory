@@ -424,7 +424,8 @@ def watched(config, now):
     try:
         with open(os.path.join(folder(config), "places.json"), encoding="utf-8") as h:
             st = json.load(h)
-        if now - float(st["t"]) > max(STALE, float(st.get("gap") or 0)) or type(st.get("places")) is not int:
+        # without `own` it is an older kit's, whose `places` were those past the baselines: none of this one's until its first turn
+        if now - float(st["t"]) > max(STALE, float(st.get("gap") or 0)) or type(st.get("places")) is not int or "own" not in st:
             return None
         return st
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

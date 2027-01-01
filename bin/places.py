@@ -176,7 +176,8 @@ def allowed(config, now=None):
     now = time.time() if now is None else now
     st = read_state(config)
     try:
-        return max(0, min(int(st["places"]), mx)) if turning(st, now) else baselines(config)
+        # without `own` the figure is an older kit's, of the places past the baselines (count.watched)
+        return max(0, min(int(st["places"]), mx)) if turning(st, now) and "own" in st else baselines(config)
     except (KeyError, TypeError, ValueError):
         return baselines(config)
 
@@ -1083,10 +1084,15 @@ def measure(config, now, rec=None, places=None, changed=False):
     if enabled(config):
         import placelog
         import seats
-        runs = seats.running(config)
-        got = placelog.standing(config, runs, seats.waiting(config), places)
         land = st.get("landing") or {}
-        line.update(places=got["states"], held=got["held"], in_line=got["in_line"], in_use=got["running"], max=settings(config)[0], target=st.get("target") or 0,
+        try:                                          # what cannot be counted is not measured: never 0 in use
+            count = None if st.get("uncounted") else seats.count.read(config)
+        except (seats.count.Unreadable, OSError):
+            count = None
+        if count is not None:
+            got = placelog.standing(config, count["running"], count["waiting"], places)
+            line.update(places=got["states"], held=got["held"], in_line=got["in_line"], in_use=got["running"])
+        line.update(max=settings(config)[0], target=st.get("target") or 0,
                     holding=bool(st.get("holding")))
         moving = dict({"gap": GAP} if GAP > placelog.LINE_HOLDS else {}, week_used=land.get("used"), week_landing=land.get("landing"))
     else:

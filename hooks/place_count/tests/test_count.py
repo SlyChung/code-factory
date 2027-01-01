@@ -40,7 +40,7 @@ class Factory(unittest.TestCase):
 
     def watcher(self, places, **more):
         with open(os.path.join(self.floor, "places.json"), "w") as h:
-            json.dump(dict({"t": time.time(), "places": places}, **more), h)
+            json.dump(dict({"t": time.time(), "places": places, "own": {}}, **more), h)
 
     def hook(self, stem, event, **payload):
         folder = os.path.join(self.sb, "projects", stem)
@@ -361,6 +361,12 @@ class TheLine(Factory):
         self.tell("builders", "wo5")
         self.assertIsNone(self.ask("builders", "wo6"))
         self.assertEqual([(c["order"], c.get("told")) for c in count.read(self.config)["waiting"]], [("wo5", None)])
+
+    def test_an_older_kit_s_figure_is_none_of_this_one_s(self):
+        """The thirtieth review: its places were those past the baselines, 0 mostly, and each room's own first subagent was refused."""
+        with open(os.path.join(self.floor, "places.json"), "w") as h:
+            json.dump({"t": time.time(), "places": 0}, h)
+        self.assertIsNone(self.ask("builders"))
 
     def test_the_most_there_are_hold_while_the_watcher_is_silent(self):
         self.settle("most = 2\n")

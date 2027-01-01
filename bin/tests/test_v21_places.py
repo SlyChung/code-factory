@@ -166,24 +166,24 @@ class FailsClosed(Places):
 
     def test_places_older_than_the_bound_are_the_baselines(self):
         config = self.config()
-        self.places._write_state(config, {"places": 2, "t": NOW})
+        self.places._write_state(config, {"own": {}, "places": 2, "t": NOW})
         self.assertEqual(self.places.allowed(config, NOW + 60), 2)
         self.assertTrue(self.places.lends(config, NOW + 60))
         self.assertEqual(self.places.allowed(config, NOW + self.places.STATE_STALE + 1), OWN)
         self.assertFalse(self.places.lends(config, NOW + self.places.STATE_STALE + 1))
-        self.places._write_state(config, {"places": 2})
+        self.places._write_state(config, {"own": {}, "places": 2})
         self.assertEqual(self.places.allowed(config, NOW), OWN, "a state that says no time")
 
     def test_the_caller_s_clock_decides_not_the_wall_clock(self):
         """Review 2 of #57 (1): the Lanes view and the share read the places at the time they are given."""
         config = self.config()
-        self.places._write_state(config, {"places": 2, "t": 1000.0})
+        self.places._write_state(config, {"own": {}, "places": 2, "t": 1000.0})
         self.assertEqual(self.places.lanes_view(config, None, 1060.0)["places"], 2)
         self.assertEqual(self.places.share(config, self.board.load(self.vault), now=1060.0)["places"], 2)
 
     def test_a_step_that_raises_leaves_the_baselines(self):
         config = self.config()
-        self.places._write_state(config, {"places": 7, "t": NOW})
+        self.places._write_state(config, {"own": {}, "places": 7, "t": NOW})
         old = self.places.step
         self.addCleanup(lambda: setattr(self.places, "step", old))
 

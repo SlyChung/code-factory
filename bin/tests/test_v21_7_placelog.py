@@ -50,7 +50,7 @@ class TheScreen(S.Seats):
 
     def test_lent_are_the_own_places_others_run_on(self):
         self.give(0)                                   # one place, builders' own
-        self.places._write_state(self.config(), dict(self.places.read_state(self.config()), places=6))
+        self.places._write_state(self.config(), dict(self.places.read_state(self.config()), places=6, own={}))
         for n in range(4):
             self.run_("builders", self.wo, "a%d" % n)
         c = self.view()["counts"]

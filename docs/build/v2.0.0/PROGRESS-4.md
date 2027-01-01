@@ -92,3 +92,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the twenty-ninth review of K3 and K4: three findings, fixed, the tests failing first: the count ends itself after 8 seconds and needs
   no `timeout` (a Mac has none); a start tried again in other words is one in line; whom the watcher may tell is looked up without the count's lock.
   Count 80, places 48. A full run on d97e4010: 12,316 of 12,321 passed, 5 skipped.
+- 2027-01-01, the thirtieth review of K3 and K4: two findings, fixed, the tests failing first: where the subagents cannot be counted the capacity record,
+  the export and the Efficiency screen leave the figure out (a gap, never 0); an older kit's places.json is no figure of this one's. Count 81,
+  places 49.

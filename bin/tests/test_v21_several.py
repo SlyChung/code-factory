@@ -50,7 +50,7 @@ class Several(Wd.Watched):
         """v2.0.0 (part 4): places for all that the rooms and the inspector hold or could take now, and n more that are anybody's."""
         config, rec = self.config(), self.board.load(self.vault)
         now = max(NOW, time.time()) if t is None else t
-        st = {"t": now, "places": n + sum(self.places.share(config, rec, 0)["wants"].values())}
+        st = {"t": now, "own": {}, "places": n + sum(self.places.share(config, rec, 0)["wants"].values())}
         self.places._ranked(config, st, rec, st["places"], now)
         self.places._write_state(config, st)
 

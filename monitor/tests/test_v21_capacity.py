@@ -71,6 +71,9 @@ class TheExport(unittest.TestCase):
         rows = base_export.capacity_rows(path, lo, lo + 86400, UTC)
         self.assertEqual([r[1:7] for r in rows], [[3, 0, 0, 1, 1, 1], [3, 2, 1, 0, 1, 1]])
         self.assertEqual(rows[0][8], "builders")
+        with open(path + "-2", "w") as h:
+            h.write(json.dumps({"t": lo + 60, "allowed": 3}) + "\n")
+        self.assertEqual(base_export.capacity_rows(path + "-2", lo, lo + 86400, UTC)[0][1:3], [3, ""], "not counted is not 0")
 
         class Store:
             def ledger_rows(self, lo, hi, marked=False):
@@ -108,16 +111,17 @@ class TheWorkDocument(unittest.TestCase):
         self.addCleanup(lambda: setattr(places, "_folder", old))
         now = 1800000000.0
         with open(os.path.join(d, "places.json"), "w") as h:
-            json.dump({"places": 1, "t": now, "landing": {"landing": 50.0, "ceiling": 87}}, h)
+            json.dump({"places": 1, "own": {}, "t": now, "landing": {"landing": 50.0, "ceiling": 87}}, h)
         with open(os.path.join(d, "capacity.jsonl"), "w") as h:
             for t, a, u in ((now - 7200, 1, 0), (now - 7000, 2, 1), (now - 100, 1, 1)):
                 h.write(json.dumps({"t": t, "allowed": a, "in_use": u, "working": [], "idle_with_work": []}) + "\n")
+            h.write(json.dumps({"t": now + 3600, "allowed": 2, "working": [], "idle_with_work": []}) + "\n")       # v2.0.0 (part 4): not counted
         src = work_source.WorkSource.__new__(work_source.WorkSource)
         src.config = Config()
         rec = type("Rec", (), {"orders": {}, "tasks": {}, "goals": {}, "phases": {}})()
         view, cap = src.places(rec, now)
         self.assertEqual((view["max"], view["places"], view["landing"]["landing"]), (2, 1, 50.0))
-        self.assertEqual([(h["allowed"], h["in_use"]) for h in cap["hours"]], [(2, 1), (1, 1)])
+        self.assertEqual([(h["allowed"], h["in_use"]) for h in cap["hours"]], [(2, 1), (1, 1), (2, None)])
 
 
 if __name__ == "__main__":

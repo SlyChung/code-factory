@@ -1205,10 +1205,11 @@ class WorkSource:
         hours = {}
         for l in lines:
             h = int(l.get("t") or 0) // 3600 * 3600
-            b = hours.setdefault(h, {"t": h, "allowed": 0, "in_use": 0, "idle_with_work": 0, "working": 0, "n": 0,
+            b = hours.setdefault(h, {"t": h, "allowed": 0, "in_use": None, "idle_with_work": 0, "working": 0, "n": 0,
                                      "classes": None, "measured": 0})
             b["allowed"] = max(b["allowed"], l.get("allowed") or 0)
-            b["in_use"] = max(b["in_use"], l.get("in_use") or 0)
+            if l.get("in_use") is not None:           # v2.0.0 (part 4): left out where the subagents could not be counted, never drawn as 0
+                b["in_use"] = max(b["in_use"] or 0, l["in_use"])
             b["working"] = max(b["working"], len(l.get("working") or []))
             b["idle_with_work"] = max(b["idle_with_work"], len(l.get("idle_with_work") or []))
             b["n"] += 1

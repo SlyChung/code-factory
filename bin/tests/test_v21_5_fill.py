@@ -520,7 +520,7 @@ class ReviewTwo(Fill):
     def test_told_again_after_the_watcher_had_no_turn_for_a_while(self):
         def later():                                               # a shut gate: the watcher runs no pass at all
             for k in (60, 62, 64):
-                self.places._write_state(self.config(), {"places": 8, "t": NOW + k * MIN})
+                self.places._write_state(self.config(), {"own": {}, "places": 8, "t": NOW + k * MIN})
                 self.turn(NOW + k * MIN)
         self.told_twice(later)
 
@@ -578,7 +578,7 @@ class ReviewTwo(Fill):
     def test_health_drops_the_two_items_once_the_watcher_stops(self):
         import floor
         config = self.config()
-        self.places._write_state(config, {"places": 1, "t": NOW, "max": 8})
+        self.places._write_state(config, {"own": {}, "places": 1, "t": NOW, "max": 8})
         floor.find(config, "places", "1 place a room could fill", NOW, cause={"kind": "unfilled"})
         floor.find(config, "builders", "told and none picked", NOW, cause={"kind": "not taken", "agent": "builders"})
         floor.find(config, "factory.toml", "another", NOW, cause={"kind": "config"})
@@ -881,7 +881,7 @@ class ReviewEight(Fill):
         for k in (5, 6):                                           # ten: its endings fall due as a place opens for it
             before = len(self.typed_to("builders"))
             self.lane("builders", state="idle", ctx=20000)
-            self.places._write_state(self.config(), {"places": 3, "t": NOW + 2 * k * MIN})
+            self.places._write_state(self.config(), {"own": {}, "places": 3, "t": NOW + 2 * k * MIN})
             self.turn(NOW + 2 * k * MIN)
             self.assertLessEqual(len(self.typed_to("builders")) - before, 1, self.typed_to("builders")[before:])
         self.assertEqual(len([l for l in self.typed_to("builders") if "in the background, and end your turn" not in l]), 1)
@@ -1178,7 +1178,7 @@ class ReviewFourteen(Fill):
         self.give(8)
         oid = self.order("alpha")
         for k in range(4):
-            self.places._write_state(self.config(), {"places": 8, "t": NOW + 15 * k * MIN})
+            self.places._write_state(self.config(), {"own": {}, "places": 8, "t": NOW + 15 * k * MIN})
             self.at_its_prompt()
             self.turn(NOW + 15 * k * MIN)
         self.assertEqual(self.told(), [[oid]])
@@ -1210,7 +1210,7 @@ class ReviewFourteen(Fill):
         second = self.order("alpha")
         self.lane("builders", state="working", ctx=95000, own="working")
         self.turn(NOW + 36 * MIN)
-        self.places._write_state(self.config(), {"places": 3, "t": max(NOW, time.time())})
+        self.places._write_state(self.config(), {"own": {}, "places": 3, "t": max(NOW, time.time())})
         self.picked(second)
 
 

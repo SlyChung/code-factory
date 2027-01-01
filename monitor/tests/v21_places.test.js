@@ -38,4 +38,9 @@ test('Efficiency: allowed against used, a release marked, and a day of places wi
   assert.equal(c.top, 3);
   assert.equal(c.text, 'Places allowed in 25 hours of 25 hours. The limit held work back in 1 hour; a lack of work left places unused in 24 hours.');
   assert.deepEqual(E.capacity({}).points, []);
+  // v2.0.0 (part 4): an hour whose subagents could not be counted is neither hour, and breaks the line
+  hours[5].in_use = null;
+  const broken = E.capacity({ capacity: { hours: hours } });
+  assert.deepEqual(broken.used.map((s) => s.length), [5, 19]);
+  assert.match(broken.text, /places unused in 23 hours\. In 1 hour what ran could not be counted\.$/);
 });

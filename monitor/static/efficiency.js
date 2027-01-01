@@ -691,8 +691,9 @@
     });
     g.appendChild(svg("polyline", { class: "ef-allowed", points: c.points.map(function (p) {
       return X(p) + "," + y(p.allowed); }).join(" ") }));
-    g.appendChild(svg("polyline", { class: "ef-taskpath", points: c.points.map(function (p) {
-      return X(p) + "," + y(p.used); }).join(" ") }));
+    c.used.forEach(function (s) {
+      g.appendChild(svg("polyline", { class: "ef-taskpath", points: s.map(function (p) { return X(p) + "," + y(p.used); }).join(" ") }));
+    });
     return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Places allowed (grey) and in use (line), by hour"),
       g, el("p", null, c.text), idleNode(c)]);
   }

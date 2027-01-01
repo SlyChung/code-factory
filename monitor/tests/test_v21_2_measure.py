@@ -92,7 +92,7 @@ class TheWorkDocument(unittest.TestCase):
         places._folder = lambda config: d
         self.addCleanup(lambda: setattr(places, "_folder", old))
         with open(os.path.join(d, "places.json"), "w") as h:
-            json.dump({"places": 1, "t": now, "landing": {"landing": 50.0, "ceiling": 87}}, h)
+            json.dump({"places": 1, "own": {}, "t": now, "landing": {"landing": 50.0, "ceiling": 87}}, h)
         with open(os.path.join(d, "capacity.jsonl"), "w") as h:
             for line in lines:
                 h.write(json.dumps(line) + "\n")

@@ -63,7 +63,7 @@ class Seats(V.Several):
 
     def places_now(self, n, holding=False):
         st = self.places.read_state(self.config())
-        st.update(places=n, t=NOW, holding=holding)
+        st.update(places=n, t=NOW, holding=holding, own=st.get("own") or {})
         self.places._write_state(self.config(), st)
 
 
@@ -634,6 +634,16 @@ class ThePick(Seats):
         with mock.patch("fleetwatch.pace_holds", return_value=False):
             self.places.close(self.config(), NOW)
         self.assertIs(self.places.read_state(self.config())["holding"], False)
+
+    def test_what_cannot_be_counted_is_not_measured(self):
+        """The thirtieth review: the record said that every place was free."""
+        self.places_now(8)
+        seen = []
+        with mock.patch.object(self.places, "_append", lambda path, line: seen.append(line)):
+            self.places.measure(self.config(), NOW, changed=True)
+            with mock.patch.object(self.count, "read", side_effect=self.count.Unreadable("broken")):
+                self.places.measure(self.config(), NOW + 1, changed=True)
+        self.assertEqual([[k in l for k in ("places", "held", "in_line", "in_use", "max")] for l in seen], [[True] * 5, [False] * 4 + [True]])
 
     def test_the_places_begin_at_the_baselines(self):
         """The first review of K3 and K4: turned on, or a room's own raised, the factory stood under them for half an hour."""

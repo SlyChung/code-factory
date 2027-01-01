@@ -201,7 +201,7 @@ def capacity_rows(path, lo, hi, tz):
                 if not isinstance(r, dict) or not lo <= (r.get("t") or 0) < hi:
                     continue
                 out.append([datetime.datetime.fromtimestamp(r["t"], tz).isoformat(timespec="seconds"),
-                            r.get("allowed", 0), r.get("in_use", 0), len(r.get("working") or []),
+                            r.get("allowed", 0), r.get("in_use", ""), len(r.get("working") or []),
                             len(r.get("idle_with_work") or []), len(r.get("idle_without") or []), r.get("waiting", 0),
                             " ".join(r.get("working") or []), " ".join(r.get("idle_with_work") or [])] + measured(r))
     except OSError:

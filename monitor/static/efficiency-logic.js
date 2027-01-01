@@ -214,22 +214,26 @@
     if (!hours.length) return { points: [], marks: [], top: 1, text: null };
     var t0 = hours[0].t, t1 = hours[hours.length - 1].t, span = t1 - t0;
     var x = function (t) { return span > 0 ? (t - t0) / span : 0; };
-    var limit = 0, nowork = 0, allowedHours = 0;
+    var limit = 0, nowork = 0, allowedHours = 0, uncounted = 0;
     var points = hours.map(function (h) {
       if (h.allowed > 0) allowedHours += 1;
-      if (h.idle_with_work > 0 && h.in_use >= h.allowed) limit += 1;
+      if (h.in_use == null) uncounted += 1;
+      else if (h.idle_with_work > 0 && h.in_use >= h.allowed) limit += 1;
       else if (h.in_use < h.allowed && !h.idle_with_work) nowork += 1;
       return { t: h.t, x: x(h.t), allowed: h.allowed, used: h.in_use, idle: h.idle_with_work };
     });
-    var top = Math.max.apply(null, points.map(function (p) { return Math.max(p.allowed, p.used); }).concat([1]));
+    var top = Math.max.apply(null, points.map(function (p) { return Math.max(p.allowed, p.used || 0); }).concat([1]));
     var marks = ((w && w.upgrades) || []).map(function (u) {
       var t = Date.parse(u.day + "T00:00:00Z") / 1000;
       return { release: u.version, day: u.day, x: x(t), t: t };
     }).filter(function (m) { return m.t >= t0 && m.t <= t1; });
     var n = function (k) { return k + (k === 1 ? " hour" : " hours"); };
-    return { points: points, marks: marks, top: top,
+    var used = [[]];                              // v2.0.0 (part 4): the line of those in use breaks at an hour that could not be counted
+    points.forEach(function (p) { if (p.used == null) used.push([]); else used[used.length - 1].push(p); });
+    return { points: points, used: used.filter(function (s) { return s.length; }), marks: marks, top: top,
       text: "Places allowed in " + n(allowedHours) + " of " + n(points.length) + ". The limit held work back in " +
-        n(limit) + "; a lack of work left places unused in " + n(nowork) + ".", idle: idleClasses(hours, x) };
+        n(limit) + "; a lack of work left places unused in " + n(nowork) + "." +
+        (uncounted ? " In " + n(uncounted) + " what ran could not be counted." : ""), idle: idleClasses(hours, x) };
   }
   // v21.2 (K3): the room-hours in each idle class, an hour a point; an hour whose lines predate v21.2 is not measured
   // (never drawn as zero)
