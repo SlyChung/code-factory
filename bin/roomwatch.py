@@ -94,6 +94,13 @@ def given_up(config, stem):
     return bool((read(config).get(stem) or {}).get("failing"))
 
 
+def tried_again(config, stem, now):
+    """Whether a room given up on is in a session begun since, by a later try, that has not had STEADY yet to show what it does."""
+    import fleetagent
+    failing, began = (read(config).get(stem) or {}).get("failing"), fleetagent.tmux_created().get(config.session(stem))
+    return bool(failing and began) and began > failing and now - began < STEADY
+
+
 def has_it(config, stem, now):
     """Whether this starts a room that is down again, or tells of it: not one it never saw up, nor one it cannot start for now, nor while it does
     not look at the rooms at all (room_pass), as where a pass before it fails."""

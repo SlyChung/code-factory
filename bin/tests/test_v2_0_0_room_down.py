@@ -158,6 +158,9 @@ class Dead(Rooms):
         self.rw._write(c, {"builders": {"up": NOW - HOUR, "failing": NOW - 10 * MIN}})
         down = ("the watcher started it again, and that did not take", False)
         self.assertEqual(restarts.agent_down(c, "builders", NOW), down)
+        for self.began, is_down in ((NOW - 5 * MIN, (None, False)), (NOW - 11 * MIN, down)):
+            self.assertEqual(restarts.agent_down(c, "builders", NOW), is_down, "a later try brought it up")
+        self.began = NOW - HOUR
         self.worked = NOW - MIN
         self.assertEqual(restarts.agent_down(c, "builders", NOW), (None, False))
         self.worked = NOW - HOUR
@@ -259,6 +262,13 @@ class Dead(Rooms):
         self.assertIn("builders", restarts.working_now(self.config())[0], "a command of its own")
         self.command, seats.counted = False, lambda config: ([], [], "no count")
         self.assertIn("builders", restarts.working_now(self.config())[0], "what cannot be read runs")
+        import places
+        self.addCleanup(setattr, places, "enabled", places.enabled)
+        places.enabled = lambda config: False
+        self.assertIn("builders", restarts.working_now(self.config())[0], "nor is what is not counted over")
+        self.addCleanup(setattr, places, "busy", places.busy)
+        places.busy = lambda rec, stem: []
+        self.assertNotIn("builders", restarts.working_now(self.config())[0], "it has nothing in work")
 
     def test_an_agent_whose_pick_a_whole_restart_refused_is_told_of_it_again_however_that_ended(self):
         import restarts

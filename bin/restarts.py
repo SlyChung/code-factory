@@ -331,7 +331,7 @@ def agent_down(config, stem, now):
     if config.agents[stem]["type"] == "room":     # whatever its lane says: a turn that hangs reads as one that works
         if roomwatch.goes_on(config, stem, now, lanes_now(config, now).get(stem)):
             return None, False
-        if roomwatch.given_up(config, stem) and (not roomwatch.rests_in_line(config, stem) or stem in fleetwatch.silent_agents(config, now)):
+        if roomwatch.given_up(config, stem) and not roomwatch.tried_again(config, stem, now) and (not roomwatch.rests_in_line(config, stem) or stem in fleetwatch.silent_agents(config, now)):
             return "the watcher started it again, and that did not take", theirs()
     if not lanes_now(config, now):                # no monitor to say what it does, and all look silent
         return None, False
@@ -780,10 +780,11 @@ def subagents_of(config, now):
     up, wright = up_now(), repair.millwright(config)
     reads = [wright] if wright and config.session(wright) in up and any(p.get("state") == "filed" and now - (p.get("filed_at") or 0) < repair.setting(
         config, "settle_minutes") * 60 for p in repair.filed(config)) else []
-    if not places.enabled(config):
-        return reads
-    if seats.counted(config)[2]:                  # what cannot be read runs
-        return reads + [s for s in places.rooms(config) + places.inspectors(config) if config.session(s) in up]
+    if not places.enabled(config) or seats.counted(config)[2]:       # not counted, or not read: those with something in work may have one
+        import board
+        rec = board.load(config.vault_dir) if board.exists(config.vault_dir) else None
+        return reads + [s for s in places.rooms(config) + places.inspectors(config) if config.session(s) in up and (
+            rec is None or any(o["status"] == "picked" for o in places.busy(rec, s)) or s in places.inspectors(config) and places.to_rule(rec))]
     has = seats.live(config, now, silent=True)
     return reads + [s for s in places.rooms(config) + places.inspectors(config) if config.session(s) in up and (
         s in has or roomwatch.freed(config, s, now) or roomwatch.just_ended(config, s, now))]

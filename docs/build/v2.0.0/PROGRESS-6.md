@@ -282,3 +282,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K1: the fourteenth review of the merge with part 4, 1 finding, fixed, 1 test failing on the code before. How long a room's session stood still is forgotten with that session, so a new one the millwright had started is not ended for it. 319 tests of 10 files pass.
 - 2027-01-01 part 6, K1: the fifteenth review of the merge with part 4, 1 finding, fixed, 1 test failing on the code before. An agent its owner took down while a whole restart waited is told again only once its owner has started it, so the loop does not start it for an order it
   knew of. 319 tests of 10 files pass.
+- 2027-01-01 part 6, K1: the sixteenth review of the merge with part 4, 2 findings, both fixed, 2 tests failing on the code before. A room given up on that a later try brought up has ten minutes to show what it does before a request may restart it; where subagents are not
+  counted (`places.most = 0`) or the count is not read, a whole restart waits for the rooms with an order picked and for an inspector with a report to rule on. 319 tests of 10 files pass.
