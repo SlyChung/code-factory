@@ -118,15 +118,15 @@ def order_rows(store, lo, hi, tz):
 
 CAPACITY_COLS = ("t", "allowed", "in_use", "working", "idle_with_work", "idle_without", "waiting", "agents_working",
                  "agents_idle_with_work",
-                 # v21.2 (K3): rooms by class, the places lent, the reports queued, the longest wait, the ready orders by
+                 # v21.2 (K3): rooms by class, the reports queued, the longest wait, the ready orders by
                  # kind and those carrying idle-agent points; empty on a line written before v21.2 (not measured)
                  "rooms_working", "rooms_verdict", "rooms_can_pick", "rooms_behind", "rooms_question",
-                 "rooms_no_work", "lent", "queued", "longest_wait_minutes", "ready_finishes", "ready_continues",
+                 "rooms_no_work", "queued", "longest_wait_minutes", "ready_finishes", "ready_continues",
                  "ready_single", "ready_starts", "ready_idle",
                  "fillable", "fillable_minutes",     # v21.5 (K3): places a room could fill, and how long; empty before
-                 # v21.7: the places open and by state, the ceiling, the target and the reading they came from; empty before
-                 "places_own", "places_extra", "places_working", "places_lent", "places_could_be_filled",
-                 "places_free", "ruling", "ceiling", "target", "week_used", "week_landing", "pace_hold")
+                 # v2.0.0 (part 4): the places by state (bin/placelog.py), who stands in line, the most there may be, the target and the
+                 # reading they came from; a line from before counted orders, and its places are empty here
+                 "places_own", "places_borrowed", "places_kept", "places_free", "in_line", "most", "target", "week_used", "week_landing", "pace_hold")
 ROOM_CLASSES = ("working", "verdict", "can pick", "behind", "question", "no work")     # bin/places.py's, in order
 READY_KINDS = ("finishes", "continues", "single", "starts")
 
@@ -136,12 +136,12 @@ def measured(r):
     rooms = r.get("rooms") if isinstance(r.get("rooms"), dict) else None
     ready = r.get("ready") if isinstance(r.get("ready"), dict) else None
     out = [("" if rooms is None else sum(1 for c in rooms.values() if c == k)) for k in ROOM_CLASSES]
-    out += [r.get(k, "") if r.get(k) is not None else "" for k in ("lent", "queued", "longest_wait")]
+    out += [r.get(k, "") if r.get(k) is not None else "" for k in ("queued", "longest_wait")]
     out += [("" if ready is None else ready.get(k, 0)) for k in READY_KINDS]
     out += [r.get(k, "") if r.get(k) is not None else "" for k in ("ready_idle", "fillable", "fillable_minutes")]
-    places = r.get("places") if isinstance(r.get("places"), dict) else {}      # v21.7
-    out += ["" if places.get(k) is None else places[k] for k in ("own", "extra", "working", "lent", "could", "free")]
-    out += ["" if r.get(k) is None else r[k] for k in ("ruling", "max", "target", "week_used", "week_landing")]
+    places = r.get("places") if isinstance(r.get("places"), dict) and "borrowed" in r["places"] else {}
+    out += ["" if places.get(k) is None else places[k] for k in ("own", "borrowed", "kept", "free")]
+    out += ["" if r.get(k) is None else r[k] for k in ("in_line", "max", "target", "week_used", "week_landing")]
     out += ["" if r.get("holding") is None else int(r["holding"])]
     return out
 
@@ -150,8 +150,8 @@ RECORD_DAYS = 366             # v21.7: the most days one request of the places' 
 
 
 def places_doc(config, query, tz):
-    """v21.7: GET /api/places-record?from=YYYY-MM-DD&to=YYYY-MM-DD: what happened to each place, and the place-hours by
-    the hour, the factory's, each room's and the inspector's; the last fortnight with no `from`."""
+    """v21.7: GET /api/places-record?from=YYYY-MM-DD&to=YYYY-MM-DD: each subagent's start and end, each refusal, and the
+    place-hours by the hour, the factory's, each room's and the inspector's; the last fortnight with no `from`."""
     import placelog
     import places
     try:
@@ -166,21 +166,22 @@ def places_doc(config, query, tz):
     lines = places.read_lines(places.capacity_path(config), lo - placelog.LINES_BACK)
     events = placelog.read_events(config, lo - placelog.LINES_BACK)
     return 200, {"events": {"columns": list(placelog.EVENT_COLS),
-                            "rows": placelog.event_rows(events, lo, hi, tz)},
+                            "rows": placelog.event_rows(placelog.count_events(config, lo - 86400), lo, hi, tz)},
                  "hours": {"columns": list(placelog.HOUR_COLS), "rows": placelog.hour_rows(lines + placelog.stops(events), lo, hi, tz)}}
 
 
 def place_files(capacity, lo, hi, tz):
-    """v21.7: the day's two files of the places' record, from the capacity record and the events beside it."""
+    """v21.7: the day's two files of the places' record, from the capacity record and the count's log beside it."""
     try:
         import placelog
         import places
     except ImportError:                          # no kit beside the collector: the files it had before
         return ()
-    events = placelog.clean(places.read_lines(os.path.join(os.path.dirname(capacity), "place-events.jsonl"),
-                                              lo - placelog.LINES_BACK))
+    beside = os.path.dirname(capacity)
+    events = placelog.clean(places.read_lines(os.path.join(beside, "place-events.jsonl"), lo - placelog.LINES_BACK))
+    count = placelog.count_rows(places.read_lines(os.path.join(beside, "subagents.jsonl"), lo - 86400))
     lines = places.read_lines(capacity, lo - placelog.LINES_BACK)
-    return (("place-events", placelog.EVENT_COLS, placelog.event_rows(events, lo, hi, tz)),
+    return (("place-events", placelog.EVENT_COLS, placelog.event_rows(count, lo, hi, tz)),
             ("place-hours", placelog.HOUR_COLS, placelog.hour_rows(lines + placelog.stops(events), lo, hi, tz)))
 
 
@@ -200,7 +201,7 @@ def capacity_rows(path, lo, hi, tz):
                 if not isinstance(r, dict) or not lo <= (r.get("t") or 0) < hi:
                     continue
                 out.append([datetime.datetime.fromtimestamp(r["t"], tz).isoformat(timespec="seconds"),
-                            r.get("allowed", 0), r.get("in_use", 0), len(r.get("working") or []),
+                            r.get("allowed", 0), r.get("in_use", ""), len(r.get("working") or []),
                             len(r.get("idle_with_work") or []), len(r.get("idle_without") or []), r.get("waiting", 0),
                             " ".join(r.get("working") or []), " ".join(r.get("idle_with_work") or [])] + measured(r))
     except OSError:

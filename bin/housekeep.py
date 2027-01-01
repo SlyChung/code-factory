@@ -140,8 +140,18 @@ def start(config, stem, now):
     repo = sorted(due)[0][1]
     if not copies.on(config, spaces.name_of(config, repo)) and copies.dirty(repo):       # with copies, the run's is made from the branch
         return None, "no housekeeper: %s is not clean; housekeeping starts from a clean tree" % repo
+    import places
+    import seats
+    none = seats.no_place(config, stem, now) if places.enabled(config) else None
+    if none:                                      # v2.0.0 (part 4, K3): the run's clock would go by while its housekeeper waits
+        return None, "no housekeeper: no place is free for it (%s); you are in line, and told when one is" % none
     head = _git(repo, "rev-parse", "HEAD").stdout.strip()
-    own = _own_copy(config, repo, now)             # v2.0.0 (part 3, K1): the space's folder is the kit's alone
+    try:
+        own = _own_copy(config, repo, now)         # v2.0.0 (part 3, K1): the space's folder is the kit's alone
+    except Exception:
+        if places.enabled(config):
+            seats.give_up(config, stem)
+        raise
     head = own.get("head", head)
     deadline = now + minutes * 60
     with _locked(config) as runs:

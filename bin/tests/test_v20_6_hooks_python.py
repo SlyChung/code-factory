@@ -75,6 +75,8 @@ class Settings(C.Fixture):
                     self.assertFalse(command.startswith("python3 "), command)
                     if "drain-inbox.sh" in command:
                         self.assertIn(" --python %s " % sys.executable, command)
+                    elif command.startswith("sh -c '"):       # v2.0.0 (part 4): wrapped, so a hook that cannot run refuses
+                        self.assertTrue(command.startswith("sh -c '%s " % sys.executable), command)
                     else:
                         self.assertTrue(command.startswith(sys.executable + " "), command)
 

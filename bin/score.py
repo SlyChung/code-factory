@@ -146,19 +146,23 @@ def idle_agents(config, rec):
     return sorted(t for t in places.rooms(config) if not places.in_work(rec, t) and not places.may_pick(config, rec, t))
 
 
-def table(config, rec):
+def table(config, rec, in_work=False):
     """{order id: score} for every ready work order across the factory. A score: {total, kind, idle, now, later,
-    parts: [(words, points)]}. Kept on the record for the read it was built for."""
+    parts: [(words, points)]}. Kept on the record for the read it was built for. in_work (v2.0.0, part 4): the orders picked and
+    reported too, by what finishing them frees: which of their subagents goes first."""
     pts = points(config)
-    key = (tuple(sorted(pts.items())), tuple(sorted((s, (a or {}).get("type")) for s, a in config.agents.items())))
+    key = (in_work, tuple(sorted(pts.items())), tuple(sorted((s, (a or {}).get("type")) for s, a in config.agents.items())))
     kept = getattr(rec, "_score_table", None)
-    if kept is not None and kept[0] == key:
-        return kept[1]
+    if kept is not None and key in kept:
+        return kept[key]
     import time
     import board
     import closing
     import places
     by, at = ready(rec), time.time()
+    for o in rec.orders.values() if in_work else ():
+        if o.get("status") in ("picked", "reported") and o.get("agent") and places.is_work(o):
+            by.setdefault(o["agent"], []).append(o)
     idle = set(idle_agents(config, rec))
     info = needs(rec)
     now, later, woken, after_it = {}, {}, {}, set()
@@ -197,7 +201,8 @@ def table(config, rec):
             out[oid] = {"total": sum(p for _, p in parts), "kind": kind, "idle": n_idle, "now": n_now,
                         "later": n_later, "parts": parts}
     try:
-        rec._score_table = (key, out)
+        rec._score_table = dict(kept or {})
+        rec._score_table[key] = out
     except AttributeError:
         pass
     return out

@@ -585,12 +585,13 @@ no slug, ask line, body, Decision Log text or path in `/api/health`, stdout, std
 `GET /api/places` (`places_source.py`, from `bin/placelog.py`) is the Places screen's document, built off the request and
 kept 10 seconds (the history, 60). Times are epoch seconds; `now_iso` carries the factory's offset.
 
-- `counts`: `open`, `own`, `extra`, `working`, `lent`, `could`, `free` (the last four sum to `open`), `could_since`,
-  `could_stripe`; `ceiling` 0 when extra places are off; `why` and `next` in words; `turning` false once the watcher has
-  not turned for 10 minutes; `stopped` is `halt` or `gate` while the owner's halt or the shut gate keeps it still.
-- `pool` and `own`: one entry a place, `{state, order, agent, mark, stripe}`. `rooms`: `{agent, holds, could, more, rows}`,
-  a row's `state` one of `working`, `lent`, `denied`, `could`, `waits`. `folded`: the rooms with nothing.
-- `inspector`: `slots`, `queue`, `limit`, `ruling`, `longest_since`. A slot's `mark` is its lent place's.
+- `counts`: `open`, `running`, `own`, `borrowed`, `kept`, `free` (the last four sum to `open`), `baseline` (the rooms' and the
+  inspection's own places together), `lent` (those of them others run on), `in_line`, `waiting_since`. `most` is 0 where subagents are
+  not counted; `why` and `next` in words; `uncounted` why the count cannot be read (the counts of what runs and waits are then null); `turning` false once the watcher has not turned
+  for 10 minutes; `stopped` is `halt` or `gate` while the owner's halt or the shut gate keeps it still.
+- `agents`: each room and the inspection with a subagent, a claim or an order in work: `{agent, baseline, own, borrowed, rows, waiting,
+  picked}`; a row is a running subagent, `{order, task, repo, type, since, helper, waits}`. `folded`: the others, and their places.
+- `reports`: `ruling`, `queued`, `why`, `longest_since`.
 - `ranges`: `24h` and `14d`, each `{unit, columns, events, totals}`. A column whose `places` is `null` was not measured.
 
 `GET /api/places-record?from=&to=` (days, inclusive; the last 14 without them) serves `events` and `hours` as columns and

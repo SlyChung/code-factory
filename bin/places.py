@@ -1,32 +1,31 @@
 #!/usr/bin/env python3
-"""places.py -- v21 (K1, K2, K5): several orders in work at once, a moving limit set by the pace, inspections first.
+"""places.py -- the factory's places: how many there are, who may take one, which order goes next.
 
-The base is v20.6's rule: each room and the inspector may have one order in work. On top of that the whole factory
-has extra places, which the watcher moves each turn between 0 and board.extra_places_max (unset or 0: none, and
-nothing changes from v20.6):
+v2.0.0 (part 4, K3 and K4): a place is one running subagent (hooks/place_count/count.py counts them, and refuses one past the limit). An order
+holds none by itself: one picked needs one place at least from its pick to its report, and one that waits for its verdict or its merge
+needs none.
 
-  landing    where the week will land: the weekly reading now, plus the burn over the last board.burn_hours (the
-             readings this module keeps, one a turn) carried to the reset. No reading, or no burn to go by yet
-             (readings spanning less than BURN_MIN_SPAN): no landing, and no extra place.
-  target     one place for each board.place_step points by which the landing falls short of the pace's ceiling
-             (gate.threshold - gate.owner_reserve), never over the ceiling of places; none at or over the weekly line
-             (the pace's), and none in a hold.
-  places     moves to the target gently: up by one a turn at most, and only once the target has stood above the places
-             for board.shortfall_minutes; down at once. It keeps no memory of a past shortfall: an empty list for a day
-             builds no claim to more places later (the proportional part of a control loop with a dead band, no more).
+  baseline   the places each room (places.room, agents.<room>.places), and the inspection (places.inspection), has of its own
+  places     the whole factory's, moved each turn by the watcher: the baselines, and one more for each board.place_step points by which the
+             week's landing falls short of the pace's ceiling, never past places.most, nor what Claude Code runs at once
+  landing    where the week will land: the weekly reading now, plus the burn over the last board.burn_hours carried to the reset
 
-What an extra place is: a second or later work order in work (picked or reported) for one room, or a second or later
-report the inspector rules at once. Mail, issue, answer, gap, merge and check orders, the vault, the planner and the
-millwright are outside the count. Reports waiting for a verdict, past the one the inspector is on, take the places
-first (one a repository: the inspector rules two reports of one repository in turn); the rooms' second and later
-orders get the rest, in this order: an order denied and come back, a code order whose tests are confirmed, a new tests
-order (K2). A room has one order to a repository, from its pick to its verdict (K3).
+They move gently: up by one a turn at most, and only once the target has stood above them for board.shortfall_minutes; down at once. Nothing
+running is stopped: with fewer places than run, nothing new starts until enough have ended.
+
+A room picks an order on a place of its own baseline whoever has it now: it is the next to have one that frees. Past its baseline it picks on a
+place nobody needs: free, and not wanted by a room under its baseline with an order to pick, nor by the inspection while reports wait. Those
+go to the higher order (score.py), goal work before the punch list, a denial first. A space takes orders_at_once of them (clash).
+
+places.most = 0: nothing is counted and nothing lent; each agent has one order in work, from its pick to its verdict.
 
 Records, beside the loop's in <tools_dir>/floor/:
-  places.json     the state: places, since when the target has stood above them, the readings kept
+  places.json     the state: places, since when the target has stood above them, the readings kept; for the hook, whether the factory
+                  holds and how the orders rank
+  subagents.json, subagents.jsonl   the count's own (hooks/place_count/count.py)
   places.jsonl    one line at each change of places: t, places, was, used, line, ceiling, burn (points an hour),
                   landing, why; the owner tunes board.place_step and board.burn_hours from it
-  place-events.jsonl  v21.7: what happened to each place (bin/placelog.py, with place-log.json beside it)
+  place-events.jsonl  when a halt or a shut gate stopped the watcher's turns (bin/placelog.py)
   capacity.jsonl  K5: one line at each change and at least every MEASURE_EVERY seconds: places allowed and in use, the
                   agents with an order in work, idle with work on their list, idle with none, the reports waiting
 
@@ -52,24 +51,32 @@ MEASURE_EVERY = 600           # K5: the capacity record's line at least this oft
 RECORD_FAILED = [None]        # v21.7: why the last turn's record of the places failed, for the status file
 GAP = 600                     # v21.5 (K3): a stretch longer than this with no turn (a halt, a shut gate, a stop) is not counted
 SAMPLES_MAX = 400             # readings kept at most (one a turn: two minutes; six hours is 180)
+RUNS_SECONDS = 2              # how long one reading of the running subagents serves a record
 CLASSES = ("a denied order back on its list", "a code order whose tests are confirmed", "a new tests order")
 
 
 # ---------------------------------------------------------------- settings and records
 
 def settings(config):
-    b = config.board
-    return (b.get("extra_places_max") or 0, b.get("place_step", 10), b.get("burn_hours", 6),
+    """(the most places, place_step, burn_hours, shortfall_minutes)."""
+    import factory_config
+    b, most = config.board, (getattr(config, "places", None) or {}).get("most") or 0
+    return (min(most, factory_config.cli_subagents()) if most else 0, b.get("place_step", 10), b.get("burn_hours", 6),
             b.get("shortfall_minutes", 30))
 
 
 def enabled(config):
-    """Whether the factory has a ceiling of extra places: unset or 0, everything is as v20.6."""
-    return bool(settings(config)[0])
+    """Whether subagents are counted: places.most 0, and each agent has one order in work."""
+    return bool((getattr(config, "places", None) or {}).get("most"))
+
+
+def baselines(config):
+    """The places the rooms and the inspection have of their own, together: never past the most there are."""
+    return min(settings(config)[0], sum(config.baseline(s) for s in config.agents))
 
 
 def multi(config, stem):
-    """An agent that may hold several orders in work: a room or the inspector, in a factory with a ceiling."""
+    """An agent that may hold several orders in work: a room or the inspector, where subagents are counted."""
     return enabled(config) and (config.agents.get(stem) or {}).get("type") in ("room", "inspector")
 
 
@@ -161,18 +168,24 @@ def read_lines(path, since=None):
 
 
 def allowed(config, now=None):
-    """The extra places the factory has now: the watcher's last turn's, never over the ceiling. Review 1 of #57:
-    enforcement fails closed, so places the watcher has not worked out in STATE_STALE seconds (it stopped, or its step
-    keeps raising), or a state that says no time, are none."""
+    """The places the factory has now: the watcher's last turn's, never over the most. Enforcement fails closed: places the
+    watcher has not worked out in STATE_STALE seconds (it stopped, or its step keeps raising) are the baselines, and none is lent (lends)."""
     mx = settings(config)[0]
     if not mx:
         return 0
     now = time.time() if now is None else now
     st = read_state(config)
     try:
-        return max(0, min(int(st.get("places") or 0), mx)) if turning(st, now) else 0
-    except (TypeError, ValueError):
-        return 0
+        # without `own` the figure is an older kit's, of the places past the baselines (count.watched)
+        return max(0, min(int(st["places"]), mx)) if turning(st, now) and "own" in st else baselines(config)
+    except (KeyError, TypeError, ValueError):
+        return baselines(config)
+
+
+def lends(config, now=None):
+    """Whether an unused place is anybody's: while the watcher turns and says how many there are."""
+    st = read_state(config)
+    return enabled(config) and turning(st, now) and type(st.get("places")) is int and not st.get("faulted")
 
 
 def stopped(last, now):
@@ -191,16 +204,23 @@ def turning(st, now=None):
 
 
 def close(config, now=None):
-    """The watcher's step raised: no extra place until a step works again (fails closed). Never raises."""
+    """The watcher's step raised: the baselines, until a step works again (fails closed). Never raises."""
     try:
         st = read_state(config)
         now = time.time() if now is None else now
-        if not st.get("record_failed"):           # v21.7: the last capacity line stands no longer (placelog.stops)
+        if "faulted" not in st:                   # v21.7: the last capacity line stands no longer (placelog.stops)
             import placelog
             _append(placelog.events_path(config), _beside(config, {"t": now, "event": "stopped", "why": "fault"}))
             st.pop("measured", None)              # ... and the next turn that works writes one
-        st.update(places=0, target=0, fillable={}, t=now, gap=GAP, landing={"why": "the places cannot be worked out"},
-                  record_failed=st.get("record_failed") or now)      # v21.7: no turn, so no record of one either
+        base = baselines(config)
+        st.pop("rulings", None)                   # worked out while places were lent
+        st.update(places=base, target=base, fillable={}, t=now, gap=GAP, landing={"why": "the places cannot be worked out"},
+                  faulted=st.get("faulted") or now, holding=False)
+        try:
+            import fleetwatch
+            st["holding"] = bool(fleetwatch.pace_holds(config, now))      # the hook goes by it, and a hold may have lifted
+        except Exception:
+            pass
         _write_state(config, st)
     except Exception:
         pass
@@ -305,26 +325,38 @@ def landing(config, now, samples=None):
 
 
 def target(config, land):
-    """The places the landing gives, before the gentle move: 0 with no landing, at or over the weekly line, or in a
-    hold; else one for each board.place_step points short of the ceiling, never over board.extra_places_max."""
+    """The places the landing gives, before the gentle move: the baselines with no landing, at or over the weekly line, or in a
+    hold (which starts nothing); else one more for each board.place_step points short of the ceiling, never over the most."""
     mx, step, _, _ = settings(config)
-    if not mx or land is None or land["holding"]:
-        return 0
-    if land["line"] is not None and land["used"] >= land["line"]:
-        return 0
-    short = (land["ceiling"] or 0) - land["landing"]
-    if short <= 0:
-        return 0
-    return min(mx, int(short // step))
+    base = baselines(config)
+    if not mx or land is None or land["holding"] or land["line"] is not None and land["used"] >= land["line"]:
+        return base
+    return min(mx, base + max(0, int(((land["ceiling"] or 0) - land["landing"]) // step)))
+
+
+def _read(config, rec):
+    import board
+    return board.load(config.vault_dir) if rec is None and board.exists(config.vault_dir) else rec
 
 
 def _demand(config, rec):
-    """v22.3 (K2): -> (the record read, the extra places goal work could fill now, or None: no phase has lists)."""
-    import board
+    """v22.3 (K2): -> (the record read, the places goal work could fill now, or None: no phase has lists)."""
     import closing
-    if rec is None and board.exists(config.vault_dir):
-        rec = board.load(config.vault_dir)
-    return rec, None if rec is None else closing.demand(config, rec)
+    rec = _read(config, rec)
+    more = None if rec is None else closing.demand(config, rec)
+    return rec, None if more is None else baselines(config) + more
+
+
+def _ranked(config, st, rec, places, now):
+    """What the hook goes by: how the orders rank; and the reports the inspector may rule at once. -> the record read."""
+    import seats
+    rec = _read(config, rec)
+    st["ranks"] = seats.ranks(config, rec) if rec is not None else {}
+    reports, _, free = inspection_rules(config, rec, now, places, st.get("uncounted")) if rec is not None else (None, 0, 0)
+    st["rulings"] = None if reports is None else reports + free
+    wants = share(config, rec, places, now)["wants"] if rec is not None else {}
+    st["kept"] = {s: min(config.baseline(s), wants[s]) for s in inspectors(config) if s in wants}      # not lent past while reports wait
+    return rec
 
 
 def waited(config, since, now):
@@ -349,9 +381,9 @@ def step(config, now=None, rec=None):
 
     def kept(name):
         try:
-            return max(0, min(int(st.get(name) or 0), mx))
-        except (TypeError, ValueError):
-            return 0
+            return max(min(baselines(config), mx), min(int(st[name]), mx))       # never under them: they are nobody's to climb to
+        except (KeyError, TypeError, ValueError):
+            return baselines(config)                  # none kept: the first turn
     held_to, before, cap = want, kept("places"), None
     was = kept("paced") if "paced" in st else before
     new = was
@@ -365,9 +397,16 @@ def step(config, now=None, rec=None):
             new = was + 1                                         # up by one a turn, once the shortfall has held
     else:
         st["short_since"] = None
+    import seats
+    st["uncounted"] = None
     if mx:                                                        # v22.3 (K2): and no more than goal work could fill now
+        rec = _read(config, rec)
+        st["uncounted"] = seats.turn(config, now, rec)            # v2.0.0 (part 4, K3): why the count cannot be read; what ended is freed first
+        if rec is not None:
+            rec._seats = None
         rec, cap = _demand(config, rec)
     st.pop("paced", None)
+    st.pop("faulted", None)
     if cap is not None:
         st["paced"], new, want = new, min(new, cap), min(want, cap)
     st["demand"] = cap
@@ -377,37 +416,36 @@ def step(config, now=None, rec=None):
     st["board"] = {k: v for k, v in config.board.items()          # v21.7: and the board's other settings, but board.may
                    if v is None or isinstance(v, (bool, int, float, str))}      # (a table) and any JSON cannot write
     st["agents"] = {s: a["type"] for s, a in config.agents.items() if a.get("type") in ("room", "inspector")}
+    st["settings"] = dict(config.places)                          # v2.0.0 (part 4): and the places' settings, each agent's own too
+    st["own"] = {s: config.baseline(s) for s in st["agents"]}
     st["spaces"] = config.spaces                                  # v2.0.0 (part 2, K1): an order's space, by them too
     import fleetwatch
     st["holding"] = bool(fleetwatch.pace_holds(config, now))      # ... and the pace it goes by
+    if rec is not None or mx:
+        rec = _ranked(config, st, rec, new, now)
     rec = _fillable(config, st, new, now, rec)                    # v21.5 (K3)
     _write_state(config, st)
-    record_failed = None
-    try:                                          # v21.7: what happened to each place since the last turn, on its record
+    try:                                          # v21.7: the watcher turns again after a halt or a shut gate
         import placelog
-        log = placelog.follow(config, st, now)
+        resumed, RECORD_FAILED[0] = placelog.turned(config, now), None
     except Exception as problem:
-        log, record_failed = None, problem        # a record: a turn never waits on it, and the turn says so
-    if (record_failed is None) != (st.get("record_failed") is None):      # since when, for the Places screen
-        st["record_failed"] = None if record_failed is None else now
-        _write_state(config, st)
-    out = _name_unfilled(config, st, now)
-    if record_failed is not None:
-        out.append(("*", "the places' record failed: %s" % type(record_failed).__name__))
-    RECORD_FAILED[0] = record_failed
+        resumed, RECORD_FAILED[0] = False, problem     # a record: a turn never waits on it, and the turn says so
+    out = _name_unfilled(config, st, now) + _name_uncounted(config, st, now)
+    if RECORD_FAILED[0] is not None:
+        out.append(("*", "the places' record failed: %s" % type(RECORD_FAILED[0]).__name__))
     if new != before:
         line = {"t": now, "places": new, "was": before, "target": want, "why": why if land is None else (
-            "goal work could fill %d" % cap if cap is not None and new == cap < st["paced"] else "the landing reaches the ceiling" if held_to == 0 and land else "the landing short by %s points" % round(
+            "goal work could fill %d" % cap if cap is not None and new == cap < st["paced"] else "the landing reaches the ceiling" if held_to <= baselines(config) and land else "the landing short by %s points" % round(
                 (land["ceiling"] or 0) - land["landing"], 1))}
         for k in ("used", "line", "ceiling", "burn", "landing", "hours_left"):
             line[k] = (land or {}).get(k)
         _append(record_path(config), _beside(config, line))
-        out.append(("*", "extra places %d -> %d (%s)" % (before, new, line["why"])))
+        out.append(("*", "places %d -> %d (%s)" % (before, new, line["why"])))
     elif mx:
-        out.append(("*", "not: extra places %d (target %d%s)" % (new, want, "; " + why if not land else
+        out.append(("*", "not: places %d (target %d%s)" % (new, want, "; " + why if not land else
                                                                  "; goal work could fill %d" % cap if want < held_to else "")))
     try:
-        measure(config, now, rec, new, changed=new != before, log=log)
+        measure(config, now, rec, new, changed=new != before or resumed)
     except Exception:
         pass                                      # the measure is a record; a turn never waits on it
     return out
@@ -510,36 +548,129 @@ def pickable(rec, stem):
             and clash(rec, o, mine) is None and not (st.on and st.still(o.get("task"), o))]
 
 
-def share(config, rec, places=None, now=None):
-    """How the places split now. -> {places, inspector, rooms, waiting, rooms_used, used, lent}. v21.2 (K2): a
-    ruling takes no place of its own; a reported order keeps the place it was picked on, lent to the inspector
-    (lent: the rooms' reports waiting), so every extra place is the rooms' (inspector stays 0, for old readers)."""
+def load(config, rec, stem, runs=None):
+    """The places an agent's work needs now: for a room, each order picked its running subagents' and one at least, and each other subagent
+    of its own; for the inspector, what its subagents hold."""
+    import seats
+    runs = _runs(config, rec) if runs is None else runs
+    mine = [r for r in runs if r["stem"] == stem]
+    orders = [o["id"] for o in in_work(rec, stem) if o["status"] == "picked"]
+    if not enabled(config):
+        return len(in_work(rec, stem))
+    if stem in inspectors(config):
+        return seats.count.load(mine)             # a phase's check is an order of its own, and holds no place
+    ident = seats.count.ident
+    top, said = {ident(r): r for r in mine if ident(r)}, {r.get("order") for r in mine}
+
+    def under(r, seen=()):                        # a helper is part of its parent's cost, whatever order it names
+        p = top.get(r.get("parent"))
+        return r.get("order") if p is None or ident(p) in seen else under(p, seen + (ident(p),))
+    by = {i: seats.count.load([r for r in mine if under(r) == i]) for i in map(naming.short, orders)}
+    return sum(max(0 if i in said else 1, n) for i, n in by.items()) + seats.count.load([r for r in mine if under(r) not in by])
+
+
+def _runs(config, rec):
+    """What runs, read once in RUNS_SECONDS for a record and its copies (_with_picked)."""
+    got = getattr(rec, "_seats", None)
+    if got is None or time.monotonic() - got[0] > RUNS_SECONDS:
+        import seats
+        got = rec._seats = (time.monotonic(), seats.running(config) if enabled(config) else [])
+        rec._wants = {}
+    return got[1]
+
+
+def share(config, rec, places=None, now=None, aside=None):
+    """v2.0.0 (part 4, K4): who has the places, and how many are anybody's. -> {places, loads and wants ({agent: n}: what it holds or
+    needs for what it picked; and with what it could pick or rule now, up to its baseline), free, used, waiting}. free: past every agent's
+    want, so a room under its baseline with an order to pick, and the inspection while reports wait, are never lent out of theirs."""
     places = allowed(config, now) if places is None else places
-    waiting = to_rule(rec)
-    used = sum(max(0, len(in_work(rec, t)) - 1) for t in rooms(config))
-    return {"places": places, "inspector": 0, "rooms": places, "waiting": len(waiting),
-            "rooms_used": used, "used": used, "lent": len([o for o in waiting if is_work(o)])}
+    aside = set_aside(config) if aside is None else aside
+    _runs(config, rec)
+    kept = getattr(rec, "_wants", None)
+    if kept is None:
+        kept = rec._wants = {}
+    key = (tuple(sorted(aside)), tuple(rooms(config)), None if now is None else int(now))
+    if key not in kept:
+        kept[key] = _wants(config, rec, now, aside)
+    waiting, loads, wants = kept[key]
+    return {"places": places, "loads": loads, "wants": wants, "free": places - sum(wants.values()), "used": sum(loads.values()),
+            "waiting": len(waiting)}
 
 
-def rulings_limit(config):
-    """v21.2 (K2): the most reports the inspector rules at once, in a factory with extra places; one, as v20.6, without.
+def _wants(config, rec, now, aside):
+    import closing
+    import seats
+    waiting, loads, wants, line = to_rule(rec), {}, {}, seats.waiting(config) if enabled(config) else []
+    at = time.time() if now is None else now
+    line = [c for c in line if seats.count.keeps(c, config, at)]      # the hook keeps no place for one that cannot be told
+    for t in rooms(config):
+        loads[t] = n = load(config, rec, t)
+        base = config.baseline(t)
+        wants[t] = n if n >= base or t in aside else max(n, n + picks(config, rec, t, base - n, now))
+    for s in inspectors(config):
+        loads[s] = n = load(config, rec, s)
+        wants[s] = max(n, min(config.baseline(s), n + closing.unbegun(config, rec, [r for r in _runs(config, rec) if r["stem"] == s])))
+    for s in loads if line else ():               # a place is kept for a subagent in line: it is no order's to pick on
+        wants[s] = max(wants[s], loads[s] + seats.refused(config, rec, s, _runs(config, rec), line))      # set aside too: it finishes what it has
+    return waiting, loads, wants
+
+
+def inspection_has(config, rec, stem, places=None, now=None, uncounted=None):
+    """The places the inspection may fill now: its baseline, or what it holds and those nobody needs."""
+    if not enabled(config):
+        return 1
+    if (places is None and not lends(config, now)) or (uncounted or read_state(config).get("uncounted")):
+        return config.baseline(stem)              # as the hook lets start
+    sh = share(config, rec, places, now)
+    return max(config.baseline(stem), sh["wants"][stem] + max(0, sh["free"]))
+
+
+def inspection_rules(config, rec, now=None, places=None, uncounted=None):
+    """-> (the reports its subagents are at, the items of a phase check they are at, the places still free to the inspection). A ruling with
+    three helpers holds three places, and is one report; a merge order's subagent is neither. uncounted: why the count cannot be read this turn."""
+    import seats
+    checks = {naming.short(i) for i, o in rec.orders.items() if o.get("kind") == "phase"}
+    due = {naming.short(o["id"]) for o in to_rule(rec)}
+    reports = items = free = 0
+    for s in inspectors(config):
+        mine = [r for r in _runs(config, rec) if r["stem"] == s]
+        ids = {seats.count.ident(r) for r in mine}
+        for r in mine:
+            if not r.get("parent") or r["parent"] not in ids:
+                item = r.get("type") == "phase-checker" or r.get("order") in checks
+                reports, items = reports + (not item and r.get("order") in due), items + item
+        free += max(0, inspection_has(config, rec, s, places, now, uncounted) - seats.count.load(mine))
+    return reports, items, free
+
+
+def rulings_limit(config, now=None):
+    """v21.2 (K2): the most reports the inspector rules at once, where subagents are counted; one, as v20.6, where they are not.
     v22.2 (K2): no fixed number: every place holding a report, up to rulings_cap."""
-    return rulings_cap(config)[0]
+    return rulings_cap(config, now)[0]
 
 
-def rulings_cap(config):
+def session_cap(config):
+    """-> (the reports or items one session of the inspector's may have in hand, as Claude Code runs so many subagents at once; those; and what
+    one takes up to, its helpers counted)."""
+    import factory_config
+    limits = (getattr(config, "subagent_limits", None) or {}).get("inspector") or factory_config.SUBAGENT_LIMITS
+    each, most = 1 + limits["concurrent"], factory_config.cli_subagents()
+    return max(1, most // each), most, each
+
+
+def rulings_cap(config, now=None):
     """v22.2 (K2): -> (the most reports ruled at once, why no more): a number the owner has written
     (board.inspector_rulings), never past what the CLI runs at once in one session (factory_config.cli_subagents), each
     report's order-inspector and its helpers counted."""
-    import factory_config
     if not enabled(config):
-        return 1, "a factory without extra places rules one at a time"
-    limits = (getattr(config, "subagent_limits", None) or {}).get("inspector") or factory_config.SUBAGENT_LIMITS
-    each = 1 + limits["concurrent"]
-    most = factory_config.cli_subagents()
-    fit, written = max(1, most // each), config.board.get("inspector_rulings")
-    if written and written <= fit:
+        return 1, "a factory that counts no places rules one at a time"
+    (fit, most, each), written = session_cap(config), config.board.get("inspector_rulings")
+    st = read_state(config)                       # v2.0.0 (part 4, K4): and no more than it has places for
+    has = st["rulings"] if turning(st, now) and type(st.get("rulings")) is int else sum(config.baseline(s) for s in inspectors(config))
+    if written and written <= min(fit, max(1, has)):
         return written, "board.inspector_rulings is %d" % written
+    if has < fit:
+        return max(1, has), "the inspection has %d place%s now" % (has, "" if has == 1 else "s")
     return fit, "Claude Code runs %d subagents at once here, and a ruling takes up to %d" % (most, each)
 
 
@@ -552,7 +683,7 @@ def to_rule_now(config, rec, stem=None, now=None):
     waiting = [o for o in to_rule(rec) if stem is None or o.get("agent") != stem or o.get("kind") == "met"]
     import closing                                # v22.3 (K2): goal work's reports first, then as before
     waiting.sort(key=lambda o: (closing.report_key(config, rec, o, now), naming.sort_key(o["id"])))
-    limit, first = rulings_limit(config), []
+    limit, first = rulings_limit(config, now), []
     for o in waiting:
         if len(first) >= limit:
             break
@@ -565,7 +696,7 @@ def to_rule_now(config, rec, stem=None, now=None):
 
 def refusal(config, rec, stem, oid, places=None, now=None, aside=None):
     """K2, K3: why a room's pick of a work order needs what it may not have, or None. One order to a repository; a
-    denial back on its list worked first; a second or later order only on a free extra place, the reports waiting
+    denial back on its list worked first; an order past its baseline only on a free place, the reports waiting
     served first and the rooms' orders in K2's order. aside: the rooms no place is kept for (set_aside)."""
     o = rec.orders.get(oid)
     if o is None or not is_work(o):
@@ -605,15 +736,24 @@ def refusal(config, rec, stem, oid, places=None, now=None, aside=None):
         first = [x for x in others if order_class(rec, x) < cls]
         if first:
             return "%s comes first: %s" % (first[0]["id"], CLASSES[order_class(rec, first[0])])
-    if not mine:
+    if not mine:                                  # its own place, whoever has it: it is the next to have one
         return None
-    sh = share(config, rec, places, now)
-    free = sh["rooms"] - sh["rooms_used"]
+    if not enabled(config):
+        return "one order at a time: %s is in work until its verdict (places.most is 0)" % mine[0]["id"]
+    if load(config, rec, stem) < config.baseline(stem):
+        return None
+    if places is None and not lends(config, now):
+        return "no place is lent while the watcher does not turn: %s has %d of its own" % (stem, config.baseline(stem))
+    if read_state(config).get("uncounted"):       # v2.0.0 (part 4, K3): its own and no more, as the hook lets start
+        return "no place is lent while the running subagents cannot be counted: %s has %d of its own" % (stem, config.baseline(stem))
+    aside = set_aside(config) if aside is None else aside
+    sh = share(config, rec, places, now, aside)
+    free = sh["free"]
     if free <= 0:
         return holds(config, rec, sh, now)
-    ahead = kept_for(config, rec, stem, o, set_aside(config) if aside is None else aside, now)
+    ahead = kept_for(config, rec, stem, o, aside, now)
     if len(ahead) >= free:
-        return ("the %s free extra place%s %s kept for %s (%s, on %s's list)" % (
+        return ("the %s free place%s %s kept for %s (%s, on %s's list)" % (
             free, "" if free == 1 else "s", "is" if free == 1 else "are", ahead[0]["id"],
             ahead_words(config, rec, ahead[0]), ahead[0].get("agent")))
     return None
@@ -627,7 +767,7 @@ def set_aside(config):
 
 
 def kept_for(config, rec, stem, o, aside=(), now=None):
-    """The orders on other rooms' lists, each beside an order in work (so needing an extra place), that a free extra
+    """The orders on other rooms' lists, each of a room at its baseline or past it, that a free
     place is kept for ahead of `o`: v21, a lower order class; v21.2 (K1) with the score on, a denial back on its list,
     or a higher score across the factory, the highest first. v21.5: a place is kept only for what its pick would allow: none for a room in `aside`, which can take
     none now, or with a denial back in work, worked first; one alone for a denial back on its list; one between two
@@ -640,7 +780,7 @@ def kept_for(config, rec, stem, o, aside=(), now=None):
     def may(t):
         working, found = in_work(rec, t), may_pick(config, rec, t, now)
         found = [x for x in found if closing.tier(rec, x) == min(closing.tier(rec, y) for y in found)]
-        if not working or not found or [x for x in working if x["status"] == "picked" and order_class(rec, x) == 0
+        if load(config, rec, t) < config.baseline(t) or not found or [x for x in working if x["status"] == "picked" and order_class(rec, x) == 0
                                         and closing.tier(rec, x) <= closing.tier(rec, found[0])]:
             return []
         denied = [x for x in found if order_class(rec, x) == 0]
@@ -691,6 +831,7 @@ def _with_picked(config, rec, oid):
     new.orders = dict(rec.orders)
     new.orders[oid] = begun(config, rec, rec.orders[oid])
     new._score_table = None                       # worked out again: an order picked is scored no more
+    new._wants = None
     return new
 
 
@@ -716,8 +857,7 @@ def fill(config, rec, now=None, places=None, skip=(), later=()):
     for the first order of one with nothing in work: it is always its to pick. Among the others, whoever picks
     first, each may be picked: one that would be refused once the others' are is not named (review 13). Nothing is
     written."""
-    places = allowed(config, now) if places is None else places
-    barred = set()
+    barred = set()                                # places None: the factory's now, and none lent where the watcher is silent (refusal)
 
     def refused(out):
         """The first order of each room that is refused once the others in `out` have picked theirs."""
@@ -738,9 +878,10 @@ def fill(config, rec, now=None, places=None, skip=(), later=()):
         if not no:
             break
         barred.add(no[-1])
-    for t in [t for t in out if t in later]:      # what its picks would take from those before it is not named to it
-        ids, before = list(out[t]), set(refused(kept))     # but its first with nothing in work, which needs no extra place
-        while len(ids) > (0 if in_work(rec, t) else 1) and set(refused(dict(kept, **{t: ids}))) - before:
+    for t in [t for t in out if t in later]:      # what its picks would take from those before it is not named to it,
+        ids, before = list(out[t]), set(refused(kept))     # but for those its own places hold
+        own = max(0 if in_work(rec, t) else 1, (config.baseline(t) if enabled(config) else 1) - load(config, rec, t))
+        while len(ids) > own and set(refused(dict(kept, **{t: ids}))) - before:
             ids.pop()
         if ids:
             kept[t] = ids
@@ -874,7 +1015,7 @@ def _name_unfilled(config, st, now):
 
 
 def next_step(config, st, now):
-    """v21.5 (K4): what the next extra place waits for, in words, or None when none is to come: the minutes left of the
+    """v21.5 (K4): what the next place waits for, in words, or None when none is to come: the minutes left of the
     first wait (board.shortfall_minutes), or one a pass once that has run. None once the watcher stopped turning."""
     if not turning(st, now):
         return None
@@ -893,30 +1034,37 @@ def next_step(config, st, now):
 def holds(config, rec, sh=None, now=None):
     """One line: what holds the places."""
     sh = sh or share(config, rec, now=now)
-    st = read_state(config)
-    land = st.get("landing") or {}
+    land = read_state(config).get("landing") or {}
     why = ("the week lands at %s of a ceiling of %s" % (land.get("landing"), land.get("ceiling"))
            if "landing" in land else land.get("why") or "no landing yet")
-    seconds = ["%s %s" % (t, ", ".join(x["id"] for x in in_work(rec, t)[1:]))
-               for t in rooms(config) if len(in_work(rec, t)) > 1]
-    if not settings(config)[0]:
-        return "no extra places: board.extra_places_max is unset"
-    return ("no extra place free: %d now (%s), %d held by rooms' second orders%s" % (
-        sh["places"], why, sh["rooms_used"], (" (%s)" % "; ".join(seconds)) if seconds else ""))
+    return "no place free: %d now (%s), held or wanted by %s" % (
+        sh["places"], why, ", ".join("%s %d" % (s, n) for s, n in sorted(sh["wants"].items()) if n) or "nobody")
+
+
+def _name_uncounted(config, st, now):
+    """Health's line while the count of the running subagents cannot be read: each agent has its baseline and no more."""
+    if not st.get("uncounted"):
+        return []
+    try:
+        import floor
+        floor.find(config, "places", "the count of the running subagents cannot be read (%s): each room has its own places and no more; look at "
+                   "%s" % (st["uncounted"], os.path.join(_folder(config), "subagents.json")), now, cause={"kind": "uncounted"})
+    except Exception:
+        pass
+    return [("*", "not: the running subagents cannot be counted: on Health")]
 
 
 # ---------------------------------------------------------------- the measure (K5)
 
-def measure(config, now, rec=None, places=None, changed=False, log=None):
-    """K5: one line in the capacity record at every change and at least every MEASURE_EVERY seconds. log (v21.7):
-    placelog.follow's, for the places by state; none this turn, and the line does not say them (not measured)."""
+def measure(config, now, rec=None, places=None, changed=False):
+    """K5: one line in the capacity record at every change and at least every MEASURE_EVERY seconds. v2.0.0 (part 4): `places` says each
+    of them by its state and `held` who has them (placelog.standing)."""
     import board
     if not board.exists(config.vault_dir):
         return None
     rec = rec or board.load(config.vault_dir)
     import theloop
     places = allowed(config, now) if places is None else places
-    sh = share(config, rec, places, now)
     working, idle_work, idle_none = [], [], []
     for stem, a in sorted(config.agents.items()):
         if a.get("type") not in theloop.LIST_TYPES:
@@ -927,18 +1075,27 @@ def measure(config, now, rec=None, places=None, changed=False, log=None):
             idle_work.append(stem)
         else:
             idle_none.append(stem)
-    line = {"allowed": places, "in_use": min(places, sh["used"]), "working": working, "idle_with_work": idle_work,
-            "idle_without": idle_none, "waiting": sh["waiting"],
+    line = {"allowed": places, "working": working, "idle_with_work": idle_work, "idle_without": idle_none, "waiting": len(to_rule(rec)),
             "orders": {s: [o["id"] for o in busy(rec, s)] for s in working}}
     line.update(why_idle(config, rec, now))          # v21.2 (K3)
     st = read_state(config)
     line["fillable"], line["fillable_minutes"] = fillable(st, now)   # v21.5 (K3)
     moving = {}
-    if log is not None:                                              # v21.7: every open place, in its state
+    if enabled(config):
         import placelog
-        changed = changed or bool(log[0].get("resumed"))             # after a halt or a shut gate: from here again
-        parts, moving = placelog.line_parts(config, st, log[0], log[1], now)
-        line.update(parts)
+        import seats
+        land = st.get("landing") or {}
+        runs, waits, why = seats.counted(config)
+        if why or st.get("uncounted"):                # what cannot be counted is not measured: never 0 in use
+            line["counted"] = False
+        else:
+            got = placelog.standing(config, runs, waits, places, now, bool(st.get("holding")))
+            line.update(places=got["states"], held=got["held"], in_line=got["in_line"], in_use=got["running"])
+        line.update(max=settings(config)[0], target=st.get("target") or 0,
+                    holding=bool(st.get("holding")))
+        moving = dict({"gap": GAP} if GAP > placelog.LINE_HOLDS else {}, week_used=land.get("used"), week_landing=land.get("landing"))
+    else:
+        line["counted"] = False
     last = st.get("measured") or {}
     same = {k: v for k, v in line.items()                            # v21.2 (K3): a wait growing is no change
             if k not in ("longest_wait", "fillable_minutes")}
@@ -961,6 +1118,21 @@ def may_pick(config, rec, stem, now=None):
     import closing
     now = time.time() if now is None else now
     return [o for o in pickable(rec, stem) if not closing.waits(config, rec, o, now)]
+
+
+def picks(config, rec, stem, most, now=None):
+    """How many orders a room could take one after another, `most` at the most: none past a denied one of the same list in work or first on
+    its list (refusal), and one of those that clash in a space."""
+    import closing
+    mine, n = in_work(rec, stem), 0
+    first = lambda o: (closing.tier(rec, o), order_class(rec, o) != 0, naming.sort_key(o["id"]))      # noqa: E731
+    for o in sorted(may_pick(config, rec, stem, now), key=first):
+        if n >= most:
+            break
+        if clash(rec, o, mine) is None and not any(x["status"] == "picked" and order_class(rec, x) == 0 and closing.tier(rec, x) <= closing.tier(rec, o)
+                                                   for x in mine):
+            mine, n = mine + [begun(config, rec, o)], n + 1
+    return n
 
 
 def room_classes(config, rec, info=None, now=None):
@@ -992,15 +1164,14 @@ def room_classes(config, rec, info=None, now=None):
 
 
 def why_idle(config, rec, now):
-    """v21.2 (K3): the capacity record's new fields: each room's class, the places lent to the inspector, the reports
-    queued past its limit, the longest a report has waited (minutes), the ready orders by kind and how many of them
+    """v21.2 (K3): the capacity record's new fields: each room's class, the reports queued past the inspector's limit, the longest a report has waited (minutes), the ready orders by kind and how many of them
     carry idle-agent points."""
     import score
     info = score.needs(rec)
     scores = score.table(config, rec)
     waiting = to_rule(rec)
     _, queued, _ = to_rule_now(config, rec, now=now)
-    return {"rooms": room_classes(config, rec, info, now), "lent": len([o for o in waiting if is_work(o)]),
+    return {"rooms": room_classes(config, rec, info, now), 
             "queued": queued if enabled(config) else 0,
             "queued_why": rulings_cap(config)[1] if queued and enabled(config) else None,      # v22.2 (K2)
             "longest_wait": max((round((now - (o.get("since") or now)) / 60.0, 1) for o in waiting), default=0),
@@ -1017,50 +1188,55 @@ def as_watched(config, st, now=None, still=None):
     config = copy.copy(config)
     board = st.get("board")                       # v21.7; none from a watcher of an earlier kit
     config.board = dict(config.board, **(board if isinstance(board, dict) else {}))
-    config.board["extra_places_max"] = st["max"]
+    config.places = dict(config.places, **(st["settings"] if isinstance(st.get("settings"), dict) else {}))
+    own = st["own"] if isinstance(st.get("own"), dict) else {}
     if isinstance(st.get("agents"), dict):        # v21.7: a room added or retired since the monitor's start
         config.agents = dict({s: a for s, a in config.agents.items() if a.get("type") not in ("room", "inspector")},
-                             **{s: dict(config.agents.get(s) or {}, type=t) for s, t in st["agents"].items()})
+                             **{s: dict(config.agents.get(s) or {}, type=t, **({"places": own[s]} if own.get(s) else {}))
+                                for s, t in st["agents"].items()})
     if isinstance(st.get("spaces"), dict):        # v2.0.0 (part 2, K1): one added since then
         config.spaces = st["spaces"]
     return config
 
 
 def lanes_view(config, rec=None, now=None, follow=False):
-    """K5: what Lanes and `factory status` show now: the places, their landing, each agent's orders in work. follow
-    (v21.5, K4): for the monitor, whose settings are its start's: the ceiling is the one the watcher goes by, taken from
-    the file as it changes, while it turns. `factory status` reads the file itself."""
+    """K5: what Lanes and `factory status` show now: the places, their landing, who has them, each agent's orders in work. follow
+    (v21.5, K4): for the monitor, whose settings are its start's: the watcher's own are taken from its file as it turns.
+    `factory status` reads factory.toml itself."""
     import board
+    import placelog
+    import seats
     rec = rec or (board.load(config.vault_dir) if board.exists(config.vault_dir) else None)
     st = read_state(config)
     config = as_watched(config, st, now) if follow else config
     mx = settings(config)[0]
     n = allowed(config, now)                  # review 2 of #57: at the caller's time, not the wall clock
     free, minutes = fillable(st, now) if mx else (0, 0)
-    sh = share(config, rec, n, now) if rec is not None else {"places": n, "used": 0, "waiting": 0, "inspector": 0,
-                                                               "rooms": n, "rooms_used": 0}
-    agents = {}
-    idle = {}
-    extra = {"lent": 0, "queued": 0, "queued_why": None, "longest_wait": 0}
+    runs, waits, unread = seats.counted(config) if mx else ([], [], None)
+    got = placelog.standing(config, runs, waits, n, time.time() if now is None else now, bool(st.get("holding")))
+    if unread:                                # never 0 running: not known
+        got.update(running=None, in_line=None, held={}, states=dict.fromkeys(got["states"]))
+    agents, idle = {}, {}
+    extra = {"waiting": 0, "queued": 0, "queued_why": None, "longest_wait": 0}
     if rec is not None:
         for stem in sorted(config.agents):
-            got = [{"order": o["id"], "status": o["status"], "repo": repo_of(rec, o)} for o in busy(rec, stem)]
-            if got:
-                agents[stem] = got
+            mine = [{"order": o["id"], "status": o["status"], "repo": repo_of(rec, o)} for o in busy(rec, stem)]
+            if mine:
+                agents[stem] = mine
         why = why_idle(config, rec, time.time() if now is None else now)    # v21.2 (K3)
         idle = {s: CLASS_WORDS[c] for s, c in why["rooms"].items() if c not in ("working", "verdict")}
-        extra = {k: why[k] for k in extra}
+        extra = dict({k: why[k] for k in ("queued", "queued_why", "longest_wait")}, waiting=len(to_rule(rec)))
     return dict({"max": mx, "next": next_step(config, st, time.time() if now is None else now) if mx else None,
-                 "fillable": free, "fillable_minutes": minutes, "places": sh["places"], "used": min(sh["places"], sh["used"]),
-                 "inspector": sh["inspector"], "waiting": sh["waiting"], "landing": st.get("landing"),
-                 "target": st.get("target"), "agents": agents, "idle": idle}, **extra)
+                 "fillable": free, "fillable_minutes": minutes, "places": n, "used": got["running"], "borrowed": got["states"]["borrowed"],
+                 "in_line": got["in_line"], "held": got["held"], "own": got["own"], "uncounted": unread or st.get("uncounted"),
+                 "landing": st.get("landing"), "target": st.get("target"), "agents": agents, "idle": idle}, **extra)
 
 
 def status_line(config, rec=None, now=None):
     """`factory status`'s one line."""
     v = lanes_view(config, rec, now)
     if not v["max"]:
-        return "places: one order in work an agent (board.extra_places_max unset)"
+        return "places: not counted, one order in work an agent (places.most is 0)"
     land = v["landing"] or {}
     said = ("the week lands at %s of %s" % (land["landing"], land["ceiling"]) if "landing" in land
             else land.get("why") or "no landing yet")
@@ -1068,8 +1244,10 @@ def status_line(config, rec=None, now=None):
         said += "; " + v["next"]
     if v["fillable"]:
         said += "; " + fillable_words(v["fillable"], v["fillable_minutes"])
-    return ("places: %d extra of %d allowed, %d in use, %s; %d agent%s with an order in work; %d lent to the inspector, "
+    runs = "the running subagents cannot be counted (%s)" % v["uncounted"] if v["used"] is None else (
+        "%d subagent%s running, %d on a borrowed place, %d in line" % (v["used"], "" if v["used"] == 1 else "s", v["borrowed"], v["in_line"]))
+    return ("places: %d of %d at most, %s, %s; %d agent%s with an order in work; "
             "%d report%s queued%s, the longest waiting %s min" % (
-                v["places"], v["max"], v["used"], said, len(v["agents"]), "" if len(v["agents"]) == 1 else "s",
-                v["lent"], v["queued"], "" if v["queued"] == 1 else "s",
+                v["places"], v["max"], runs, said, len(v["agents"]),
+                "" if len(v["agents"]) == 1 else "s", v["queued"], "" if v["queued"] == 1 else "s",
                 " (%s)" % v["queued_why"] if v["queued_why"] else "", v["longest_wait"]))

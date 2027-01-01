@@ -133,9 +133,12 @@ touch "$SEEN" 2>/dev/null || exit 0
 # has ended (the kit closes it on its next pass), so it asks for nothing (the fifth review of #44). During an order, mail holds no session open:
 # it is read at housekeeping.
 if [ -n "${VAULT:-}" ]; then
-  PICKED_LINE="$("$PY" "$HERE/picked_order.py" "$VAULT" "$AGENT" "${CORR:-}" 2>/dev/null || true)"
+  PICKED_LINE="$("$PY" "$HERE/picked_order.py" "$VAULT" "$AGENT" "${CORR:-}" "${IN_LINE:-}" "${RULES:-}" 2>/dev/null || true)"
   PICKED="${PICKED_LINE%% *}"
   if [ -n "$PICKED" ]; then
+    # v2.0.0 (part 4, K3): each order it has picked waits for a place for its subagent. It was told to end its turn, and the kit tells it
+    # when a place frees, so nothing is to be filed
+    [ "$PICKED" = "-" ] && exit 0
     TOLD="$STATE_DIR/${AGENT}.${SESSION_ID}.endings-${PICKED}"
     if [ -e "$TOLD" ]; then
       exit 0

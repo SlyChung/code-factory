@@ -9,6 +9,7 @@ at the week's line, must-finish work at the line plus its lead.
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -53,7 +54,7 @@ class Picking(P.Phases):
     def test_the_same_in_a_factory_with_one_order_at_a_time_and_with_the_score_off(self):
         punch, must = self.punch_that_scores_higher()
         for extra in ("", "score = false\n"):
-            self.write_config(P.CONFIG.replace("extra_places_max = 3\n", "") + extra)
+            self.write_config(P.NONE + extra)
             self.assertIn("%s comes first" % must, self.refusal(punch, "smiths"), extra)
             self.assertIsNone(self.refusal(must, "smiths"), extra)
             self.assertIn(must, self.cmd("smiths", "jobs", "smiths").splitlines()[0])
@@ -75,10 +76,10 @@ class Picking(P.Phases):
         held = self.work(self.a, "smiths")
         self.board.pick(self.vault, held, "smiths", NOW)
         must = self.work("p5-t1001-smiths", "smiths")
-        self.assertIn("no extra place free", self.places.refusal(self.config(), self.rec(), "smiths", must, 0, NOW),
+        self.assertIn("no place free", self.places.refusal(self.config(), self.rec(), "smiths", must, 0, NOW),
                       "an order under way is never stopped to make room")
         self.assertEqual(self.o(held)["status"], "picked")
-        self.assertEqual(self.offered(places=1), {"smiths": [must]}, "the next place is the must-finish order's")
+        self.assertEqual(self.offered(places=2), {"smiths": [must]}, "the next place is the must-finish order's")
 
     def test_a_denied_punch_list_order_beside_a_ready_must_finish_one(self):
         denied = self.reported(self.work(self.a, "smiths"))
@@ -123,13 +124,18 @@ class Ruling(P.Phases):
 
 
 class ExtraPlaces(P.Phases):
-    """The landing gives three places all along; what opens is what goal work could fill."""
+    """The landing gives three places past the baselines all along; what opens is what goal work could fill."""
 
     def setUp(self):
         super().setUp()
         import places
         self.places = places
         places.step = self.step_as_built
+        import closing
+        self.lent = closing.lent                          # v2.0.0 (part 4, K4): the others are at work on their own places
+        busy = mock.patch.object(closing, "lent", lambda own, need, want: 0)
+        busy.start()
+        self.addCleanup(busy.stop)
         config = self.config()
         for m in range(0, 130, 10):                      # a slow week, read every ten minutes
             t = NOW - (130 - m) * MIN
@@ -143,7 +149,8 @@ class ExtraPlaces(P.Phases):
         self.meter(20.1, now)
         self.places.step(self.config(), now)
         st = self.places.read_state(self.config())
-        return st["places"], st["target"], st.get("demand")
+        own = self.places.baselines(self.config())
+        return st["places"] - own, st["target"] - own, None if st.get("demand") is None else st["demand"] - own
 
     @classmethod
     def setUpClass(cls):
@@ -165,6 +172,15 @@ class ExtraPlaces(P.Phases):
         for o in (one, two):
             self.rule(self.reported(o))
         self.assertEqual(self.step(NOW + 8 * MIN), (0, 0, 0))
+
+    def test_a_place_another_has_nothing_for_is_lent_before_one_is_opened(self):
+        """The eighth review of part 4, K4."""
+        import closing
+        for t in ("p5-t1001-smiths", "p5-t1002-smiths"):
+            self.work(t, "masons")
+        self.assertEqual(self.step(NOW), (1, 1, 1))
+        with mock.patch.object(closing, "lent", self.lent):
+            self.assertEqual(self.step(NOW + 2 * MIN), (0, 0, 0))
 
     def test_a_punch_list_order_in_work_leaves_a_must_finish_one_its_place(self):
         a, = self.punch(1)
@@ -188,7 +204,9 @@ class ExtraPlaces(P.Phases):
             p = dict(rec.phases["p5"])
             p.pop("lists")
             board._save(self.vault, rec, "phases", p, "test", NOW, "set", {})
-        self.assertEqual(self.step(NOW), (3, 3, None))
+        places, target, demand = self.step(NOW)
+        self.assertIsNone(demand)
+        self.assertGreaterEqual((places, target), (3, 3), "as many as the landing gives")
         self.assertNotIn("paced", self.places.read_state(self.config()))
 
 

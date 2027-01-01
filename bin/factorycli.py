@@ -295,7 +295,7 @@ def standing():
     print(fleetkit.behind_line(b))
     for m in b["missed"]:
         print("  %s · %s" % (m["release"], m["title"]))
-    try:                                       # v21 (K5): the extra places in one line
+    try:                                       # v21 (K5): the places in one line
         import places
         print(places.status_line(fleetlib.config()))
     except Exception:

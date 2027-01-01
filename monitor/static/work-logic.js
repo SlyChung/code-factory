@@ -944,7 +944,7 @@
 
   // v19.5 (K7): Lanes. The order an agent has picked (its job whose status is picked) and that status; none: null.
   function laneOrder(w, name) {
-    // v21 (K5): with extra places, every order the agent has in work, each with its repository
+    // v21 (K5): where subagents are counted, every order the agent has in work, each with its repository
     var several = w && w.places && w.places.max ? (w.places.agents || {})[name] : null;
     if (several && several.length) {
       return { order: several[0].order, status: several[0].status, orders: several,
@@ -954,21 +954,20 @@
     var j = a ? (a.jobs || []).filter(function (x) { return x.status === "picked"; })[0] : null;
     return j ? { order: j.order, status: j.status, text: j.order + " · " + j.status } : null;
   }
-  // v21 (K5): the extra places for Lanes' head, in one line; null when the factory has no ceiling of them
+  // v21 (K5): the places for Lanes' head, in one line; null when the factory counts none
   function placesLine(w) {
     var p = w && w.places;
     if (!p || !p.max) return null;
     var land = p.landing || {};
     var why = land.landing != null ? "the week lands at " + land.landing + " of " + land.ceiling
       : (land.why || "no landing yet");
-    // v21.2 (K3): the places lent to the inspector and the reports queued past its limit, beside the places
-    var lent = p.lent != null ? " · " + p.lent + " lent to the inspector" : "";
+    // v2.0.0 (part 4): those on a borrowed place and those in line; v21.2 (K3): the reports queued past the inspector's limit
+    var lent = (p.borrowed ? " · " + p.borrowed + " borrowed" : "") + (p.in_line ? " · " + p.in_line + " in line" : "");
     var queued = p.queued ? " · " + p.queued + (p.queued === 1 ? " report" : " reports") + " queued" + (p.queued_why ? " (" + p.queued_why + ")" : "") : "";
     // v21.5 (K3, K4): the places a room could fill now and for how long; what the next place waits for
     var fillable = p.fillable ? " · " + p.fillable + (p.fillable === 1 ? " place" : " places") + " a room could fill, " +
       p.fillable_minutes + (p.fillable_minutes === 1 ? " minute" : " minutes") : "";
-    return "Extra places " + p.places + " of " + p.max + " · " + p.used + " in use" +
-      (p.inspector ? " (" + p.inspector + " for verdicts)" : "") + lent + queued + " · " + why +
+    return "Places " + p.places + ", " + p.max + " at most · " + (p.used == null ? "what runs cannot be counted" : p.used + " in use") + lent + queued + " · " + why +
       (p.next ? " · " + p.next : "") + fillable;
   }
   // v21.2 (K3): why an idle room is idle, in words, for its lane; null when it is not idle or nothing says

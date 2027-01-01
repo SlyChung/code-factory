@@ -13,3 +13,99 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   hand (3,946 checks), an install makes the folder it needs, and a factory.toml that says `trade` is told what to write.
 - 2026-12-31, the full run of K1 and K2 found three things in the tests themselves: two fixtures that still said the old type, two classes that
   shared one built toy factory, and the fence's own count of its checks. All tests passed; the count is now 3,946.
+- 2026-12-31, K3 and K4, places: `hooks/place_count/` counts each subagent and refuses one past the limit; `bin/places.py` lends, keeps and frees;
+  `[places]` in factory.toml; the Places screen shows the running subagents. Tried under the real Claude Code with two places and three starts: the
+  third was refused, a helper ran on its parent's, and none was held at the end.
+- 2026-12-31, the first review of K3 and K4: ten findings, all right, all fixed. A refused subagent always stands in line, a pace hold and a silent
+  watcher included; a helper's start answers no claim; an agent that cannot be told for 5 minutes keeps no place empty; the places begin at the
+  baselines. Found beside them: the count knows an order by its number and the board by its whole name, so no order ranked and Places named no
+  task; the kit's side now looks it up by number, and the tests give it as the hook does.
+- 2026-12-31, the second review of K3 and K4: 15 findings, all fixed, 21 tests failing first. The count's own tests were in no suite; a room in
+  line may end its turn; a place told of is kept from a newcomer; who waits is on the log; the hook's settings refuse where it cannot run. A
+  hold starts no subagent but a parent's first helper (OPEN.md, Q47). The simulated day counts no places, as its agents start no subagent.
+- 2026-12-31, the third review of K3 and K4: six findings, all fixed, seven tests failing first: a subagent's name is its agent's own, two refused
+  starts are kept two places, a second session ends no wait of the first, no order past a room's own while the count cannot be read.
+- 2026-12-31, the fourth review of K3 and K4: eight findings, all fixed, eight tests failing first. A subagent's own file says which call started it, so
+  two started together cannot have each other's place; a place told of before a halt is told again after it; a step that fails lends nothing.
+- 2026-12-31, the fifth review of K3 and K4: six findings, all fixed, five tests failing first: `board.extra_places_max` is refused and names
+  `places.most`; a start nobody heard is found by Claude Code's own file; a full run's ten failures were older tests' numbers and lists, brought up
+  to date. The new files' times are recorded, and `test_v21_7_placelog.py`, 50 s before, takes 4.
+- 2026-12-31, the sixth review of K3 and K4: four findings, all fixed, five tests failing first: subagents in line rank by their order's score once
+  it is picked or reported too (`score.table(in_work=True)`); while the watcher's step fails an agent is still told of its own place; a room in
+  line for one order is asked for the ending of another; a claim that cannot be told of a place holds back nobody's pick.
+- 2026-12-31, the seventh review of K3 and K4: ten findings, all fixed, eleven tests failing first: the inspector is told of no more reports than
+  the inspection has places for (a written `board.inspector_rulings`, and after a step that failed); a helper is part of its parent's cost
+  whatever order it names; no start in a hold where the count cannot be read; one started again, by a message or by Claude Code itself, keeps its
+  place and its order; a `/clear` frees no background subagent that runs on; a denied order's subagent goes first within its list; a start put
+  right is counted once; another agent's subagent keeps no place for a room's order.
+- 2026-12-31, the eighth review of K3 and K4: eight findings, all fixed, nine tests failing first: an agent told of a place has it whichever of its
+  orders it starts; `places.most` holds while the watcher is silent too; a ruling with its helpers is one report; one killed with its session a day
+  ago holds nothing; a late start has its order and its parent back, and a parent that goes on its helpers; a second message to a subagent that is
+  starting is a letter; an unused place is lent to must-finish work before one is opened.
+- 2026-12-31, the ninth review of K3 and K4: four findings, all fixed, six tests failing first: a compaction after a `/clear` ends no subagent
+  that runs on; a helper that writes to its ended parent is not its parent, and no loop of parents counts as nothing; the first turn the count
+  cannot be read the inspection has its own places only; reports and a phase check's items share the places that are free.
+- 2026-12-31, the tenth review of K3 and K4: three findings, all fixed, three tests failing first: a start that takes no place takes no turn in
+  line; one Claude Code goes on with by itself has a place of its own, not another's; a helper let start while the count could not be read is
+  its parent's.
+- 2026-12-31, the eleventh review of K3 and K4: three findings, all fixed, four tests failing first: one whose transcript cannot be found holds
+  its place 30 minutes, not for good; a report in line holds up nothing the inspector has picked; a room that only finishes its orders is kept
+  the places it stands in line for.
+- 2026-12-31, the twelfth review of K3 and K4: three findings, all fixed, three tests failing first: one line a pass goes to the inspector; an
+  agent refused after it was told of a place is told again; a merge order's subagent is no report being ruled.
+- 2026-12-31, the thirteenth review of K3 and K4: two findings, both fixed, two tests failing first: starts asked for in one message have the
+  baseline and no more while the count cannot be read (each is kept beside the session's subagents until it starts); a subagent freed as silent
+  that goes on is counted again.
+- 2026-12-31, the fourteenth review of K3 and K4: five findings, all fixed, five tests failing first: a claim is dropped only where its order
+  moved on since; with the count unreadable, the subagents of a session before a `/clear` count too, and an agent has its own places where nothing
+  can be written; one freed as silent is looked for until it ends, and its end is on the log.
+- 2026-12-31, the fifteenth review of K3 and K4: one finding, fixed, its test failing first: a room keeps an unused place of its own only for the
+  orders its picks would allow.
+- 2026-12-31, the sixteenth review of K3 and K4: three findings, all fixed, three tests failing first: an owner told of a place has it before
+  another owner; a subagent that starts as another type than asked for has the place asked for; after a halt a room in line is not told to go on.
+- 2026-12-31, the seventeenth review of K3 and K4: three findings, all fixed, three tests failing first: a place told of is kept when the ranks
+  change; a subagent that goes on after a `/clear` is looked for where it wrote; housekeeping opens no run while no place is free for it.
+- 2027-01-01, the eighteenth review of K3 and K4: one finding, fixed, its test failing first: a phase's check holds no place beside its checkers'.
+- 2027-01-01, the nineteenth review of K3 and K4: five findings, fixed, the tests failing first (5 in the count, 2 in places, 1 in housekeeping):
+  must-finish work goes before the punch list wherever a place came from; the places the inspection's reports wait for are no borrower's; an open
+  phase check's items count among what the inspection wants; a room whose housekeeping finds no place stands in line for it; after a stop each is
+  told again once. Count 74, places 42, housekeeping 31.
+- 2027-01-01, the twentieth review of K3 and K4: three findings, all of the claim a room holds for its housekeeping, fixed, the tests failing first:
+  it outlives a `/clear`, is told again when another took the place, and goes once the room has an order. Count 75, places 43.
+- 2027-01-01, the twenty-first review of K3 and K4: one finding, fixed, its test failing first: an owner's start for no order the watcher ranks (its
+  housekeeping) waits behind no borrower. Count 76.
+- 2027-01-01, the twenty-second review of K3 and K4: two findings, fixed, the tests failing first: reports nothing is at yet ask for a place beside
+  all that runs, helpers counted; a housekeeping claim its subagent took over goes on with its session.
+  A full run on c26d1458: 12,306 of 12,313 passed, 5 skipped, 2 failed, both tests' own: one expected no lent places, one held the year 2026.
+- 2027-01-01, the twenty-third review of K3 and K4: one finding, fixed, its test failing first: a retired room's claim goes. Places 44.
+- 2027-01-01, the twenty-fourth review of K3 and K4: one finding, fixed, its test failing first: a merge in the inspector's hands hid a waiting
+  report, and its place was lent. Places 45. A full run on c881ec52: 12,310 of 12,316 passed, 5 skipped, 1 failed: test_v21_1_restarts, where tmux
+  refused a new session in the moment its server went with the last one; 4 of 4 alone since, and nothing of this part's is near it.
+- 2027-01-01, the twenty-fifth review of K3 and K4: two findings, fixed, the tests failing first: the same start tried again is one in line (its
+  type and description are kept on the claim); the watcher frees what ended before it works out the places. Count 77, places 46.
+- 2027-01-01, the twenty-sixth review of K3 and K4: two findings, fixed, the tests failing first: a letter to a subagent freed as silent reaches it
+  while it has not ended; a session that starts up is a new process's, so the count's suite passes inside Claude Code too. Count 78.
+  A full run on 3fb5b381: 12,313 of 12,318 passed, 5 skipped.
+- 2027-01-01, the twenty-seventh review of K3 and K4: one finding, fixed, its test failing first: only one of this same process is still running.
+- 2027-01-01, the twenty-eighth review of K3 and K4: two findings, fixed, the tests failing first: a place is kept for a report only where it may be
+  ruled beside those under way; who a free place goes to is judged in one place (count.gets) for the hook and the watcher both. Count 79, places 47.
+- 2027-01-01, the twenty-ninth review of K3 and K4: three findings, fixed, the tests failing first: the count ends itself after 8 seconds and needs
+  no `timeout` (a Mac has none); a start tried again in other words is one in line; whom the watcher may tell is looked up without the count's lock.
+  Count 80, places 48. A full run on d97e4010: 12,316 of 12,321 passed, 5 skipped.
+- 2027-01-01, the thirtieth review of K3 and K4: two findings, fixed, the tests failing first: where the subagents cannot be counted the capacity record,
+  the export and the Efficiency screen leave the figure out (a gap, never 0); an older kit's places.json is no figure of this one's. Count 81,
+  places 49.
+- 2027-01-01, the thirty-first review of K3 and K4: three findings, fixed, the tests failing first: `factory status`, Lanes and the Places screen say that
+  what runs cannot be counted, never 0; the Efficiency chart leaves an older kit's hours out (they counted orders); a place told of for one order
+  and used for another leaves the first in line. A full run on 30c40939: 12,320 of 12,325 passed, 5 skipped.
+- 2027-01-01, the thirty-second review of K3 and K4: one finding, fixed, its test failing first: where there is no /proc (a Mac) a session's process
+  is found with `ps`, so a second session in a room's folder ends nothing of the first. Count 82.
+- 2027-01-01, the thirty-third review of K3 and K4: three findings, fixed, the tests failing first: a place found for housekeeping is kept for that room;
+  a start that failed or was denied gives its place back at once (two more of Claude Code's events, PostToolUseFailure and PermissionDenied, in the
+  room's and the inspector's settings); a report worded anew is one in line. Count 83, places 50.
+- 2027-01-01, the thirty-fourth review of K3 and K4: three findings, fixed, the tests failing first: the screen and the record keep a place as the hook
+  does (none in a hold, none for one that could not be told); an order in line is on the Places screen once; a housekeeping that does not open
+  gives its place up. Places 53. A full run on 6869be0d: 12,322 of 12,327 passed, 5 skipped.
+- 2027-01-01, the thirty-fifth review of K3 and K4: one finding, fixed, its test failing first: PermissionDenied stood in the two settings twice, and
+  JSON keeps the last, so the record of what is denied had gone. Count 84.
+- 2027-01-01, the thirty-sixth review of K3 and K4: nothing found. K3 and K4 are ready; the full run on this commit is in the pull request.

@@ -210,8 +210,11 @@ class EfficiencySource:
         try:
             with open(os.path.join(os.path.dirname(self.capacity), "place-log.json"), encoding="utf-8") as h:
                 log = json.load(h)
-            for name in (self.capacity, os.path.join(os.path.dirname(self.capacity), "place-events.jsonl")):
-                open(name, "rb").close()          # moved aside, or not to be read: no day is written again from nothing
+            open(self.capacity, "rb").close()     # moved aside, or not to be read: no day is written again from nothing
+            for name in ("place-events.jsonl", "subagents.jsonl"):      # v2.0.0: none there says no halt, and no subagent yet
+                path = os.path.join(os.path.dirname(self.capacity), name)
+                if os.path.lexists(path):
+                    open(path, "rb").close()
             day, before = (datetime.datetime.fromtimestamp(t, self.tz).date() for t in
                            (log["t"], log.get("day_before") or log["t"] - 86400))
         except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):

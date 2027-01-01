@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const W = require('../static/work-logic.js');
 
 const P = { max: 8, places: 4, used: 1, landing: { landing: 20, ceiling: 87 } };
-const HEAD = 'Extra places 4 of 8 · 1 in use · the week lands at 20 of 87';
+const HEAD = 'Places 4, 8 at most · 1 in use · the week lands at 20 of 87';
 
 test('the places a room could fill, and for how long', () => {
   const line = (x) => W.placesLine({ places: Object.assign({}, P, x) });

@@ -213,12 +213,40 @@ The old trades each followed one recipe, whatever the job was: scout, test-maker
   a function there is called. It is a rule for a planner who means to keep it: a function named as an ordinary word is not seen, nor one its
   language writes with no keyword, nor a line under 10, as a receipt and an address have lines too.
 
+### Places (part 4, K3 and K4)
+
+A place used to be an order in work, so an order with one subagent and one with six cost the same.
+
+- **A place is one running subagent** of a room's or the inspector's, a small reader the same as a builder. The kit counts each from its
+  start to its end, and **a hook refuses one past the places the factory has,** in one line that says what runs and what the agent may do.
+  The kit tells the agent when one is free, and keeps it for that agent a few minutes.
+- **A subagent that waits on its helper lends it its place,** so parents that wait can never hold every place. One helper: a second at the
+  same time takes a place of its own.
+- **No place is lost to a crash.** One is freed when its subagent ends, when its session's process is gone, or when its transcript has been
+  silent `places.silent_minutes`.
+- **Each room has places of its own, one out of the box, and the inspection two.** What an agent does not need is lent, in the score's
+  order; when its owner has work it gets the very next place to free. Nothing running is stopped. A denied order and must-finish work still go first.
+- **A room picks an order while it has a place free.** One that waits for its verdict or its merge holds none.
+- **When the count cannot be read, or the watcher is silent,** an agent has its own places and no more, and Health says so.
+- **The vault's, the planner's, the millwright's and the desk's subagents hold no place.** What they use is part of what a place costs.
+- **`places.most` at 0 counts nothing:** each agent has one order in work, as a factory without extra places had.
+- **Gone:** `board.extra_places_max`; a `factory.toml` that has it is refused, and told of `places.most`.
+- **In a pace hold no new subagent starts,** but a parent's first helper on its parent's place. What runs goes on, and who was refused is told when it lifts.
+- **The Places screen** shows each running subagent, its order and since when, and who waits. The days recorded the old way are "not measured".
+- **A limit:** the count goes by what Claude Code tells its hooks. A subagent it starts without telling them is not seen.
+
 **Defaults one edit can undo**
 
 | What | Where | Default |
 | --- | --- | --- |
 | The words an order's text and traps may run to, together | `board.order_words` | 120 |
 | What a room's session may write in a copy | `hooks/order_copies.py`, `PENDING` | the pending list |
+| The most places there ever are | `places.most` | 24, and never past Claude Code's own limit |
+| A room's own places | `places.room`; `places` in `[agents.<stem>]` for one | 1 |
+| The inspection's own | `places.inspection` | 2 |
+| How long a place is kept for the agent told of it | `places.claim_minutes` | 5 |
+| How long a silent subagent holds its place | `places.silent_minutes` | 30 |
+| How deep a room's subagents may start their own | `[subagents]` `depth` | 2 for a room and the inspector |
 
 ### Substantial completion
 

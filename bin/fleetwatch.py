@@ -1425,7 +1425,7 @@ def desk_pass(config, now):
 def offers_back(config, now, why="gate"):
     """v21.5 (K1): the gate is shut, so a pick of the orders a room was told of is refused: told again once it opens,
     and the time until then is not counted against anyone. v21.7: and at a halt's start, as the loop's first pass after
-    it does; what was told since the last turn is put on the record first."""
+    it does."""
     import places
     import theloop
     places_stop(config, now, why)
@@ -1489,16 +1489,16 @@ def turn(config, now):
         words = "the pace cannot be read (%s): nothing holds" % type(problem).__name__
     if words:
         yield "pace", [("*", words)]
-    try:                                  # v21 (K1, K5): the extra places, moved once a turn from the landing; the
+    try:                                  # v21 (K1, K5): the places, moved once a turn from the landing; the
         import places                     # capacity record's line
         moved = places.step(config, now)
         own_failure("places")
         own_failure("places-record", places.RECORD_FAILED[0])      # v21.7: a turn goes on without it, and says so
     except Exception as problem:
         own_failure("places", problem)
-        moved = [("*", "the extra places cannot be worked out (%s): none" % type(problem).__name__)]
+        moved = [("*", "the places cannot be worked out (%s): the baselines, and none is lent" % type(problem).__name__)]
         try:
-            places.close(config, now)             # review 1 of #57: none means none (fails closed)
+            places.close(config, now)             # review 1 of #57: fails closed
         except Exception:
             pass
     if moved:

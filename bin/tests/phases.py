@@ -14,7 +14,8 @@ import test_v21_several as V  # noqa: E402
 import names as naming  # noqa: E402
 
 NOW, MIN, HOUR = V.NOW, V.MIN, 60 * V.MIN
-CONFIG = '\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n' + V.EXTRA + "\n[board]\nextra_places_max = 3\n"
+CONFIG = '\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n' + V.EXTRA + "\n[places]\nmost = 24\n\n[board]\n"
+NONE = CONFIG.replace("most = 24", "most = 0")       # subagents not counted: one order in work an agent
 R1, R2 = "p5-shop1-r1", "p5-shop1-r2"
 
 

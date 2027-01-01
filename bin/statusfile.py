@@ -115,7 +115,7 @@ def counts(config, rec, now):
     import places
     got = places.why_idle(config, rec, now)
     return {"ready": got["ready"], "waiting": len(places.to_rule(rec)), "longest_wait_minutes": got["longest_wait"],
-            "lent": got["lent"], "queued": got["queued"]}
+            "queued": got["queued"]}
 
 
 def agents(config, rec, now, lanes, running, stale=()):

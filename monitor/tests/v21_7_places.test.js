@@ -12,68 +12,54 @@ const L = require("../static/logic.js");
 const doc = () => S.load("fleet-monitor-places", "sample-places.json");
 const rd = (f) => fs.readFileSync(path.join(__dirname, "..", "static", f), "utf8");
 
-test("the five counts, and the last four add up to the first", () => {
-  const c = P.counts(doc());
+test("the five counts, and the places by state add up to those open", () => {
+  const d = doc(), c = P.counts(d);
   assert.deepEqual(c.map((t) => [t.label, t.n, t.note]), [
-    ["Places open", 14, "6 own · 8 extra, ceiling 8"], ["Working", 1, "weavers"],
-    ["Lent to the inspector", 1, "ruling 1 of 4"], ["Could be filled now", 4, "oldest ready 77 min"],
-    ["Free, no work", 8, "5 own · 3 extra"]]);
-  assert.equal(c.slice(1).reduce((a, t) => a + t.n, 0), c[0].n);
-  assert.equal(c[3].stripe, true);
+    ["Places open", 10, "8 of the rooms' own · at most 12"], ["Running", 6, "4 on own places · 2 borrowed"],
+    ["Lent", 0, "own places others run on"], ["Waiting", 1, "the longest 5 min · 1 place kept"], ["Free", 3, "nobody needs them now"]]);
+  assert.equal(P.squares(d).length, d.counts.open);
+  assert.equal(P.tally(d), "4 on an own place · 2 borrowed · 1 kept for one in line · 3 free");
+  assert.equal(P.counts(Object.assign(d, { holding: true }))[4].note, "none starts in the pace's hold");
+  // v2.0.0 (part 4): a count that cannot be read is not 0
+  Object.assign(d.counts, { running: null, own: null, borrowed: null, kept: null, free: null, lent: null, in_line: null });
+  assert.deepEqual(P.counts(d).map((t) => t.n), [d.counts.open, '–', '–', '–', '–']);
+  assert.equal(P.tally(d), 'who has them cannot be counted');
 });
 
-test("each row says its place, its state and since when, and opens its order on the Board", () => {
-  const d = doc(), rows = d.rooms[0].rows.map((r) => P.row(d, r));
-  assert.deepEqual(rows.map((r) => [r.place, r.order, r.repo, r.detail, r.state]), [
-    ["Own", "wo41", "shuttle_lib", "picked 14:00 · 10 min", "Working"],
-    ["Extra", "wo42", "warp_lib", "reported 13:58 · 12 min", "Lent to inspector"],
-    ["Extra", "wo43", "reed_lib", "score 5: a single order 5 · ready 77 min", "Could be filled"],
-    ["Extra", "wo44", "heddle_lib", "score 5: a single order 5 · ready 77 min", "Could be filled"],
-    ["Extra", "wo45", "beam_lib", "score 5: a single order 5 · ready 76 min", "Could be filled"],
-    ["Extra", "wo46", "treadle_lib", "score 5: a single order 5 · ready 74 min", "Could be filled"],
-    ["Waits", "wo47", "shuttle_lib", "behind wo41", "Repository in use"]]);
+test("each running subagent says its order, its type and since when, and opens its order on the Board", () => {
+  const d = doc(), of = (name) => d.agents.find((a) => a.agent === name), rows = P.rows(d, of("weavers"));
+  assert.deepEqual(rows.map((r) => [r.order, r.what, r.detail, r.state]), [
+    ["wo41", "builder", "shuttle_lib · 13:48 · 22 min", "Waits on its helper"],
+    ["wo43", "builder", "reed_lib · 13:56 · 14 min", "Runs"],
+    ["wo41", "scout", "a helper · shuttle_lib · 14:06 · 4 min", "Runs"],
+    ["wo43", "reviewer", "reed_lib · 14:08 · 2 min", "Runs"]]);
   assert.equal(rows[0].href, "#/board/p1-t1841-builders");
   assert.deepEqual(L.parseRoute(rows[0].href).view, "board");
-  assert.equal(P.roomHead(d.rooms[0]), "holds 2 places · could fill 4 more");
-  assert.equal(P.foldNote(d), "5 own places free · no work");
+  assert.equal(P.agentHead(of("weavers")), "own 1 · running on 3, 2 borrowed");
+  assert.equal(P.agentHead(of("dyers")), "own 1 · running on 1");
+  assert.equal(P.foldNote(d), "3 own places · nothing running, nobody waiting");
 });
 
-test("a place that could be filled is plain with its words, and striped only when the document says 10 minutes", () => {
-  const d = doc(), r = Object.assign({}, d.rooms[0].rows[2]);
-  assert.match(P.row(d, r).cls, /stripe-stale-soft/);
-  r.stripe = false;
-  assert.equal(P.row(d, r).cls, "could");
-  assert.equal(P.row(d, r).state, "Could be filled");
+test("an order in work with no subagent, and one in line, each say so", () => {
+  const d = doc(), of = (name) => P.rows(d, d.agents.find((a) => a.agent === name));
+  assert.deepEqual(of("spinners").map((r) => [r.order, r.what, r.state]), [["wo45", "no subagent runs", "In work"]]);
+  const line = of("dyers")[1];
+  assert.deepEqual([line.order, line.what, line.detail, line.state], ["wo44", "in line for a place", "14:05 · 5 min", "Waits"]);
+  d.agents.find((a) => a.agent === "dyers").waiting[0].told = d.now - 60;
+  assert.equal(of("dyers")[1].state, "Told: a place is free");
+  const picked = { baseline: 1, own: 0, rows: [], picked: [{ order: 'wo6' }], waiting: [] };
+  assert.equal(P.rows(d, picked)[0].detail, "its next has the agent's own place");
+  assert.equal(P.rows(d, Object.assign(picked, { own: 1 }))[0].detail, 'its next asks for a place');
+  assert.equal(P.rows(d, { rows: [{ order: null, type: null, since: null, repo: null, task: null }], picked: [], waiting: [] })[0].detail, "since: not measured");
 });
 
-test("an order open since before the record reads not measured, in every state", () => {
-  const d = doc(), of = (state) => P.row(d, { state, order: "wo1", repo: null, place: "own", at: null });
-  assert.equal(of("working").detail, "picked: not measured");
-  assert.equal(of("lent").detail, "reported: not measured");
-  assert.equal(of("denied").detail, "verdict: not measured");
-  assert.equal(of("denied").state, "Denied, back in work");
-  assert.equal(of("working").repo, "repository not named");
-  assert.match(P.slots(Object.assign(d, { inspector: { names: ["inspector"], limit: 1, ruling: 1, queue: [], longest_since: null,
-    slots: [{ order: "wo1", repo: "a_lib", agent: "weavers", reported: null, ruling: null, mark: 1 }] } }))[0].detail, /ruling: not measured/);
-});
-
-test("the inspector: a slot for each report it may rule, then the queue with its longest wait", () => {
+test("the reports: those ruled on now, and why others are queued", () => {
   const d = doc();
-  assert.deepEqual(P.slots(d).map((s) => [s.title, s.detail]), [["wo42 · warp_lib", "from weavers · ruling 6 min"],
-    ["Free", "no report waiting"], ["Free", "no report waiting"], ["Free", "no report waiting"]]);
-  assert.equal(P.queueNote(d), "Queued 0 · longest wait 12 min");
-  assert.equal(P.slots(Object.assign(doc(), { inspector: Object.assign(doc().inspector, { queue: [{ order: "wo9" }] }) }))[1].detail,
-    "the queued reports wait for their repository");
-  d.inspector.queue = [{ order: "wo9", repo: "loom_lib", agent: "dyers", reported: d.now - 1200, mark: 5 }];
-  assert.deepEqual(P.queue(d)[0], { mark: 5, title: "wo9 · loom_lib", detail: "from dyers · waiting 20 min" });
-});
-
-test("no ceiling: the own places alone, and extra places are off", () => {
-  const d = doc();
-  Object.assign(d, { ceiling: 0, pool: [], why: null });
-  Object.assign(d.counts, { open: 6, extra: 0, could: 0, could_since: null, could_stripe: false, free_extra: 0 });
-  assert.equal(P.counts(d)[0].note, "6 own · extra places are off");
-  assert.equal(P.counts(d)[4].note, "5 own");
+  assert.equal(P.reports(d), "Ruling 1 · longest wait 12 min");
+  d.reports = { ruling: 2, queued: 3, why: "the inspection has 2 places now", longest_since: d.now - 1200 };
+  assert.equal(P.reports(d), "Ruling 2 · 3 reports queued: the inspection has 2 places now · longest wait 20 min");
+  d.reports = { ruling: 0, queued: 0, longest_since: null };
+  assert.equal(P.reports(d), "No report waits for a verdict");
 });
 
 test("24 hours: a column an hour, the events in order, and the totals with their shares", () => {
@@ -81,8 +67,8 @@ test("24 hours: a column an hour, the events in order, and the totals with their
   assert.equal(h.columns.length, 24);
   assert.equal(h.columns[0].label, "15:00");
   assert.equal(h.missing, 0);
-  assert.equal(h.events, "06:40 pace hold · 11:30 hold lifted · 12:50 ceiling raised to 8 · 13:36 extra places 0 to 8");
-  assert.deepEqual(h.totals.map((t) => t.n), ["152", "48 · 32%", "14 · 9%", "6", "14 min"]);
+  assert.equal(h.events, "06:40 pace hold · 11:30 hold lifted · 12:50 the most places raised to 12 · 13:24 places 8 to 10");
+  assert.deepEqual(h.totals.map((t) => t.n), ["189", "92 · 49%", "21", "12", "3"]);
   assert.equal(h.columns[23].bars.reduce((a, b) => a + b.pct, 0).toFixed(3), "100.000");
 });
 
@@ -94,10 +80,10 @@ test("14 days: a day before the record is not measured, never zero", () => {
   assert.match(h.note, /^Places in each day · 1 day not measured · the record starts 2026-12-10/);
   const d = doc();
   d.ranges["24h"].columns.forEach((c) => { c.places = null; });
-  Object.assign(d.ranges["24h"].totals, { open: 0, working: 0, lent: 0, could: 0, measured: 0, picks: 0, tell_minutes: null });
+  Object.assign(d.ranges["24h"].totals, { open: 0, own: 0, borrowed: 0, measured: false, started: 0, refused: 0 });
   d.measured_since = null;
   const none = P.history(d, "24h");
-  assert.deepEqual(none.totals.map((t) => t.n), ["–", "–", "–", "–", "–"]);
+  assert.deepEqual(none.totals.map((t) => t.n), ["–", "–", "–", "0", "0"]);
   assert.match(none.note, /24 hours not measured · the record starts at the watcher's next turn/);
 });
 
@@ -109,39 +95,12 @@ test("a release installed marks its column and is named among the events", () =>
   assert.match(cols[0].title, /^09:00: .*; v21.7 installed$/);
 });
 
-test("no place to fill is no lack of work while nothing is matched to one", () => {
-  const d = (o) => { const x = Object.assign(doc(), { turning: true, stopped: null, rooms: [] }, o); x.counts = Object.assign({}, x.counts, { could: 0 }); return x; };
-  const words = (o) => { const c = P.counts(d(o)); return [c[3].note, c[4].label]; };
-  assert.deepEqual(words({}), ["no order waits for one", "Free, no work"]);
-  assert.deepEqual(words({ holding: true }), ["picks wait for the hold to lift", "Free"]);
-  assert.deepEqual(words({ stopped: "halt", turning: false }), ["none while the factory is halted", "Free"]);
-  assert.deepEqual(words({ stopped: "gate" }), ["none while the usage gate is shut", "Free"]);
-  assert.deepEqual(words({ stopped: "resumed" }), ["from the watcher's next turn", "Free"]);
-  assert.deepEqual(words({ turning: false }), ["not known: the watcher has not turned", "Free"]);
-  assert.deepEqual(words({ behind: 1 }), ["not known: the record has failed", "Free"]);
-});
-
-test("orders that wait are never said to be none", () => {
-  const words = (rooms) => { const d = doc(); const c = P.counts(Object.assign(d, { rooms, counts: Object.assign({}, d.counts, { could: 0 }) }));
-    return [c[3].note, c[4].label]; };
-  const t = (holds, state) => ({ agent: "weavers", holds, could: 0, rows: [{ state }] });
-  assert.deepEqual(words([t(1, "working")]), ["no order waits for one", "Free, no work"]);
-  assert.deepEqual(words([t(0, "waits")]), ["no order that waits can take one", "Free"], "its room is down");
-  assert.deepEqual(words([t(1, "waits")]), ["no order that waits can take one", "Free, no work"], "its own place is held");
-});
-
 test("a time from before the clocks changed is shown as the clock stood then", () => {
   const change = 1793512800;                               // 2026-11-01 06:00 UTC: -04:00 to -05:00
   const d = { now: change + 12 * 3600, now_iso: "2026-11-01T13:00:00-05:00", offsets: [[change - 86400 * 200, -14400], [change, -18000]] };
   assert.equal(P.clock(d, change - 10 * 3600), "10-31 16:00");
   assert.equal(P.clock(d, change + 3600), "02:00");
   assert.equal(P.clock(Object.assign({}, d, { offsets: undefined }), change + 3600), "02:00", "a collector without them");
-});
-
-test("a report the record does not follow is never said to be unbegun", () => {
-  const d = doc(), slot = { order: "wo9", agent: "vault", repo: null, reported: d.now - 2400, ruling: null, untracked: true };
-  const i = Object.assign({}, d.inspector, { slots: [slot], limit: 1 });
-  assert.equal(P.slots(Object.assign(d, { inspector: i }))[0].detail, "from vault · reported 40 min ago · ruling: not measured");
 });
 
 test("a halted factory or a shut gate says so, never a watcher that stopped", () => {
@@ -154,9 +113,8 @@ test("a halted factory or a shut gate says so, never a watcher that stopped", ()
   assert.deepEqual(P.status(Object.assign(d, { stopped: "resumed" })), { bad: false,
     text: "The halt has ended: places move again from the watcher's next turn." });
   assert.equal(P.status(doc()), null);
-  const behind = P.status(Object.assign(doc(), { behind: doc().now - 3600 }));
-  assert.equal(behind.bad, true);
-  assert.match(behind.text, /^The watcher turns, but its record of the places has failed since \d\d:\d\d: /);
+  assert.match(P.status(Object.assign(doc(), { uncounted: "the disk is full" })).text, /^The running subagents cannot be counted \(the disk is full\): each agent has its own/);
+  assert.match(P.status(Object.assign(doc(), { most: 0 })).text, /^Subagents are not counted here/);
 });
 
 test("a halted hour is hatched for its share and says its minutes", () => {
@@ -204,24 +162,15 @@ async function page(answer, halt) {
 }
 const ok = (d) => () => ({ ok: true, status: 200, json: () => Promise.resolve(d) });
 
-test("the lent place's row and the inspector's slot carry the same mark", async () => {
-  const { body } = await page(ok(doc()));
-  const marks = body.all("pl-mark");
-  assert.deepEqual(marks.map((m) => [m.textContent, m.attrs["aria-label"]]), [["1", "lent place 1"], ["1", "lent place 1"]]);
-  assert.equal(body.all("pl-row")[1].all("pl-mark").length, 1);
-  assert.equal(body.all("pl-slot")[0].all("pl-mark").length, 1);
-});
-
 test("the page draws every part, and every square and column says its state in words", async () => {
   const { body } = await page(ok(doc()));
   assert.equal(body.all("pl-tile").length, 10);
   const squares = body.all("pl-sq");
-  assert.equal(squares.length, 14);
-  assert.deepEqual(squares.slice(0, 2).map((s) => s.attrs["aria-label"]), ["Lent to inspector: wo42, weavers", "Could be filled: wo43, weavers"]);
-  assert.equal(body.all("pl-row").length, 7);
-  assert.equal(body.all("pl-slot").length, 4);
-  assert.match(body.all("pl-fold")[0].textContent, /carders · dyers · finishers · fullers · spinners/);
-  assert.ok(body.all("pl-stack").every((s) => /working|not measured/.test(s.attrs["aria-label"])));
+  assert.equal(squares.length, 10);
+  assert.deepEqual([0, 2, 6, 9].map((n) => squares[n].attrs["aria-label"]), ["Own place: dyers", "Borrowed: weavers", "Kept for one in line", "Free"]);
+  assert.equal(body.all("pl-row").length, 9);
+  assert.match(body.all("pl-fold")[0].textContent, /carders · finishers · fullers/);
+  assert.ok(body.all("pl-stack").every((s) => /borrowed|not measured/.test(s.attrs["aria-label"])));
 });
 
 test("the switch to 14 days redraws and is kept; the page reads again after 15 seconds, and says why when it cannot", async () => {
@@ -237,7 +186,7 @@ test("the switch to 14 days redraws and is kept; the page reads again after 15 s
   await p.settle();
   assert.equal(p.urls.length, 2);
   assert.match(p.body.textContent, /Not read again since 14:10: the board is off/);
-  assert.equal(p.body.all("pl-row").length, 7, "the last places stay");
+  assert.equal(p.body.all("pl-row").length, 9, "the last places stay");
 });
 
 test("a halted column's hatch lies over its bars, for its share", async () => {

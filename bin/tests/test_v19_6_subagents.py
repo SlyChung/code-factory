@@ -38,7 +38,8 @@ class Limits(F.Floor):
         self.assertEqual(sorted(got), ["inspector", "millwright", "planner", "room", "vault"])
         for kind, env in got.items():
             # v22.2 (K1): the inspector's order-inspector starts three of its own
-            self.assertEqual((env.get(CON), env.get(DEPTH)), ("4", "2") if kind == "inspector" else ("3", "1"), kind)
+            # v2.0.0 (part 4): a room's subagent may start a helper on its own place
+            self.assertEqual((env.get(CON), env.get(DEPTH)), {"inspector": ("4", "2"), "room": ("3", "2")}.get(kind, ("3", "1")), kind)
 
     def test_the_table_sets_every_type_and_a_type_s_table_its_own(self):
         got = self.settings("\n[subagents]\nconcurrent = 5\n\n[subagents.room]\ndepth = 2\n")

@@ -680,9 +680,9 @@
   // v21 (K5): places allowed (a step line) against places used (points), by the hour, with each release marked
   function capacityNode() {
     var c = E.capacity(S.work);
-    if (!c.points.length) return el("p", "ef-note", "No capacity record yet: the watcher writes one line every ten minutes.");
+    if (!c.text) return el("p", "ef-note", "No capacity record yet: the watcher writes one line every ten minutes.");
     var g = svg("svg", { viewBox: "0 0 100 40", preserveAspectRatio: "none", class: "ef-taskline", role: "img",
-                         "aria-label": "extra places allowed and in use, by hour" });
+                         "aria-label": "places allowed and in use, by hour" });
     var y = function (v) { return (38 - 34 * v / c.top).toFixed(2); };
     var X = function (p) { return (2 + 96 * p.x).toFixed(2); };
     c.marks.forEach(function (m) {
@@ -691,9 +691,10 @@
     });
     g.appendChild(svg("polyline", { class: "ef-allowed", points: c.points.map(function (p) {
       return X(p) + "," + y(p.allowed); }).join(" ") }));
-    g.appendChild(svg("polyline", { class: "ef-taskpath", points: c.points.map(function (p) {
-      return X(p) + "," + y(p.used); }).join(" ") }));
-    return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Extra places allowed (grey) and in use (line), by hour"),
+    c.used.forEach(function (s) {
+      g.appendChild(svg("polyline", { class: "ef-taskpath", points: s.map(function (p) { return X(p) + "," + y(p.used); }).join(" ") }));
+    });
+    return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Places allowed (grey) and in use (line), by hour"),
       g, el("p", null, c.text), idleNode(c)]);
   }
 

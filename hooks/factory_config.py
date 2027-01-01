@@ -257,6 +257,17 @@ DEFAULTS = {
     # v19.1 (K2, K3): the board's record: how long an order may stay held before the owner sees it, how long a
     # denial's notes run before `rule` warns, and who may run which `factory board` command, by agent type (the kit
     # moves status; the owner, in their own shell, may run any)
+    # v2.0.0 (part 4, K3 to K5): a place is one running subagent (hooks/place_count/count.py). most: the places of the whole factory, never past
+    # what Claude Code runs at once; 0: nothing is counted and nothing lent, one order in work for each agent. room, inspection: the baselines, the places
+    # each room and the inspection have of their own (one room's: agents.<room>.places). claim_minutes: how long a place that freed is kept for
+    # the agent told of it. silent_minutes: a subagent whose transcript has not moved for so long holds no place
+    "places": {
+        "most": 24,
+        "room": 1,
+        "inspection": 2,
+        "claim_minutes": 5,
+        "silent_minutes": 30,
+    },
     "board": {
         "held_limit_hours": 24,
         "denial_note_words": 150,
@@ -270,12 +281,10 @@ DEFAULTS = {
         "order_words": 120,      # v2.0.0 (part 4, K2): an order's own text and traps, its requirements apart
         "text_words": 300,       # the second review of #43: a free-text field past this many words is refused
         "order_budget": None,    # v19.3 (K4): {kind of order: tokens}; an order that ended over it is a line on Health
-        # v21 (K1): extra places, for the whole factory, on top of one order in work for each room and the inspector.
-        # Unset or 0: none, as v20.6. Each pass the kit sets them from where the week will land: one for each
-        # place_step points by which the landing (the reading now, plus the burn over the last burn_hours carried to
-        # the reset) falls short of the pace's ceiling, never over extra_places_max; up by one a pass once the
-        # shortfall has held shortfall_minutes, down at once
-        "extra_places_max": None,
+        # v21 (K1), v2.0.0 (part 4): the places past the baselines ([places]). Each pass the kit sets them from where the week will
+        # land: one for each place_step points by which the landing (the reading now, plus the burn over the last burn_hours carried
+        # to the reset) falls short of the pace's ceiling, never past places.most; up by one a pass once the shortfall has held
+        # shortfall_minutes, down at once
         "place_step": 10,
         "burn_hours": 6,
         "shortfall_minutes": 30,
@@ -293,7 +302,7 @@ DEFAULTS = {
         "score_frees_now": 3,
         "score_frees_later": 1,
         # v21.2 (K2): the reports the inspector rules at once, as many to a space as it takes orders, the longest waiting first, on the
-        # place each report's order already holds (a factory with extra places; unset ceiling: one at a time, as v20.6)
+        # place each report's order already holds (where subagents are counted; one at a time where they are not, as v20.6)
         # v22.2 (K2): unset, every place holding a report is ruled on at once, up to the CLI's own limit on subagents
         # (cli_subagents); a number written here caps it
         "inspector_rulings": None,
@@ -429,7 +438,7 @@ WHEN_SET = {
     ("fence", "bash_scan_sha256_prefix"): str, ("caps", "letter_cutoff"): str, ("caps", "spec_tier"): str,
     ("monitor", "status_cmd"): str, ("monitor", "public_host"): str,
     ("fresh", "agents"): list, ("watch", "alarm_cmd"): list, ("board", "order_budget"): dict,
-    ("board", "extra_places_max"): int, ("board", "inspector_rulings"): int,
+    ("board", "inspector_rulings"): int,
     ("board", "phase_check_where"): str,
     ("runs", "notice_cmd"): list,
     ("tracker", "adapter"): str, ("tracker", "url"): str,
@@ -534,11 +543,8 @@ SUBAGENT_LIMITS = {"concurrent": 3, "depth": 1}
 # v22.2 (K1): one subagent inspects each report and starts its own helpers, one layer deeper. Subagents start subagents
 # from Claude Code 2.1.172, and the depth variable is read from 2.1.217 (code.claude.com/docs/en/sub-agents and its
 # CHANGELOG, read 2026-12-24); on an older one the order-inspector has no Agent tool and does its helpers' work itself
-TYPE_SUBAGENT_LIMITS = {"inspector": {"depth": 2}}
-# v21 (K3): a session may hold 1 + board.extra_places_max orders, each through its own subagents: a room's or the
-# inspector's concurrent limit is multiplied by that, never past the CLI's own default of 20 at once
-# (code.claude.com/docs/en/sub-agents: "By default, at least 20 subagents can run at once in a session")
-CLI_SUBAGENTS = 20
+# v2.0.0 (part 4, K3): a room's too: a subagent that waits on a helper lends it its place. How many run at once is places.most's
+TYPE_SUBAGENT_LIMITS = {"inspector": {"depth": 2}, "room": {"depth": 2}}
 # v22.2 (K2): the CLI's own default since 2.1.349, by the machine's memory: 64 at once, 32 at 4 GB or less
 # (code.claude.com/docs/en/env-vars, read 2026-12-24). The inspector's session is sized to it, its rulings' helpers
 # counted. From 2.1.217 the CLI takes the number the kit writes; one older has no such limit to pass
@@ -922,6 +928,9 @@ class Config:
                                   "name one, or \"-\" for none" % (self.path, stem))
             if "branch" in entry:                        # v2.0.0 (part 2, K1)
                 raise ConfigError("%s: agents.%s.branch: a branch is a space's now: write it in [spaces.<name>]" % (self.path, stem))
+            if "places" in entry and (kind not in ("room", "inspector") or type(entry["places"]) is not int or entry["places"] < 1):
+                raise ConfigError("%s: agents.%s.places is a whole number, 1 or more: the places a room has of its own, or the inspector for "
+                                  "inspection" % (self.path, stem))
             aliases = entry.get("aliases", [])
             if not isinstance(aliases, list) or not all(isinstance(x, str) and x for x in aliases):
                 raise ConfigError("%s: agents.%s.aliases is not a list of names" % (self.path, stem))
@@ -1033,6 +1042,9 @@ class Config:
         if type(self.repair.get("window_minutes")) is not int or self.repair["window_minutes"] <= 0:
             raise ConfigError("%s: repair.window_minutes is a whole number above 0" % self.path)
         self.board = self.section(data, "board")             # v19.1 (K3)
+        if "extra_places_max" in self.board:                 # v2.0.0 (part 4, K3): a limit that stopped working is never passed over
+            raise ConfigError("%s: board.extra_places_max is gone: a place is one running subagent now, and places.most is the most there ever are "
+                              "(24; 0 for one order in work an agent). Take the line out" % path)
         for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
                     "clear_owed_minutes", "stopped_minutes", "told_minutes", "text_words", "order_words",
                     "unfilled_minutes", "told_pick_minutes"):
@@ -1043,10 +1055,6 @@ class Config:
         if type(v) is not int or v < 1:                      # the second review of #44 (F12)
             raise ConfigError("%s: board.denials_before_stuck is a whole number, 1 or more: how many denials go back to "
                               "the agent before the next makes the order stuck (not %r)" % (self.path, v))
-        v = self.board.get("extra_places_max")               # v21 (K1)
-        if v is not None and (type(v) is not int or v < 0):
-            raise ConfigError("%s: board.extra_places_max is a whole number, 0 or more (unset or 0: no extra places, "
-                              "one order in work for each agent), not %r" % (self.path, v))
         if type(self.board.get("own_copies")) is not bool:    # v2.0.0 (part 3, K1)
             raise ConfigError("%s: board.own_copies is true or false, not %r" % (self.path, self.board.get("own_copies")))
         for key in ("merges_before_stuck", "merge_minutes", "push_red_hours"):  # v2.0.0 (part 3, K2)
@@ -1103,6 +1111,11 @@ class Config:
         if self.spec.get("requirement_form") not in ("refuse", "warn"):
             raise ConfigError('%s: spec.requirement_form is "refuse" (a requirement out of the form is refused) or '
                               '"warn" (reported and taken), not %r' % (self.path, self.spec.get("requirement_form")))
+        self.places = self.section(data, "places")           # v2.0.0 (part 4, K3)
+        for key in DEFAULTS["places"]:
+            v, least = self.places.get(key), 0 if key == "most" else 1
+            if type(v) is not int or v < least:
+                raise ConfigError("%s: places.%s is a whole number, %d or more, not %r" % (self.path, key, least, v))
         self.floor = self.section(data, "floor")             # v18.2
         if not isinstance(self.floor.get("enabled"), bool):
             raise ConfigError("%s: floor.enabled is true or false" % self.path)
@@ -1580,6 +1593,12 @@ class Config:
         a = self.agents.get(stem) or {}
         kind = a.get("type", kind)
         return dict(self.idle_compaction_types.get(kind, {}), **(a.get("idle_compaction") or {}))
+
+    def baseline(self, stem):
+        """v2.0.0 (part 4, K4): the places a room, or the inspection, has of its own; 0 for any other agent."""
+        a = self.agents.get(stem) or {}
+        key = {"room": "room", "inspector": "inspection"}.get(a.get("type"))
+        return a.get("places") or self.places[key] if key else 0
 
     def fresh_for(self, stem):
         """v17.8 (K2): the fresh pass's numbers for one agent: its type's, then its own `fresh` table."""

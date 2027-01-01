@@ -547,6 +547,30 @@ K1 and K2, the room and short orders:
 - **A room may start any kind of subagent,** Claude Code's own among them. The fence holds each as it holds the kit's.
 - **The signed table's rows for the old page are answered by `ROOM-RULES.md`,** rule by rule, not row by row: the page is written anew.
 
+K3 and K4, places:
+
+- **A subagent lends its place to one helper,** one it started in the background too: the hook cannot tell whether it waits.
+- **A place is free again** when Claude Code says the subagent ended, when its session's process is gone, when its transcript has been silent
+  30 minutes, or when it never began within a minute of being let through.
+- **A place told as free is kept 5 minutes** for the agent it was told to, then goes to the next in line. One lent is kept from other borrowers of
+  its list only: must-finish work, and an agent whose own place it is, still go before it, and it is told again.
+- **A room is in line once for an order and a type of subagent,** however often it asks: a second try is mostly the first in other words. Two of
+  one type for one order, refused together, are told of one place; the room asks again for the other. The inspector's checkers count by item.
+- **Must-finish work goes before the punch list even where the place is another room's own** (the brief: "wherever the place came from"); within one
+  list the owner goes first. The inspection's own places are for its reports of either list.
+- **The places may be fewer than all the baselines together only where `places.most` is set lower.**
+- **With the watcher silent nothing is lent:** each agent has its own places, as when the count cannot be read.
+- **A message that starts an ended subagent again asks for a place,** as a new one does.
+- **A room's subagents may start their own, one level down,** as the inspector's could; Claude Code's own limit in a session is twice `places.most`, as it counts a waiting parent too.
+- **The old record of which order sat on which place is not carried over:** a day recorded before is "not measured".
+- **In a pace hold no new subagent starts, an order's in work neither** (the brief: "no new subagent starts past a hold"). What runs goes on, and so
+  does a parent's first helper, on its parent's place. An order picked before the hold therefore waits where its next subagent would start, and is told
+  when the hold lifts. The other way, orders in work go on to their end, is `may_start` in `hooks/place_count/count.py`.
+- **With two lists, a place past the baselines opens for must-finish work only when no other agent's own place stands unused:** those are lent first.
+- **Where neither the count nor a note of a start can be written** (a full disk), an agent still has its own places, by what Claude Code says has
+  started: several asked for in one message may then pass it by a few.
+- **A `/clear` ends no background subagent:** Claude Code lets them run on, so they keep their places until they end or fall silent.
+
 ## Closed
 
 - **Q41 · A `factory down` during a long start** (raised by the reviews of v21.9 → closed v21.10, 2026-12-26): built, in a

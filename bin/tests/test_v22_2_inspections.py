@@ -23,7 +23,7 @@ import answers  # noqa: E402
 import test_v21_several as V  # noqa: E402
 
 NOW, MIN = V.NOW, V.MIN
-BOARD = "\n[board]\nextra_places_max = 3\n"
+BOARD = "\n[places]\nmost = 24\n\n[board]\n"
 CONFIG = V.Wd.CONFIG.replace('"idle"]', '"idle", "fault"]').replace('["rule"]', '["rule", "stuck", "run", "fault"]') + V.EXTRA
 EXCEPTIONS = ("loses data", "records something false", "stops for good", "security hole")
 
@@ -311,7 +311,7 @@ class TheSessionAfterIt(Inspected):
     """A report handed to the owner ends the inspector's order as a ruling does: its session is cleared."""
 
     def handed(self, extra):
-        self.write_config(CONFIG + ("\n[board]\nextra_places_max = 3\n" if extra else "\n[board]\nscore = true\n"))
+        self.write_config(CONFIG + ("\n[places]\nmost = 24\n\n[board]\n" if extra else "\n[board]\nscore = true\n"))
         self.give(0)
         oid = self.report()
         self.turn(NOW + MIN)

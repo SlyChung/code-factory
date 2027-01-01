@@ -607,9 +607,8 @@ def score_refused(config, rec, stem, oid, now=None):
 
 
 def several_refused(config, rec, stem, oid, now=None):
-    """v21 (K2, K3): a room's or the inspector's pick, in a factory with extra places. A work order: one to a
-    repository from its pick to its verdict, a denial back on the list first, and a second or later one only on a free
-    extra place (places.refusal). An order outside the count (mail, issue, answer, gap, merge): one such at a time,
+    """v21 (K2, K3): a room's or the inspector's pick, where subagents are counted. A work order: as many to a space as it takes
+    (places.clash), a denial back on the list first, and one past the room's baseline only on a free place (places.refusal). An order outside the count (mail, issue, answer, gap, merge): one such at a time,
     needing no place. A reported order no longer makes the session wait, and an ending no longer ends the session: the
     kit clears it only when nothing is in work, or past its context's cap."""
     import places
@@ -832,7 +831,7 @@ def tells_end(state, ids, now, rec=None):
 def offers_end(state, now, rec=None, stem=None, held=False, off=False):
     """v21.7: tells_end for what one room was told it has places for, taken off its record. stem None: every room, and
     what each was told at its idle too. held: only a pace hold ends them, and what it lets go on is still to be picked
-    by a room whose own place is free: a hold leaves no extra one. off: extra places are off, so only those end."""
+    by a room with nothing in work. off: subagents are no longer counted, so only those end."""
     import places
 
     def stays(s, i):
@@ -1117,6 +1116,24 @@ def took(check, lane):
         check.get("ctx") is None or (lane.get("context_tokens") or 0) < check["ctx"] * CLEAR_TOOK)
 
 
+def in_line(config):
+    """v2.0.0 (part 4, K3): {agent: what each of its subagents in line for a place is for}: told when one is free (place_tells)."""
+    import places
+    import seats
+    out = {}
+    for c in seats.waiting(config) if places.enabled(config) else ():
+        if c.get("tidy"):
+            continue                              # its housekeeping holds up no order
+        out.setdefault(c["stem"], []).append(c.get("order"))
+    return out
+
+
+def not_in_line(config, picked, stem, line):
+    """The orders of an agent's picked that wait for no place: the others are not to be tried again before the kit tells it."""
+    import seats
+    return seats.count.not_in_line(picked, line[stem], config.agents[stem]["type"] == "inspector") if stem in line else picked
+
+
 def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, typed_now, now):
     """V20, the halt (H4): after a resume, each list-working agent with an order picked whose turn is over is told once
     to go on with it, in turn (launcher.stagger_seconds between two tells, as factory up starts sessions), before the
@@ -1135,11 +1152,12 @@ def resume_tells(config, rec, state, lanes, running, gate_shut, send, skip, type
     if gate_shut():
         return [("*", "not told to go on after the resume at %s: the usage gate is shut" % resumed)]
     nudged = state.setdefault("nudged", {})
-    out, first, owed = [], True, []
+    out, first, owed, line = [], True, [], in_line(config)
     for stem, a in sorted(config.agents.items()):
         if a["type"] not in LIST_TYPES or stem in skip or (only is not None and stem not in only):
             continue
         picked = sorted((o["id"] for o in rec.orders.values() if o.get("agent") == stem and o["status"] == "picked"), key=naming.sort_key)
+        picked = not_in_line(config, picked, stem, line)
         if not picked:
             continue
         oid, lane = picked[0], lanes.get(stem) or {}
@@ -1271,7 +1289,7 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
     """v21 (K2, K4): told once, between its turns, what a place lets it take beside what it has in work: a room every
     order it has a place for (v21.5, K1: offer, places.fill's), the inspector how many reports it may rule at once
     when that is more than one; v22.2 (K2): and each report that comes in while its order-inspectors are at work, at its
-    own prompt, so a report never waits for another's inspection to end. reached: each room told is added to it."""
+    own prompt, so a report never waits for another's inspection to end. reached: each agent told is added to it."""
     import fleetwatch
     import housekeep
     import places
@@ -1315,6 +1333,7 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
             got = send(stem, CHECK_BESIDE_LINE % (names, stem))
             if went_in(got):
                 told[stem] = ((told.get(stem) or []) + ["beside:" + told_key(o) for o in fresh])[-20:]
+                reached is None or reached.add(stem)
                 out.append((stem, "told: beside its check, " + names))
             else:
                 out.append((stem, "not told, its line did not go in (%s): %s" % (not_in(got), names)))
@@ -1338,8 +1357,34 @@ def several_tells(config, rec, state, lanes, running, gate_shut, holding, send, 
             continue
         told[stem] = ((told.get(stem) or []) + [key])[-20:]
         tell_said(state, stem, [o["id"] for o in ruling], now)
+        reached is None or reached.add(stem)      # v2.0.0 (part 4): no second line in this pass, of a place for one of those
         out.append((stem, "told: " + key))
     return out
+
+
+def place_tells(config, state, lanes, running, gate_shut, send, busy_now, now, boxes=None):
+    """v2.0.0 (part 4, K3): an agent whose subagent was refused for want of a place is told when one is free for it, at its own prompt
+    (its other subagents may run). -> [(stem, what)]"""
+    import fleetwatch
+    import housekeep
+    import places
+    import seats
+    if not places.enabled(config) or gate_shut():
+        return []
+
+    keeper = {c["stem"] for c in seats.waiting(config) if not c.get("order")}      # the run's own housekeeper may be what waits
+    def may(stem):
+        """Why it cannot be told in this pass, or None."""
+        if not running(stem):
+            return "its session is down"
+        if stem in busy_now or stem in (state.get("starts_owed") or {}) or stem in (state.get("clears_owed") or {}):
+            return "another line goes to it first"
+        if not fleetwatch.own_turn_over(lanes.get(stem)):
+            return "its turn is not over"
+        if not (boxes or {}).get(stem, True):
+            return "its input box cannot be read"
+        return "its housekeeping runs" if stem not in keeper and housekeep.open_run(config, stem) else None
+    return seats.tells(config, now, send, may)
 
 
 def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_now, bound, now, listening,
@@ -1362,6 +1407,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
     reset = state.setdefault("stopped_reset", {})     # v20.4 (K5): when the loop last saw it busy, or typed into it
     down = state.setdefault("down", {})
     nudged = state.setdefault("nudged", {})
+    line = in_line(config)
     found = {}
     out = []
     for stem, a in sorted(config.agents.items()):
@@ -1386,7 +1432,9 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
                 down.pop(stem, None)
             continue
         down.pop(stem, None)
-        if lane.get("state") != "idle" or lane.get("subs_running") or stem in cleared_now:
+        if stem in line:                          # another order of its, with none in line, is asked for its ending as ever
+            picked = busy = not_in_line(config, picked, stem, line)
+        if lane.get("state") != "idle" or lane.get("subs_running") or stem in cleared_now or stem in line and not picked:
             stopped.pop(stem, None)
             reset[stem] = now                     # v20.4 (K5): its count starts again after this pass, not before
             continue
@@ -1783,7 +1831,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         return [o for o in places.busy(rec, stem) if stem not in winding or o["id"] not in waited]
 
     def clear(stem, why, line=True, force=False):
-        checking = any(o.get("kind") == "phase" for o in in_hand(stem))      # v22.3 (K6): hours long, with no extra place too
+        checking = any(o.get("kind") == "phase" for o in in_hand(stem))      # v22.3 (K6): hours long, whatever the places
         if (multi(stem) or checking) and not force and in_hand(stem):   # v21 (K3): never with an order in work, but past its
             owed.pop(stem, None)                  # context's cap (force)
             out.append((stem, "not cleared, %s in work: %s" % (", ".join(o["id"] for o in in_hand(stem)), why)))
@@ -2204,7 +2252,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         had_told = (state.get("told") or {}).get(t) or []
         if not running(t) and not (t in idle and not floor.start_failed(config, t, now) and any(told_key(o) not in had_told for o in work_on_list(config, rec, t, now))):
             absent.add(t)
-    state["absent"] = sorted(absent)              # v21.7: with extra places off too, for the record of the places alone
+    state.pop("absent", None)
     aside = finishing | over | (absent if places.enabled(config) else set())
     state["aside"] = sorted(aside)
     disk = read_state(config)                     # said at once: an agent told below picks while this pass still types,
@@ -2381,6 +2429,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
     state["tells"] = left
     out.extend(several_tells(config, rec, state, lanes, running, gate_shut, holding, send,
                              cleared_now | told_now | typed_now | tried, listening, now, offer, boxes, told_now))
+    out.extend(place_tells(config, state, lanes, running, gate_shut, send, cleared_now | told_now | typed_now | tried, now, boxes))
     out.extend(not_taken(config, rec, state, offer, holding, now))
     out.extend(ends_untold(config, rec, state, ends, told_now, holding, gate_shut, now))
     out.extend(overdue(config, state, lanes, failed, now, running))

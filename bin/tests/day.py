@@ -225,6 +225,11 @@ class Day(V.Install):
 
     # ------------------------------------------------------------ the world outside the kit
     def watch_fakes(self):
+        with open(self.toml, encoding="utf-8") as h:
+            text = h.read()
+        if "[places]" not in text:                # v2.0.0 (part 4): the day is one of one order in work an agent; its agents start no subagent
+            with open(self.toml, "a", encoding="utf-8") as h:
+                h.write("\n[places]\nmost = 0\n")
         fake = os.path.join(self.root, "watchbin")
         os.makedirs(fake, exist_ok=True)
         for name, text in (("tmux", FAKE_TMUX), ("claude", FAKE_CLAUDE)):
