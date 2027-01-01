@@ -134,6 +134,9 @@ class Older:
         if BEFORE in self.files or "Board/Old tags.md" in self.files:
             raise Wrong("%s is the vault of a factory of v2.0.0 or later: this takes in one of v19.1 to v21" % self.vault)
         whole = [p for p in self.files if p.startswith(WHOLE[:2]) or p == WHOLE[2]]
+        for p in whole:
+            if self.files[p][0] == "120000" and os.path.splitext(p)[1] in ("", ".md"):
+                self.wrong.append("%s is a link, and what it leads to would stay behind: put the page itself there, and commit it" % p)
         got = blobs(self.vault, [self.files[p][1] for p in self.files if is_record(p)] + [self.files[p][1] for p in whole if self.is_page(p)])
         self.record = {k: {} for k in KINDS}
         for path in self.files:
@@ -163,10 +166,12 @@ class Older:
         for p in self.new_pages():
             self.by_hand[p] = self.on_disk(p)
             blocks = set(BLOCK_ID_RE.findall(self.text(p)))
-            old = next((g for g in self.gone if g.startswith(p.split("/")[0]) and (os.path.basename(g) == os.path.basename(p) or self._most(blocks, g))), None)
+            old = next((g for g in self.gone if g.startswith(p.split("/")[0]) and (
+                os.path.basename(g) == os.path.basename(p) or g.startswith("Decisions/") and self._most(blocks, g))), None)
             if old:                              # it is that page, moved: not both
                 self.gone.remove(old)
                 self.pages[p], self.files[p] = self.pages.pop(old), self.files[old]
+        self._shapes()
         said = {w.strip() for p in set(self.pages) | set(self.by_hand) for w in linked_files(self.text(p))}
         held = [p for p in self.files if self.is_page(p) and p not in self.pages and not p.endswith(".md") and not p.startswith((".", "Board/"))
                 and (os.path.basename(p) in said or p in said)]
@@ -186,6 +191,22 @@ class Older:
                 self.pages.get(p, self.held.get(p, b"")).decode("utf-8")
             except UnicodeDecodeError:
                 self.wrong.append("%s was changed by hand, that is in no commit, and it is not UTF-8 text, or was not: commit it as such there" % p)
+
+    def _shapes(self):
+        """Stops a spec that a hand arranged anew in no commit: which section or requirement went where, and which change was built, cannot be told
+        from two texts that disagree. New words of a requirement, and new prose, come in as they read."""
+        then, now = {}, {}
+        for p in set(self.pages) | set(self.by_hand):
+            if p.startswith("Specs/") and p.endswith(".md"):
+                for out, there, data in (then, p in self.pages, self.pages.get(p)), (now, p not in self.gone, self.by_hand.get(p, self.pages.get(p))):
+                    shape = shape_of(data.decode("utf-8", "replace")) if there else []
+                    if shape:
+                        out.setdefault(os.path.basename(p)[:-3], []).append(shape)
+        odd = sorted(x for x in set(then) | set(now) if sorted(then.get(x, [])) != sorted(now.get(x, [])))
+        if odd:
+            self.wrong.append("the sections, the requirements' places or the pending changes of %s were changed by hand, in no commit: put them back as "
+                              "committed, and make the change in the new vault once it is there. Commit it in the older one only where all it says is built: "
+                              "what was proven there counts for the words of its last commit" % ", ".join("the spec page %s" % x for x in odd))
 
     def _most(self, blocks, gone):
         """Whether most of a deleted page's blocks, two at the least, are these."""
@@ -357,15 +378,41 @@ def linked(text):
     return (m.group(1).strip(), (m.group(2) or "").strip() or None) if m else (str(text or "").strip(), None)
 
 
+def shape_of(text):
+    """What a spec page holds, past its words: its sections with their states and tasks, its requirements in their places, its pending changes."""
+    import reqform
+    import specreqs
+    lines, out, inside = text.splitlines(), [], False
+    code = reqform.fenced(lines)
+    for i, line in enumerate(lines):
+        line = line.rstrip()
+        if i in code:
+            inside = False
+            continue
+        inside = bool(specreqs.CALLOUT_RE.match(line)) or inside and line.startswith(">")
+        m = re.search(r"\^([A-Za-z0-9-]+-r[0-9]+)$", line)
+        if inside or STATE_RE.match(line.strip()):
+            out.append(line.strip())
+        elif m:
+            out.append(m.group(1))
+    return out
+
+
 def sections_of(text, page):
     """-> ({(page, block): its state}, {(page, block): the tasks its line names}, {(page, block): [[the tasks a pending callout of it names,
     whether it says more than which requirements it changes]]}, {a requirement: the tasks named by the callout that gives it its words}) of one
     spec page."""
+    import reqform
     import specreqs
     sections, named, waits_for, changers = {}, {}, {}, {}
     at = callout = None
     bare = False                                  # whether the callout has named no requirement so far
-    for line in text.split("\n"):
+    lines = text.splitlines()
+    code = reqform.fenced(lines)
+    for i, line in enumerate(lines):
+        if i in code:
+            callout = None
+            continue
         m = STATE_RE.match(line.strip())
         if line.startswith("## "):
             at = None
@@ -403,9 +450,7 @@ class Intake:
         self.spec = {}
         self.sections, self.named = {}, {}        # {(page, block): state}, and the tasks its line names
         self.waits_for = {}                       # {(page, block): its pending callouts (sections_of)}
-        self.prose = []                           # [((page, block), the tasks of a change of it in prose)], on the disk or in the last commit: a hand that folds one in, moves it
-        #                                           or writes another state builds nothing
-        on = {}                                   # {a section's block: (the pages it was committed on, those it is on now)}
+        self.prose = []                           # [((page, block), the tasks of a change of it in prose)]
         self.changers = {}                        # {a requirement: the tasks named by the callout that gives it its words}
         for path in sorted(set(older.pages) | set(older.by_hand), key=lambda p: (p not in older.by_hand, p)):          # what stands on two is as the hand left it
             if path.startswith("Specs/") and path.endswith(".md"):
@@ -417,15 +462,7 @@ class Intake:
                 self.named.update(named)
                 self.waits_for.update(waits_for)
                 self.changers.update(changers)
-                was = sections_of(older.pages[path].decode("utf-8", "replace"), page) if path in older.by_hand and path in older.pages else ({}, {}, {}, {})
-                for at_all in waits_for, was[2]:
-                    self.prose += [(at, ts) for at, each in at_all.items() for ts, prose in each if prose]
-                for _, block in sections:
-                    for n in (0,) * (path not in older.by_hand) + (1,) * (path not in older.gone):
-                        on.setdefault(block, (set(), set()))[n].add(page)
-                for _, block in was[0]:
-                    on.setdefault(block, (set(), set()))[0].add(page)
-        self.moved = {block for block, (then, now) in on.items() if then != now}          # those a hand took to another page: one section on them all (one)
+                self.prose += [(at, ts) for at, each in waits_for.items() for ts, prose in each if prose]
         self.reworded = set()                     # what a hand changed since the older factory proved it
         by_hand, was = {r: x for r, x in self.spec.items() if x.path in older.by_hand}, {}
         for path in sorted(older.pages) if by_hand else ():
@@ -434,7 +471,7 @@ class Intake:
                     if r not in was or r in by_hand and by_hand[r].path == path:          # on its own page first, else wherever it stood
                         was[r] = x
         for r, x in by_hand.items():
-            if r in was and (specreqs.digest(was[r]) != specreqs.digest(x) or was[r].how and not x.how):          # a callout folded in by hand too: its words were not built yet
+            if r in was and specreqs.digest(was[r]) != specreqs.digest(x):
                 self.reworded.add(r)
         self._names(rec, phases or {})
         if self.wrong:                            # no name, no more to say
@@ -459,22 +496,20 @@ class Intake:
             return
         self.goals = goal_names({g: self.phases[n] for g, n in phase_of.items()}, self.wrong)
 
-    def at(self, b):
-        """(page, block) of a section that a task builds: where a hand took it since, when that page has it no more."""
+    def ats(self, b):
+        """[(page, block)] of a section that a task builds: where its page has it no more, each other page's of that name."""
         page, block = linked(b)
-        gone = {os.path.basename(p)[:-3] for p in self.older.gone}
-        if (page, block) in self.sections and page not in gone:
-            return page, block
-        now = [x for x in self.sections if x[1] == block and x[0] not in gone]
-        return now[0] if len(now) == 1 else (page, block)
+        return [(page, block)] if (page, block) in self.sections else [x for x in self.sections if x[1] == block] or [(page, block)]
 
-    def one(self, at):
-        """What stands for a section: the same for each page that it is on by a hand's work; two pages that were committed with one block are two."""
-        return (None, at[1]) if at[1] in self.moved else at
+    def at(self, b):
+        """The one section that a task builds, as far as that can be told."""
+        got = self.ats(b)
+        return got[0] if len(got) == 1 else linked(b)
 
     def of(self, at):
-        """The requirements of a section."""
-        return [i for i, x in self.spec.items() if at[1] and re.fullmatch(re.escape(at[1]) + r"-r[0-9]+", i) and (at[1] in self.moved or x.page == at[0])]
+        """The requirements of a section: also those that stand on a page with no such section."""
+        return [i for i, x in self.spec.items() if at[1] and re.fullmatch(re.escape(at[1]) + r"-r[0-9]+", i) and (
+            x.page == at[0] or (x.page, at[1]) not in self.sections)]
 
     def finished(self, tid):
         """Whether an older task was done: as it was recorded, or by its orders."""
@@ -585,9 +620,9 @@ class Intake:
                 self.sections[at] = "built"
         proved = {(rid, tid) for tid, rows in self.rows.items() for old, row in rows.items() if row["result"] == "passing" and old in own for rid in spec_ids(own[old])}
         built = {rid for rid, _ in proved}
-        self.prose = {self.one(at) for at, ts in self.prose if not built_by(ts)}          # what nobody built
+        self.prose = {at for at, ts in self.prose if not built_by(ts)}          # what nobody built
         for at, state in self.sections.items():
-            if self.one(at) in self.prose and (state == "built" or any(i in built for i in self.of(at))):
+            if at in self.prose and (state == "built" or any(i in built for i in self.of(at))):
                 self.sections[at] = "pending"
         for tid in sorted(rec["tasks"], key=naming_key):
             t = rec["tasks"][tid]
@@ -613,7 +648,7 @@ class Intake:
             ids, states, old, about, sections = [], [], [], [], []
             for x in brought:                         # each says what it is about by itself: by the spec's names, else by the sections it builds
                 mine = [i for r in requirements_of(x) for i in spec_ids(r)]
-                builds = [self.at(b) for b in (x.get("front") or {}).get("builds") or []]
+                builds = [at for b in (x.get("front") or {}).get("builds") or [] for at in self.ats(b)]
                 was = [str(y).strip("\"' ") for y in (x.get("front") or {}).get("replaces") or []]
                 gone = [i for y in was for i in ([y] if y in self.spec else spec_ids(own[y]) if y in own else [])]
                 about += [i for i in mine + gone if i in self.spec]
@@ -650,7 +685,7 @@ class Intake:
                 self.fate["tasks", tid] = "stays"         # clearly a plan of what is not built: the goal is planned anew
                 continue
             self.fate["tasks", tid] = "to the planner"
-            for at in dict.fromkeys(self.one(at) for at in sections if at[1]):
+            for at in dict.fromkeys(at for at in sections if at[1]):
                 self.about.setdefault(at, []).append(tid)
             for rid in about:
                 self.touched.setdefault(rid, []).append(tid)
@@ -737,7 +772,8 @@ class Intake:
                                            "it names %s, which is on no page of the spec" % ", ".join(said) if said else "it names none of the spec's"})
                         if row.get("result") in OWED and (kind == "goals" or self.over(nid)):
                             self.vault[-1]["why"] += "; it was %s" % OWED[row["result"]]
-                            self.pile.append(dict(requirement_item(rid, "it was %s, and it names no requirement of the spec" % OWED[row["result"]]), requirements=[]))
+                            self.pile.append(dict(requirement_item(rid, "it was %s, and it names no requirement of the spec" % OWED[row["result"]]),
+                                                  kind="older requirement", requirements=[]))
                         continue
                     lost = [i for i in said if i not in known]
                     if lost:
@@ -816,7 +852,8 @@ class Intake:
                 self.pile.append(requirement_item(rid, item))
             self.requirements[rid] = entry
         for (page, block), state in self.sections.items():       # one whose change is prose: it says of no requirement what it does to it
-            mine, at = self.of((page, block)), self.one((page, block))
+            at = page, block
+            mine = self.of(at)
             if state != "pending" or any(self.spec[i].how for i in mine) and at not in self.prose:
                 continue
             mine = [i for i in mine if not self.spec[i].how]
