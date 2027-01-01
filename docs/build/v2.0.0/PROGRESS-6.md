@@ -579,3 +579,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K3 and K4, joint review 57: 2 findings, both fixed, tests failing on the code before. A failure comes on the list once each unfinished task that is for its requirement is closed, whatever still speaks of it; an overturned decision goes back once, also
   where the suites are judged anew.
 - 2027-01-01 part 6, K3, joint review 58: 2 findings, both fixed, tests failing on the code before. A provisional decision in a goal's folder is of that goal, wherever its question stands; a plan that stays behind is no task for a requirement, so it keeps none off the list.
+- 2027-01-01 part 6, K4, joint review 59: 1 finding, fixed, its test failing on the code before. The start page names as red a suite whose command ends badly with no test failing, one that ran beside ignored code, and files whose tags nobody could read.

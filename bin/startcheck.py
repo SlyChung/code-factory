@@ -42,6 +42,14 @@ def _red(done):
         elif not takein.told(got):
             out.append(("%s: its suite did not come to its end (%s)%s%s" % (
                 name, "stopped at its limit" if got["exit"] is None else "exit %d" % got["exit"], WORDS, got["said"] or "nothing"), None))
+        elif got["exit"] and not failed:
+            out.append(("%s: no test of it fails, and its command ends with exit %d%s%s" % (name, got["exit"], WORDS, got["said"] or "nothing"), None))
+        ran = {x.split("::")[0] for t, r in got["tests"].items() for x in (t, r.get("at") or t)}
+        unread = [f for f in got.get("unread") or [] if takein.told(got) and f not in ran]
+        if unread:
+            out.append(("%s: files whose tags are no plain text were not run: %s" % (name, some(unread)), None))
+        if got.get("ignored") and got["tests"]:
+            out.append(("%s: it ran beside code that its repository ignores: %s" % (name, some(got["ignored"])), None))
         if failed:
             out.append(("%s: %d of its %s failed: %s" % (name, len(failed), count(len(got["tests"]), "test"), some(failed)), None))
     return out

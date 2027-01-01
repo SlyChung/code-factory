@@ -507,11 +507,14 @@ class TheOnePage(Sorted):
         done = takein.read(self.vault)
         one = {"commit": "a", "exit": 1, "said": "", "ended": True, "tagged": {}, "unread": []}
         done["suites"] = {"store": dict(one, tests={"t.py::a": {"how": "failed", "tags": []}, "t.py::b": {"how": "passed", "tags": []}}),
-                          "ledger": dict(one, exit=None, tests={}, none=True), "desk": dict(one, exit=4, tests={}, said="no such file")}
+                          "ledger": dict(one, exit=None, tests={}, none=True), "desk": dict(one, exit=4, tests={}, said="no such file"),
+                          "bell": dict(one, tests={"t.py::a": {"how": "passed", "tags": []}}, said="lint: 1 error", unread=["t.py", "u.py"], ignored=["local.py"])}
         done["judged"] = 1.0
         put(self.vault, takein.BEFORE, done)
         got = self.page()
-        self.assertEqual(got["Red"], ["desk: its suite did not come to its end (exit 4). Its last words: no such file",
+        self.assertEqual(got["Red"], ["bell: no test of it fails, and its command ends with exit 1. Its last words: lint: 1 error",
+                                      "bell: files whose tags are no plain text were not run: u.py", "bell: it ran beside code that its repository ignores: local.py",
+                                      "desk: its suite did not come to its end (exit 4). Its last words: no such file",
                                       "ledger has no test command: nothing of it is proven here", "store: 1 of its 2 tests failed: t.py::a"])
         self.assertIn("ledger: give it its test command", "\n".join(got["Yours to do"]))
 
