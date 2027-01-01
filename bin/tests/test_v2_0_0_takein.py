@@ -947,6 +947,22 @@ class WhatIsSorted(Base):
         self.assertEqual(got.requirements["clock-store-r1"]["open"], ["ledger-t2", "ledger-t5"])
         self.assertEqual(got.counts["tasks"], {"there": 7, "stays": 2, "to the planner": 5})
 
+    def test_a_plan_whose_words_name_what_is_built(self):
+        plan, own = ["[[The Clock#^clock-ledger]]"], [("It posts.", ["clock-ledger-r1"])]
+        for n, (named, more) in enumerate((
+                (["clock-store-r1"], {"more": ["[[The Clock#^clock-store-r1]] drops a tick when the disk is slow: mend that on the way."]}),
+                (["clock-store-r1"], {"log": ["it seems that clock-store-r1 fails"]}),
+                (["clock-store-r1"], {"reqs": own + [("It changes ^clock-store-r1 too.", ["clock-ledger-r1"])]}),
+                (["clock-store-r1", "clock-store-r2"], {"more": ["What clock-t2-r1 does is slow."]}),
+                (["clock-store-r1", "clock-store-r2", "clock-store-r3"], {"more": ["Mend [[The Clock#^clock-store]] on the way."]}),
+                (None, {"more": ["It needs [[The Clock#^clock-ledger-r1]] alone."]}))):
+            with self.subTest(n=n):
+                got, pile = self.pile(tasks=self.BUILT["tasks"] + [task("ledger-t1", "ledger-g1", "planned", more.pop("reqs", own), plan, **more)], more=self.BUILT["more"])
+                self.assertEqual(sorted(pile), ["ledger-t1"] if named else [])
+                if named:
+                    self.assertEqual(pile["ledger-t1"]["requirements"], ["clock-ledger-r1"] + named)
+                    self.assertEqual(got.requirements["clock-store-r1"]["open"], ["ledger-t1"])
+
     def test_a_task_that_names_a_built_section_and_no_requirement(self):
         got, pile = self.pile(tasks=self.BUILT["tasks"] + [task("ledger-t2", "ledger-g1", "planned", [("It mends.", [])])], more=self.BUILT["more"])
         self.assertEqual(pile["ledger-t2"]["requirements"], ["clock-store-r1", "clock-store-r2", "clock-store-r3"])

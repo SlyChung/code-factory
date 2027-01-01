@@ -557,6 +557,42 @@ class TheSuites(K.Base):
                 got = takein.run_suite(config, "store", config.spaces["store"])
                 self.assertEqual(([t["how"] for t in got["tests"].values()], got["ended"]), ([how], ended))
 
+    def test_what_an_ignore_file_of_no_commit_hides(self):
+        at = self.repo(os.path.join(self.root, "shop", "store"), {".gitignore": "node_modules\n*.log\n"})
+        s = {"dir": at, "branch": "main"}
+        for made, mark in ((".pytest_cache", "CACHEDIR.TAG"), ("room", "pyvenv.cfg"), ("htmlcov", "index.html"), ("node_modules/a", "a.js")):
+            put(at, made + "/.gitignore", "*\n")
+            put(at, made + "/" + mark, "")
+        put(at, "a.log", "")
+        self.assertIsNone(takein.not_its_branch(s))
+        put(at, "data/.gitignore", "*\n")
+        put(at, "data/local.json", "{}")
+        self.assertIn("does not ignore: data/.gitignore, data/local.json", takein.not_its_branch(s) or "")
+
+    def test_what_a_space_s_repository_has_git_run_is_the_space_s_own(self):
+        at = self.repo(os.path.join(self.root, "shop", "store"), {".gitattributes": "a.txt filter=x\n", "a.txt": "1\n"})
+        who = os.path.join(self.root, "who")
+        git(at, "config", "filter.x.clean", 'echo "asked by ${CLAUDECODE:-the owner}" >> %s; cat' % who)
+        git(at, "config", "core.fsmonitor", 'echo "asked by ${CLAUDECODE:-the owner}" >> %s; false' % who)
+        with mock.patch.dict(os.environ):
+            os.environ.pop("CLAUDECODE", None)
+            self.assertIsNone(takein.not_its_branch({"dir": at, "branch": "main"}))
+        with open(who, encoding="utf-8") as h:
+            self.assertEqual(set(h.read().split("\n")), {"asked by 1", ""})
+
+    def test_one_run_that_holds_a_test_twice_and_one_that_breaks_off_unheard(self):
+        twice = "def pytest_collection_modifyitems(items):\n    items *= 2\n"
+        off = "import os, pytest\npytest.main(['-q'])\nos.environ['OFF'] = '1'\npytest.main(['-q'])\n"
+        for name, conf, body, run, how, ended in (
+                ("twice", twice, "N = []\n@pytest.mark.req('clock-t2-r1')\ndef test_a():\n    N.append(1)\n    assert len(N) > 1\n", "import pytest\npytest.main(['-q'])\n", "failed", True),
+                ("off", "import os\ndef pytest_collection():\n    if 'OFF' in os.environ: os._exit(0)\n", "@pytest.mark.req('clock-t2-r1')\ndef test_a(): pass\n", off, "passed", False)):
+            with self.subTest(name):
+                shutil.rmtree(os.path.join(self.root, "shop"), ignore_errors=True)
+                self.repo(os.path.join(self.root, "shop", "store"), {"conftest.py": conf, "test_x.py": "import pytest\n" + body, "run.py": run})
+                config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s run.py"\n' % sys.executable)
+                got = takein.run_suite(config, "store", config.spaces["store"])
+                self.assertEqual(([t["how"] for t in got["tests"].values()], got["ended"]), ([how], ended))
+
     def test_a_submodule_whose_repository_is_gone(self):
         at, lib = (self.repo(os.path.join(self.root, *p), {"conf.py": "1\n"}) for p in (("shop", "store"), ("lib",)))
         git(at, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", lib, "lib")

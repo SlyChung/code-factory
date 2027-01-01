@@ -4,7 +4,7 @@ Taking in a project under way (bin/takein.py) runs every space's suite once. The
 command loads (PYTEST_PLUGINS) and reads what it wrote at $KIT_OUTCOMES.<process>, a line as each test ends, so a run that is stopped
 has said what it did: {"root": <pytest's own folder>, "test": <node ID>, "tags": [...], "how": "left" | "passed" | "failed" | "skipped" | "pending",
 "file": <its file>, "at": <the file and the name it is written under, a base class's perhaps>},
-a test's last line the one that counts ("left": it has a tag, and pytest found it and has not run it, for whatever reason); and last {"root", "ended": <pytest's own exit>}. Under pytest-xdist each worker writes a file, and the process that leads them its end alone. It changes nothing of the run. Python 3.10, pytest alone.
+a test's worst line the one that counts ("left": it has a tag, and pytest found it and has not run it, for whatever reason); first {"root", "began": true}, and last {"root", "ended": <pytest's own exit>}. Under pytest-xdist each worker writes a file, and the process that leads them its end alone. It changes nothing of the run. Python 3.10, pytest alone.
 """
 import inspect
 import json
@@ -26,6 +26,7 @@ def pytest_configure(config):
     if PATH:
         MINE[0] = "%s.%d" % (PATH, os.getpid())
         FILE[0] = OPEN(MINE[0], HOW, 0o600)
+        write({"began": True})
 
 
 @pytest.hookimpl(tryfirst=True)

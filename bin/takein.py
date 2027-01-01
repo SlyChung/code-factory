@@ -52,6 +52,7 @@ NOT_PICKED = ("new", "open", "held")                     # an order nobody has, 
 SUITE_SECONDS = 3600
 LOOK = 5                                                # seconds between two looks at whether the owner stopped the factory
 MADE = ("node_modules", "site-packages", "build", "dist", "__pycache__")          # what no commit holds, and nobody wrote
+MARKED = ("htmlcov", ".hypothesis", ".pytest_cache", ".ruff_cache", ".mypy_cache")          # a tool's own, with a .gitignore it writes there
 NO_TEST = "no test of the older factory proves it"
 UNBUILT = "a change of the spec waits to be built"
 LEFT_OUT = "its run did not come to every test that proves something"
@@ -742,8 +743,19 @@ class Intake:
                     unsaid = True
                 ids, states, old = ids + mine, states + [self.sections.get(b) for b in builds], old + was
                 sections += [at for b in (x.get("front") or {}).get("builds") or [] for at in [self.at(b)] if at in self.sections]          # of several it is about none for sure
-            about = list(dict.fromkeys(about + half))
+            told = []                                 # what its words name, past the lines that are for it: what it says of a built part is not lost
+            for x in brought:
+                text = "\n".join(lines_of(x) + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])])
+                its = {r["id"] for r in requirements_of(x)}
+                for i in dict.fromkeys(SPEC_ID_RE.findall(text)):
+                    told += [i] * (i in self.spec) + (spec_ids(own[i]) if i in own and i not in its else [])
+                told += [i for b in BLOCK_RE.findall(text) for at in self.ats("[[" + b) if self.sections.get(at) in ("built", "pending") for i in self.of(at)]
+            told = [i for i in dict.fromkeys(told) if i in self.spec and i not in about + half + ids and (
+                i in built or any(self.sections[at] in ("built", "pending") for at in self.within(i)))]
+            about = list(dict.fromkeys(about + half + told))
             why = []
+            if told:
+                why.append("its words name %s, built already" % ", ".join(told))
             carried = sorted({g for x in brought for g, _ in self.carried.get(x["id"], [])})
             if carried:
                 why.append("carried from %s" % ", ".join(carried))
@@ -1398,12 +1410,23 @@ def activation(name):
     return "source %s && conda activate %s || exit 97\n" % (shlex.quote(there), shlex.quote(name)) if base and os.path.isfile(there) else ""
 
 
-def _named(folder, *args, env=None):
-    """The files that git names of a folder, one that is no UTF-8 as it can be written. Raises Wrong where git cannot say."""
-    got = subprocess.run(["git", "-C", folder, *args], capture_output=True, env=dict(os.environ, **env or {}))
-    if got.returncode:
-        raise Wrong("git cannot say what %s holds: %s" % (folder, got.stderr.decode("utf-8", "replace").strip()[:200]))
-    return [p for p in got.stdout.decode("utf-8", "backslashreplace").split("\0") if p]
+def _named(folder, *each, env=None, data=b""):
+    """The files that git names of a folder, a list for each command; one that is no UTF-8 as it can be written. As the space's own code
+    (bin/spacecode.py): its repository's settings may name commands that git runs (core.fsmonitor, a filter). Raises Wrong where git cannot say."""
+    import versions
+    out = tempfile.mkdtemp(prefix="factory-git-")
+    try:
+        line = "\n".join("git -C %s -c core.fsmonitor=false %s > %s || exit" % (shlex.quote(folder), shlex.join(args), shlex.quote(os.path.join(out, str(n)))) for n, args in enumerate(each))
+        got = subprocess.run([sys.executable, versions.SPACECODE, "bash", "-c", line], input=data, capture_output=True, env=dict(os.environ, **env or {}))
+        if got.returncode:
+            raise Wrong("git cannot say what %s holds: %s" % (folder, got.stderr.decode("utf-8", "replace").strip()[:200]))
+        said = []
+        for n in range(len(each)):
+            with open(os.path.join(out, str(n)), "rb") as h:
+                said.append([p for p in h.read().decode("utf-8", "backslashreplace").split("\0") if p])
+        return said
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
 
 
 def _compared(folder):
@@ -1413,10 +1436,11 @@ def _compared(folder):
     index = tempfile.mkdtemp(prefix="factory-index-")
     try:
         env, own = {"GIT_INDEX_FILE": os.path.join(index, "index")}, ("--exclude-per-directory=.gitignore", "-z", "--", ".", ":(exclude).claude", ":(exclude).factory", ":(exclude)CLAUDE.md")
-        _named(folder, "read-tree", "HEAD", env=env)
-        out = [("", _named(folder, "-c", "core.fileMode=true", "diff", "--name-only", "--ignore-submodules=dirty", "-z", "HEAD", env=env), _named(
-            folder, "ls-files", "-o", *own, env=env), _named(folder, "ls-files", "-o", "-i", *own, env=env))]
-        parts = [l.split("\t", 1)[1] for l in _named(folder, "ls-files", "-s", "-z", env=env) if l.startswith("160000 ")]
+        _, changed, loose, ignored, kept = _named(
+            folder, ("read-tree", "HEAD"), ("-c", "core.fileMode=true", "diff", "--name-only", "--ignore-submodules=dirty", "-z", "HEAD"),
+            ("ls-files", "-o", *own), ("ls-files", "-o", "-i", *own), ("ls-files", "-s", "-z"), env=env)
+        parts = [l.split("\t", 1)[1] for l in kept if l.startswith("160000 ")]
+        out = [("", changed, *_by_its_own_word(folder, loose, ignored, {l.split("\t", 1)[1] for l in kept}, env))]
     finally:
         shutil.rmtree(index, ignore_errors=True)
     for p in parts:
@@ -1426,6 +1450,21 @@ def _compared(folder):
         elif os.path.isdir(there) and os.listdir(there):          # files, and no repository of theirs to hold them against
             out[0][1].append(p)
     return out
+
+
+def _by_its_own_word(folder, loose, ignored, kept, env):
+    """(the files in no commit, those ignored), each ignored by a .gitignore that is itself in no commit counted with the first, past what a tool
+    made and marked so: no clone has that .gitignore either."""
+    if not any(os.path.basename(p) == ".gitignore" for p in ignored):
+        return loose, ignored
+    said, = _named(folder, ("-c", "core.excludesFile=" + os.devnull, "check-ignore", "--no-index", "-v", "-z", "--stdin"), env=env,
+                   data="".join(p + "\0" for p in ignored).encode("utf-8", "surrogateescape"))
+    by = {}
+    for where, _, _, p in zip(*[iter(said)] * 4):
+        made = os.path.dirname(where)
+        by[p] = where in kept or os.path.basename(where) == ".gitignore" and bool(made) and (os.path.basename(made) in MARKED or any(
+            os.path.exists(os.path.join(folder, made, n)) for n in ("CACHEDIR.TAG", "pyvenv.cfg")))
+    return loose + [p for p in ignored if not by.get(p)], [p for p in ignored if by.get(p)]
 
 
 def ignored_code(s):
@@ -1506,20 +1545,20 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
         tests, ends = {}, []
         for n in sorted(os.listdir(folder)):
             if n.startswith("outcomes."):
-                runs, end = [{}], False           # one process may run pytest more than once: each run ends with a line of its own
+                found, runs = [], []              # one process may run pytest more than once: each run begins and ends with a line of its own
                 with open(os.path.join(folder, n), encoding="utf-8") as h:
                     for line in h:
                         with contextlib.suppress(ValueError):               # the last one of a run that was stopped
                             t = json.loads(line)
                             if "test" in t:
-                                runs[-1][t["root"], t["test"]] = t
-                            end = t.get("ended") in (0, 1, 5)        # to its own end, whatever the command around it says
-                            if "ended" in t:
-                                ends.append(end)
-                                runs.append({})
-                ends += [] if end else [False]
+                                found.append(((t["root"], t["test"]), t))
+                            elif "began" in t:
+                                runs.append(False)
+                            elif runs:
+                                runs[-1] = t.get("ended") in (0, 1, 5)        # to its own end, whatever the command around it says
+                ends += runs or [False]
                 here = os.path.realpath(s["dir"])
-                for (root, node), t in (x for run in runs for x in run.items()):      # a test in two runs, or two files: the worst counts
+                for (root, node), t in found:         # a test's lines, in one run, two or two files: the worst counts
                     path, _, name = node.partition("::")
                     name = re.sub(r"@[^\[\]]*$", "", name)               # no group of pytest-xdist's; and named by its file from the space's folder, whatever pytest calls its root
                     file = os.path.normpath(t.get("file") or os.path.join(root, path))

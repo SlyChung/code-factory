@@ -557,3 +557,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   each submodule, and a suite is held where git cannot say.
 - 2027-01-01 part 6, K3, joint review 46: 3 findings, all fixed, tests failing on the code before. A test that one process ran twice counts by its worst run, and the process came to its end only where each run did; what this clone or this user alone ignores holds a suite,
   as does a file made executable in no commit.
+- 2027-01-01 part 6, K3, joint review 47: 5 findings, all fixed, tests failing on the code before. A test that one run holds twice counts by its worst; each pytest run writes that it began, so that one that broke off unheard is told of; what a `.gitignore` of no commit
+  hides is in no commit either (past what a tool marked as its own); a plan whose words name what is built goes to the planner, and holds that; git reads a space's folder as the space's own code, for its settings may name commands.
