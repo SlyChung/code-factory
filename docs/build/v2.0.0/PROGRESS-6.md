@@ -492,3 +492,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   that built it; a dropped task's failure is silent only where another task proved the requirement (the round before silenced it everywhere).
 - 2027-01-01 part 6, K3, joint review 17: 3 findings, all fixed, tests failing on the code before. What was carried from a task and proven by another asks for nothing; an old failure of words that a built change replaced, or took out, is no reason
   any more; a change in prose waits for its whole section where one of its requirements was reworded by hand too.
+- 2027-01-01 part 6, K3, joint review 18: 5 findings, all fixed, tests failing on the code before. One rule each for the two questions the last rounds answered case by case. `took_over`: an old failure, or what was carried on, is settled by the
+  task it was merged into or one of the goal it was sent to, and by no older proof. `of_new_words`: a built change is judged by the tasks of its own callout, by later ones of their list, and, where it added the requirement, by all; a failure
+  that cannot be placed counts, a proof that cannot be placed does not. An item gives each reason of its requirements.
