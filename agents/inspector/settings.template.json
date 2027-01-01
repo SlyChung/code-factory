@@ -74,6 +74,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Agent|Task|SendMessage",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "Notification": [
@@ -152,18 +162,6 @@
       }
     ],
     "PostToolUseFailure": [
-      {
-        "matcher": "Agent|Task|SendMessage",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PermissionDenied": [
       {
         "matcher": "Agent|Task|SendMessage",
         "hooks": [

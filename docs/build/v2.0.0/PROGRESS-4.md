@@ -106,3 +106,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the thirty-fourth review of K3 and K4: three findings, fixed, the tests failing first: the screen and the record keep a place as the hook
   does (none in a hold, none for one that could not be told); an order in line is on the Places screen once; a housekeeping that does not open
   gives its place up. Places 53. A full run on 6869be0d: 12,322 of 12,327 passed, 5 skipped.
+- 2027-01-01, the thirty-fifth review of K3 and K4: one finding, fixed, its test failing first: PermissionDenied stood in the two settings twice, and
+  JSON keeps the last, so the record of what is denied had gone. Count 84.

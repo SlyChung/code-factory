@@ -1098,6 +1098,18 @@ class WhenItCannotBeRead(Factory):
         self.addCleanup(p.stdin.close)
         self.assertEqual(p.wait(timeout=20), -signal.SIGALRM)
 
+    def test_no_event_is_in_the_settings_twice(self):
+        """The thirty-fifth review: JSON keeps the last of two, and the record of what is denied went with the first."""
+        def once(pairs):
+            self.assertEqual(len({k for k, _ in pairs}), len(pairs), [k for k, _ in pairs])
+            return dict(pairs)
+        agents = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HOOK))), "agents")
+        for kind in sorted(os.listdir(agents)):
+            path = os.path.join(agents, kind, "settings.template.json")
+            if os.path.exists(path):
+                with open(path) as h:
+                    json.load(h, object_pairs_hook=once)
+
     def test_the_settings_refuse_where_the_hook_does_not_run(self):
         """Claude Code lets a call go on when its hook times out or exits with anything but 2."""
         for kind in ("room", "inspector"):
