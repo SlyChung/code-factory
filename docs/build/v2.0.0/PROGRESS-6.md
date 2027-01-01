@@ -559,3 +559,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   as does a file made executable in no commit.
 - 2027-01-01 part 6, K3, joint review 47: 5 findings, all fixed, tests failing on the code before. A test that one run holds twice counts by its worst; each pytest run writes that it began, so that one that broke off unheard is told of; what a `.gitignore` of no commit
   hides is in no commit either (past what a tool marked as its own); a plan whose words name what is built goes to the planner, and holds that; git reads a space's folder as the space's own code, for its settings may name commands.
+- 2027-01-01 part 6, K3, joint review 48: 3 findings, all fixed, tests failing on the code before. A plan whose words name an older requirement, task or goal that is done goes to the planner and holds what that built (a line that gives an order of work alone aside);
+  git's reading of a space's folder has a limit of 10 minutes, and a halt or the owner's down ends it. The tests of a space's folder are a file of their own (bin/tests/test_v2_0_0_takein_folders.py).

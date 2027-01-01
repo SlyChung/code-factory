@@ -46,13 +46,17 @@ MERGED_RE = re.compile(r"^\s*(?:-\s+)?(?:[0-9][0-9:T.-]*\s+)*(?:·\s*)?merged in
 CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-?\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`)?")
 BLOCK_RE = re.compile(r"\[\[([^\[\]|#\n]+#\^[A-Za-z0-9-]+)")
 BLOCK_ID_RE = re.compile(r"(?m)\s\^([A-Za-z0-9-]+)[ \t\r]*$")
+ID_RE = re.compile(r"(?<![\w-])[a-z0-9]+(?:-[a-z0-9]+)+(?![\w-])")
 LOOSE_RE = re.compile(r"^\s*[-*]\s+(.*?)\s*\^([a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)\s*$")
 STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
 NOT_PICKED = ("new", "open", "held")                     # an order nobody has, and nobody had unless it says so (Intake.begun)
 SUITE_SECONDS = 3600
+GIT_SECONDS = 600                                       # git's reading of one folder takes longer only where a command of its settings hangs
 LOOK = 5                                                # seconds between two looks at whether the owner stopped the factory
 MADE = ("node_modules", "site-packages", "build", "dist", "__pycache__")          # what no commit holds, and nobody wrote
 MARKED = ("htmlcov", ".hypothesis", ".pytest_cache", ".ruff_cache", ".mypy_cache")          # a tool's own, with a .gitignore it writes there
+ORDER_RE = re.compile(r"(?i)^[\s*-]*(?:it |this )?(?:is |can |must |may )?(?:comes? |starts? |waits? |begins? |goes )?(?:after|for|once|needs|follows|depends on|blocked by|builds on)\b:*"
+                      r"(?:[\s,]+(?:and|\[\[[^\[\]]*\]\]|[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+))+(?:\s+(?:is|are)\s+(?:done|finished|built|merged))?[\s.]*$")          # a line that gives an order of work, and nothing else
 NO_TEST = "no test of the older factory proves it"
 UNBUILT = "a change of the spec waits to be built"
 LEFT_OUT = "its run did not come to every test that proves something"
@@ -64,6 +68,10 @@ WORST = ("left", "passed", "skipped", "pending", "failed")
 
 class Wrong(Exception):
     """What stops the intake, a line each. Nothing was written."""
+
+
+class Stopped(Wrong):
+    """The owner stopped the factory meanwhile: what was being done is done again after it."""
 
 
 # ---------------------------------------------------------------- the older vault, read
@@ -743,19 +751,27 @@ class Intake:
                     unsaid = True
                 ids, states, old = ids + mine, states + [self.sections.get(b) for b in builds], old + was
                 sections += [at for b in (x.get("front") or {}).get("builds") or [] for at in [self.at(b)] if at in self.sections]          # of several it is about none for sure
-            told = []                                 # what its words name, past the lines that are for it: what it says of a built part is not lost
+            told, past, hold = [], [], []             # what its words name, past the lines that are for it: what it says of a built part is not lost
             for x in brought:
-                text = "\n".join(lines_of(x) + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])])
-                its = {r["id"] for r in requirements_of(x)}
-                for i in dict.fromkeys(SPEC_ID_RE.findall(text)):
-                    told += [i] * (i in self.spec) + (spec_ids(own[i]) if i in own and i not in its else [])
+                text = "\n".join(l for l in lines_of(x) + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])] if not ORDER_RE.match(l))
+                for i in dict.fromkeys(ID_RE.findall(text)):
+                    told += [i] * (i in self.spec)
+                    nid = owner.get(i, i)         # an older requirement, or a task or a goal as a whole
+                    done = self.over(nid) if nid in rec["tasks"] else nid in rec["goals"] and (rec["goals"][nid].get("front") or {}).get("state") == "accomplished"
+                    if nid in {y["id"] for y in brought} or not done and i not in self.rows.get(nid, {}):
+                        continue
+                    past.append(i)
+                    it = rec["tasks"].get(nid) or rec["goals"][nid]
+                    each = [r for r in requirements_of(it) if i in (nid, r["id"])]
+                    hold += [y for r in each for y in spec_ids(r) + [own_name.get(r["id"])]] or [
+                        y for b in (it.get("front") or {}).get("builds") or [] for at in self.ats(b) for y in self.of(at)]
                 told += [i for b in BLOCK_RE.findall(text) for at in self.ats("[[" + b) if self.sections.get(at) in ("built", "pending") for i in self.of(at)]
             told = [i for i in dict.fromkeys(told) if i in self.spec and i not in about + half + ids and (
                 i in built or any(self.sections[at] in ("built", "pending") for at in self.within(i)))]
-            about = list(dict.fromkeys(about + half + told))
+            about = list(dict.fromkeys(about + half + told + [i for i in hold if i in self.spec or i in own_name.values()]))
             why = []
-            if told:
-                why.append("its words name %s, built already" % ", ".join(told))
+            if told or past:
+                why.append("its words name %s, built already" % ", ".join(dict.fromkeys(told + past)))
             carried = sorted({g for x in brought for g, _ in self.carried.get(x["id"], [])})
             if carried:
                 why.append("carried from %s" % ", ".join(carried))
@@ -1410,16 +1426,39 @@ def activation(name):
     return "source %s && conda activate %s || exit 97\n" % (shlex.quote(there), shlex.quote(name)) if base and os.path.isfile(there) else ""
 
 
-def _named(folder, *each, env=None, data=b""):
+def _waited(p, seconds, config, what):
+    """The exit code of a spacecode.py begun, or None: stopped at the limit. A halt, or the owner's down, ends it too (Stopped), and nothing it started is left."""
+    import restarts
+    import versions
+    try:
+        code, end = None, time.monotonic() + seconds
+        while code is None and time.monotonic() < end:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                code = p.wait(timeout=min(LOOK, max(0.1, end - time.monotonic())))
+            why = restarts.no_start(config) if code is None and config else None
+            if why:
+                raise Stopped("%s: %s was stopped, and is run again after it" % (why, what))
+        return code
+    finally:                                      # what it left in the background too
+        versions.end(p)
+
+
+def _named(folder, *each, env=None, data=b"", config=None):
     """The files that git names of a folder, a list for each command; one that is no UTF-8 as it can be written. As the space's own code
     (bin/spacecode.py): its repository's settings may name commands that git runs (core.fsmonitor, a filter). Raises Wrong where git cannot say."""
     import versions
     out = tempfile.mkdtemp(prefix="factory-git-")
     try:
         line = "\n".join("git -C %s -c core.fsmonitor=false %s > %s || exit" % (shlex.quote(folder), shlex.join(args), shlex.quote(os.path.join(out, str(n)))) for n, args in enumerate(each))
-        got = subprocess.run([sys.executable, versions.SPACECODE, "bash", "-c", line], input=data, capture_output=True, env=dict(os.environ, **env or {}))
-        if got.returncode:
-            raise Wrong("git cannot say what %s holds: %s" % (folder, got.stderr.decode("utf-8", "replace").strip()[:200]))
+        with open(os.path.join(out, "in"), "wb") as h:
+            h.write(data)
+        with open(os.path.join(out, "in"), "rb") as h, open(os.path.join(out, "said"), "w+b") as err:
+            code = _waited(subprocess.Popen([sys.executable, versions.SPACECODE, "bash", "-c", line], stdin=h, stdout=err, stderr=err, env=dict(os.environ, **env or {}),
+                                            start_new_session=True), GIT_SECONDS, config, "git's reading of %s" % folder)
+            err.seek(0)
+            why = err.read().decode("utf-8", "replace").strip()[:200] if code is not None else "it took longer than %d minutes, and a command of its settings may hang" % (GIT_SECONDS // 60)
+        if code != 0:
+            raise Wrong("git cannot say what %s holds: %s" % (folder, why))
         said = []
         for n in range(len(each)):
             with open(os.path.join(out, str(n)), "rb") as h:
@@ -1429,7 +1468,7 @@ def _named(folder, *each, env=None, data=b""):
         shutil.rmtree(out, ignore_errors=True)
 
 
-def _compared(folder):
+def _compared(folder, config=None):
     """[(a repository: "" for the folder's own, or a submodule's path in it, its changed files, those in no commit, those it ignores)], as the disk
     stands against the commit: with a list of git's made for it, so that nothing it was told to overlook, or to leave out of a status, is. Ignored is
     what the repository itself says: what this user or this clone alone ignores is in no other."""
@@ -1438,26 +1477,26 @@ def _compared(folder):
         env, own = {"GIT_INDEX_FILE": os.path.join(index, "index")}, ("--exclude-per-directory=.gitignore", "-z", "--", ".", ":(exclude).claude", ":(exclude).factory", ":(exclude)CLAUDE.md")
         _, changed, loose, ignored, kept = _named(
             folder, ("read-tree", "HEAD"), ("-c", "core.fileMode=true", "diff", "--name-only", "--ignore-submodules=dirty", "-z", "HEAD"),
-            ("ls-files", "-o", *own), ("ls-files", "-o", "-i", *own), ("ls-files", "-s", "-z"), env=env)
+            ("ls-files", "-o", *own), ("ls-files", "-o", "-i", *own), ("ls-files", "-s", "-z"), env=env, config=config)
         parts = [l.split("\t", 1)[1] for l in kept if l.startswith("160000 ")]
-        out = [("", changed, *_by_its_own_word(folder, loose, ignored, {l.split("\t", 1)[1] for l in kept}, env))]
+        out = [("", changed, *_by_its_own_word(folder, loose, ignored, {l.split("\t", 1)[1] for l in kept}, env, config))]
     finally:
         shutil.rmtree(index, ignore_errors=True)
     for p in parts:
         there = os.path.join(folder, p)
         if os.path.lexists(os.path.join(there, ".git")):
-            out += [(os.path.join(p, sub) if sub else p, *rest) for sub, *rest in _compared(there)]
+            out += [(os.path.join(p, sub) if sub else p, *rest) for sub, *rest in _compared(there, config)]
         elif os.path.isdir(there) and os.listdir(there):          # files, and no repository of theirs to hold them against
             out[0][1].append(p)
     return out
 
 
-def _by_its_own_word(folder, loose, ignored, kept, env):
+def _by_its_own_word(folder, loose, ignored, kept, env, config=None):
     """(the files in no commit, those ignored), each ignored by a .gitignore that is itself in no commit counted with the first, past what a tool
     made and marked so: no clone has that .gitignore either."""
     if not any(os.path.basename(p) == ".gitignore" for p in ignored):
         return loose, ignored
-    said, = _named(folder, ("-c", "core.excludesFile=" + os.devnull, "check-ignore", "--no-index", "-v", "-z", "--stdin"), env=env,
+    said, = _named(folder, ("-c", "core.excludesFile=" + os.devnull, "check-ignore", "--no-index", "-v", "-z", "--stdin"), env=env, config=config,
                    data="".join(p + "\0" for p in ignored).encode("utf-8", "surrogateescape"))
     by = {}
     for where, _, _, p in zip(*[iter(said)] * 4):
@@ -1467,12 +1506,14 @@ def _by_its_own_word(folder, loose, ignored, kept, env):
     return loose + [p for p in ignored if not by.get(p)], [p for p in ignored if by.get(p)]
 
 
-def ignored_code(s):
+def ignored_code(s, config=None):
     """Python that stands in a space's folder and that its repository ignores, past environments and what a build leaves: what passes with it may not
     pass in a clone. A repository inside it, or a link to a folder, is named as one."""
     out = []
     try:
-        got = _compared(s["dir"])
+        got = _compared(s["dir"], config)
+    except Stopped:
+        raise
     except Wrong as problem:                      # what its suite did to it, an hour's run long: told, not lost
         return [str(problem)]
     for p in [os.path.join(sub, p) for sub, _, _, ignored in got for p in ignored]:
@@ -1485,14 +1526,16 @@ def ignored_code(s):
     return sorted(out)[:3]
 
 
-def not_its_branch(s, before=True):
+def not_its_branch(s, before=True, config=None):
     """Why what stands in a space's folder is not its branch as committed, or None. before: the suite has not run yet; what it leaves behind, past code, is its own."""
     import board
     on = board.git(s["dir"], "symbolic-ref", "--quiet", "--short", "HEAD").stdout.strip()
     if on != s["branch"]:
         return "its folder is on %s, not on its branch %s" % (on or "no branch", s["branch"])
     try:
-        got = _compared(s["dir"])
+        got = _compared(s["dir"], config)
+    except Stopped:
+        raise
     except Wrong as problem:
         return str(problem)
     changed = [os.path.join(sub, p) for sub, those, _, _ in got for p in those if sub or not p.startswith((".claude/", ".factory/"))]
@@ -1510,11 +1553,10 @@ def not_its_branch(s, before=True):
 def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
     """One space's whole suite, run as a space's own code: it is nobody in the factory, and nothing it starts outlives it (bin/spacecode.py). -> {"commit", "exit" (None: stopped at the limit), "tests": {node: {"tags", "how"}}, "said": its last lines}"""
     import board
-    import restarts
     import together
     import versions
     at = lambda: board.git(s["dir"], "rev-parse", "--short=12", "HEAD").stdout.strip() or None        # noqa: E731
-    held, commit = not_its_branch(s, before=plugin), at()          # without the plugin: a second run, right after the first
+    held, commit = not_its_branch(s, before=plugin, config=config), at()          # without the plugin: a second run, right after the first
     if held:                                      # what would pass there is in no commit of its branch
         return {"commit": commit, "exit": None, "tests": {}, "said": "", "held": held}
     folder = tempfile.mkdtemp(prefix="factory-suite-")
@@ -1528,18 +1570,9 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
     try:
         with open(log, "wb") as h:
             p = subprocess.Popen([sys.executable, versions.SPACECODE, "bash", "-c", (command if plugin else lambda said, first: first + said)(s["test"], activation(env.get("CONDA_PREFIX") if config.agents[s["room"]]["env"] == "auto" else config.env_name(s["room"])))], cwd=s["dir"], env=env, stdin=subprocess.DEVNULL, stdout=h, stderr=h, start_new_session=True)
-            try:
-                code, end = None, time.monotonic() + seconds
-                while code is None and time.monotonic() < end:
-                    with contextlib.suppress(subprocess.TimeoutExpired):
-                        code = p.wait(timeout=min(LOOK, max(0.1, end - time.monotonic())))
-                    why = restarts.no_start(config) if code is None else None       # a halt, or the owner's down, ends it
-                    if why:
-                        raise Wrong("%s: the suite of %s was stopped, and is run again after it" % (why, name))
-            finally:                             # what it left in the background too
-                versions.end(p)
+            code = _waited(p, seconds, config, "the suite of %s" % name)
         now = at()                                # the room may work there meanwhile: what passed is then no commit's. Before the factory's
-        why = "it went from %s to %s" % (commit, now) if now != commit else None if together.alone(config) else not_its_branch(s, before=False)       # first start, a file changed is the suite's own doing
+        why = "it went from %s to %s" % (commit, now) if now != commit else None if together.alone(config) else not_its_branch(s, before=False, config=config)       # first start, a file changed is the suite's own doing
         if why:
             return {"commit": commit, "exit": None, "tests": {}, "said": "", "held": "its folder changed while its suite ran: %s" % why}
         tests, ends = {}, []
@@ -1578,7 +1611,7 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
         if plugin and code and not tests and "No module named 'factory_outcomes'" in text:
             got = run_suite(config, name, s, seconds, plugin=False)           # its own PYTHONPATH, set where the kit cannot reach
             return dict(got, blind=True)
-        return {"commit": commit, "exit": code, "tests": tests, "left": left, "ended": code is not None and bool(ends) and all(ends), "ignored": ignored_code(s), "said": " / ".join(said)[:300]}
+        return {"commit": commit, "exit": code, "tests": tests, "left": left, "ended": code is not None and bool(ends) and all(ends), "ignored": ignored_code(s, config), "said": " / ".join(said)[:300]}
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
