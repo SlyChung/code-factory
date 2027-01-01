@@ -1306,9 +1306,16 @@ def naming_key(name):
 
 def reopened(task):
     """Whether an older task says that it was opened again: for a decision overturned, or a finish not accepted. Its orders are as they ended."""
-    said = [m.groups() for l in lines_of(task) for m in [SAID_RE.match(l)] if m]
-    return (task.get("front") or {}).get("state") == "open" and bool(said) and (said[-1][0] == "done not accepted" or said[-1][0] == "open" and (
-        bool(said[-1][1]) or any(s != "open" for s, _ in said)))
+    if (task.get("front") or {}).get("state") not in ("open", "claimed", "held"):
+        return False
+    again = worked = False
+    for what, why in (m.groups() for l in lines_of(task) for m in [SAID_RE.match(l)] if m):
+        if what == "open":
+            again = again or worked or bool(why)
+        else:
+            again = what == "done not accepted" or again and what in ("claimed", "picked")
+            worked = True
+    return again
 
 
 def prose_of(item):

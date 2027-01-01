@@ -587,3 +587,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   sort (a goal a spec job planned in that time may be planned once more).
 - 2027-01-01 part 6, K3 and K4, joint review 63: 5 findings, all fixed, tests failing on the code before. A goal stands for the tasks carried to it; a decision overturned before the intake and a task opened again after its orders ended go to the planner; a task added while
   something is left to sort is no plan of its goal; a requirement is not proven while an older task that held it is still to be done.
+- 2027-01-01 part 6, K3, joint review 64: 2 findings, both fixed, tests failing on the code before. A task opened again and then claimed or held is unfinished too; the vault's check takes a built section whose older task was not done, as that is sorted.

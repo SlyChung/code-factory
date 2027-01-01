@@ -195,6 +195,14 @@ class WhatComesIn(Base):
         ours = [str(f) for f in found if any(w in str(f) for w in ("Specs/", "Board/", "Decisions/")) and "layout.missing" not in str(f)]
         self.assertEqual(ours, [])
 
+    def test_a_built_section_whose_task_was_opened_again_passes_the_check(self):
+        import fleetcheck
+        self.older(tasks=[dict(task("clock-t2", "clock-g1", "open", [("It commits.", ["clock-store-r1"])]), log=["- 07-01 open: reopened"])], more=self.BUILT["more"], orders=[worked("clock-t2", 1, 2)])
+        config = self.config()
+        takein.take(config, self.old)
+        self.assertEqual(takein.older_tasks(config.vault_dir)[1], {"clock-t2"})
+        self.assertEqual([f["found"] for f in fleetcheck.check_vault(config) if f["rule"] == "spec.built"], [])
+
     def test_twice(self):
         self.older(**self.BUILT)
         config = self.config()
@@ -1031,7 +1039,9 @@ class WhatIsSorted(Base):
 
     def test_one_opened_again_after_its_orders_ended_is_not_done(self):
         for state, log, done in (("open", ["- 07-01 open: reopened"], False), ("open", ["- 06-01 open", "- 06-02 claimed", "- 07-01 open"], False), ("open", ["- 07-01 done not accepted: [[x]]"], False),
-                                 ("open", ["- 06-01 open"], True), ("open", ["- 07-01 open: reopened", "- 07-02 done"], True), ("done", ["- 07-01 open: reopened"], True)):
+                                 ("open", ["- 06-01 open"], True), ("claimed", ["- 06-01 open", "- 06-02 claimed"], True),
+                                 ("claimed", ["- 07-01 open: reopened", "- 07-02 claimed; handed to the orchestrator"], False), ("held", ["- 07-01 open: reopened", "- 07-02 claimed", "- 07-03 held on q-1"], False),
+                                 ("claimed", ["- 06-01 open: first", "- 06-09 done", "- 07-02 claimed"], True), ("open", ["- 07-01 open: reopened", "- 07-02 done"], True), ("done", ["- 07-01 open: reopened"], True)):
             with self.subTest(state=state, log=log):
                 got, pile = self.pile(tasks=[dict(task("clock-t2", "clock-g1", state, [("It commits.", ["clock-store-r1"])]), log=log)], more=self.BUILT["more"], orders=[worked("clock-t2", 1, 2)])
                 self.assertEqual("clock-t2" not in pile, done)

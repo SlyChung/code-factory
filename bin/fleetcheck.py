@@ -775,7 +775,7 @@ class Check:
                 if not named:
                     self.fail(note.rel, h + 2, "spec.built", "a %s section that names no task (`tasks::`)" % state)
                 for t in (x.strip() for x in named):
-                    if t in was_done or state == "pending" and t in was_left:            # v2.0.0 (part 6, K3): a page taken in names the older tasks
+                    if t in was_done or t in was_left:            # v2.0.0 (part 6, K3): a page taken in names the older tasks; what one left is sorted
                         continue
                     if t not in self.tasks:
                         self.fail(note.rel, h + 2, "spec.built", "its task %s is not on the board" % t)
