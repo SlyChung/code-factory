@@ -196,7 +196,8 @@ def worked(vault, rec, tasks):
     """Whether each of these older tasks was sorted, and what took it up is done."""
     import closing
     got, st = read(vault)["items"], closing.of(rec)
-    return all("task " + t in got and all(st.done(n) for n in where(rec, got["task " + t])[0]) for t in tasks)
+    keys = [next((k for k in ("%s %s" % (kind, t) for kind in takein.BESIDE) if k in got), None) for t in tasks]
+    return all(k and all(st.done(n) for n in where(rec, got[k])[0]) for k in keys)
 
 
 def closed_keys(rec, got):

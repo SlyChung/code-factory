@@ -46,9 +46,10 @@ MERGED_RE = re.compile(r"^\s*(?:-\s+)?(?:[0-9][0-9:T.-]*\s+)*(?:·\s*)?merged in
 CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-?\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`)?")
 BLOCK_RE = re.compile(r"\[\[([^\[\]|#\n]+#\^[A-Za-z0-9-]+)")
 BLOCK_ID_RE = re.compile(r"(?m)\s\^([A-Za-z0-9-]+)[ \t\r]*$")
-ID_RE = re.compile(r"(?<![A-Za-z0-9-])(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+|(?<=\^)[A-Za-z0-9]+)(?![A-Za-z0-9-])")
+ID_RE = re.compile(r"(?<![A-Za-z0-9])(?:[A-Za-z0-9]+(?:-+[A-Za-z0-9]+)+|(?<=\^)[A-Za-z0-9]+)(?![A-Za-z0-9])")
 LOOSE_RE = re.compile(r"^\s*[-*]\s+(.*?)\s*\^([a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)\s*$")
 STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
+BESIDE = ("task", "gap", "question", "run request", "decision")          # the items that hold what they speak of (Intake.touched)
 NOT_PICKED = ("new", "open", "held")                     # an order nobody has, and nobody had unless it says so (Intake.begun)
 SUITE_SECONDS = 3600
 GIT_SECONDS = 600                                       # git's reading of one folder takes longer only where a command of its settings hangs
@@ -247,6 +248,8 @@ class Older:
                 texts[p] = by_hand[p] = there
         got = provisional.from_texts([(p, t.decode("utf-8", "replace")) for p, t in sorted(texts.items())] + [
             (p, self.text(p)) for p in set(self.pages) | set(self.by_hand) if p.startswith("Decisions/") and p.endswith(".md")])
+        told = {os.path.basename(p)[:-3]: [t.decode("utf-8", "replace"), *p.split("/")[1:-1]] for p, t in texts.items()}          # the folder is its goal's
+        self.provisional = [(d["title"], [t for q in d["questions"] for t in told.get(q, [])] + [self.text(d["rel"])]) for _, d in sorted(got["decisions"].items()) if d["provisional"] == "true"]
         named = {q for d in got["decisions"].values() for q in d["questions"]}
         return {p: by_hand.get(p) for p in sorted(texts) if os.path.basename(p)[:-3] in named}
 
@@ -745,7 +748,7 @@ class Intake:
         same = {oid: [o.get("task")] for oid, o in rec["orders"].items()}          # {an order, a question, a run or a gap: the tasks it is of}
         for kind in ("questions", "runs", "gaps"):
             for y in rec[kind].values():
-                same[y.get("id")] = [t for k in ("holds", "orders") for i in y.get(k) or [] for t in same.get(i, [i] if i in rec["tasks"] else [])] + [
+                same[y.get("id")] = [t for k in ("holds", "orders") for i in y.get(k) or [] for t in same.get(i, [i] if i in rec["tasks"] or i in rec["goals"] else [])] + [
                     o.get("task") for o in rec["orders"].values() if any(l.get("id") == y.get("id") for l in o.get("links") or [])]
         for tid, t in rec["tasks"].items():
             for gid in dict.fromkeys([linked((t.get("front") or {}).get("goal"))[0]] + [g for g, _ in self.carried.get(tid, [])]):
@@ -755,7 +758,14 @@ class Intake:
         known = {}                                # {a name in lower case: the names it is, however a hand wrote it}
         for name in {*self.spec, *owner, *blocks, *same, *rec["tasks"], *rec["goals"]}:
             known.setdefault(str(name).lower(), []).append(name)
-        of_it = lambda word: sorted({y for i in known.get(word.lower(), []) for y in same.get(i, [i]) if y})          # noqa: E731
+
+        def of_it(word):
+            """The names that a word is, or that stand in it between two hyphens (`clock-t2-era`), what an order or a question is of in place of it."""
+            got, parts = known.get(word.lower()), word.lower().split("-")
+            if got is None:
+                got = [y for n in range(len(parts)) for m in range(n + 2, len(parts) + 1) for y in known.get("-".join(parts[n:m]), [])]
+            return sorted({y for i in got for y in same.get(i, [i]) if y})
+
         worked = lambda at: self.sections.get(at) in ("built", "pending") or at in vague or any(i in built for i in self.of(at))          # noqa: E731
 
         def meant(name, one=False):
@@ -785,6 +795,18 @@ class Intake:
                 under = [meant(x)[0] for x in tasks_of.get(nid, []) if name == nid and (self.over(x) or self.rows.get(x))]
                 return got + [i for ids in under for i in ids], section or bool(under) or (g.get("front") or {}).get("state") == "accomplished" or bool(self.rows.get(nid))
             return got, section
+
+        def words(texts, but=()):
+            """(the built requirements of the spec that some texts name, the older work done that they name, all that it stands for), past the lines
+            that give an order of work alone, and the older tasks of but."""
+            told, past, hold = [], [], []
+            text = "\n".join(l for s in texts for l in str(s).splitlines() if not ORDER_RE.match(l))
+            for i in dict.fromkeys(y for i in ID_RE.findall(text) for y in of_it(i)):
+                if owner.get(i, i) not in but:
+                    got, done = meant(i)
+                    told, past, hold = told + got, past + [i] * done, hold + got * done
+            return [i for i in dict.fromkeys(told) if i in self.spec and (i in built or any(
+                self.sections[at] in ("built", "pending") or at in vague for at in self.within(i)))], past, hold
 
         for tid in sorted(rec["tasks"], key=naming_key):
             t = rec["tasks"][tid]
@@ -827,16 +849,9 @@ class Intake:
                     unsaid = True
                 ids, states, old = ids + mine, states + [self.sections.get(b) for b in builds], old + was
                 sections += [at for b in (x.get("front") or {}).get("builds") or [] for at in [self.at(b)] if at in self.sections]          # of several it is about none for sure
-            told, past, hold = [], [], []             # what its words name, past the lines that are for it: what it says of a built part is not lost
-            for x in brought:
-                text = "\n".join(l for l in lines_of(x) + [l for y in self._beside(rec, x["id"]) for s in texts_of(y) for l in s.splitlines()] + [
-                    str(y) for y in (x.get("front") or {}).get("tables") or []] + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])] if not ORDER_RE.match(l))
-                for i in dict.fromkeys(y for i in ID_RE.findall(text) for y in of_it(i)):
-                    if owner.get(i, i) not in {y["id"] for y in brought}:
-                        got, done = meant(i)
-                        told, past, hold = told + got, past + [i] * done, hold + got * done
-            told = [i for i in dict.fromkeys(told) if i in self.spec and i not in about + half + ids and (
-                i in built or any(self.sections[at] in ("built", "pending") or at in vague for at in self.within(i)))]
+            told, past, hold = words([l for x in brought for l in lines_of(x) + [s for y in self._beside(rec, x["id"]) for s in texts_of(y)] + [str(y) for y in (x.get("front") or {}).get(
+                "tables") or []] + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])]], {x["id"] for x in brought})
+            told = [i for i in told if i not in about + half + ids]
             about = list(dict.fromkeys(about + half + told + [i for i in hold if i in self.spec or i in own_name.values()]))
             why = []
             if told or past:
@@ -871,6 +886,24 @@ class Intake:
                 self.touched.setdefault(rid, []).append(tid)
             self.pile.append({"id": tid, "kind": "task", "title": title_of(t), "goal": self.goals.get(linked(front.get("goal"))[0]),
                               "space": front.get("component") or None, "why": "; ".join(why), "requirements": about})
+        def left_open(name, kind, title, why, texts):
+            """What is no task, and speaks of built work: an item of its own, which holds that as an unfinished task's would."""
+            told, past, hold = words(texts)
+            if told or past:
+                about = [i for i in dict.fromkeys(told + hold) if i in self.spec or i in own_name.values()]
+                for i in about:
+                    self.touched.setdefault(i, []).append(name)
+                self.pile.append({"id": name, "kind": kind, "title": title, "goal": None, "space": None, "requirements": about, "why": why % ", ".join(dict.fromkeys(past or told))})
+            return bool(told or past)
+
+        for kind, one in (("gaps", "gap"), ("questions", "question"), ("runs", "run request")):
+            for name, y in sorted(rec[kind].items()):
+                if not any(y.get(k) for k in ("closed", "answer", "result")) and left_open(
+                        name, one, "An open %s of the older board" % one, "it is open, and about %s, built already", texts_of(y) + same.get(name, [])):
+                    self.fate[kind, name] = "to the planner"
+        for d, texts in self.older.provisional:
+            left_open(" ".join(d.replace(",", " ").split()), "decision", d, "it is provisional, and %s was built on it: link the task that takes this up in its question, so that one who overturns it "
+                      "opens that again", texts)
         for gid, g in rec["goals"].items():
             state, n = (g.get("front") or {}).get("state"), self._phase(g, gid)
             if state != "accomplished" and self._closed(rec, n):
@@ -1120,7 +1153,7 @@ class Intake:
     def _rest(self, rec):
         for kind in ("orders", "questions", "runs", "gaps"):
             for name in rec[kind]:
-                self.fate[kind, name] = "stays"
+                self.fate.setdefault((kind, name), "stays")
         for kind in ("phases", "goals"):
             for name in rec[kind]:
                 self.fate[kind, name] = "renamed"
@@ -1319,8 +1352,10 @@ def take(config, vault, phases=None, now=None):
                         b for g in older.record["goals"].values() for b in BLOCK_RE.findall("\n".join(lines_of(g) + [x for r in requirements_of(g) for x in [r.get("text", "")] + list(r.get("lines") or [])]))}))
         for path in sorted(p for p in {*older.pages, *older.by_hand, *older.held} if p.startswith("Questions/") and p.count("/") == 2):
             goal = path.split("/")[1]
-            if goal in got.goals:                     # a goal's questions stand in the folder of its name, which is another now (fleetcheck.provisional_decisions)
-                files[path], files["Questions/%s/%s" % (got.goals[goal], path.split("/")[2])] = None, files.get(path) or _read(os.path.join(new, path)).decode("utf-8")
+            if goal in got.goals and path.endswith(".md"):                     # a goal's questions stand in the folder of its name, which is another now (fleetcheck.provisional_decisions)
+                with contextlib.suppress(UnicodeDecodeError):          # one that is no text stays as it came, where it came
+                    files["Questions/%s/%s" % (got.goals[goal], path.split("/")[2])] = files.get(path) or _read(os.path.join(new, path)).decode("utf-8")
+                    files[path] = None
         told["left"] = sorted(set(older.record["tasks"]) - set(told["done"]))
         files["Board/Old tags.md"] = got.old_tags()
         if older.by_hand:                             # first, beside the words those tests proved (specreqs.Pages.before)
@@ -1901,11 +1936,12 @@ def set_aside(done, closed):
     them (beside) once each is closed, on the list by itself where it is to be. Once the owner puts one of those back, it is held again.
     -> whether anything changed."""
     changed, pile = False, done["pile"]
+    kinds = {x["id"]: x["kind"] for x in pile if x["kind"] in BESIDE}
     for rid, r in done["requirements"].items():
         f = r.get("free")
         if not f:
             continue
-        free = {"task " + t for t in r["open"]} <= set(closed)
+        free = {"%s %s" % (kinds.get(t, "task"), t) for t in r["open"]} <= set(closed)
         if free == ("held" in r):
             continue
         now = f if free else r["held"]

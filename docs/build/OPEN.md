@@ -609,6 +609,9 @@ K3, taking in a project under way:
 - **An unfinished task whose words name what is built** (a requirement, a section, or an older requirement, task or goal, by its ID) goes to the planner,
   and all that the name stands for waits for it. A line that gives an order of work alone ("after clock-t2") does not count, and neither do words that
   give no ID: a link to a whole page is in nearly every plan.
+- **An open gap, question or run request of the older board, and a decision that is still provisional,** is an item for the planner where it speaks of built work
+  in the same way, and holds that. The older tasks a provisional decision parked are not on the new board, so an overturn would open nothing: the item asks
+  the planner to link the task that takes it up in the decision's question.
 - **Limit:** only what pytest runs is told test by test. A suite in another language proves nothing here, and is one thing for the planner.
 - **Which of two older results counts goes by the orders' own times:** a proof settles a failure only where its task began after the failing one had ended, and what a goal carried on only
   where it began after that goal was signed off; a built change is proven by the tasks of its callout, or by one that began once those had ended. A merge settles nothing by itself. Where two went on at

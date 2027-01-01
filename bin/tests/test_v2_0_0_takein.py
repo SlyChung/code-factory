@@ -339,6 +339,9 @@ class WhatComesIn(Base):
         put(self.old, "Questions/clock-g1/How Many Beats.md", "---\ntype: question\nkind: design\ntags: [question]\n---\n\n# How Many Beats\n\n"
             "default:: one\nundo:: nothing\nsettled:: [[D-0002 Beats]]\nIt parked [[clock-t2]].\n")
         put(self.old, "Questions/Another.md", "# Another\n")
+        put(self.old, "Decisions/D-0007 Dial.md", "---\ntype: decision\ntags: [decision]\n---\n\n# D-0007 Dial\n\n![[Dial.png]]\n")
+        with open(os.path.join(self.old, "Questions/clock-g1/Dial.png"), "wb") as h:
+            h.write(b"\x89PNG")
         self.older(**self.BUILT)
         put(self.old, "Decisions/D-0003 Bells.md", "---\ntype: decision\nby: vault\nby_default: true\nprovisional: true\nconfirm_by: design\n"
             "made: 2026-01-02T10:00\ntags: [decision]\n---\n\n# D-0003 Bells\n")
@@ -984,13 +987,15 @@ class WhatIsSorted(Base):
         done += [task("clock-t9", "clock-g1", "done", [("It rings.", [])], ["[[The Clock#^clock-bell]]"]), task("clock-t7", "clock-g1", "done", [("Codes.", [])], (), tables=["[[The Clock#^clock-codes]]"]),
                  task("clock-t8", "clock-g1", "done", [("It commits.", ["clock-store-r1"])], ["[[The Clock#^clock-store]]", "[[The Clock#^clock-strike]]"])]
         at_work = worked("clock-t6", 5, 6)
-        asked = ("Board/record/questions/q-0002.json", {"id": "q-0002", "asked": "Full?", "orders": [at_work["id"]]}), ("Board/record/questions/q-0001.json", {"id": "q-0001", "asked": "Is clock-store-r2 wrong?", "orders": []})
+        asked = ("Board/record/gaps/gap-3.json", {"id": "gap-3", "text": "How?", "closed": 1, "holds": ["tail-g1"]}), ("Board/record/questions/q-0002.json", {"id": "q-0002", "asked": "Full?", "orders": [at_work["id"]]}), ("Board/record/questions/q-0001.json", {"id": "q-0001", "asked": "Is clock-store-r2 wrong?", "orders": []})
         table = SPEC.replace("## The ledger", "## It strikes\nstate:: built · tasks:: [[clock-t8]] ^clock-strike\n\n- The bell shall strike. ^clock-strike-r1\n\n## It rings\nstate:: built · tasks:: [[clock-t9]] ^clock-bell\n\ngenerates:: bells.json ^bell-codes\n\n## The ledger").replace("The store commits once.", "| a | b |\n| - | - |\n| 1 | 2 |\n\ngenerates:: codes.json ^clock-codes")
         for words, orders, front, named in (
                 (["Mend what tail-g1 left."], (), {}, all_of[2:]),
                 (["clock-t2 loses a tick."], (), {}, all_of[:2]), (["Mend what clock-t5 left."], (), {}, all_of[:2]),
                 (["Mend [[The Clock#^clock-bell]]: it rings twice."], (), {}, []), ((), (), {"tables": ["[[The Clock#^bell-codes]]"]}, []),
                 (["Mend what %s left." % at_work["id"].upper()], [at_work], {}, all_of[2:]), (["Clock-t6 is slow, and Clock-Store-R1."], (), {}, all_of[::2]),
+                (["clock-t6--the page--is slow."], (), {}, all_of[2:]), (["-the clock-t6-era loss, and -clock-store-r1- too"], (), {}, all_of[::2]),
+                (["Mend what gap-3 says."], (), {}, all_of[2:]),
                 (["clock-t7 left a code out."], (), {}, all_of), (["Mend what clock-t8 left."], (), {}, all_of[:1] + ["clock-strike-r1"]),
                 (["Mend what %s left." % at_work["id"]], [at_work], {}, all_of[2:]), (["After %s." % at_work["id"], "What q-0002 says."], [at_work], {}, all_of[2:]),
                 ((), [{"id": ORDER, "task": "ledger-t1", "status": "new", "text": "Mend clock-store-r1 too."}], {}, all_of[:1]),
@@ -1002,6 +1007,24 @@ class WhatIsSorted(Base):
                 got, pile = self.pile(goals=goals, tasks=done + [task("ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], led, more=words, **front)],
                                       orders=orders, more=[("Specs/The Clock.md", table), *asked])
                 self.assertEqual(sorted(pile["ledger-t1"]["requirements"]), ["clock-ledger-r1"] + named)
+
+    def test_an_open_gap_or_question_and_a_provisional_decision_about_what_is_built(self):
+        decided = "---\ntype: decision\nby: vault\nby_default: true\nprovisional: %s\nconfirm_by: design\nmade: 2026-01-02T10:00\ntags: [decision]\n---\n\n# %s\n"
+        asked = "---\ntype: question\nkind: design\ntags: [question]\n---\n\n# %s\n\ndefault:: one\nundo:: nothing\nsettled:: [[%s]]\nparked:: [[clock-t2]]\n"
+        gaps = [("Board/record/gaps/%s.json" % i, dict(y, id=i)) for i, y in (("gap-1", {"text": "It loses a tick.", "holds": ["clock-t2"]}),
+                ("gap-2", {"text": "clock-store-r1 is slow.", "holds": [], "closed": 5}), ("gap-4", {"text": "No table.", "holds": ["ledger-t1"]}))]
+        got, pile = self.pile(tasks=[task("clock-t2", "clock-g1", "done", [("It commits.", ["clock-store-r1"])]), task(
+            "ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], ["[[The Clock#^clock-ledger]]"])], more=gaps + [
+            ("Board/record/questions/q-1.json", {"id": "q-1", "asked": "Is clock-store-r2 right?", "answer": None, "orders": []}),
+            ("Decisions/D-0003 Bells, Two.md", decided % ("true", "D-0003 Bells, Two")), ("Questions/Later/How.md", asked % ("How", "D-0003 Bells, Two")),
+            ("Decisions/D-0004 Sure.md", decided % ("confirmed", "D-0004 Sure")), ("Questions/Later/Why.md", asked % ("Why", "D-0004 Sure"))])
+        self.assertEqual({(x["kind"], i): x["requirements"] for i, x in pile.items() if x["kind"] != "requirement"}, {("gap", "gap-1"): ["clock-store-r1"], ("question", "q-1"): ["clock-store-r2"],
+                                                                                       ("decision", "D-0003 Bells Two"): ["clock-store-r1"]})
+        self.assertEqual(got.requirements["clock-store-r1"]["open"], ["gap-1", "D-0003 Bells Two"])
+        self.assertEqual([got.fate["gaps", "gap-%d" % n] for n in (1, 2, 4)], ["to the planner", "stays", "stays"])
+        done = got.told()
+        takein.set_aside(done, {"gap gap-1", "decision D-0003 Bells Two"})
+        self.assertNotIn("otherwise", done["requirements"]["clock-store-r1"]["why"] or "")
 
     def test_a_plan_of_a_section_worked_on_by_its_table_alone(self):
         table = SPEC.replace("- The ledger shall", "generates:: codes.json ^ledger-codes\n\n- The ledger shall")

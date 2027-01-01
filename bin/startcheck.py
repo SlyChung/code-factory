@@ -104,6 +104,8 @@ def page(config):
     for g in rec.goals.values():
         n = str(g["front"].get("phase") or "")
         ended[n] = ended.get(n, True) and g["front"].get("state") == "accomplished"
+    if False in ended.values():                 # one with no goal is none the planner plans (floor.one_phase)
+        ended = {str(p["number"]): ended.get(str(p["number"]), True) for p in rec.phases.values()}
     phases = sorted((p for p in rec.phases.values() if not p.get("opened") and not p.get("closed") and not ended.get(str(p["number"]))), key=lambda p: naming.phase_key(p["number"]))
     todo.append("`factory up`, from your own shell: it starts everybody" if not left_steps else "then `factory up`, from your own shell")
     todo.append("once it is planned, sign %s open: `factory board sign %s open`" % (phases[0]["id"], phases[0]["id"]) if phases else

@@ -464,6 +464,8 @@ class TheOnePage(Sorted):
         with open(at) as h:
             first = json.load(h)
         put(self.vault, os.path.relpath(at, self.vault), dict(first, opened=None, closed=None))          # its goals signed off, and nobody closed it
+        put(self.vault, "Board/record/phases/p1b.json", dict(first, id="p1b", number="1b", opened=None, closed=None))          # and one with no goal, which nobody plans
+        git(self.vault, "add", ".")
         git(self.vault, "commit", "-qam", "x")
         self.assertIn("sign p2 open", self.page()["Yours to do"][-1])
 
