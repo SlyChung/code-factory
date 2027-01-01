@@ -510,6 +510,27 @@ class TheSuites(K.Base):
                 self.repo(os.path.join(self.root, "shop", "store"), {"test_x.py": "import os, unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        %s\n" % body})
                 self.assertEqual([t["how"] for t in takein.run_suite(config, "store", config.spaces["store"])["tests"].values()], [want] if want else [])
 
+    def test_a_change_that_git_does_not_tell_of_by_itself(self):
+        at, lib = (self.repo(os.path.join(self.root, *p), {"conf.py": "1\n", ".gitignore": "local.py\n"}) for p in (("shop", "store"), ("lib",)))
+        git(at, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", lib, "lib")
+        git(at, "commit", "-qm", "its part")
+        s = {"dir": at, "branch": "main"}
+        self.assertEqual((takein.not_its_branch(s), takein.ignored_code(s)), (None, []))
+        put(at, "lib/local.py", "")
+        self.assertEqual((takein.not_its_branch(s), takein.ignored_code(s)), (None, ["lib/local.py"]))
+        put(at, "lib/new_store.py", "")
+        self.assertIn("lib", takein.not_its_branch(s) or "")
+        os.unlink(os.path.join(at, "lib/new_store.py"))
+        for how in "--skip-worktree", "--assume-unchanged":
+            for where in "", "lib/":
+                with self.subTest(how=how, where=where):
+                    git(os.path.join(at, where), "update-index", how, "conf.py")
+                    self.assertIsNone(takein.not_its_branch(s))
+                    put(at, where + "conf.py", "2\n")
+                    self.assertIn("changes in no commit: %sconf.py" % where, takein.not_its_branch(s) or "")
+                    put(at, where + "conf.py", "1\n")
+                    git(os.path.join(at, where), "update-index", how.replace("--", "--no-"), "conf.py")
+
     def test_code_its_repository_ignores_is_named(self):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)

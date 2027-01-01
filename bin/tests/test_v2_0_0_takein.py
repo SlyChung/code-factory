@@ -1430,6 +1430,18 @@ class WhatIsSorted(Base):
         got, pile = self.pile(tasks=[task("ledger-t1", "ledger-g1", reqs=[("It posts.", [])], builds=plan), task("ledger-t2", "ledger-g1", "planned", [("More.", ["clock-ledger-r1"])], plan)])
         self.assertEqual((pile["ledger-t2"]["requirements"], got.requirements["clock-ledger-r1"]["open"]), (["clock-ledger-r1"], ["ledger-t2"]))
 
+    def test_an_unfinished_task_beside_a_finished_one_that_names_something_else(self):
+        plan = ["[[The Clock#^clock-ledger]]"]
+        bell = ["[[The Bell#^clock-bell]]"]
+        for done, todo, builds in (("clock-store-r1", ["clock-ledger-r1"], plan), ("clock-ledger-r9", ["clock-ledger-r1"], plan), (None, ["clock-bell-r1", "clock-ledger-r1"], bell)):
+            with self.subTest(done=done):
+                self.setUp()
+                put(self.old, "Specs/The Bell.md", "---\ntype: spec\ntags: [spec]\n---\n\n# The Bell\n\n## It rings\nstate:: planned ^clock-bell\n\n- It shall ring. ^clock-bell-r1\n")
+                put(self.old, "Specs/The Clock.md", SPEC.replace("tasks:: [[ledger-t1]] ^clock-ledger", "tasks:: [[ledger-t1]], [[ledger-t3]] ^clock-ledger"))
+                got, pile = self.pile(tasks=[task("ledger-t1", "ledger-g1", reqs=[("It posts.", [done] if done else [])], builds=plan), task("ledger-t2", "ledger-g1", "planned", [("More.", todo)], builds),
+                                             task("ledger-t3", "ledger-g1", "planned", [("Else.", [])], bell)])
+                self.assertIn("ledger-t2", got.requirements["clock-ledger-r1"].get("open") or [])
+
     def test_a_note_put_away_proves_nothing(self):
         note = conformance("clock-t2", [("clock-t2-r1", "t.py::x", "passing", "abc1234")])
         got, pile = self.pile(tasks=self.BUILT["tasks"], more=[("Conformance/archive/2026/clock-t2.md", note)])

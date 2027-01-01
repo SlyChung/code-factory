@@ -551,3 +551,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   Python its repository ignores is named.
 - 2027-01-01 part 6, K3, joint review 43: 6 findings, all fixed, tests failing on the code before. A suite sees what its room sees: none of the user's packages where the room has an environment, and the kit's own environment by its folder; a file name that is no text stops
   no suite; a repository or a linked folder that is ignored is named; a test left out counts against the vault's own check too; an unfinished task of a section that a finished one worked on, and does not say of which requirement, goes to the planner.
+- 2027-01-01 part 6, K3, joint review 44: 4 findings, all fixed, tests failing on the code before. A finished task says what it built of a section only where it names a requirement of it, and a task that names one of a section so worked on goes to the planner wherever it
+  builds; a suite is held for a change inside a submodule, and for one that git was told not to look at.

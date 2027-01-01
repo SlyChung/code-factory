@@ -694,8 +694,13 @@ class Intake:
         for at, state in self.sections.items():
             if at in self.prose and (state == "built" or any(i in built for i in self.of(at))):
                 self.sections[at] = "pending"
-        vague = {at for tid, t in rec["tasks"].items() if self.over(tid) and not all(map(spec_ids, requirements_of(t) or [{}]))          # worked on by a task that is done, and does not say which of it
-                 for at in [at for b in (t.get("front") or {}).get("builds") or [] for at in self.ats(b)] + [at for at, ts in self.named.items() if tid in ts]}
+        vague, of_at = set(), {at: set(self.of(at)) for at in self.sections}          # worked on by a task that is done, and does not say which of it
+        for tid, t in rec["tasks"].items():
+            if self.over(tid):
+                says = [set(spec_ids(r)) for r in requirements_of(t)] or [set()]
+                for at in [at for b in (t.get("front") or {}).get("builds") or [] for at in self.ats(b)] + [at for at, ts in self.named.items() if tid in ts]:
+                    if not all(says) or not set().union(*says) & of_at.get(at, set()):
+                        vague.add(at)
         for tid in sorted(rec["tasks"], key=naming_key):
             t = rec["tasks"][tid]
             front = t.get("front") or {}
@@ -733,6 +738,8 @@ class Intake:
                         half, unsaid = half + of, True
                     elif self.sections.get((page, block)) == "planned" and not set(of) & set(mine + gone):          # which of it, it does not say
                         half += [i for i in of if i in built]
+                if any(at in vague and self.sections[at] == "planned" for i in mine + gone if i in self.spec for at in self.within(i)):
+                    unsaid = True
                 ids, states, old = ids + mine, states + [self.sections.get(b) for b in builds], old + was
                 sections += [at for b in (x.get("front") or {}).get("builds") or [] for at in [self.at(b)] if at in self.sections]          # of several it is about none for sure
             about = list(dict.fromkeys(about + half))
@@ -1413,7 +1420,26 @@ def ignored_code(s):
                 x.startswith(".") or x in MADE for x in parts[:len(parts) - (not folder)]) and not any(
                 os.path.exists(os.path.join(s["dir"], *parts[:n], "pyvenv.cfg")) for n in range(1, len(parts) + 1)):
             out.append(p)
+    for sub in _inside(s):
+        out += [os.path.join(os.path.relpath(sub["dir"], s["dir"]), p) for p in ignored_code(sub)]
     return sorted(out)[:3]
+
+
+def _inside(s):
+    """The repositories that a space's folder has as its own parts (submodules), as they stand there."""
+    return [{"dir": os.path.join(s["dir"], l.split("\t", 1)[1])} for l in _named(s, "ls-files", "-s", "-z") if l.startswith("160000 ")
+            and os.path.exists(os.path.join(s["dir"], l.split("\t", 1)[1], ".git"))]
+
+
+def _hidden(s):
+    """The files that git was told to take as unchanged (skip-worktree, assume-unchanged), and that are not."""
+    out = []
+    for l in _named(s, "ls-files", "-v", "-z"):
+        tag, p = l[0], l[2:]
+        if (tag == "S" or tag.islower()) and os.path.isfile(os.path.join(s["dir"], p)):
+            if "".join(_named(s, "hash-object", "--", p)).strip() != "".join(_named(s, "rev-parse", "HEAD:./" + p)).strip():
+                out.append(p)
+    return out + [os.path.join(os.path.relpath(sub["dir"], s["dir"]), p) for sub in _inside(s) for p in _hidden(sub)]
 
 
 def not_its_branch(s, before=True):
@@ -1422,7 +1448,7 @@ def not_its_branch(s, before=True):
     on = board.git(s["dir"], "symbolic-ref", "--quiet", "--short", "HEAD").stdout.strip()
     if on != s["branch"]:
         return "its folder is on %s, not on its branch %s" % (on or "no branch", s["branch"])
-    changed = [p for p in _named(s, "diff", "--name-only", "-z", "HEAD") if not p.startswith((".claude/", ".factory/"))]
+    changed = [p for p in _named(s, "diff", "--name-only", "--ignore-submodules=" + ("none" if before else "untracked"), "-z", "HEAD") + _hidden(s) if not p.startswith((".claude/", ".factory/"))]
     page = os.path.relpath(os.path.realpath(os.path.join(s["dir"], "CLAUDE.md")), os.path.realpath(s["dir"]))        # it may be a link to another
     if page in changed:                            # where a room is its own space, the kit's line stands on top of the page that was there
         was, now = board.git(s["dir"], "show", "HEAD:" + page).stdout, board._read_text(os.path.join(s["dir"], page)) or ""
