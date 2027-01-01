@@ -774,6 +774,15 @@ class WhatIsSorted(Base):
         got, pile = self.pile(tasks=tasks, more=[("Conformance/clock-t7.md", conformance("clock-t7", [("clock-t7-r1", "", "failing", "")]))])
         self.assertEqual(([v["id"] for v in got.vault], list(pile)), (["clock-t7-r1"], []))
 
+    def test_a_dropped_task_s_failure_and_what_was_carried_from_it_say_nothing_against_what_another_proved(self):
+        for row, lines in ((("clock-t9-r1", "", "failing", ""), []), (("clock-t9-r1", "", "pending", ""), ["carried forward:: [[clock-t9]] - `r1` late"])):
+            with self.subTest(row=row):
+                shutil.rmtree(os.path.join(self.old, "Conformance"))
+                got, pile = self.pile(goals=[goal("clock-g1", "1", started="2026-01-02", accomplished="2026-02-01"), goal("ledger-g1", "2", "working", more=lines)],
+                                      tasks=self.BUILT["tasks"] + [dict(task("clock-t9", "clock-g1", reqs=[("It commits.", ["clock-store-r1"])], builds=()), left={"how": "dropped", "why": "x"})],
+                                      more=self.BUILT["more"] + [("Conformance/clock-t9.md", conformance("clock-t9", [row]))])
+                self.assertEqual((got.requirements["clock-store-r1"]["state"], list(pile)), ("proven", []))
+
     def test_what_a_dropped_task_had_proven_is_kept_whenever_its_note_was_written(self):
         self.older(tasks=[dict(t, left={"how": "dropped", "why": "x"}) for t in self.BUILT["tasks"]], more=self.BUILT["more"])
         first = takein.head(self.old)

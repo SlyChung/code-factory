@@ -480,7 +480,7 @@ class Intake:
                 self.fate["tasks", tid] = "stays"
                 continue
             if self.finished(tid) or t.get("left"):
-                owed = [r for r in requirements_of(t) if any(q is None or q.rsplit("-", 1)[-1] == r["id"].rsplit("-", 1)[-1] for _, q in self.carried.get(tid, []))
+                owed = [] if self.dropped(tid) else [r for r in requirements_of(t) if any(q is None or q.rsplit("-", 1)[-1] == r["id"].rsplit("-", 1)[-1] for _, q in self.carried.get(tid, []))
                         and (self.rows.get(tid, {}).get(r["id"]) or {}).get("result") not in ("passing", "replaced")]
                 self.fate["tasks", tid] = "to the planner" if owed else "stays"
                 if owed:                              # done, but for what was sent on from it
@@ -620,6 +620,8 @@ class Intake:
                         self.tags += [(rid, i) for i in proves]
                     elif rid not in known:
                         self.proves[rid] = proves
+                    if kind == "tasks" and self.dropped(nid) and row.get("result") != "passing":
+                        row = {}                          # nobody is to mend it: it says nothing against what another proved
                     for i in proves:
                         provers.setdefault(i, []).append((rid, nid, row, kind == "goals" or self.finished(self._merged_to(nid) or nid)))
                     if any(l.strip().startswith("check::") for l in r.get("lines") or []):
