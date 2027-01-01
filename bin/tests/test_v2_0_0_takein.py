@@ -571,6 +571,15 @@ class WhatComesIn(Base):
             self.assertEqual([p["why"] for p in done["pile"] if p["id"] == "clock-store-r1"], [
                 "it was proven there by clock-t3-r1 too, and no test that ran here carries that tag"] if state == "not proven" else [])
 
+    def test_what_was_replaced_and_not_proven_since_is_settled_by_no_older_test(self):
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        self.older(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1", reqs=[("So.", ["clock-store-r1"])]), task("clock-t5", "clock-g1", reqs=[("Else.", ["clock-store-r3"])])], more=[
+            ("Conformance/%s.md" % t, conformance(t, [(t + "-r1", "t.py::x", how, "abc1234")])) for t, how in (("clock-t2", "replaced by clock-t5-r1"), ("clock-t3", "passing"), ("clock-t5", "passing"))])
+        takein.take(config, self.old)
+        self.ran(config, run=self.passing("clock-t3-r1", "clock-t5-r1"))
+        done = takein.read(config.vault_dir)
+        self.assertEqual((done["requirements"]["clock-store-r1"]["state"], "clock-store-r1" in [p["id"] for p in done["pile"]]), ("not proven", True))
+
     def test_a_link_in_no_commit(self):
         self.older(**self.BUILT)
         put(self.old, "Real/Bell.md", SPEC.replace("clock-", "bell-"))
@@ -1386,6 +1395,22 @@ class WhatIsSorted(Base):
                 ("Conformance/clock-t3.md", conformance("clock-t3", [("clock-t3-r1", "t.py::x", "passing", "abc1234")])),
                 ("Conformance/clock-t5.md", conformance("clock-t5", [("clock-t5-r1", "t.py::x", "passing", "abc1234"), ("clock-t2-r1", "t.py::x", "pending", "abc1234")]))])
         self.assertEqual((got.requirements["clock-store-r1"]["state"], "clock-store-r1" in pile), ("not proven", True))
+
+    def test_a_result_in_another_s_note_settles_nothing_and_is_settled_by_none(self):
+        tasks = self.BUILT["tasks"] + [task("clock-t3", "clock-g1", reqs=[("So.", ["clock-store-r1"])]), task("clock-t5", "clock-g1", reqs=[("Else.", ["clock-store-r3"])])]
+        orders = [worked("clock-t2", 1, 2), worked("clock-t3", 3, 4), worked("clock-t5", 5, 6)]
+        for own, other in (("pending", "pending"), ("pending", "owner run"), ("replaced by clock-t3-r1", "replaced by clock-t5-r1"), (None, "passing")):
+            with self.subTest(own=own, other=other):
+                self.setUp()
+                got, pile = self.pile(tasks=tasks, orders=orders if own else orders[1:] + [worked("clock-t2", 7, 8)], more=[("Conformance/%s.md" % t, conformance(t, [(r, "t.py::x", how, "abc1234") for r, how in rows])) for t, rows in (
+                    ("clock-t2", [("clock-t2-r1", own)] if own else []), ("clock-t3", [("clock-t3-r1", "passing")]), ("clock-t5", [("clock-t5-r1", "passing"), ("clock-t2-r1", other)]))])
+                self.assertEqual((got.requirements["clock-store-r1"]["state"], "clock-store-r1" in pile), ("not proven", True))
+
+    def test_what_replaced_it_fails_and_its_neighbour_passes(self):
+        got, pile = self.pile(tasks=self.BUILT["tasks"] + [task("clock-t5", "clock-g1", reqs=[("So.", ["clock-store-r1", "clock-store-r2"]), ("Else.", ["clock-store-r3"])])], more=[
+            ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "", "replaced by clock-t5-r2", "")])),
+            ("Conformance/clock-t5.md", conformance("clock-t5", [("clock-t5-r1", "t.py::x", "passing", "abc1234"), ("clock-t5-r2", "t.py::y", "failing", "abc1234")]))])
+        self.assertEqual(sorted(pile), ["clock-store-r1", "clock-store-r2", "clock-store-r3"])
 
     def test_a_note_put_away_proves_nothing(self):
         note = conformance("clock-t2", [("clock-t2-r1", "t.py::x", "passing", "abc1234")])

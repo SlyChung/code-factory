@@ -666,9 +666,10 @@ class Intake:
                 self.rows.pop(nid, None)
         bad = lambda row: {None: -1, "passing": 0, "replaced": 0.5, "failing": 2}.get(row.get("result"), 1)          # noqa: E731
         for nid, rid, row in [(nid, rid, row) for nid, rows in self.rows.items() for rid, row in rows.items() if owner.get(rid, nid) != nid]:
-            mine = self.rows.setdefault(owner[rid], {})          # a result in another's note is the requirement's all the same: the worst counts
-            if bad(row) > bad(mine.get(rid) or {}):
-                mine[rid] = dict(row, moved=True)
+            mine = self.rows.setdefault(owner[rid], {})          # a result in another's note holds the requirement back all the same, and proves nothing of it: of whose work it is, and when, is not told
+            was = mine.get(rid) or {}
+            if 0 < bad(row) >= bad(was):
+                mine[rid] = dict(row, moved=True, **{"by": []} if was.get("result") == row["result"] and was.get("by") != row.get("by") else {})          # two that differ: neither settles it
         self.owner = owner
         self.unmarked = {}                        # {(page, block): the finished task that built it}: the vault had not said so on its page yet
         for tid in sorted(rec["tasks"], key=naming_key):
@@ -882,7 +883,7 @@ class Intake:
             words, older = bool(stale), set(stale)
             since = lambda o, n: [t for t in replaced.get(o, []) + replaced.get(rid, []) if t != n and not self.after(n, self.ended(t))]          # noqa: E731, B023
             stale |= {o for o, n, _, _ in got if since(o, n)}
-            got = [(o, n, dict(row, result="replaced since") if row.get("result") == "passing" and set(since(o, n)) - proof else row, over) for o, n, row, over in got]
+            got = [(o, n, dict(row, result="replaced since", heirs=sorted({x for x, m, _, _ in got if m in since(o, n)})) if row.get("result") == "passing" and set(since(o, n)) - proof else row, over) for o, n, row, over in got]
             good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
             # another proved it since, or nobody is to mend it. What fails is written down at each merge, also long after its task: when, nobody can say
             spent = lambda n, row: n in rec["tasks"] and any(x[1] != n and self.dropped(n) or row["result"] != "failing" and not row.get("moved") and self.after(x[1], self.ended(n)) for x in good)          # noqa: E731, B023
@@ -918,6 +919,9 @@ class Intake:
             owed = sorted(o for o, _, row, over in got if over and row.get("result") in OWED and row["result"] != "replaced since" or o in silent)          # an unfinished task holds it by itself, until it is closed
             if owed:
                 entry["owed"] = owed                                   # a test of another task's passing here settles none of them
+            gone = [row["heirs"] for _, _, row, over in got if over and row.get("result") == "replaced since"]
+            if gone:
+                entry["gone"] = gone                                   # of each proof that was replaced: the requirements that took it over, one of whose tests is to pass here
             if words and self.spec[rid].how == "changed":
                 entry["callout"] = True                                # by a callout that is built: its older tests are of the words beside it (specreqs.Pages.before)
             if stale and not entry.get("out"):
@@ -968,9 +972,9 @@ class Intake:
                               "why": "%s, and no unfinished task is about it%s" % (why, self._maybe(block)), "requirements": rids})
 
     def _replaced(self, rid, got, folded):
-        """What is said of a requirement, with each row `replaced by <ids>` read: left out where what replaced it, or what replaced that, is of a task
-        that proved this requirement too, or where it was said of other words; else it is what nothing proves since."""
-        proof = {n for _, n, row, over in got if row.get("result") == "passing" and over}
+        """What is said of a requirement, with each row `replaced by <ids>` read: left out where what replaced it, or what replaced that, proved
+        this requirement too, or where it was said of other words; else it is what nothing proves since."""
+        proof = {o for o, _, row, over in got if row.get("result") == "passing" and over}
         out = []
         for o, n, row, over in got:
             if row.get("result") == "replaced":
@@ -980,9 +984,9 @@ class Intake:
                     if x not in seen:
                         seen.add(x)
                         todo += (self.rows.get(self.owner.get(x), {}).get(x) or {}).get("by") or []
-                if {self.owner.get(x) for x in seen} & proof or rid in folded and not self.of_new_words(rid, n, folded[rid], True):
+                if seen & proof or rid in folded and not self.of_new_words(rid, n, folded[rid], True):
                     continue
-                row = dict(row, result="replaced since")
+                row = dict(row, result="replaced since", heirs=sorted(seen & {x for x, _, _, _ in got}))
             out.append((o, n, row, over))
         return out
 
@@ -1592,7 +1596,7 @@ def judge(config, done):
             continue
         halfway = said and there
         lacks = sorted(set(r.get("needs") or ()) - passed)
-        if "passed" in said and not halfway and not lacks and not set(r.get("owed") or ()) - passed and not said & {"failed", "pending", "skipped"}:
+        if "passed" in said and not halfway and not lacks and all(passed & set(x) for x in r.get("gone") or ()) and not set(r.get("owed") or ()) - passed and not said & {"failed", "pending", "skipped"}:
             r["here"] = sorted({"%s: %s" % (n, t) for n, t, _ in tests[rid]})
             r["commits"] = sorted({c for _, _, c in tests[rid] if c})
             if waits:

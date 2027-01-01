@@ -545,3 +545,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   stop it and are named.
 - 2027-01-01 part 6, K3, joint review 40: 5 findings, all fixed, tests failing on the code before. A row `replaced by` another is settled only for the requirements that one, or what replaced it, proved; one that stands in another task's note outweighs a passing row, and
   no proof settles a result from such a note by its time; a conformance note put away deeper than one folder is not read, as the older factory read none; a test counts as passed once its clean-up is over.
+- 2027-01-01 part 6, K3, joint review 41: 4 findings, all fixed, tests failing on the code before. One rule for a result in another task's note: it holds the requirement back, whatever its own note says, and proves nothing of it. What was replaced is settled by the
+  very requirement that replaced it, not by its task; and where nothing proved it since, no older test that passes here settles it.
