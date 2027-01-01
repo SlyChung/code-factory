@@ -572,3 +572,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   new name, so that a decision on it that is still provisional holds its sign-off.
 - 2027-01-01 part 6, K3 and K4, joint review 54: 6 findings, all fixed, tests failing on the code before. What is no task and speaks of built work has an item of its own, which holds that: an open gap, question or run request of the older board, and a decision still
   provisional (an overturn opens the task that takes it up, once that is linked in its question). A name counts with a hyphen beside it; a picture among a goal's questions stays where it came; the start page names the phase the planner plans.
+- 2027-01-01 part 6, K3 and K4, joint review 55: 3 findings, all fixed, tests failing on the code before. What only speaks of a requirement leaves its failure, or its unbuilt change, on the planner's list by itself; an overturned decision opens the task that took up what was
+  built on it (`Board/record/sorted.json` says which); a report to the public kit is refused for an older goal's name (`<words>-g<n>`).

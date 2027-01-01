@@ -8,6 +8,7 @@ overturned` (with `overturned_by: [[D-nnnn <Title>]]`, the ordinary decision tha
 parked. One reader for the check, the floor, the Board and Health.
 """
 import datetime
+import json
 import os
 import re
 
@@ -43,7 +44,27 @@ def read(vault):
                 items.append(("%s/%s" % (folder, rel.replace(os.sep, "/")), vn.read_note(path)))
             except vn.Malformed:
                 continue
-    return from_texts(items)
+    got = from_texts(items)
+    took = taken_up(vault)
+    for title, d in got["decisions"].items():
+        d["tasks"] = sorted({*d["tasks"], *took.get(plain(title), ())})
+    return got
+
+
+def plain(title):
+    """A decision's name as an item of what an older factory left has it: with no comma, which parts two items (bin/sorting.py)."""
+    return " ".join(title.replace(",", " ").split())
+
+
+def taken_up(vault):
+    """v2.0.0 (part 6, K4): {a decision that was provisional when a project was taken in: the tasks that took up what was built on it}: its question
+    names the older factory's tasks alone."""
+    try:
+        with open(os.path.join(vault, "Board", "record", "sorted.json"), encoding="utf-8") as h:
+            items = json.load(h)["items"]
+        return {k.partition(" ")[2]: list(s.get("to") or ()) for k, s in items.items() if k.startswith("decision ")}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):          # none was taken in; or who sorts says that it cannot be read
+        return {}
 
 
 def from_texts(items):

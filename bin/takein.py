@@ -675,6 +675,7 @@ class Intake:
             l.get("kind") in ("question", "run") for l in o.get("links") or []) or self.unsaid and o.get("status") != "held"
 
     def _tasks(self, rec):
+        self.asked = set()                        # the requirements touched that an unfinished task is for, or changes: the others are spoken of alone
         self.orders_of, self.pile, self.touched, self.about = {}, [], {}, {}          # about: {a section (one): the unfinished tasks that build it}
         for o in (o for o in rec["orders"].values() if o.get("kind") != "built"):          # the vault's mark, made after the task was done (board.task_orders)
             self.orders_of.setdefault(o.get("task"), []).append(o)
@@ -824,6 +825,7 @@ class Intake:
                     about = [i for i in dict.fromkeys(i for r in owed for i in spec_ids(r)) if i in self.spec]
                     for rid in about:
                         self.touched.setdefault(rid, []).append(tid)
+                    self.asked.update(about)
                     self.pile.append({"id": tid, "kind": "task", "title": title_of(t), "goal": self.goals.get(linked(front.get("goal"))[0]),
                                       "space": front.get("component") or None, "requirements": about, "why": "%s of it carried from %s, and not proven" % (
                                           ", ".join(r["id"] for r in owed), ", ".join(sorted({g for g, _ in self.carried[tid]})))})
@@ -852,6 +854,7 @@ class Intake:
             told, past, hold = words([l for x in brought for l in lines_of(x) + [s for y in self._beside(rec, x["id"]) for s in texts_of(y)] + [str(y) for y in (x.get("front") or {}).get(
                 "tables") or []] + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])]], {x["id"] for x in brought})
             told = [i for i in told if i not in about + half + ids]
+            self.asked.update(about + half)
             about = list(dict.fromkeys(about + half + told + [i for i in hold if i in self.spec or i in own_name.values()]))
             why = []
             if told or past:
@@ -901,9 +904,9 @@ class Intake:
                 if not any(y.get(k) for k in ("closed", "answer", "result")) and left_open(
                         name, one, "An open %s of the older board" % one, "it is open, and about %s, built already", texts_of(y) + same.get(name, [])):
                     self.fate[kind, name] = "to the planner"
+        import provisional
         for d, texts in self.older.provisional:
-            left_open(" ".join(d.replace(",", " ").split()), "decision", d, "it is provisional, and %s was built on it: link the task that takes this up in its question, so that one who overturns it "
-                      "opens that again", texts)
+            left_open(provisional.plain(d), "decision", d, "it is provisional, and %s was built on it: the task that takes this up is opened again should it be overturned", texts)
         for gid, g in rec["goals"].items():
             state, n = (g.get("front") or {}).get("state"), self._phase(g, gid)
             if state != "accomplished" and self._closed(rec, n):
@@ -1079,6 +1082,12 @@ class Intake:
             item = entry["why"] if not proven and any(row.get("result") in OWED and over for _, _, row, over in got) or silent and not entry.get("out") and not proven else None
             if rid in self.touched:
                 beside(entry, self.touched[rid], waiting, item)
+                if rid not in self.asked:         # spoken of, and no task is for it: what it waits for is on the list by itself too
+                    if change:
+                        entry["free"]["item"] = None
+                        waits.setdefault(re.sub(r"-r[0-9]+$", "", rid), []).append(rid)
+                    elif item:
+                        self.pile.append(requirement_item(rid, item))
             elif change:
                 entry["waits"] = True
                 waits.setdefault(re.sub(r"-r[0-9]+$", "", rid), []).append(rid)
@@ -1092,15 +1101,20 @@ class Intake:
                 continue
             mine = [i for i in mine if not self.spec[i].how]
             for i in mine:
-                if i not in self.touched and at in self.about:
-                    self.touched[i] = self.about[at]              # that builds the change, whatever it says of the requirement
+                if i not in self.asked and at in self.about:
+                    self.asked.add(i)
+                    spoken = self.touched.get(i, [])
+                    self.touched[i] = list(dict.fromkeys(self.about[at] + spoken))              # that builds the change, whatever it says of the requirement
                     for x in self.pile:
                         if x["kind"] == "task" and x["id"] in self.about[at]:
-                            x["requirements"] = x["requirements"] + [i]
-                    beside(self.requirements[i], self.touched[i], UNBUILT, None)
+                            x["requirements"] = list(dict.fromkeys(x["requirements"] + [i]))
+                    if spoken:
+                        self.requirements[i].update(open=self.touched[i], why="%s says otherwise" % ", ".join(self.touched[i]))
+                    else:
+                        beside(self.requirements[i], self.touched[i], UNBUILT, None)
                 if i in self.touched:
                     self._held(i)
-            alone = [i for i in mine if i not in self.touched]
+            alone = [i for i in mine if i not in self.asked]
             if at not in self.about or not self.of(at):          # with no requirement to bring it back, once that task is closed; also where unfinished tasks name all of its requirements: none of them builds this
                 new = [i for i in alone if i not in waits.get(block, ())]          # one reworded by hand too is there already
                 prose.add(block)
@@ -1112,12 +1126,12 @@ class Intake:
             bare = [i for i, x in self.spec.items() if x.page == page and not x.how and not any(at[0] == page for at in self.within(i))]
             for i in bare:
                 self._held(i)
-            alone = [i for i in bare if i not in self.touched]
+            alone = [i for i in bare if i not in self.asked]
             if alone or not any(at[0] == page and state == "pending" and at not in self.about for at, state in self.sections.items()):
                 self.pile.append({"id": "page " + " ".join(page.replace(",", " ").split()), "kind": "change", "title": "A change of " + page, "goal": None, "space": None,
                                   "why": UNBUILT + ", and it stands in no section of its page", "requirements": alone})
         for block, rids in waits.items():
-            why = "; ".join(dict.fromkeys([self.requirements[i]["why"] for i in rids] + [UNBUILT] * (block in prose)))
+            why = "; ".join(dict.fromkeys([self.requirements[i].get("free", self.requirements[i])["why"] for i in rids] + [UNBUILT] * (block in prose)))
             self.pile.append({"id": block, "kind": "change", "title": "A change of %s" % ", ".join(dict.fromkeys([self.spec[i].page for i in rids] + self.paged.get(block, []))), "goal": None, "space": None,
                               "why": "%s, and no unfinished task is about it%s" % (why, self._maybe(block)), "requirements": rids})
 
@@ -1144,7 +1158,7 @@ class Intake:
         """A requirement that a change nobody built may be about, whatever was proven of it."""
         entry = self.requirements[rid]
         if rid in self.touched:
-            entry["free"].update(state="not proven", why=UNBUILT, changed=UNBUILT, item=UNBUILT)
+            entry["free"].update(state="not proven", why=UNBUILT, changed=UNBUILT, item=UNBUILT if rid in self.asked else None)
             entry = entry["free"]
         else:
             entry.update(state="not proven", why=UNBUILT, waits=True)
@@ -1859,9 +1873,8 @@ def judge(config, done):
             r["commits"] = sorted({c for _, _, c in tests[rid] if c})
             if waits:
                 continue                          # they are of the words before
-            if f is r:
-                pile[:] = [x for x in pile if (x["kind"], x["id"]) != ("requirement", rid)]
-            else:
+            pile[:] = [x for x in pile if (x["kind"], x["id"]) != ("requirement", rid)]
+            if f is not r:
                 f["item"] = None
             f.update(state="proven", tests=sorted({t for _, t, _ in tests[rid]}))
             f.pop("why", None)

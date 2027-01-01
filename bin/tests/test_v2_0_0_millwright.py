@@ -775,6 +775,12 @@ class Asked(R.Base):
 
 
 class TheReport(R.Base):
+    def test_a_goal_s_name_as_an_older_factory_gave_it_stays_here(self):
+        for said in ("the older goals brakk-g1 and x would have names that begin alike", "brakk_lag-g12: no phase", "`Brakk-G2`"):
+            self.assertEqual(self.refusal(said) and "goal" in self.refusal(said), True, said)
+        for said in ("a 5-g4 and a g1 pass", "the wal-gate"):
+            self.assertIsNone(self.refusal(said), said)
+
     def refusal(self, text):
         import kitreport
         return kitreport.refusal(self.config(), text, self.kit)

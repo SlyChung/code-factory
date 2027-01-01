@@ -1026,6 +1026,18 @@ class WhatIsSorted(Base):
         takein.set_aside(done, {"gap gap-1", "decision D-0003 Bells Two"})
         self.assertNotIn("otherwise", done["requirements"]["clock-store-r1"]["why"] or "")
 
+    def test_a_failure_and_a_change_that_something_open_only_speaks_of_stay_on_the_list(self):
+        page = SPEC.replace("state:: built", "state:: pending", 1).replace("- The store shall keep", "> [!pending] change order x\n> Changed, clock-store-r1, to read:\n> - The store shall make two commits.\n\n- The store shall keep")
+        board_of = dict(tasks=[task("clock-t2", "clock-g1", "done", [("It commits.", ["clock-store-r1"]), ("It keeps.", ["clock-store-r2"])]), task(
+            "ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], ["[[The Clock#^clock-ledger]]"])],
+            more=[("Specs/The Clock.md", page), ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "a", "passing", "abc"), ("clock-t2-r2", "b", "failing", "abc")]))])
+        _, before = self.pile(**board_of)
+        self.assertEqual(sorted(x["kind"] for x in before.values()), ["change", "requirement"])
+        board_of["more"].append(("Board/record/questions/q-1.json", {"id": "q-1", "asked": "Is ^clock-store too slow?", "answer": None, "orders": []}))
+        got, after = self.pile(**board_of)
+        self.assertEqual({i: x for i, x in after.items() if i != "q-1"}, before)
+        self.assertEqual(got.requirements["clock-store-r1"]["open"], ["q-1"])
+
     def test_a_plan_of_a_section_worked_on_by_its_table_alone(self):
         table = SPEC.replace("- The ledger shall", "generates:: codes.json ^ledger-codes\n\n- The ledger shall")
         _, pile = self.pile(tasks=[task("clock-t7", "clock-g1", "done", [("Codes.", [])], (), tables=["[[The Clock#^ledger-codes]]"]), task(

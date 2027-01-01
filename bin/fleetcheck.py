@@ -442,6 +442,7 @@ class Check:
         import provisional
         notes = [n for n in self.under("Questions") + self.under("Decisions") if not n.error]
         got = provisional.from_texts([(n.rel, n.text) for n in notes])
+        took = provisional.taken_up(self.vault)
         linked = {}
         for note in self.under(INTERFACES):
             if note.error:
@@ -459,7 +460,7 @@ class Check:
                 continue
             mine = {t for t, task in self.tasks.items() if task["goal"] == gid}
             open_ = sorted(d["title"] for d in got["decisions"].values() if d["provisional"] == "true"
-                           and (gid in d["goals"] or mine & set(d["tasks"])))
+                           and (gid in d["goals"] or mine & {*d["tasks"], *took.get(provisional.plain(d["title"]), ())}))
             if open_:
                 note = self.notes[self.board_rel[gid]]
                 self.fail(note.rel, note.key_line("state"), "board.provisional",
