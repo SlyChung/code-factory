@@ -545,6 +545,15 @@ class WhatComesIn(Base):
                 self.assertEqual({i: got.requirements[i]["state"] for i in want}, want)
                 self.assertEqual({i for p in got.pile for i in p["requirements"]} & set(want), set(want) if want is both else set())
 
+    def test_a_change_in_prose_of_a_section_a_hand_called_planned(self):
+        page = SPEC.replace("state:: built", "state:: pending").replace("The store commits once.", "The store commits once.\n\n> [!pending] change order x\n> Prose, to read:\n> The store posts a checkpoint too.")
+        put(self.old, "Specs/The Clock.md", page)
+        self.older(tasks=self.BUILT["tasks"] + [task("clock-t8", "ledger-g1", "planned", reqs=[("More.", [])])], more=self.BUILT["more"])
+        put(self.old, "Specs/The Clock.md", page.replace("state:: pending · tasks:: [[clock-t2]]", "state:: planned · tasks:: [[clock-t2]], [[clock-t8]]"))
+        got = self.intake()
+        self.assertEqual([got.requirements["clock-store-r%d" % n]["state"] for n in (1, 2)], ["not proven"] * 2)
+        self.assertEqual({i for p in got.pile for i in p["requirements"]}, {"clock-store-r1", "clock-store-r2", "clock-store-r3"})
+
     def test_an_older_task_about_a_section_split_by_hand_and_one_that_names_a_page_alone(self):
         self.older(tasks=self.BUILT["tasks"] + [task("clock-t5", "clock-g1", "planned"), task("clock-t6", "clock-g1", "planned", builds=["[[The Clock]]"])], more=self.BUILT["more"])
         put(self.old, "Specs/The Store.md", "---\ntype: spec\ntags: [spec]\n---\n\n# The Store\n\n## The store\nstate:: built · tasks:: [[clock-t2]] ^clock-store\n\n"
@@ -571,12 +580,31 @@ class WhatComesIn(Base):
                     self.assertEqual((done["requirements"]["clock-store-r1"]["state"], sum("clock-store-r1" in p["requirements"] for p in done["pile"])), want)
 
     def test_an_older_tag_that_is_another_requirement_s_name_now_proves_nothing(self):
-        put(self.old, "Specs/The Clock.md", SPEC + "\n## The second clock\nstate:: built · tasks:: [[clock-t2]] ^clock-t2\n\n- The clock shall tick. ^clock-t2-r1\n")
+        for n, how in ((1, "passing"), (2, "passing"), (1, "replaced by clock-t9-r1")):
+            with self.subTest(n=n, how=how):
+                self.setUp()
+                put(self.old, "Specs/The Clock.md", SPEC + "\n## The second clock\nstate:: built · tasks:: [[clock-t2]] ^clock-t2\n\n- The clock shall tick. ^clock-t2-r%d\n" % n)
+                config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+                self.older(tasks=self.BUILT["tasks"], more=[("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r%d" % n, "t.py::x", how, "")]))])
+                takein.take(config, self.old)
+                self.ran(config, run=self.passing("clock-t2-r%d" % n))
+                self.assertEqual(takein.read(config.vault_dir)["requirements"]["clock-t2-r%d" % n]["state"], "not proven")
+
+    def test_an_unfinished_task_s_failure_is_its_own_and_goes_with_it(self):
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
-        self.older(**self.BUILT)
+        self.older(tasks=self.BUILT["tasks"] + [task("clock-t4", "clock-g1", "working", reqs=[("Too.", ["clock-store-r1"])])], more=self.BUILT["more"] + [
+            ("Conformance/clock-t4.md", conformance("clock-t4", [("clock-t4-r1", "t.py::x", "failing", "")]))])
         takein.take(config, self.old)
         self.ran(config, run=self.passing("clock-t2-r1"))
-        self.assertEqual(takein.read(config.vault_dir)["requirements"]["clock-t2-r1"]["state"], "not proven")
+        r = takein.read(config.vault_dir)["requirements"]["clock-store-r1"]
+        self.assertEqual((r["state"], r["free"]["state"]), ("not proven", "proven"))
+
+    def test_two_committed_pages_with_one_section_s_name(self):
+        for page, line in ("A", "state:: pending"), ("B", "state:: built"):
+            put(self.old, "Specs/%s.md" % page, "---\ntype: spec\ntags: [spec]\n---\n\n# %s\n\n## What it is\n%s ^overview\n\nWords.\n%s" % (
+                page, line, "\n> [!pending] change order x\n> Prose, to read:\n> More words.\n" if page == "A" else ""))
+        self.older(tasks=self.BUILT["tasks"] + [task("clock-t8", "ledger-g1", "planned", builds=["[[B#^overview]]"])], more=self.BUILT["more"])
+        self.assertEqual({(p["id"], p["title"]) for p in self.intake().pile if p["kind"] == "change"}, {("overview", "A change of A")})
 
     def test_the_older_words_of_a_built_change_once_the_vault_folds_it_in(self):
         said = specreqs.digest(specreqs.of_page(SPEC, "The Clock")["clock-store-r1"])
@@ -587,6 +615,17 @@ class WhatComesIn(Base):
         config = self.config()
         takein.take(config, self.old)
         self.assertEqual(specreqs.read(config.vault_dir).before("clock-store-r1"), said)
+
+    def test_the_words_of_an_added_requirement_whose_first_test_was_replaced(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
+            "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Added, as clock-store-r4:\n> - The store shall close."))
+        self.older(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1", reqs=[("It closes.", ["clock-store-r4"])]), task("clock-t5", "clock-g1", reqs=[("It closes.", ["clock-store-r4"])], replaces=["clock-t3-r1"])],
+                   orders=[worked("clock-t3", 1, 2), worked("clock-t5", 3, 4)], more=self.BUILT["more"] + [
+                       ("Conformance/%s.md" % t, conformance(t, [(t + "-r1", "t.py::x", "passing", "abc1234")])) for t in ("clock-t3", "clock-t5")])
+        config = self.config()
+        takein.take(config, self.old)
+        spec = specreqs.read(config.vault_dir)
+        self.assertEqual(spec.before("clock-store-r4"), specreqs.digest(spec["clock-store-r4"]))
 
     def test_a_change_in_prose_and_of_one_requirement_together(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built", "state:: pending").replace("The store commits once.", "The store commits once.\n\n> [!pending] change order x\n"

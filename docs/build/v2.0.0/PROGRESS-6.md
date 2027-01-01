@@ -514,3 +514,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K3, joint review 27: 9 findings, all fixed, tests failing on the code before. One rule for a change in prose: it holds its section, by the section's name on whatever page, until the tasks of its own callout built it, and a hand
   that folds it in, copies the page or writes another state builds nothing. An older task holds its section's requirements on every page; a pass here settles no failure of another older task; a tag that is another requirement's name now proves
   nothing; a `builds` with no section is no error; and the older words of a built change are found once it is folded in.
+- 2027-01-01 part 6, K3, joint review 28: 5 findings, all fixed, tests failing on the code before. A change in prose holds a section that a hand called planned too; two committed pages with one section's name are two sections, and only what a hand
+  took to another page is one on both; every older tag that is another requirement's name now proves nothing; an unfinished task's failure goes with it; the words of a requirement that a callout added are found.
