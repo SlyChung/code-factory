@@ -536,3 +536,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   commit stops the plan.
 - 2027-01-01 part 6, K3, joint review 36: 6 findings, all fixed, tests failing on the code before. A later finished task with no result of a requirement is asked about beside an older proof too; a change holds back what stands beside it, whatever its name; a task
   with an order that goes on is not merged yet; a link on the disk in the place of a committed page, or of the glossary, stops the plan; a goal not signed off keeps every line under its requirements but `met::`; an item's name has single spaces.
+- 2027-01-01 part 6, K3, joint review 37: 7 findings, all fixed, tests failing on the code before. What a goal's own test proved counts as proven for the tasks about it; a result in another task's note counts for its requirement, the worst one; a finished task
+  with no result that was replaced since is asked about; a task that names no requirement of a planned section holds what is proven of it; a change of a section with no requirement is always on the list; a goal's kept lines break no link and
+  name no block twice.

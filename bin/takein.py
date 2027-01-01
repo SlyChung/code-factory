@@ -633,6 +633,8 @@ class Intake:
         for tid, t in rec["tasks"].items():
             for r in requirements_of(t):
                 own[r["id"]] = r
+        of_goals = {r["id"]: r for g in rec["goals"].values() for r in requirements_of(g)}
+        owner = {r["id"]: nid for kind in ("tasks", "goals") for nid, x in rec[kind].items() for r in requirements_of(x)}
         self.into = {}
         for tid, t in rec["tasks"].items():
             left = t.get("left") or {}
@@ -646,6 +648,11 @@ class Intake:
                 self.wrong += [self.older.unread[nid]] if nid in self.older.unread else []
             else:
                 self.rows.pop(nid, None)
+        bad = lambda row: {None: -1, "passing": 0, "replaced": 0, "failing": 2}.get(row.get("result"), 1)          # noqa: E731
+        for nid, rid, row in [(nid, rid, row) for nid, rows in self.rows.items() for rid, row in rows.items() if owner.get(rid, nid) != nid]:
+            mine = self.rows.setdefault(owner[rid], {})          # a result in another's note is the requirement's all the same: the worst counts
+            if bad(row) > bad(mine.get(rid) or {}):
+                mine[rid] = row
         self.unmarked = {}                        # {(page, block): the finished task that built it}: the vault had not said so on its page yet
         for tid in sorted(rec["tasks"], key=naming_key):
             for b in (rec["tasks"][tid].get("front") or {}).get("builds") or []:
@@ -661,7 +668,7 @@ class Intake:
             if at[0] not in self.loose and self.sections.get(at) == "pending" and all(built_by(ts) for ts, _ in each):
                 self.folded[at] = sorted({t for ts, _ in each for t in ts}, key=naming_key)
                 self.sections[at] = "built"
-        proved = {(rid, tid) for tid, rows in self.rows.items() for old, row in rows.items() if row["result"] == "passing" and old in own for rid in spec_ids(own[old])}
+        proved = {(rid, tid) for tid, rows in self.rows.items() for old, row in rows.items() if row["result"] == "passing" and (old in own or old in of_goals) for rid in spec_ids(own.get(old) or of_goals[old])}
         built = {rid for rid, _ in proved}
         self.prose = {at for at, ts in self.prose if not built_by(ts)} | {at for at in self.sections if at[0] in self.loose}          # what nobody built
         for at, state in self.sections.items():
@@ -688,7 +695,7 @@ class Intake:
                                           ", ".join(r["id"] for r in owed), ", ".join(sorted({g for g, _ in self.carried[tid]})))})
                 continue
             brought = [t] + [rec["tasks"][x] for x in self.into if self._merged_to(x) == tid]
-            ids, states, old, about, sections = [], [], [], [], []
+            ids, states, old, about, sections, half = [], [], [], [], [], []
             for x in brought:                         # each says what it is about by itself: by the spec's names, else by the sections it builds
                 mine = [i for r in requirements_of(x) for i in spec_ids(r)]
                 builds = [at for b in (x.get("front") or {}).get("builds") or [] for at in self.ats(b)]
@@ -699,9 +706,11 @@ class Intake:
                     of = self.of((page, block))
                     if self.sections.get((page, block)) in ("built", "pending") and not set(of) & set(mine + gone):
                         about += of
+                    elif self.sections.get((page, block)) == "planned" and not mine + gone:          # which of it, it does not say
+                        half += [i for i in of if i in built]
                 ids, states, old = ids + mine, states + [self.sections.get(b) for b in builds], old + was
                 sections += [at for b in (x.get("front") or {}).get("builds") or [] for at in [self.at(b)] if at in self.sections]          # of several it is about none for sure
-            about = list(dict.fromkeys(about))
+            about = list(dict.fromkeys(about + half))
             why = []
             carried = sorted({g for x in brought for g, _ in self.carried.get(x["id"], [])})
             if carried:
@@ -714,7 +723,7 @@ class Intake:
                 why.append("it names a requirement of a section already built")
             if any((x.get("list") or {}).get("on") == "punch" for x in brought):
                 why.append("it is on a punch list")
-            if set(ids) & built:
+            if set(ids) & built or half:
                 why.append("it asks for something proven already")
             if any(not self.orders_of.get(x["id"]) and (x.get("front") or {}).get("state") not in (None, "", "planned") for x in brought) or any(self.begun(o) for x in brought for o in self.orders_of.get(x["id"], [])) or any(self.rows.get(x["id"]) for x in brought):
                 why.append("its work had begun")
@@ -850,14 +859,15 @@ class Intake:
             if rid in folded:
                 got = [(o, n, row if self.of_new_words(rid, n, folded[rid], row.get("result") == "passing") else {}, over) for o, n, row, over in got]
             proof = {n for _, n, row, over in got if row.get("result") == "passing" and over}
-            words = bool(stale)
+            words, older = bool(stale), set(stale)
             since = lambda o, n: [t for t in replaced.get(o, []) + replaced.get(rid, []) if t != n and not self.after(n, self.ended(t))]          # noqa: E731, B023
             stale |= {o for o, n, _, _ in got if since(o, n)}
             got = [(o, n, dict(row, result="replaced since") if row.get("result") == "passing" and set(since(o, n)) - proof else row, over) for o, n, row, over in got]
             good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
             # another proved it since, or nobody is to mend it. What fails is written down at each merge, also long after its task: when, nobody can say
             spent = lambda n, how: n in rec["tasks"] and any(x[1] != n and self.dropped(n) or how != "failing" and self.after(x[1], self.ended(n)) for x in good)          # noqa: E731, B023
-            silent = [o for o, n, row, over in got if over and not row.get("result") and n in rec["tasks"] and self.over(n) and o not in stale and not any(
+            silent = [o for o, n, row, over in got if over and not row.get("result") and n in rec["tasks"] and self.over(n) and o not in older and not (
+                set(since(o, n)) and set(since(o, n)) <= proof) and not any(
                 x[1] != n and (self.after(x[1], self.ended(n)) or n in self._way(x[1]) and not self.orders_of.get(n)) for x in good)]          # nor one that only took over work that was done
             got = [(o, n, {} if row.get("result") not in (None, "passing", "replaced since") and spent(n, row["result"]) else row, over) for o, n, row, over in got]
             bad = ["%s was %s" % (o, OWED.get(row["result"], row["result"])) for o, _, row, over in got
@@ -917,7 +927,7 @@ class Intake:
                 if i in self.touched:
                     self._held(i)
             alone = [i for i in mine if i not in self.touched]
-            if at not in self.about:              # also where unfinished tasks name all of its requirements: none of them builds this
+            if at not in self.about or not self.of(at):          # with no requirement to bring it back, once that task is closed; also where unfinished tasks name all of its requirements: none of them builds this
                 new = [i for i in alone if i not in waits.get(block, ())]          # one reworded by hand too is there already
                 prose.add(block)
                 waits[block] = waits.get(block, []) + new
@@ -1001,7 +1011,7 @@ class Intake:
             front.update({k: was[k] for k in ("target",) + (("started", "accomplished") if over else ()) if was.get(k)})
             front["tags"] = ["goal"]
             item = board._note_item("goals", name, front, title_of(g))
-            entries = [{"id": self.goal_ids[r["id"]], "text": r["text"], "lines": [l for l in r.get("lines") or [] if l.strip().startswith(("run::", "check::")) or not over and not l.strip().startswith("met::")] + (
+            entries = [{"id": self.goal_ids[r["id"]], "text": r["text"], "lines": [l if not l.strip().startswith("spec::") else l.replace("^", "") for l in r.get("lines") or [] if l.strip().startswith(("run::", "check::")) or not over and not l.strip().startswith("met::")] + (
                 ["  met:: signed off in the older factory"] if over else [])}
                        for r in requirements_of(g)]
             prose = [] if over else prose_of(g)
@@ -1146,7 +1156,7 @@ def take(config, vault, phases=None, now=None):
                     titles=sorted(os.path.basename(p)[:-3] for (kind, p), fate in got.fate.items() if kind == "pages" and fate == "stays" and p.endswith(".md")),
                     files=sorted({os.path.basename(p) for (kind, p), fate in got.fate.items() if kind == "pages" and fate == "stays" and not p.endswith(".md")}),
                     blocks=sorted({b for p in set(older.pages) | set(older.by_hand) for b in BLOCK_RE.findall(older.text(p))} | {
-                        b for g in older.record["goals"].values() for b in BLOCK_RE.findall("\n".join(lines_of(g) + [r.get("text", "") for r in requirements_of(g)]))}))
+                        b for g in older.record["goals"].values() for b in BLOCK_RE.findall("\n".join(lines_of(g) + [x for r in requirements_of(g) for x in [r.get("text", "")] + list(r.get("lines") or [])]))}))
         told["left"] = sorted(set(older.record["tasks"]) - set(told["done"]))
         files["Board/Old tags.md"] = got.old_tags()
         if older.by_hand:                             # first, beside the words those tests proved (specreqs.Pages.before)
