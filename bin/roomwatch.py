@@ -100,6 +100,19 @@ def owner_took_it_down(config, stem, began):
     return at > (began or 0)
 
 
+def being_restarted(config, stem, now):
+    """Whether a `factory restart` of it is under way (factory-up's mark: <seconds>-<pid>): it stops all it was given, then starts one after another."""
+    try:
+        with open(config.at_root(os.path.join(config.layout["tools_dir"], "launch", stem + ".restarting")), encoding="utf-8") as h:
+            at, pid = (int(x) for x in h.read().split("-"))
+        os.kill(pid, 0)
+    except PermissionError:
+        pass                                           # another user's: it runs
+    except (OSError, ValueError, OverflowError):
+        return False
+    return abs(now - at) < AGAIN
+
+
 def looked_at(session):
     """Whether somebody has the session open: a room its owner is reading is theirs to go on with."""
     r = subprocess.run(["tmux", "list-clients", "-t", "=" + session], capture_output=True, text=True)
@@ -248,6 +261,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             state[stem] = dict(e, tries=tries)
             if first:
                 out.append((stem, "its session is gone: started again if it is not back in %d s" % GONE))
+                continue
+            if being_restarted(config, stem, now + time.monotonic() - t0):
                 continue
             why = "its session was gone"
             if halt.elapsed(config, e["down"], now) < GONE:

@@ -153,7 +153,7 @@ class TheFirstReview(D.Rooms):
     def test_a_halted_factory_is_near_no_cap(self):
         import halt
         import theloop
-        theloop.write_state(self.config(), dict(theloop.read_state(self.config()), finishing={"builders": NOW}))
+        theloop.write_state(self.config(), dict(theloop.read_state(self.config()), near_cap={"builders": NOW}))
         self.addCleanup(setattr, halt, "spans", halt.spans)
         halt.spans = lambda config: [(NOW + 10 * MIN, None)]
         self.assertEqual(theloop.near_cap(self.config(), NOW - HOUR, NOW + 60 * HOUR), {"builders": 10 * MIN})

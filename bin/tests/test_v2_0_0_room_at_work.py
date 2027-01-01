@@ -334,5 +334,66 @@ class TheEighthReview(D.Rooms):
         self.assertEqual(len(self.restarts()), 1)
 
 
+class TheNinthReview(D.Rooms):
+    stopped, told, found = A.TheFirstReview.stopped, A.TheFirstReview.told, A.TheFirstReview.found
+
+    def test_one_the_owner_is_restarting_with_others(self):
+        at = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        os.makedirs(at, exist_ok=True)
+        mark = os.path.join(at, "builders.restarting")
+        self.minutes(0, 0)
+        with open(mark, "w") as h:
+            h.write("%d-%d" % (NOW + MIN, os.getpid()))
+        self.goes()
+        self.minutes(2, 8, 2)
+        self.assertEqual(self.restarts(), [])
+        with open(mark, "w") as h:                # ended before its time: its process is gone
+            h.write("%d-%d" % (NOW + MIN, 2 ** 22 + 1))
+        self.minutes(10, 10)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_a_restart_leaves_its_mark_while_it_runs(self):
+        import subprocess
+        up = os.path.join(os.path.dirname(HERE), "factory-up")
+        with open(up) as h:
+            body = h.read()
+        fn = body[body.index("cmd_restart() {"):]
+        fn = fn[:fn.index("\n}\n") + 3]
+        at = os.path.join(self.root, "launch")
+        os.makedirs(at)
+        r = subprocess.run(["bash", "-c", 'LAUNCH_DIR=%s; die() { exit 1; }; read_asked() { :; }; put() { echo "$2" > "$1"; }; sleep() { :; }\n'
+                            'selected() { printf "%%s\\tx\\n" "$@"; }\n'
+                            'cmd_down() { ls "$LAUNCH_DIR"; }; cmd_up() { ls "$LAUNCH_DIR"; return 3; }\n%s\ncmd_restart a b' % (at, fn)],
+                           capture_output=True, text=True)
+        self.assertEqual((r.stdout.split(), r.returncode, os.listdir(at)), (["a.restarting", "b.restarting"] * 2, 3, []))
+
+    def test_a_factory_that_is_down_is_near_no_cap(self):
+        import theloop
+        self.give(3)
+        self.lane("builders", state="working", ctx=200000, last_call=NOW)
+        self.minutes(0, 6, 2)
+        self.assertEqual(theloop.near_cap(self.config(), NOW - HOUR, NOW + 60 * HOUR), {"builders": 6 * MIN})
+        self.lane("builders", state="working", ctx=200000, last_call=NOW + 60 * HOUR)
+        self.minutes(3600, 3602, 2)
+        self.assertEqual(theloop.near_cap(self.config(), NOW - HOUR, NOW + 60 * HOUR + 2 * MIN), {"builders": 8 * MIN})
+
+    def test_a_line_that_did_not_go_in_once_is_forgotten(self):
+        import typist
+        self.addCleanup(setattr, typist, "send", typist.send)
+        real = typist.send
+        fails = lambda config, stem, *a, **k: (typist.HELD, "")                                   # noqa: E731
+        self.minutes(0, 0)
+        self.stopped()
+        typist.send = fails
+        self.minutes(2, 2)
+        typist.send = real
+        self.minutes(4, 4)
+        self.assertEqual(len(self.told()), 1)
+        self.stopped(last_call=NOW + 4 * MIN + 20)
+        typist.send = fails
+        self.minutes(6, 14, 2)
+        self.assertEqual(len(self.restarts()), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

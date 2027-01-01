@@ -176,3 +176,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the eighth review of K6 and K7: four findings, all fixed, their tests failing first: a room at its prompt that the monitor no longer hears is
   not one that stands still; one whose prompt waits for the owner is left alone, and one in a housekeeping run until that ends. The clock list's name of
   one clock was behind the code, in the commit before this. Room down 16, left alone 26, at work 25.
+- 2027-01-01, the ninth review of K6 and K7: three findings, all fixed, their tests failing first: `factory restart` of several leaves a mark for each
+  until it ends, and the kit starts none of them meanwhile; a time the watcher took no turn counts as none near the cap; a line that did not go in once is
+  forgotten when a later one does. Room down 16, left alone 26, at work 29.

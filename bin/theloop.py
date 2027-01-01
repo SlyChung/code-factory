@@ -642,21 +642,32 @@ def near_cap_path(config):
     return config.at_root(os.path.join(config.layout["tools_dir"], "watch", "near-cap.jsonl"))
 
 
-def _note_near_cap(config, over, now):
+def _note_near_cap(config, state, now):
     """v2.0.0 (part 4, K6): each time a room near its context's cap took no new order, on record: much of it is the sign that a room needs a
-    second session."""
+    second session. state["near_cap"]: since when, of those that are; a time with no turn of the watcher in it is none."""
+    import places
+    near, last = state.get("near_cap") or {}, state.get("stopped_looked")
+    gap = last is not None and places.missed(last, now)
+    state["near_cap"] = {s: now if gap else near.get(s, now) for s in state["finishing"]}
     try:
-        for stem, since in over:
+        for stem, since in sorted(near.items()):
+            until = last if gap else now
+            if state["near_cap"].get(stem) == since or until <= since:
+                continue
             os.makedirs(os.path.dirname(near_cap_path(config)), exist_ok=True)
             with open(near_cap_path(config), "a", encoding="utf-8") as h:
-                h.write(json.dumps({"agent": stem, "from": since, "t": now}, sort_keys=True) + "\n")
+                h.write(json.dumps({"agent": stem, "from": since, "t": until}, sort_keys=True) + "\n")
     except OSError:
         pass                                      # a record: the pass never waits on it
 
 
 def near_cap(config, since, now):
     """{agent: the seconds it was near its cap, taking no new order, since then}, the one under way too."""
-    rows = [(s, t, now) for s, t in (read_state(config).get("finishing") or {}).items()]
+    import places
+    state = read_state(config)
+    last = state.get("stopped_looked")
+    until = last if last is not None and places.missed(last, now) else now
+    rows = [(s, t, until) for s, t in (state.get("near_cap") or {}).items()]
     try:
         with open(near_cap_path(config), encoding="utf-8") as h:
             for line in h:
@@ -1504,6 +1515,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             n = nudged.get(stem) or {}
             if s["since"] <= n.get("at", 0) < (lane.get("last_call") or 0):      # it went on, and ended, between two looks
                 s["since"] = max(lane["last_call"], min(now, turn_ended(config, stem) or 0))
+                s.pop("tried", None)
         idle_for = halt.elapsed(config, s["since"], now)
         if idle_for < soon:
             continue
@@ -1553,6 +1565,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
                         stuck[stem] = {"order": oid, "session": lane.get("session"), "since": s["since"], "at": tried}
                         out.append((stem, "stopped with %s picked, and takes no line: to be started again" % oid))
                 continue
+            s.pop("tried", None)
             nudged[stem] = {"key": key, "at": now, "order": oid, "times": 1 if afresh else n.get("times", 1) + 1}
             out.append((stem, "stopped with %s picked: told its endings" % oid))
             continue
@@ -2317,7 +2330,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         last = (lanes.get(stem) or {}).get("last_call") or 0     # its own: it runs from now, or its picks would go by
         if typist.new_session(config, stem, had[stem], 0) and typist.stamped(config, stem) <= last:
             state["finishing"][stem] = now
-    _note_near_cap(config, [(t, had[t]) for t in sorted(had) if state["finishing"].get(t) != had[t]], now)
+    _note_near_cap(config, state, now)
     # v21.5: ... and the rooms whose session is down, but for one this pass will start (registered idle, work on its
     # list it was not told of): neither is named an order, and no place is kept for either, here or at a pick
     # (places.set_aside)

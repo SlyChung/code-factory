@@ -115,6 +115,7 @@ WALL = {
     ("bin/roomwatch.py", "room_pass", "now - e['up']"): "how long the session has been up, as tmux says it",
     ("bin/roomwatch.py", "room_pass", "now - o[kind]"): "how long ago another room failed in the same way: what is told, not a wait",
     ("bin/roomwatch.py", "lent", "now - max(e.get('tries') or [0])"): "how long since the kit's own start of it: real time",
+    ("bin/roomwatch.py", "being_restarted", "now - at"): "the age of a mark, whose process is asked too",
     ("bin/roomwatch.py", "spoken_to", "now - (led.get('typed') or 0)"): "a line just gone in, before its lane shows the turn",
     ("bin/supply.py", "turn", "now - (cost.get('t') or 0)"):
         "how often the cost is read again: real time",
