@@ -606,11 +606,13 @@ def _wants(config, rec, now, aside):
     at = time.time() if now is None else now
     line = [c for c in line if seats.count.keeps(c, config, at)]      # the hook keeps no place for one that cannot be told
     import theloop
-    down = theloop.read_state(config).get("down") or {}      # v2.0.0 (part 4, K6): a room whose session is gone lends all it has
+    import roomwatch
+    # v2.0.0 (part 4, K6): a room whose session is gone, or whose restart did not take, lends all it has
+    down = set(theloop.read_state(config).get("down") or ()) | roomwatch.lent(config, at)
     for t in rooms(config):
         loads[t] = n = load(config, rec, t) if t not in down or not enabled(config) else seats.count.load([r for r in _runs(config, rec) if r["stem"] == t])
         base = config.baseline(t)
-        wants[t] = n if n >= base or t in aside else max(n, n + picks(config, rec, t, base - n, now))
+        wants[t] = n if n >= base or t in aside or t in down and enabled(config) else max(n, n + picks(config, rec, t, base - n, now))
     for s in inspectors(config):
         loads[s] = n = load(config, rec, s)
         wants[s] = max(n, min(config.baseline(s), n + closing.unbegun(config, rec, [r for r in _runs(config, rec) if r["stem"] == s])))

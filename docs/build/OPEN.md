@@ -594,8 +594,9 @@ K6, a room that is down:
 - **A room with a subagent in line is not started again,** even with another order of its standing still: it is told after `board.stopped_minutes`, as before.
 - **A second fault within an hour of a restart counts as one that did not take.** A room up for ten minutes after it was given up has come back.
 - **One that goes on when told and stops again is told again,** three times at most in a row, before it is started again.
-- **Rooms whose starts fail of one cause are one letter and one alarm:** one failed start a turn of the watcher, and the others within the hour are on
-  Health alone.
+- **Rooms that fail in one way are one letter and one alarm:** their starts fail, or they stand still again, or their sessions go again; the others
+  within the hour are on Health alone. An outage that ended sooner is found at the next try, two hours on at most.
+- **A room that takes no line is started again too,** unless the words in its box are the owner's.
 - **A room that had registered idle and had nothing in work is left down:** the loop starts it when something comes, as before.
 
 ## Closed

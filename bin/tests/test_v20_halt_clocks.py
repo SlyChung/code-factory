@@ -113,7 +113,8 @@ WALL = {
     ("bin/roomwatch.py", "room_pass", "now - tries[-1]"): "the same",
     ("bin/places.py", "missed", "now - last"): "whether the watcher looked meanwhile: a halt is a time it did not",
     ("bin/roomwatch.py", "room_pass", "now - e['up']"): "how long the session has been up, as tmux says it",
-    ("bin/roomwatch.py", "room_pass", "now - o['broke']"): "how long ago another room's start failed: what is told, not a wait",
+    ("bin/roomwatch.py", "room_pass", "now - o[kind]"): "how long ago another room failed in the same way: what is told, not a wait",
+    ("bin/roomwatch.py", "lent", "now - max(e.get('tries') or [0])"): "how long since the kit's own start of it: real time",
     ("bin/roomwatch.py", "spoken_to", "now - (typist.read_ledger(config, stem).get('typed') or 0)"): "a line just gone in, before its lane shows the turn",
     ("bin/supply.py", "turn", "now - (cost.get('t') or 0)"):
         "how often the cost is read again: real time",

@@ -28,6 +28,7 @@ PASS = "*"                    # when the pass last ran, beside the rooms
 AGAIN = 3600.0                # down or stuck again this soon after a restart: it did not take
 SELDOM = 7200.0               # ... and then a try this often
 IN_A_CALL = 4                 # times watch.room_silent_minutes, while a tool call is under way that is no command
+KINDS = ("broke", "stood", "died")     # of a restart that did not take: claude did not start, the room stood still again, its session went again
 STEADY = 600.0                # up this long, it has come back: what was told of it is done with
 GO_ON = ("Your session was started again by the kit: %s. %sfactory board jobs %s")
 PICKED = ("You have in work: %s. The subagents you had are gone, and what they wrote is in each order's copy. For each, read `factory board show "
@@ -73,9 +74,15 @@ def spoken_to(config, stem, now):
     """Whether a line has just gone in, which its lane may not show yet, or words wait unsent in its box (as versions.at_rest)."""
     import typist
     import versions
-    session = config.session(stem)
-    return (abs(now - (typist.read_ledger(config, stem).get("typed") or 0)) < versions.TYPED_SECONDS
-            or bool(typist.box(typist.capture("tmux", session + ":"))))
+    led, box = typist.read_ledger(config, stem), typist.box(typist.capture("tmux", config.session(stem) + ":"))
+    left = led.get("unsent") or {}
+    kits = box and (typist.own(box) or typist.digest(box) == left.get("hash") or left.get("pasted") and typist.pasted(box))      # a line of the kit's that did not go in
+    return abs(now - (led.get("typed") or 0)) < versions.TYPED_SECONDS or bool(box) and not kits
+
+
+def lent(config, now):
+    """The rooms the kit's restart did not bring back: their places are anybody's, but for a while after each new try."""
+    return {s for s, e in read(config).items() if e.get("failing") and now - max(e.get("tries") or [0]) >= STEADY}
 
 
 def given_up(config, stem):
@@ -138,11 +145,16 @@ def silent(config, e, lane, now, tool, worked=None):
     if lane.get("state") not in ("working", "stale", "offline") or lane.get("subs_running") or tool():
         e.pop("still", None)
         return False
+    # the monitor forgets a session it hears nothing of for half an hour, and the call under way in it
     seen, sig = e.get("still") or {}, [lane.get("session"), lane.get("last_call"), worked]
-    if seen.get("sig") != sig:
-        seen = e["still"] = {"sig": sig, "since": now}
+    had = seen.get("sig") or [None]
+    lost = sig[0] is None and had[0] is not None
+    if had[1:] != sig[1:] or had[0] != sig[0] and not lost:
+        seen = {"sig": sig, "since": now}
+    call = lane.get("in_call", lane["state"] == "working") or lost and seen.get("call")
+    seen = e["still"] = dict(seen, sig=seen["sig"] if lost else sig, call=bool(call))
     return halt.elapsed(config, seen["since"], now) >= config.watch["room_silent_minutes"] * 60 * (
-        IN_A_CALL if lane.get("in_call", lane["state"] == "working") else 1)
+        IN_A_CALL if call else 1)
 
 
 def room_pass(config, now, lanes=None, running=None, start=None, stop=None, began=None, holding=None, looked=None, tool=None, tell=None,
@@ -201,7 +213,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             worked = max(worked or 0, lane.get("last_call") or 0)
             if held and worked <= held.get("at", now) and lane and held.get("session") == lane.get("session") and fleetwatch.turn_over(lane) and busy:
                 why = "its turn was over with %s picked, and it did not go on when it was told" % held["order"]
-            elif busy and still:
+            elif still:
                 why = "its turn stood still for %d minutes" % (halt.elapsed(config, e["still"]["since"], now) // 60)
             else:
                 why = None
@@ -214,9 +226,9 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             theirs = why and floor.session_holds(config, stem) in (agentup.STOPPED, agentup.OTHER)     # put in the background, for a program of theirs
             if why is None or nothing or theirs or looked(stem) or spoken_to(config, stem, now + time.monotonic() - t0) or at_work(config, stem, tool):
                 if why is None and e.get("failing") and now - e["up"] >= STEADY and (
-                        worked >= max(e["up"] + STEADY, e["failing"]) or rec is not None and not busy):
+                        worked >= max(e["up"] + STEADY, e["failing"]) or rec is not None and not busy and fleetwatch.turn_over(lane)):
                     # it has worked, or has nothing to: it came back, and what is next is a fault of its own. One not looked at has not
-                    e, tries = {k: v for k, v in e.items() if k not in ("failing", "told", "broke")}, []
+                    e, tries = {k: v for k, v in e.items() if k not in ("failing", "told") + KINDS}, []
                 state[stem] = dict(e, tries=tries)
                 continue
         else:
@@ -245,7 +257,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             if wait:
                 out.append((stem, "not: down, not started again: %s" % wait))
                 continue
-        failed, unstarted = None, False
+        failed, unstarted, got = None, False, None
         if tries and now - tries[-1] < AGAIN and not e.get("told"):
             failed = "%s, %d minutes after the kit had started it again" % (why, (now - tries[-1]) // 60)
         elif e.get("told") and tries:                  # told already: the next try is in a while
@@ -280,13 +292,14 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                 e["up"] = now
                 _up_again(config, stem)
         if failed and not e.get("told"):
-            same = unstarted and any(o.get("broke") and now - o["broke"] < AGAIN for s, o in state.items() if s != stem)
-            e.update(told=now, failing=now, **({"broke": now} if unstarted else {}))
+            kind = "broke" if unstarted else None if got else "stood" if up else "died"
+            same = kind and any(o.get(kind) and now - o[kind] < AGAIN for s, o in state.items() if s != stem)
+            e.update(told=now, failing=now, **({kind: now} if kind else {}))
         state[stem] = e
         _write(config, state)                          # a start takes minutes at worst: what was done is on record, before it is told
         if failed and e["told"] == now:
             lost = (tell or _tell)(config, stem, failed, now, letters=not same)
-            out.append((stem, "does not come back: %s (%s)%s" % ("on Health, as another room's start failed too" if same else
+            out.append((stem, "does not come back: %s (%s)%s" % ("on Health, as another room did the same" if same else
                                                                  "the millwright and the owner are told", failed, lost or "")))
     if json.dumps(state, sort_keys=True) != was:
         _write(config, state)

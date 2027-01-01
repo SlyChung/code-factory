@@ -222,5 +222,71 @@ class TheSixthReview(D.Rooms):
         self.assertEqual([e["ok"] for e in fleetwatch.read_log(self.config(), NOW) if e.get("kind") == "alarm_cmd"], [False])
 
 
+class TheSeventhReview(D.Rooms):
+    stopped, told, found = A.TheFirstReview.stopped, A.TheFirstReview.told, A.TheFirstReview.found
+
+    def test_one_that_takes_no_line(self):
+        import typist
+        self.addCleanup(setattr, typist, "send", typist.send)
+        self.addCleanup(setattr, typist, "box", typist.box)
+        self.minutes(0, 0)
+        self.stopped()
+        typist.send = lambda config, stem, *a, **k: (typist.BUSY, "its last line is still unsent")
+        typist.box = lambda pane: "factory board jobs builders"
+        self.addCleanup(setattr, typist, "own", typist.own)
+        typist.own = lambda found: True
+        self.minutes(2, 2)
+        self.assertEqual(self.restarts(), [])
+        self.minutes(4, 6, 2)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_a_turn_that_stands_still_before_its_first_pick(self):
+        rec = self.board.load(self.vault)
+        rec.orders[self.wo]["status"] = "open"
+        self.addCleanup(setattr, self.board, "load", self.board.load)
+        self.board.load = lambda vault: rec
+        self.lane("builders", state="working", ctx=20000, last_call=NOW, session="s1", session_t0=NOW - HOUR)
+        self.lanes["builders"]["in_call"] = False
+        self.minutes(0, 16, 2)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_the_places_of_one_whose_restart_did_not_take_are_lent(self):
+        import places
+        self.give(3)
+        e = {"up": NOW - HOUR, "tries": [NOW - 5 * MIN], "failing": NOW, "told": NOW}
+        wants = []
+        for tries in ([NOW - 5 * MIN], [NOW - 30 * MIN]):
+            self.rw._write(self.config(), {"*": {"t": NOW}, "builders": dict(e, tries=tries)})
+            wants.append(places.share(self.config(), self.board.load(self.vault), 3, NOW)["wants"]["builders"])
+        self.assertEqual(wants, [1, 0], "not for a while after a try")
+
+    def test_one_cause_that_stops_each_room_is_told_once(self):
+        import theloop
+        oid = self.order("beta", "smiths")
+        self.board.pick(self.vault, oid, "smiths", NOW)
+        up = {"up": NOW - 20 * MIN, "tries": [NOW - 20 * MIN]}
+        self.rw._write(self.config(), {"*": {"t": NOW}, "builders": dict(up), "smiths": dict(up)})
+        theloop.write_state(self.config(), dict(theloop.read_state(self.config()), stuck={
+            "builders": {"order": self.wo, "session": "s"}, "smiths": {"order": oid, "session": "s"}}))
+        lane, told = {"state": "idle", "own_state": "idle", "session": "s", "subs_running": 0, "last_call": NOW - HOUR}, []
+        self.began = NOW - 20 * MIN
+        self.rw.room_pass(self.config(), NOW, lanes={"builders": dict(lane), "smiths": dict(lane)}, running=lambda s: True, holding=lambda: False,
+                          tell=lambda config, stem, failed, now, letters=True: told.append((stem, letters)))
+        self.assertEqual(sorted(t for t in told if t[0] in ("builders", "smiths")), [("builders", True), ("smiths", False)])
+
+    def test_a_long_call_the_monitor_forgot(self):
+        """It closes a session it hears nothing of for half an hour, and its lane then says neither a session nor a call."""
+        self.sessions = True
+        self.lane("builders", state="working", ctx=20000, last_call=NOW, session="s1", session_t0=NOW - HOUR)
+        self.lanes["builders"]["in_call"] = True
+        self.minutes(0, 28, 2)
+        self.lane("builders", state="offline", ctx=20000, last_call=NOW, session=None)
+        self.lanes["builders"]["in_call"] = False
+        self.minutes(30, 58, 2)
+        self.assertEqual(self.restarts(), [])
+        self.minutes(60, 60)
+        self.assertEqual(len(self.restarts()), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

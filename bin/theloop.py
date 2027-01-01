@@ -1447,6 +1447,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
     looked_at, state["stopped_looked"] = state.get("stopped_looked"), now
     import places
     import roomwatch
+    import typist
     missed = places.missed(looked_at, now) or roomwatch.shut_since(config, looked_at)
     line = in_line(config)
     found = {}
@@ -1545,6 +1546,11 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             got = send(stem, " ".join(said))
             if not went_in(got):                  # v20.3 (K1): told only when it went in
                 out.append((stem, "stopped with %s picked: its line did not go in (%s)" % (oid, not_in(got))))
+                if quick and got[0] in (typist.HELD, typist.BUSY, typist.UNREAD, typist.UNSEEN):      # it takes no line: nothing else would say so
+                    tried = s["tried"] = now if missed else s.get("tried", now)
+                    if halt.elapsed(config, tried, now) >= again:
+                        stuck[stem] = {"order": oid, "session": lane.get("session"), "since": s["since"], "at": tried}
+                        out.append((stem, "stopped with %s picked, and takes no line: to be started again" % oid))
                 continue
             nudged[stem] = {"key": key, "at": now, "order": oid, "times": 1 if afresh else n.get("times", 1) + 1}
             out.append((stem, "stopped with %s picked: told its endings" % oid))
@@ -2321,7 +2327,8 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         if not running(t) and not (t in idle and not floor.start_failed(config, t, now) and any(told_key(o) not in had_told for o in work_on_list(config, rec, t, now))):
             absent.add(t)
     state.pop("absent", None)
-    aside = finishing | over | (absent if places.enabled(config) else set())
+    import roomwatch
+    aside = finishing | over | (absent | roomwatch.lent(config, now) if places.enabled(config) else set())
     state["aside"] = sorted(aside)
     disk = read_state(config)                     # said at once: an agent told below picks while this pass still types,
     if (disk.get("aside") or [], disk.get("finishing") or {}) != (state["aside"], state["finishing"]):    # and its

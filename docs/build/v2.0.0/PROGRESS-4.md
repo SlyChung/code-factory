@@ -169,3 +169,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   (`lanes_now.in_call`), as one that hangs stays "working" there; a room a line has just gone into, or with words unsent in its box, is not closed; the
   time near its cap is kept when its new session is past it too; an alarm that fails is said and on Health. The tests of the later reviews are
   `test_v2_0_0_room_at_work.py`. Room down 16, left alone 26, at work 17.
+- 2027-01-01, the seventh review of K6 and K7: five findings, all fixed, their tests failing first: a room that takes no line is started again too, the
+  kit's own unsent line in its box no bar; so is a turn that stands still before its first pick; the places of a room whose restart did not take are
+  lent, but for ten minutes after each new try; one cause that stops every room is one letter and one alarm; a long call keeps its hour when the monitor
+  forgets the session. Room down 16, left alone 26, at work 22.
