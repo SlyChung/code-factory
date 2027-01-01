@@ -850,12 +850,13 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
 
 def requirement_days(rec, rows, confirms, now):
     """v2.0.0 (part 4, K7): [(days, when done)] for each requirement done in the last four weeks: from the first pick of the orders that cover
-    it to the last of their confirms. One with an order still open, or with a pick not on record, is left out."""
+    it to the last of their confirms; an order that names none has its task's. One with an order still open, or with a pick not on record, is left out."""
+    import board
     picked = {r["order"]: r.get("picked") for r in rows}
     covered = {}
     for o in rec.orders.values():
         if o.get("status") != "withdrawn":
-            for req in o.get("covers") or []:
+            for req in board.coverable(rec, o) if o.get("kind") in ("tests", "code", "one", None) else o.get("covers") or []:
                 covered.setdefault(req, []).append(o["id"])
     out = []
     for ids in covered.values():

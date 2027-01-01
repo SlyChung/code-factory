@@ -161,3 +161,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   own program in it, is not closed; its places are its own from the moment it is started; one with a subagent in line keeps its session; a long call that
   is no command has an hour; an MCP server's shell is no command; a turn with the gate shut starts the clocks again, however short. Room down 16, left
   alone 33. The release notes, the settings page and OPEN Q47 say so.
+- 2027-01-01, the fifth review of K6 and K7: six findings, all fixed, their tests failing first: a shut gate is noted on each of the watcher's three
+  ways (the fourth's was on one); a halt or an install's window during one room's start leaves the others alone; a turn that stands still with a
+  subagent in line is left too; with `places.most` 0, where no subagent is counted, no live room is restarted; on a Mac an MCP server's shell is told by
+  `ps`; the days for a requirement wait for each order of its task that names none. Room down 16, left alone 38.

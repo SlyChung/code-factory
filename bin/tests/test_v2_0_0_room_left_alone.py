@@ -421,5 +421,64 @@ class TheFourthReview(D.Rooms):
         self.assertEqual(len(self.restarts()), 1)
 
 
+class TheFifthReview(D.Rooms):
+    stopped, told, found = TheFirstReview.stopped, TheFirstReview.told, TheFirstReview.found
+
+    def test_the_watchers_own_loop_says_the_gate_was_shut(self):
+        """It takes another way than turn() under a shut gate, and --once a third: all three go through offers_back."""
+        import fleetwatch
+        fleetwatch.offers_back(self.config(), NOW + 30)
+        self.assertTrue(self.rw.shut_since(self.config(), NOW))
+        self.assertFalse(self.rw.shut_since(self.config(), NOW + 30))
+
+    def test_a_halt_during_anothers_start_leaves_the_rest(self):
+        import halt
+        self.up = list(self.up) + ["smiths"]
+        oid = self.order("beta", "smiths")
+        self.board.pick(self.vault, oid, "smiths", NOW)
+        self.lane("smiths", state="stale", ctx=20000, last_call=NOW, session="s2", session_t0=NOW - HOUR)
+        self.stopped(state="stale")
+        self.minutes(0, 14, 2)
+        was, real = self.floor.session_start, halt.door
+        self.addCleanup(setattr, halt, "door", real)
+
+        def start(config, stem, prompt, **more):
+            halt.door = lambda config: "the factory is halted"
+            return was(config, stem, prompt, **more)
+        self.floor.session_start = start
+        self.minutes(16, 16)
+        self.assertEqual(self.ended, ["builders"])
+
+    def test_a_turn_that_stands_still_with_one_in_line(self):
+        import seats
+        self.addCleanup(setattr, seats, "counted", seats.counted)
+        seats.counted = lambda config: ([], [{"stem": "builders", "order": "wo1"}], None)
+        self.minutes(0, 0)
+        self.stopped(state="stale")
+        self.minutes(2, 40, 2)
+        self.assertEqual(self.restarts(), [])
+
+    def test_where_no_subagent_is_counted_no_live_room_is_restarted(self):
+        with open(self.toml) as h:
+            text = h.read()
+        with open(self.toml, "w") as h:
+            h.write(text.replace("most = 24", "most = 0", 1))
+        self.assertEqual(self.config().places["most"], 0)
+        self.minutes(0, 0)
+        self.stopped()
+        self.minutes(2, 8, 2)
+        self.assertEqual((self.told(), self.restarts()), ([], []))
+
+    def test_on_a_mac_when_a_process_began_is_read_from_ps(self):
+        import tempfile
+        import agentup
+        with tempfile.TemporaryDirectory() as d:
+            ps = os.path.join(d, "ps")
+            with open(ps, "w") as h:
+                h.write("#!/bin/sh\ncase $4 in 11) echo 'Fri Jan  1 06:00:00 2027';; 12) echo 'Fri Jan  1 06:00:04 2027';; 13) echo 'Fri Jan  1 06:09:00 2027';; esac\n")
+            os.chmod(ps, 0o755)
+            self.assertEqual([agentup._with(11, n, os.path.join(d, "no-proc"), ps) for n in (12, 13, 14)], [True, False, False])
+
+
 if __name__ == "__main__":
     unittest.main()

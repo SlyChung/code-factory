@@ -99,10 +99,11 @@ def runs_a_tool(config, stem):
 
 def at_work(config, stem, tool=None):
     """Whether something of the room's runs: a command, or a subagent by the kit's own count, as the monitor forgets one it hears nothing of for
-    five minutes. What cannot be read runs."""
+    five minutes; or it stands in line for a place, which it would lose. What cannot be read runs, and with places.most 0 none is counted."""
+    import places
     import seats
-    runs, _, unread = seats.counted(config)
-    return bool(unread) or any(r["stem"] == stem for r in runs) or (tool or (lambda s: runs_a_tool(config, s)))(stem)
+    runs, waits, unread = seats.counted(config)
+    return not places.enabled(config) or bool(unread) or any(r["stem"] == stem for r in runs + waits) or (tool or (lambda s: runs_a_tool(config, s)))(stem)
 
 
 def line(config, rec, stem, why):
@@ -248,6 +249,9 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
         elif gate_shut():                              # since this turn began
             out.append((stem, "not: %s; not started again: the usage gate is shut" % why))
             continue
+        elif halt.door(config) or monitorwatch.window_open(config, now + time.monotonic() - t0):
+            out.append((stem, "not: %s; not started again: the factory was halted, or an update's window opened" % why))
+            break
         else:
             if up:
                 stop(stem)

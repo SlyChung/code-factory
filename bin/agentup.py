@@ -217,18 +217,21 @@ def commands(session, proc="/proc", ps="ps"):
         return None
     under = _children(table)
     here = _below(found[session], table, under) | set(found[session])
-    return any(_shell(table[c][1]) and not _with(p, c, proc) for p in here if p in table and _claude(p, table[p][1], proc) for c in under.get(p, ()))
+    return any(_shell(table[c][1]) and not _with(p, c, proc, ps) for p in here if p in table and _claude(p, table[p][1], proc) for c in under.get(p, ()))
 
 
-def _with(pid, child, proc, seconds=10):
-    """Whether a child began within so many seconds of its parent. Not told (no /proc): no."""
+def _with(pid, child, proc, ps="ps", seconds=10):
+    """Whether a child began within so many seconds of its parent. Not told: no."""
     def began(p):
+        if not os.path.isdir(proc):               # macOS
+            r = subprocess.run([ps, "-o", "lstart=", "-p", str(p)], capture_output=True, text=True, timeout=5, env=dict(os.environ, LC_ALL="C", TZ="UTC"))
+            return time.mktime(time.strptime(" ".join(r.stdout.split()), "%a %b %d %H:%M:%S %Y"))
         with open(os.path.join(proc, str(p), "stat"), encoding="utf-8", errors="replace") as h:
             text = h.read()
-        return int(text[text.rindex(")") + 2:].split()[19])
+        return int(text[text.rindex(")") + 2:].split()[19]) / os.sysconf("SC_CLK_TCK")
     try:
-        return began(child) - began(pid) < seconds * os.sysconf("SC_CLK_TCK")
-    except (OSError, ValueError, IndexError):
+        return began(child) - began(pid) < seconds
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
         return False
 
 

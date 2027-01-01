@@ -1440,7 +1440,9 @@ def offers_back(config, now, why="gate"):
     and the time until then is not counted against anyone. v21.7: and at a halt's start, as the loop's first pass after
     it does."""
     import places
+    import roomwatch
     import theloop
+    roomwatch.shut(config, now)           # v2.0.0 (part 4, K6): however short, no time that a room stood still
     places_stop(config, now, why)
     places.pause(config)
     state = theloop.read_state(config)
@@ -1489,11 +1491,6 @@ def turn(config, now):
     if gate_is_shut(config, now):
         shut_letter(config, now)          # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
         offers_back(config, now)
-        try:
-            import roomwatch
-            roomwatch.shut(config, now)
-        except Exception as problem:
-            print("watch: the rooms at a shut gate: %s" % type(problem).__name__, file=sys.stderr, flush=True)
         return
     try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
         got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)
