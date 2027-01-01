@@ -602,6 +602,8 @@ K3, taking in a project under way:
 - **A change of the spec that waits to be built,** with no unfinished task about it, goes to the planner, and what it touches comes in not proven.
 - **`factory board before` shows the record's items and the vault's pages, never an agent's own page** (a folder whose name begins with `_`).
 - **Limit:** only what pytest runs is told test by test. A suite in another language proves nothing here, and is one thing for the planner.
+- **Which of two older results counts goes by the orders' own times:** a later proof settles an earlier failure, and what a goal carried on only where its work began after that goal
+  was signed off; a built change is proven by the tasks of its callout or by later ones. Where the older board does not say when, the planner sorts it: a little more to sort, and nothing lost.
 
 K4, the sorting and the check:
 

@@ -369,7 +369,7 @@ class Intake:
         self.spec = {}
         self.sections, self.named = {}, {}        # {(page, block): state}, and the tasks its line names
         self.waits_for = {}                       # {(page, block): [the tasks each pending callout of it names]}
-        self.changers = {}                        # {a requirement: the tasks named by the callouts that change it}
+        self.changers = {}                        # {a requirement: the tasks named by the callout that gives it its words}
         for path in sorted(set(older.pages) | set(older.by_hand)):
             if path.startswith("Specs/") and path.endswith(".md"):
                 page, text = os.path.basename(path)[:-3], older.text(path)
@@ -386,7 +386,7 @@ class Intake:
                         self.waits_for.setdefault(at, []).append(callout)
                     says = specreqs.SAYS_RE.match(re.sub(r"^> ?", "", line)) if callout else None
                     if says and (says.group("a") or says.group("c")):
-                        self.changers.setdefault(says.group("a") or says.group("c"), []).extend(callout)
+                        self.changers[says.group("a") or says.group("c")] = callout           # the last one's words are kept (specreqs.of_page)
                     if m:
                         at = page, m.group(2)
                         self.sections[page, m.group(2)] = m.group(1)
@@ -437,24 +437,47 @@ class Intake:
         """Whether nobody is to do an older task's work: it left its list for no other task, or was merged into one that did."""
         return bool(self.older.record["tasks"][self._merged_to(tid) or tid].get("left"))
 
-    def took_over(self, n, tid, rid):
-        """Whether the older task n did after tid what tid's requirement rid still asked: tid was merged into it, or a goal sent rid on to n's. What
-        any other task proved may be older than what was sent on."""
-        tasks = self.older.record["tasks"]
-        if n == tid or n not in tasks or tid not in tasks:
+    def began(self, tid):
+        """When an older task's first order was picked; None where the board does not say."""
+        at = [o.get("picked_at") for o in self.orders_of.get(tid, []) if self.begun(o)]
+        return min(at) if at and all(isinstance(x, (int, float)) for x in at) else None
+
+    def ended(self, tid):
+        """When the last of an older task's orders ended; None where the board does not say, or one goes on."""
+        at = [o.get("since") if o.get("status") in ("done", "withdrawn") else None for o in self.orders_of.get(tid, [])]
+        return max(at) if at and all(isinstance(x, (int, float)) for x in at) else None
+
+    def after(self, n, tid, when):
+        """Whether what the older task n proved is later than what tid left at that time: tid was merged into it, or its work began after. Where
+        the board does not say, it is not: the planner looks at it."""
+        began, seen = self.began(n), {tid}
+        if n == tid:
             return False
-        return n == self._merged_to(tid) or any(one_of(q, rid) and linked((tasks[n].get("front") or {}).get("goal"))[0] == to for q, to in self.sent.get(tid, []))
+        while self.into.get(tid) and self.into[tid] not in seen:
+            tid = self.into[tid]
+            seen.add(tid)
+        return n in seen or None not in (began, when) and began > when
+
+    def sent_on(self, tid, rid):
+        """When the last goal that carried a requirement of an older task on was signed off; None where one does not say."""
+        at = [((self.older.record["goals"][g].get("front") or {}).get("accomplished")) for g, q in self.carried.get(tid, []) if one_of(q, rid)]
+        try:
+            return max(time.mktime(time.strptime(str(x), "%Y-%m-%d")) for x in at) + 24 * 3600
+        except ValueError:                            # no such line, or a goal with no such day
+            return None
 
     def of_new_words(self, rid, n, by, passing):
         """Whether what the older task n says of a requirement is said of the words a built change gave it. by: the tasks that built the change. An
-        added one had no others. Of another task than those, its number tells where it is of their list: a later one's is; where that cannot be told,
-        a proof is not taken for one, and a failure is."""
+        added one had no others. Another task than those read the new words where it began after they did, and the old ones where it ended
+        before; where the board does not say, a proof is taken for one of the old words, and a failure for one of the new."""
         how, end = self.spec[rid].how, lambda t: self._merged_to(t) or t
-        if how == "added" or how == "changed" and end(n) in {end(t) for t in by}:
+        by = {end(t) for t in by}
+        if how == "added" or how == "changed" and end(n) in by:
             return True
-        m = re.fullmatch(r"(.+-t)([0-9]+)", n)
-        there = [int(t[len(m.group(1)):]) for t in by if re.fullmatch(re.escape(m.group(1)) + "[0-9]+", t)] if m else []
-        return how == "changed" and (int(m.group(2)) > max(there) if there else not passing)
+        built, ended = [self.began(t) for t in by], self.ended(n)
+        if how == "removed" or None in built:
+            return how != "removed" and not passing
+        return self.after(n, None, max(built)) or not passing and not (ended is not None and ended <= min(built))
 
     def begun(self, o):
         """Whether an older order was ever taken up: one goes back to open with its question answered, and ends withdrawn once replaced. A board
@@ -467,15 +490,12 @@ class Intake:
         for o in rec["orders"].values():
             self.orders_of.setdefault(o.get("task"), []).append(o)
         self.unsaid = any(o.get("status") == "done" for o in rec["orders"].values()) and not any(o.get("picked_at") for o in rec["orders"].values())
-        self.carried, self.sent, own = {}, {}, {}          # sent: {a task: [(its requirement or None for all, the goal that line gives it to)]}
+        self.carried, own = {}, {}
         for gid, g in rec["goals"].items():
             for l in lines_of(g):
                 m = CARRIED_RE.match(l)
                 if m:
                     self.carried.setdefault(m.group(1).strip(), []).append((gid, m.group(2)))
-                    to = re.search(r"\bto\s+\[\[([^\]|#]+)[^\]]*\]\]\s*$", l)
-                    if to:
-                        self.sent.setdefault(m.group(1).strip(), []).append((m.group(2), to.group(1).strip()))
         for tid, t in rec["tasks"].items():
             for r in requirements_of(t):
                 own[r["id"]] = r
@@ -516,7 +536,7 @@ class Intake:
             if merged or self.finished(tid) or t.get("left"):
                 owed = [] if self.dropped(tid) else [r for r in requirements_of(t) if any(one_of(q, r["id"]) for _, q in self.carried.get(tid, []))
                         and (self.rows.get(tid, {}).get(r["id"]) or {}).get("result") not in ("passing", "replaced")
-                        and not (spec_ids(r) and all(any(i == x and self.took_over(n, tid, r["id"]) for x, n in proved) for i in spec_ids(r)))]
+                        and not (spec_ids(r) and all(any(i == x and self.after(n, tid, self.sent_on(tid, r["id"])) for x, n in proved) for i in spec_ids(r)))]
                 self.fate["tasks", tid] = "to the planner" if owed else "stays"
                 if owed:                              # done, but for what was sent on from it
                     about = [i for i in dict.fromkeys(i for r in owed for i in spec_ids(r)) if i in self.spec]
@@ -671,8 +691,8 @@ class Intake:
             if rid in folded:                     # its words are the change's: what was said of the words before says nothing of them
                 got = [(o, n, row if self.of_new_words(rid, n, folded[rid], row.get("result") == "passing") else {}, over) for o, n, row, over in got]
             good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
-            spent = lambda o, n: n in rec["tasks"] and any(x[1] != n and self.dropped(n) or self.took_over(x[1], n, o) for x in good)          # noqa: E731, B023   another proved it since, or nobody is to mend it
-            got = [(o, n, {} if row.get("result") not in (None, "passing") and spent(o, n) else row, over) for o, n, row, over in got]
+            spent = lambda n: n in rec["tasks"] and any(x[1] != n and self.dropped(n) or self.after(x[1], n, self.ended(n)) for x in good)          # noqa: E731, B023   another proved it since, or nobody is to mend it
+            got = [(o, n, {} if row.get("result") not in (None, "passing") and spent(n) else row, over) for o, n, row, over in got]
             bad = ["%s was %s" % (o, OWED.get(row["result"], row["result"])) for o, _, row, _ in got
                    if row.get("result") not in (None, "passing")]
             unproven = rid in folded and self.spec[rid].how != "removed" and not good           # built, and no result of its new words: the older tests are of the old

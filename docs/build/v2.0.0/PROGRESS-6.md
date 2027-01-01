@@ -495,3 +495,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K3, joint review 18: 5 findings, all fixed, tests failing on the code before. One rule each for the two questions the last rounds answered case by case. `took_over`: an old failure, or what was carried on, is settled by the
   task it was merged into or one of the goal it was sent to, and by no older proof. `of_new_words`: a built change is judged by the tasks of its own callout, by later ones of their list, and, where it added the requirement, by all; a failure
   that cannot be placed counts, a proof that cannot be placed does not. An item gives each reason of its requirements.
+- 2027-01-01 part 6, K3, joint review 19: 5 findings, all fixed, tests failing on the code before. What came first is read from the orders' times (`began`, `ended`) and the day a goal was signed off, no longer from a goal's name or a task's number;
+  where the board does not say, it goes to the planner. Any task on the way of its merges may have proven it, and the last of two callouts that change one requirement gives it its words.
