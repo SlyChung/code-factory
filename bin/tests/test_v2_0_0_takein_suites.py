@@ -368,6 +368,25 @@ class TheSuites(SuiteBase):
                     self.assertEqual([(x["id"], x["requirements"]) for x in done["pile"]][beside:], [("suite of store", ["alpha-r1"])])
                     self.assertEqual((r["state"], r["why"]), ("not proven", "not every test of it was run"))
 
+    def test_what_something_open_only_speaks_of_has_an_item_of_its_own(self):
+        ask = [("Board/record/questions/q-1.json", {"id": "q-1", "asked": "Is ^clock-store too slow?", "answer": None, "orders": []})]
+        whole = dict(self.BUILT, more=self.BUILT["more"] + ask)
+        with mock.patch.object(type(self), "BUILT", whole):
+            config, _, got = self.ran(body="def test_a(): pass\n")          # no test carries a tag of it
+        mine = lambda: {x["id"]: x["why"] for x in takein.read(config.vault_dir)["pile"] if x["kind"] == "requirement"}          # noqa: E731
+        self.assertIn("no test that ran here carries its tag", mine()["clock-store-r1"])
+        self.assertIn("q-1", [x["id"] for x in got["pile"]])
+        import sorting
+        item = next(x for x in got["pile"] if x["id"] == "clock-store-r1")
+        sorting.settle(config.vault_dir, ["clock-store-r1", "q-1"], "planner", 5000.0, close="no")
+        done = takein.read(config.vault_dir)
+        done["suites"]["store"]["tests"] = {"t.py::a": {"tags": ["clock-t2-r1"], "how": "failed"}}
+        done["judged"] = None
+        put(config.vault_dir, takein.BEFORE, done)
+        takein.suites(config)
+        left = {x["id"]: x["why"] for x in sorting.left(config.vault_dir)}
+        self.assertIn("a test of it fails here", left.get("clock-store-r1", "settled, though it was: " + item["why"]))
+
     def test_a_computed_tag_is_read_from_the_run(self):
         done, r, _ = self.judged({"by": [], "tests": [], "commits": [], "state": "not proven", "why": takein.NO_TEST, "open": []}, {}, proves={"clock-t3-r1": ["alpha-r1"]})
         self.assertEqual(r["state"], "not proven")

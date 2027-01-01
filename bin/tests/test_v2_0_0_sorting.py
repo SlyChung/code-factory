@@ -72,6 +72,32 @@ class TheSorting(Sorted):
         self.assertEqual(git(self.vault, "status", "--porcelain"), "")
         self.assertIsNone(sorting.job(self.vault))
 
+    def test_what_was_built_on_a_decision_goes_back_once_that_is_overturned(self):
+        note = "Decisions/D-0003 Bells, Two.md"
+        text = "---\ntype: decision\nby: vault\nby_default: true\nprovisional: %s\nconfirm_by: design\nmade: 2026-01-02T10:00\ntags: [decision]\n---\n\n# D-0003 Bells, Two\n"
+        done = takein.read(self.vault)
+        done["pile"] = [{"id": "D-0003 Bells Two", "kind": "decision", "title": "D-0003 Bells, Two", "goal": None, "space": None,
+                         "why": "it is provisional, and clock-t2 was built on it", "requirements": ["clock-store-r1"]}]
+        put(self.vault, takein.BEFORE, done)
+        put(self.vault, note, text % "true")
+        git(self.vault, "add", ".")
+        git(self.vault, "commit", "-qm", "x")
+        t = self.a_task()
+        self.run_("sort", "D-0003 Bells Two", "--into", t)
+        self.assertEqual(sorting.taken_up(self.vault), {"D-0003 Bells Two": [t]})
+        floor.overturned_pass(self.cfg, 6000.0)
+        self.assertEqual(self.ids(), [])
+        put(self.vault, note, text % "overturned")
+        git(self.vault, "commit", "-qam", "x")
+        floor.overturned_pass(self.cfg, 6100.0)
+        self.assertEqual(self.ids(), ["D-0003 Bells Two"])
+        self.assertIn("it was overturned, and clock-t2 was built on it", self.run_("sort"))
+        self.assertIn("the kit put it back: it was overturned", self.run_("sort") + open(os.path.join(self.vault, sorting.PAGE), encoding="utf-8").read())
+        self.run_("sort", "D-0003 Bells Two", "--into", self.a_task("Three bells"))
+        floor.overturned_pass(self.cfg, 6200.0)
+        self.assertEqual(self.ids(), [], "once")
+        self.assertEqual(git(self.vault, "status", "--porcelain"), "")
+
     def test_a_link_in_a_title_or_a_reason_is_words_there(self):
         self.run_("sort", "clock-t5", "--close", "overtaken by [[clock-t9|that one]]")
         with open(os.path.join(self.vault, sorting.PAGE), encoding="utf-8") as h:

@@ -15,6 +15,7 @@ K1  One record of every work order and its stage, kept by the kit outside the va
 Numbers never repeat: the next is one above the highest in the record and in the mail folder's names, read under the
 lock. A stage moves only on a typed line (K2), never on prose and never on a guess.
 """
+import contextlib
 import datetime
 import fcntl
 import functools
@@ -2824,6 +2825,10 @@ def overturned_pass(config, now):
     except Exception:
         return out
     import board
+    import sorting
+    for d in found:                                 # v2.0.0 (part 6, K4): of a project taken in, the planner sorts what rested on it again
+        with contextlib.suppress(board.Refused, board.Unreadable, OSError):          # the next turn tries again
+            sorting.overturned(config.vault_dir, d["title"], now)
     now_called = board.names_now(config.vault_dir).now            # v2.0.0 (K2): a question keeps the name its task had
     with Locked(config, orders=False) as data:
         seen = set(data.get("overturned") or [])

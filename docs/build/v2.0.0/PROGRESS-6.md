@@ -574,3 +574,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   provisional (an overturn opens the task that takes it up, once that is linked in its question). A name counts with a hyphen beside it; a picture among a goal's questions stays where it came; the start page names the phase the planner plans.
 - 2027-01-01 part 6, K3 and K4, joint review 55: 3 findings, all fixed, tests failing on the code before. What only speaks of a requirement leaves its failure, or its unbuilt change, on the planner's list by itself; an overturned decision opens the task that took up what was
   built on it (`Board/record/sorted.json` says which); a report to the public kit is refused for an older goal's name (`<words>-g<n>`).
+- 2027-01-01 part 6, K3 and K4, joint review 56: 4 findings, all fixed, tests failing on the code before. A requirement that something open only speaks of has an item of its own, and the suites judge it as if nothing spoke of it; a decision overturned after the intake is
+  back on the planner's list, whatever became of the task that took it up (`sorting.overturned`, in place of opening that task again).

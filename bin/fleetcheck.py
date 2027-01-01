@@ -442,7 +442,12 @@ class Check:
         import provisional
         notes = [n for n in self.under("Questions") + self.under("Decisions") if not n.error]
         got = provisional.from_texts([(n.rel, n.text) for n in notes])
-        took = provisional.taken_up(self.vault)
+        import board
+        import sorting
+        try:
+            took = sorting.taken_up(self.vault)
+        except board.Unreadable:                  # said where the record is read
+            took = {}
         linked = {}
         for note in self.under(INTERFACES):
             if note.error:

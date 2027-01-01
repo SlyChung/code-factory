@@ -163,14 +163,6 @@ class Overturned(OD.OnDemand):
         floor.apply_writes(self.config(), OD.NOW + 60)
         self.assertEqual(self.task_state("p1-t3-builders"), "done", "once")
 
-    def test_overturned_opens_the_task_that_took_up_what_an_older_factory_built_on_it(self):
-        import json
-        at = os.path.join(self.vault, "Board", "record")
-        os.makedirs(at, exist_ok=True)
-        with open(os.path.join(at, "sorted.json"), "w") as h:
-            json.dump({"items": {"decision D-0007 Lag Is One Tick": {"to": ["p1-t3-builders"], "at": 1}, "task clock-t2": {"closed": "x"}}, "back": []}, h)
-        self.test_overturned_opens_the_task_again_once(QUESTION.replace("p1-t3-builders", "clock-t2"))
-
     def set_done(self, tid):
         import re
         path = os.path.join(self.vault, "Board", "Tasks", "p1-clock1", tid + ".md")

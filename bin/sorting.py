@@ -17,7 +17,6 @@ import os
 import re
 
 import board
-import names as naming
 import takein
 
 SORTED = os.path.join("Board", "record", "sorted.json")
@@ -192,6 +191,33 @@ def back(vault, word, why, who, now):
         return ["%s is to be sorted again; %d left. It was: %s" % (x["id"], n, said(rec, was))]
 
 
+def overturned(vault, title, now):
+    """A decision that was provisional when the project was taken in, and that a design session overturned since: what the older factory built on it is
+    to be sorted again, whatever became of the task that took it up. -> whether it went back; once for each."""
+    import provisional
+    with board.locked(vault):
+        rec, done = board.load(vault), before(vault)
+        x = next((x for x in (done or {}).get("pile") or [] if key(x) == "decision " + provisional.plain(title)), None)
+        if x is None or x.get("overturned"):
+            return False
+        got = read(vault)
+        was = got["items"].pop(key(x), None)
+        x.update(overturned=True, why=x["why"].replace("it is provisional", "it was overturned", 1))
+        if was is not None:
+            got["back"].append({"item": key(x), "was": was, "why": "it was overturned", "at": now, "by": "kit"})
+        takein.set_aside(done, closed_keys(rec, got))
+        _write(vault, rec, done, got, [], "kit", now, "sort back", {"items": [key(x)], "left": len(left(vault, done, got))}, True)
+        return True
+
+
+def taken_up(vault):
+    """{a decision, as its item has it (provisional.plain): the tasks that do what was built on it now}."""
+    got = read(vault)["items"]
+    mine = {k.partition(" ")[2]: s for k, s in got.items() if k.startswith("decision ")}
+    rec = board.load(vault) if mine else None
+    return {d: where(rec, s)[0] for d, s in mine.items()}
+
+
 def worked(vault, rec, tasks):
     """Whether each of these older tasks was sorted, and what took it up is done."""
     import closing
@@ -333,7 +359,7 @@ def lines(vault, every=False):
                                           if x["requirements"] else ""))
         if key(x) in put_back:
             b = put_back[key(x)]
-            out.append("   the owner put it back%s; it was %s" % (": " + b["why"] if b["why"] else "", said(rec, b["was"])))
+            out.append("   %s put it back%s; it was %s" % ("the kit" if b.get("by") == "kit" else "the owner", ": " + b["why"] if b["why"] else "", said(rec, b["was"])))
     if rest:
         out.append("what an older task or goal said: factory board before <its name>")
     return out

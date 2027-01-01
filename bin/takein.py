@@ -906,7 +906,7 @@ class Intake:
                     self.fate[kind, name] = "to the planner"
         import provisional
         for d, texts in self.older.provisional:
-            left_open(provisional.plain(d), "decision", d, "it is provisional, and %s was built on it: the task that takes this up is opened again should it be overturned", texts)
+            left_open(provisional.plain(d), "decision", d, "it is provisional, and %s was built on it", texts)
         for gid, g in rec["goals"].items():
             state, n = (g.get("front") or {}).get("state"), self._phase(g, gid)
             if state != "accomplished" and self._closed(rec, n):
@@ -1082,9 +1082,9 @@ class Intake:
             item = entry["why"] if not proven and any(row.get("result") in OWED and over for _, _, row, over in got) or silent and not entry.get("out") and not proven else None
             if rid in self.touched:
                 beside(entry, self.touched[rid], waiting, item)
-                if rid not in self.asked:         # spoken of, and no task is for it: what it waits for is on the list by itself too
+                if rid not in self.asked:         # judged as if nothing spoke of it, its own item with it (judge). Spoken of, and no task is for it: what it waits for is on the list by itself too
+                    entry["spoken"], entry["free"]["item"] = True, None
                     if change:
-                        entry["free"]["item"] = None
                         waits.setdefault(re.sub(r"-r[0-9]+$", "", rid), []).append(rid)
                     elif item:
                         self.pile.append(requirement_item(rid, item))
@@ -1109,6 +1109,7 @@ class Intake:
                         if x["kind"] == "task" and x["id"] in self.about[at]:
                             x["requirements"] = list(dict.fromkeys(x["requirements"] + [i]))
                     if spoken:
+                        self.requirements[i].pop("spoken", None)
                         self.requirements[i].update(open=self.touched[i], why="%s says otherwise" % ", ".join(self.touched[i]))
                     else:
                         beside(self.requirements[i], self.touched[i], UNBUILT, None)
@@ -1853,6 +1854,7 @@ def judge(config, done):
     fell = []                                      # [(an item of the pile, a requirement it is about that a test here fails)]
     for rid, r in done["requirements"].items():
         f = r.get("free") or r                    # beside an unfinished task: as it stands but for that
+        alone = f is r or r.get("spoken")         # whose own item is on the pile, if it is to be
         waits, was, said = f.get("changed") or r.get("waits"), f["state"], how.get(rid, set())
         # the spaces with a test of it that was not run: past the end of a run that broke off, left out by the command, or in a run never begun
         there = [n for n, got in sorted(done["suites"].items()) if any(rid in of(t) for tags in (got.get("left") or {}).values() for t in tags) or any(
@@ -1861,7 +1863,7 @@ def judge(config, done):
             if said or there:
                 why = "%s, and %s" % (f["why"], "its tests are still here: %s" % ", ".join(sorted({"%s: %s" % (n, t) for n, t, _ in tests.get(rid, [])})[:3]) if rid in tests else
                                       "a test of it is still here" if said else "a test of it is still here, and was not run: %s" % ", ".join(there))
-                if f is r:
+                if alone:
                     pile.append(requirement_item(rid, why))
                 else:
                     f["item"] = why
@@ -1899,7 +1901,7 @@ def judge(config, done):
             why = "no test that ran here carries its tag"
         else:
             why = None
-        if f is not r:
+        if not alone:
             unseen = there or (sorted(x["space"] for x in short) if was == "proven" and not said else [])
             if unseen and "failed" not in said and not f.get("item"):         # those suites' items say it, for all of them
                 f.update(why=waits or (why if said else "the run did not come to its tests"), suites=unseen)
@@ -1912,7 +1914,7 @@ def judge(config, done):
         if waits and ("failed" in said or not there):
             continue
         if why and not waits:
-            r["why"] = why
+            f["why"] = why
         at = next((x for x in pile if (x["kind"], x["id"]) == ("requirement", rid)), None)
         if at:
             at["why"] += "; " + why if why else ""
