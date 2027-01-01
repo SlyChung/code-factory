@@ -192,6 +192,12 @@ def stopped(last, now):
     return last is not None and now - last > GAP
 
 
+def missed(last, now, pace=None):
+    """v2.0.0 (part 4, K6): whether the watcher took no turn for more than a turn's time since `last` (a shut gate, a halt), at its own pace.
+    pace: how long it was between its last two turns, for one that a timer starts every seven minutes, say."""
+    return last is None or not 0 <= now - last < max(0.6 * GAP, 2 * min(pace or 0, GAP))
+
+
 def turning(st, now=None):
     """Whether this state is of a watcher that still turns: worked out within STATE_STALE seconds, or the longer stretch
     one told to turn seldom wrote with it (fleetwatch.turns_every)."""
@@ -600,10 +606,14 @@ def _wants(config, rec, now, aside):
     waiting, loads, wants, line = to_rule(rec), {}, {}, seats.waiting(config) if enabled(config) else []
     at = time.time() if now is None else now
     line = [c for c in line if seats.count.keeps(c, config, at)]      # the hook keeps no place for one that cannot be told
+    import theloop
+    import roomwatch
+    # v2.0.0 (part 4, K6): a room whose session is gone, or whose restart did not take, lends all it has
+    down = set(theloop.read_state(config).get("down") or ()) | roomwatch.lent(config, at)
     for t in rooms(config):
-        loads[t] = n = load(config, rec, t)
+        loads[t] = n = load(config, rec, t) if t not in down or not enabled(config) else seats.count.load([r for r in _runs(config, rec) if r["stem"] == t])
         base = config.baseline(t)
-        wants[t] = n if n >= base or t in aside else max(n, n + picks(config, rec, t, base - n, now))
+        wants[t] = n if n >= base or t in aside or t in down and enabled(config) else max(n, n + picks(config, rec, t, base - n, now))
     for s in inspectors(config):
         loads[s] = n = load(config, rec, s)
         wants[s] = max(n, min(config.baseline(s), n + closing.unbegun(config, rec, [r for r in _runs(config, rec) if r["stem"] == s])))
@@ -1194,6 +1204,13 @@ def as_watched(config, st, now=None, still=None):
     return config
 
 
+def helpers(runs, stem, order):
+    """v2.0.0 (part 4, K7): the types of the subagents that run on this order of the agent's, in the order they started."""
+    n = naming.number_in("orders", order)
+    return [r.get("type") or "subagent" for r in sorted(runs, key=lambda r: r.get("since") or 0)
+            if r.get("stem") == stem and n is not None and naming.number_in("orders", r.get("order")) == n]
+
+
 def lanes_view(config, rec=None, now=None, follow=False):
     """K5: what Lanes and `factory status` show now: the places, their landing, who has them, each agent's orders in work. follow
     (v21.5, K4): for the monitor, whose settings are its start's: the watcher's own are taken from its file as it turns.
@@ -1215,7 +1232,8 @@ def lanes_view(config, rec=None, now=None, follow=False):
     extra = {"waiting": 0, "queued": 0, "queued_why": None, "longest_wait": 0}
     if rec is not None:
         for stem in sorted(config.agents):
-            mine = [{"order": o["id"], "status": o["status"], "repo": repo_of(rec, o)} for o in busy(rec, stem)]
+            mine = [{"order": o["id"], "status": o["status"], "repo": repo_of(rec, o), "subagents": helpers(runs, stem, o["id"])}
+                    for o in busy(rec, stem)]
             if mine:
                 agents[stem] = mine
         why = why_idle(config, rec, time.time() if now is None else now)    # v21.2 (K3)

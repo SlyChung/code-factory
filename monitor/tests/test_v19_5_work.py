@@ -16,6 +16,7 @@ their worked-out state; the unplanned board; the resolution doc; change orders; 
 import json
 import os
 import sys
+import types
 import unittest
 
 from _collector_support import factory_site  # noqa: F401  (collector/ on sys.path)
@@ -510,6 +511,28 @@ class Spend(unittest.TestCase):
         self.assertEqual(f["denied"], {"denied": 2, "of": 3, "share": 2 / 3})
         self.assertEqual(f["start_sizes"]["room"], {"own": 40000, "subagents": {"review": 30000, "scout": 20000}})
         self.assertEqual(f["start_sizes"]["inspector"], {"own": 25000, "subagents": {}})
+
+    def test_the_days_for_each_requirement_and_the_subagents_for_each_order(self):
+        """v2.0.0 (part 4, K7): a requirement is done at the last confirm of the orders that cover it, from their first pick."""
+        import work_source
+        rec = types.SimpleNamespace(tasks={"t9": {"id": "t9", "body": [{"requirements": [{"id": "f", "text": "it does f"}, {"id": "g", "text": "it does g", "past": 9}]}]}}, orders={
+            "wo11": {"id": "wo11", "kind": "tests", "status": "done", "covers": ["h"]},
+            "wo12": {"id": "wo12", "status": "done", "task": "t8", "covers": ["i"]}, "wo13": {"id": "wo13", "status": "done", "task": "t10", "covers": ["i"]},
+            "wo9": {"id": "wo9", "task": "t9", "status": "done", "covers": ["g"]}, "wo10": {"id": "wo10", "task": "t9", "status": "done", "covers": ["g"]},
+            "wo7": {"id": "wo7", "kind": "tests", "task": "t9", "status": "done", "covers": ["f"]},
+            "wo8": {"id": "wo8", "kind": "code", "task": "t9", "status": "picked", "covers": []},
+            "wo1": {"id": "wo1", "status": "done", "covers": ["a", "b"]}, "wo2": {"id": "wo2", "status": "done", "covers": ["b"]},
+            "wo3": {"id": "wo3", "status": "picked", "covers": ["c"]}, "wo4": {"id": "wo4", "status": "done", "covers": ["c", "d"]},
+            "wo5": {"id": "wo5", "status": "withdrawn", "covers": ["a"]}, "wo6": {"id": "wo6", "status": "done", "covers": ["e"]}})
+        rows = [{"order": "wo%d" % n, "picked": NOW - p * DAY} for n, p in ((1, 20), (2, 6), (3, 1), (4, 3), (6, 60), (7, 5), (8, 1), (9, 25), (10, 15), (11, 9), (12, 90), (13, 7))]
+        confirms = {"wo7": NOW - 4 * DAY, "wo11": NOW - 8 * DAY, "wo12": NOW - 89 * DAY, "wo13": NOW - 4 * DAY,
+                    "wo9": NOW - 24 * DAY, "wo10": NOW - 14 * DAY, "wo1": NOW - 18 * DAY, "wo2": NOW - 2 * DAY, "wo4": NOW - 1 * DAY, "wo6": NOW - 40 * DAY}
+        got = work_source.requirement_days(rec, rows, confirms, NOW)
+        self.assertEqual([(round(d, 6), round((NOW - at) / DAY, 6)) for d, at in got], [(2, 18), (1, 14), (3, 4), (18, 2), (2, 1)],
+                         "a, g, i, b, d: g as the spec has it now, i as its newer task has it, h not for its tests alone")
+        self.assertEqual(work_source._week_and_all(got, NOW), {"count": 3, "median": 3, "most": 18, "of": 5, "usual": 2})
+        self.assertEqual(work_source._week_and_all([], NOW)["of"], 0)
+        self.assertEqual(self.s["figures"]["subagents_each"]["of"], len(self.s["confirmed"]["marks"]))
 
     def _with(self, orders=(), rows=(), change=None):
         rec = WS.record()

@@ -1312,9 +1312,9 @@ file under `docs/build/v2.0.0/`.
 - [x] K3, a place is one running subagent (`hooks/place_count/`, `bin/places.py`; `hooks/place_count/tests/`, `bin/tests/test_v2_0_0_places.py`).
 - [x] K4, baselines and lending (`[places]`, `bin/places.py`, the Places screen).
 - [x] K5, the supply, in finer steps (`bin/supply.py`; `bin/tests/test_v2_0_0_supply.py`, its `--replay`).
-- [ ] K6, when a room's agent is down.
-- [ ] K7, the screens.
-- [ ] Release: the defaults, the method pages, a full run, the pull requests into `v2-dev`.
+- [x] K6, when a room's agent is down (`bin/roomwatch.py`; `bin/tests/test_v2_0_0_room_down.py`, `test_v2_0_0_room_left_alone.py`, `test_v2_0_0_room_at_work.py`, `test_v2_0_0_room_reviews_last.py`, `test_v2_0_0_room_reviews_after.py`).
+- [x] K7, the screens (`monitor/static/work-logic.js`, `monitor/collector/work_source.py`, `lane_line.py`; `monitor/tests/`).
+- [x] Release: the defaults, the method pages, a full run, the pull requests into `v2-dev`.
 
 ### Part 5, the front desk ([V2.0.0-5-FRONT-DESK.md](v2.0.0/V2.0.0-5-FRONT-DESK.md))
 

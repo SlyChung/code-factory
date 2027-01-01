@@ -122,7 +122,7 @@
       [el("th", null, "Week of")].concat(l.heads.map(function (h) {
         return append(el("th"), [el("i", "ef-lsw " + h.key), h.text]); }), [el("th", null, "Weighted tokens")]))]),
       append(el("tbody"), l.rows.map(function (r) {
-        var bar = el("span", "ef-share");
+        var bar = el("span", "ef-lshare");
         r.parts.forEach(function (p) { if (p.frac) { var i = el("i", p.key); i.style.flexGrow = String(p.frac); bar.appendChild(i); } });
         return append(el("tr"), [append(el("td"), [r.week, bar])].concat(r.parts.map(function (p) { return el("td", "num", p.text); }),
           [el("td", "num", r.tokens)]));

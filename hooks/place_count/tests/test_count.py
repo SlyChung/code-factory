@@ -578,6 +578,7 @@ class TheLine(Factory):
         self.assertEqual(look(now + 9100, now + 9120), ["a1"], "and it goes on")
         self.assertEqual(look(now + 9100, now + 19120), [])
         self.stop("builders", "a1")
+        self.assertLess(abs(count.read(self.config)["ended"][-1]["t"] - time.time()), 60, "when it ended, not when it was freed")
         os.remove(count.state_path(self.config))
         self.assertEqual(look(now + 19130, now + 19140), [], "read back from the log: it has ended")
 

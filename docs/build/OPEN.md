@@ -581,6 +581,26 @@ K5, how many places:
 - **What the sessions use while no subagent runs is in no place's cost:** it would halve the places after a quiet weekend.
 - **A cost is read over the hours the ledger covers alone.** An hour or more without a row, and a minute marked as wrong, count for neither side.
 
+K6, a room that is down:
+
+- **Only a room is started again this way.** The inspector's and the vault's sessions are as before: Health, and part 6's letter to the millwright.
+- **"Stuck" is the kit's to see from outside:** the turn over with an order picked and nothing running, or for 15 minutes inside a turn no tool call,
+  command or subagent seen. With the monitor down nothing is taken as stuck. A room that works on the wrong thing is not seen.
+- **A call under way that is no command,** to an MCP server say, has an hour: four times the 15 minutes. So has a room whose claude hangs in such a call.
+- **A shell that began within ten seconds of its claude is taken for an MCP server's,** not a command: a command begun that soon may be cut short after
+  the 15 minutes. A server connected again later is taken for a command: a room with one is told after `board.stopped_minutes`, as before, and not
+  started again while it lives.
+- **A subagent freed as silent (`places.silent_minutes`) is waited for half an hour more** before its room counts as having nothing running.
+- **Words waiting unsent in a room's box keep it from a restart:** they are the owner's, as at a new version's restart.
+- **With `places.most` 0 only a dead room is started again:** no subagent is counted then, so a live one may still have work running.
+- **A room with a subagent in line is not started again,** even with another order of its standing still: it is told after `board.stopped_minutes`, as before.
+- **A second fault within an hour of a restart counts as one that did not take.** A room up for ten minutes after it was given up has come back.
+- **One that goes on when told and stops again is told again,** three times at most in a row, before it is started again.
+- **Rooms that fail in one way are one letter and one alarm:** their starts fail, or they stand still again, or their sessions go again; the others
+  within the hour are on Health alone. An outage that ended sooner is found at the next try, two hours on at most.
+- **A room that takes no line is started again too,** unless the words in its box are the owner's.
+- **A room that had registered idle and had nothing in work is left down:** the loop starts it when something comes, as before.
+
 ## Closed
 
 - **Q41 · A `factory down` during a long start** (raised by the reviews of v21.9 → closed v21.10, 2026-12-26): built, in a

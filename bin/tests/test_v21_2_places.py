@@ -11,6 +11,7 @@ K3  Every room in exactly one class, in this order: working, waiting on a verdic
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -49,6 +50,19 @@ class Travels(V.Several):
         self.assertEqual((sh["loads"]["smiths"], sh["wants"]["smiths"], sh["wants"]["inspector"], sh["waiting"]), (0, 0, 2, 2))
         view = self.places.lanes_view(self.config(), rec, now=NOW)
         self.assertEqual((view["used"], view["waiting"]), (0, 2), "no subagent runs")
+
+    def test_lanes_names_the_subagents_that_run_on_each_order(self):
+        """v2.0.0 (part 4, K7): by the order's number, the room's own only, in the order they started."""
+        self.give(3)
+        one, two = self.reported_at("alpha", "smiths", NOW), self.reported_at("beta", "smiths", NOW)
+        said = lambda oid: "wo%d" % self.places.naming.number_in("orders", oid)          # noqa: E731
+        runs = [{"stem": "smiths", "order": said(one), "type": "scout", "since": NOW + 2, "agent": "a1"},
+                {"stem": "smiths", "order": said(one), "type": "builder", "since": NOW + 1, "agent": "a2"},
+                {"stem": "smiths", "order": None, "type": "scout", "since": NOW, "agent": "a3"},
+                {"stem": "readers", "order": said(two), "type": "reader", "since": NOW, "agent": "a4"}]
+        with mock.patch("seats.counted", return_value=(runs, [], None)):
+            view = self.places.lanes_view(self.config(), self.board.load(self.vault), now=NOW)
+        self.assertEqual({o["order"]: o["subagents"] for o in view["agents"]["smiths"]}, {one: ["builder", "scout"], two: []})
 
     def test_with_no_extra_place_free_the_inspector_is_told_to_rule_both(self):
         self.give(0)

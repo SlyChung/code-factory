@@ -254,6 +254,30 @@ A place used to be an order in work, so an order with one subagent and one with 
 - **Gone:** `board.place_step` and `board.shortfall_minutes`; `places.move_minutes` is what is left to set. A `factory.toml`
   that has either still loads, and `factory verify` names the line.
 
+### A room that is dead or stuck (part 4, K6)
+
+One session now answers for many repositories, so one that is gone or stands still stops them all.
+
+- **A dead one is started again within 5 minutes,** and never one the owner took down. **A stuck one** (its turn over with an order picked
+  and nothing running, or its turn standing still for 15 minutes) is noticed within 2 minutes, told to go on then, and started again within 5. One that stopped less than 45
+  seconds before the look is told at the next.
+- **It begins with its orders:** the line names each one in work, where it stands and the copy that holds what was done.
+- **Its places are lent meanwhile.**
+- **One restart that does not take goes to the millwright, and the owner is told, once.** The kit then tries every two hours.
+- **It leaves alone** a session somebody has open, one put in the background or with a program of its owner's in it, one with a command of its
+  own running, one with a subagent in line for a place, and everything in a halt, under a shut gate and in an update's window.
+- **A long call that is no command** (to an MCP server) has four times the 15 minutes.
+- **How long a room near its context's cap takes no new order is on record** (`<tools_dir>/watch/near-cap.jsonl`): much of it is the sign that a
+  room needs a second session, which is not built.
+
+### The screens (part 4, K7)
+
+- **Lanes** has a chip for each order a room has in work, with the subagents that run on it ("wo41 · picked · store · builder ×2, scout"). A
+  subagent's own lane says the task and the order its description names; before, it had its room's first.
+- **Efficiency** has three new figures, this week beside the last four: the days for each requirement done, from the first pick to the last
+  confirm; the subagents for each order; and how long each room stood near its context's cap.
+- Efficiency's headline no longer runs over the line under it.
+
 **Defaults one edit can undo**
 
 | What | Where | Default |
@@ -261,6 +285,8 @@ A place used to be an order in work, so an order with one subagent and one with 
 | The words an order's text and traps may run to, together | `board.order_words` | 120 |
 | What a room's session may write in a copy | `hooks/order_copies.py`, `PENDING` | the pending list |
 | The most places there ever are | `places.most` | 24, and never past Claude Code's own limit |
+| How soon a stopped room is told to go on, and started again | `watch.room_notice_minutes`, `watch.room_restart_minutes` | 2 and 5 |
+| How long a room's turn may stand still | `watch.room_silent_minutes` | 15 |
 | How often the number of places may move, by one | `places.move_minutes` | 10 |
 | A room's own places | `places.room`; `places` in `[agents.<stem>]` for one | 1 |
 | The inspection's own | `places.inspection` | 2 |

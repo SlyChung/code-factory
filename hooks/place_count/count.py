@@ -350,7 +350,7 @@ def righted(state, now):
 
 def remembered(e, its, why, now):
     """What is kept of one that ended; of one freed as silent, its whole entry: it may go on yet (heard_again)."""
-    got = {k: e.get(k) for k in REMEMBERED}
+    got = dict({k: e.get(k) for k in REMEMBERED}, t=now)      # t: when it ended (bin/roomwatch.py)
     return dict(got, silent=now, entry=dict(its)) if its and str(why or "").startswith("silent") else got
 
 
@@ -799,6 +799,7 @@ def follow(config, stem, payload, now):
         elif event == "SubagentStop" and agent:
             for x in state["ended"]:              # one freed as silent has ended now
                 if x.get("agent") == agent and x.pop("entry", None):
+                    x["t"] = now
                     events.append(dict({k: x.get(k) for k in REMEMBERED}, event="ended", again=True))
             events += [_end(state, r, None, now) for r in state["running"] if r.get("agent") == agent]
         elif event in ("SessionStart", "SessionEnd"):

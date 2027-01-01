@@ -15,8 +15,24 @@ test('Lanes: every order in work, with its repository', () => {
   const o = W.laneOrder(doc, 'builders');
   assert.equal(o.text, O1 + ' · picked · store, ' + O2 + ' · reported · gauge');
   assert.equal(o.order, O1);
-  assert.deepEqual(W.laneOrder({ agents: doc.agents }, 'builders'), { order: O1, status: 'picked', text: O1 + ' · picked' },
+  assert.deepEqual(W.laneOrder({ agents: doc.agents }, 'builders'), { order: O1, status: 'picked', text: O1 + ' · picked', chips: [O1 + ' · picked'] },
     'with no ceiling, as before');
+});
+
+test('Lanes: each order is a chip of its own, with the subagents that run on it (v2.0.0, part 4)', () => {
+  const of = (a, b) => W.laneOrder({ places: { max: 3, agents: { builders: [
+    { order: O1, status: 'picked', repo: 'store', subagents: a }, { order: O2, status: 'reported', repo: null, subagents: b }] } } }, 'builders').chips;
+  assert.deepEqual(of(['builder', 'scout', 'builder'], []), [O1 + ' · picked · store · builder ×2, scout', O2 + ' · reported']);
+  assert.deepEqual(W.laneOrder({ agents: doc.agents }, 'builders').chips, [O1 + ' · picked']);
+});
+
+test("Lanes: a subagent's model is of the order it names", () => {
+  const two = { places: { max: 3, agents: { builders: [{ order: 'wo' + 1, status: 'picked' }, { order: 'wo' + 2, status: 'picked' }] } },
+    orders: [{ id: 'wo' + 1, cost: { parts: [{ own: true }, { name: 'scout', model: 'Haiku' }] } },
+      { id: 'wo' + 2, cost: { parts: [{ own: true }, { name: 'scout', model: 'Sonnet' }] } }] };
+  const label = (wo) => W.subagentLabel({ kind: 'subagent', name: 'scout', parent: 'builders', on: { wo: wo } }, two);
+  assert.equal(label('wo' + 2), 'subagent of builders · Sonnet');
+  assert.equal(label(null), 'subagent of builders · Haiku');
 });
 
 test('Lanes: the places line', () => {

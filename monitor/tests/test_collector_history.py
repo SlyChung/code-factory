@@ -167,7 +167,8 @@ class DataRule(Base):
             # v16.7 (K3): each lane now, for `factory fresh`: an agent's name, kind, parent, state, a count and two times
             "lanes_now": ["id", "kind", "parent", "state", "context_tokens", "last_call", "t",
                           "session", "session_t0",      # v19.2 (A6): the newest session's id and start: an id, a time
-                          "own_state"],                 # v21.5: that session's own loop: a word
+                          "own_state",                  # v21.5: that session's own loop: a word
+                          "in_call"],                   # v2.0.0 (part 4, K6): a tool call is under way: 0 or 1
             # v19.2 (A5): a main session's tokens by minute and the order its agent had picked (ids, a model, counts);
             # each session's start and start size; each order's row (ids, a type, times, how it ended, counts)
             "session_minutes": ["minute", "agent", "session", "model", "ord", "input", "output", "cache_read",

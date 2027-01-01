@@ -1319,6 +1319,20 @@ def runs_pass(config, now):
     return out + runnotice.notice_pass(config, now)          # v18.4 (K10): the owner's notice, at a crossing
 
 
+def rooms_pass(config, now):
+    """v2.0.0 (part 4, K6): a room's agent that is dead or stuck, started again. -> [(stem, outcome)]; a failure is one line,
+    and the turn goes on."""
+    try:
+        import roomwatch
+        wrong = []
+        out = roomwatch.room_pass(config, now, failed_at=wrong)
+        own_failure("rooms", wrong[0] if wrong else None)
+        return out
+    except Exception as problem:
+        own_failure("rooms", problem)
+        return [("*", "the rooms' pass failed: %s" % type(problem).__name__)]
+
+
 def loop_pass(config, now):
     """v19.2 (K1, K3): the loop (bin/theloop.py): held orders freed, sessions cleared, idle agents told, and the mail,
     issue, answer, chore and built orders made. The second review of #44 (F1): nothing ran it before."""
@@ -1326,7 +1340,7 @@ def loop_pass(config, now):
     return theloop.loop_pass(config, now)
 
 
-PASSES = ("runs", "floor", "loop", "mail", "open", "morning")
+PASSES = ("runs", "floor", "loop", "rooms", "mail", "open", "morning")
 
 
 def halt_pass(config, now, found=None):
@@ -1427,7 +1441,12 @@ def offers_back(config, now, why="gate"):
     and the time until then is not counted against anyone. v21.7: and at a halt's start, as the loop's first pass after
     it does."""
     import places
+    import roomwatch
     import theloop
+    try:
+        roomwatch.shut(config, now)       # v2.0.0 (part 4, K6): however short, no time that a room stood still
+    except OSError as problem:
+        print("watch: the rooms' record: %s" % type(problem).__name__, file=sys.stderr, flush=True)
     places_stop(config, now, why)
     places.pause(config)
     state = theloop.read_state(config)
@@ -1548,7 +1567,7 @@ def status_written(config, now, failed=None):
     try:
         import statusfile
         if halt.read(config) is not None or gate_is_shut(config, now):
-            for part in ("pace", "places", "places-record", "pokes", "check", "versions", "merging") + (("pushing",) if halt.read(config) is not None else ()):          # they do not run now: whether they would is not known
+            for part in ("pace", "places", "places-record", "pokes", "check", "versions", "merging", "rooms") + (("pushing",) if halt.read(config) is not None else ()):          # they do not run now: whether they would is not known
                 own_failure(part)
         parts = ([failed] if failed else []) + ["%s %s" % x for x in sorted(FAILING.items())]
         statusfile.write(config, now, failed=", ".join(parts) or None)

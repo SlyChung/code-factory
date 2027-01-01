@@ -97,7 +97,7 @@ class OnePass(W.Watch):
         src = whole.split("def main(", 1)[1]
         for part in src.split("while True:"):                 # the second review of #44 (F1): the passes after the
             self.assertLess(part.index("pass_once("), part.index("turn("))      # fresh pass are turn()'s, mail among them
-        self.assertIn('PASSES = ("runs", "floor", "loop", "mail", "open", "morning")', whole)
+        self.assertIn('PASSES = ("runs", "floor", "loop", "rooms", "mail", "open", "morning")', whole)
 
 
 class ThePage(unittest.TestCase):

@@ -231,6 +231,11 @@ DEFAULTS = {
     # most mail_pokes times, then the letter is stuck) and its open pass (a task open longer than open_minutes pokes an
     # idle orchestrator)
     "watch": {
+        # v2.0.0 (part 4, K6): a room whose turn is over with an order picked is told to go on by then, and started again by then; one whose
+        # own turn runs with no tool call for so long is stuck too (bin/roomwatch.py)
+        "room_notice_minutes": 2,
+        "room_restart_minutes": 5,
+        "room_silent_minutes": 15,
         "mail_enabled": True,
         "open_enabled": True,
         "mail_minutes": 5,
@@ -1140,11 +1145,15 @@ class Config:
         for key in ("mail_enabled", "open_enabled"):
             if not isinstance(w.get(key), bool):
                 raise ConfigError("%s: watch.%s is true or false" % (self.path, key))
-        for key, lo, hi in (("mail_minutes", 1, 1440), ("mail_pokes", 1, 50), ("open_minutes", 1, 1440),
+        for key, lo, hi in (("room_notice_minutes", 1, 60), ("room_restart_minutes", 4, 120), ("room_silent_minutes", 5, 1440),    # v2.0.0 (part 4, K6)
+                            ("mail_minutes", 1, 1440), ("mail_pokes", 1, 50), ("open_minutes", 1, 1440),
                             ("reports_per_day", 0, 100), ("answer_minutes", 1, 1440), ("silent_minutes", 1, 1440), ("notice_minutes", 1, 1440),
                             ("log_days", 1, 3650)):
             if type(w.get(key)) is not int or not lo <= w[key] <= hi:
                 raise ConfigError("%s: watch.%s is a whole number from %d to %d" % (self.path, key, lo, hi))
+        if w["room_restart_minutes"] < w["room_notice_minutes"] + 3:
+            raise ConfigError("%s: watch.room_restart_minutes is at least 3 more than watch.room_notice_minutes: a room told to go on needs the time "
+                              "to" % self.path)
         stuck_at = w["mail_minutes"] * w["mail_pokes"]       # the review of #24 (item 3): silence judged first
         if w["answer_minutes"] > stuck_at:
             raise ConfigError("%s: watch.answer_minutes (%d) is at most mail_minutes x mail_pokes (%d x %d = %d): past it, "

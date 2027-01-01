@@ -109,6 +109,18 @@ WALL = {
         "v2.0.0 (part 4, K5): the spacing of two moves of the number of places, shown",
     ("bin/places.py", "reading", "now - _seen(config, week, now)"):
         "how old the week's meter is, against the clock that wrote it",
+    ("bin/roomwatch.py", "room_pass", "now - last['t']"): "v2.0.0 (part 4, K6): the watcher's own pace, between its last two turns: real time",
+    ("bin/theloop.py", "stopped_agents", "now - looked_at"): "the same, as the loop has it",
+    ("bin/roomwatch.py", "room_pass.one", "now - t"): "v2.0.0 (part 4, K6): the spacing of the kit's own starts of a room: real time",
+    ("bin/roomwatch.py", "room_pass.one", "now - tries[-1]"): "the same",
+    ("bin/places.py", "missed", "now - last"): "whether the watcher looked meanwhile: a halt is a time it did not",
+    ("bin/roomwatch.py", "room_pass.one", "now - e['up']"): "how long the session has been up, as tmux says it",
+    ("bin/roomwatch.py", "room_pass.one", "now - o[kind]"): "how long ago another room failed in the same way: what is told, not a wait",
+    ("bin/roomwatch.py", "lent", "now - max(e.get('tries') or [0])"): "how long since the kit's own start of it: real time",
+    ("bin/roomwatch.py", "just_ended", "now - t"): "under a minute since an end: a halt gives no turn of the watcher",
+    ("bin/roomwatch.py", "freed", "now - (x.get('t') or x.get('silent') or 0)"): "a subagent runs on in a halt: how long it has been silent, really",
+    ("bin/roomwatch.py", "being_restarted", "now - at"): "the age of a mark, whose process is asked too",
+    ("bin/roomwatch.py", "spoken_to", "now - (led.get('typed') or 0)"): "a line just gone in, before its lane shows the turn",
     ("bin/supply.py", "turn", "now - (cost.get('t') or 0)"):
         "how often the cost is read again: real time",
     ("bin/supply.py", "turn", "now - st['moved']"):
@@ -318,8 +330,8 @@ class Resumed(D.Halted):
         import halt
         import theloop
         self.turn(NOW)
-        self.turn(NOW + 5 * MIN)
-        self.halt(NOW + 6 * MIN)
+        self.turn(NOW + MIN // 2)                 # v2.0.0 (part 4, K6): before a room is told to go on (watch.room_notice_minutes)
+        self.halt(NOW + MIN)
         back = NOW + 3 * DAY
         said = self.resume_at(back)
         self.assertEqual(self.typed_to("builders"), [], "the resume types nothing itself: the watcher's turn does")

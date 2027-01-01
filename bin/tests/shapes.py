@@ -63,7 +63,13 @@ def _plain(value):
 
 def _copy(src, dest):
     # cp -a keeps times, modes and links; nothing in a shape is owned by anyone else
-    subprocess.run(["cp", "-a", src, dest], check=True, stdin=subprocess.DEVNULL)
+    for last in (False, True):
+        try:
+            return subprocess.run(["cp", "-a", src, dest], check=True, stdin=subprocess.DEVNULL)
+        except subprocess.CalledProcessError:
+            if last:
+                raise
+            shutil.rmtree(dest, ignore_errors=True)        # a process the test before left behind wrote there as it was copied
 
 
 def _forget():

@@ -54,6 +54,16 @@ class AtItsPrompt(Sessions):
         self.send(3, event="state", session="s-1", state="waiting")       # its own prompt
         self.assertEqual(self.read()["own_state"], "waiting")
 
+    def test_whether_a_call_is_under_way(self):
+        """v2.0.0 (part 4, K6): a turn with a long call under way is not one that hangs."""
+        self.hello(0, "s-1")
+        self.send(1, event="state", session="s-1", state="working")
+        self.assertIs(self.read()["in_call"], False)
+        self.send(2, event="tool", session="s-1", tool="mcp__shop__load", call=1)
+        self.assertIs(self.read()["in_call"], True)
+        self.send(3, event="tool_done", session="s-1", call=1)
+        self.assertIs(self.read()["in_call"], False)
+
     def test_a_new_session_s_state_not_an_older_one_s(self):
         self.hello(0, "s-old")
         self.send(1, event="state", session="s-old", state="idle")

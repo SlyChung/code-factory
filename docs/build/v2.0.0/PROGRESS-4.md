@@ -142,3 +142,83 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the twelfth review of K5: one finding, fixed, its test failing first: on a step down the number behind goal work's cap goes to the answer at
   once, so nothing too many opens when the cap lifts. Supply 43.
 - 2027-01-01, the thirteenth review of K5: nothing found. K5 is ready; the full run on this commit is in the pull request.
+- 2026-12-31, K6, a room that is down: `bin/roomwatch.py`, a pass of the watcher's before the loop's; `watch.room_notice_minutes`, `room_restart_minutes`,
+  `room_silent_minutes`; `near-cap.jsonl`. 16 tests, none of which can pass before it, as the module is new.
+- 2026-12-31, K7, the screens: a chip for each order in Lanes with its subagents, a subagent's lane under the order it names, and Efficiency's
+  days for each requirement done, subagents for each order and time near the cap. Tests first: 8 failed on the code before. Drawn and looked
+  at with the sample, 1440 and 390 wide; the headline's overlap was found so. `method/may-do-without-asking.md` names no recipe's step: unchanged.
+- 2027-01-01, K6 and K7 on top of K5 as reviewed: the order a description names is asked of `hooks/names.py`, and the screen takes the order the server says.
+- 2027-01-01, the first review of K6 and K7: thirteen findings, all fixed, their tests failing first (14 failed on the code before): mostly a healthy room
+  taken as stuck (a turn just begun, the monitor down, a command of its own under way), an owner's down during the stop, one failed start a turn, and
+  what is told written before it is told. Room down 28.
+- 2027-01-01, the second review of K6 and K7: eight findings, all fixed, their tests failing first: the rooms' pass runs after the loop's, so two and five
+  minutes hold at the watcher's own two-minute pace; a turn the monitor calls stale or offline stands still too; a shut gate's hours count for nothing;
+  a session is not closed while the owner is closing it or where there is nothing to start it on. Room down 36.
+- 2027-01-01, the third review of K6 and K7: six findings, all fixed, their tests failing first: whether a room's subagent runs is asked of the kit's own
+  count; one its owner reads is not typed into; a given-up room has come back only once it works again; the others are looked at anew after a start; a
+  gate that shuts during the turn holds the starts; the clocks go by the watcher's own pace. Room down 16, left alone 26.
+- 2027-01-01, the fourth review of K6 and K7: six findings, all fixed, their seven tests failing first: a room put in the background, or with its owner's
+  own program in it, is not closed; its places are its own from the moment it is started; one with a subagent in line keeps its session; a long call that
+  is no command has an hour; an MCP server's shell is no command; a turn with the gate shut starts the clocks again, however short. Room down 16, left
+  alone 33. The release notes, the settings page and OPEN Q47 say so.
+- 2027-01-01, the fifth review of K6 and K7: six findings, all fixed, their tests failing first: a shut gate is noted on each of the watcher's three
+  ways (the fourth's was on one); a halt or an install's window during one room's start leaves the others alone; a turn that stands still with a
+  subagent in line is left too; with `places.most` 0, where no subagent is counted, no live room is restarted; on a Mac an MCP server's shell is told by
+  `ps`; the days for a requirement wait for each order of its task that names none. Room down 16, left alone 38.
+- 2027-01-01, the sixth review of K6 and K7: four findings, all fixed, their tests failing first: the monitor's lane says whether a tool call is under way
+  (`lanes_now.in_call`), as one that hangs stays "working" there; a room a line has just gone into, or with words unsent in its box, is not closed; the
+  time near its cap is kept when its new session is past it too; an alarm that fails is said and on Health. The tests of the later reviews are
+  `test_v2_0_0_room_at_work.py`. Room down 16, left alone 26, at work 17.
+- 2027-01-01, the seventh review of K6 and K7: five findings, all fixed, their tests failing first: a room that takes no line is started again too, the
+  kit's own unsent line in its box no bar; so is a turn that stands still before its first pick; the places of a room whose restart did not take are
+  lent, but for ten minutes after each new try; one cause that stops every room is one letter and one alarm; a long call keeps its hour when the monitor
+  forgets the session. Room down 16, left alone 26, at work 22.
+- 2027-01-01, the eighth review of K6 and K7: four findings, all fixed, their tests failing first: a room at its prompt that the monitor no longer hears is
+  not one that stands still; one whose prompt waits for the owner is left alone, and one in a housekeeping run until that ends. The clock list's name of
+  one clock was behind the code, in the commit before this. Room down 16, left alone 26, at work 25.
+- 2027-01-01, the ninth review of K6 and K7: three findings, all fixed, their tests failing first: `factory restart` of several leaves a mark for each
+  until it ends, and the kit starts none of them meanwhile; a time the watcher took no turn counts as none near the cap; a line that did not go in once is
+  forgotten when a later one does. Room down 16, left alone 26, at work 29.
+- 2027-01-01, the tenth review of K6 and K7: one finding, fixed, its tests failing first: a room its owner has just left, or whose long command has just
+  ended, is told again before it is taken as stuck. Room down 16, left alone 26, at work 32.
+- 2027-01-01, the eleventh review of K6 and K7: three findings: a time near the cap that a failing pass wrote twice counts once; no agent reads the two new
+  records; an MCP server connected again later is taken for a command, a limit now in OPEN Q47. The day's tests, red on the commit before by a form of
+  `tmux list-clients` the stand-in is not compared on, pass again (27). Room down 16, left alone 26, at work 33.
+- 2027-01-01, the twelfth review of K6 and K7: five findings, all fixed, their tests failing first: a turn the Stop hook ended is over, whatever the
+  monitor missed; a session the kit started whose first turn does not begin within 5 minutes did not take; the hour in which others are on Health alone runs
+  from the last letter; a line that is disputed each time is one that does not go in; Health that cannot be written keeps no letter back. The tests of the
+  last reviews are `test_v2_0_0_room_reviews_last.py`. Room down 16, left alone 26, at work 25, the last 14.
+- 2027-01-01, the thirteenth review of K6 and K7: three findings, all fixed, their tests failing first: a room whose turn or last subagent ended less than
+  45 seconds ago is told at the next look; a start counts from when it was made, not from its pass's beginning; one the owner is restarting is not closed
+  either. The count now keeps when a subagent ended. Room down 16, left alone 26, at work 25, the last 18.
+- 2027-01-01, the fourteenth review of K6 and K7: three findings, all fixed, their tests failing first: a shut gate is no time in which a started session
+  could have begun; a subagent that ends while the pass runs has just ended too; a room whose start line is owed, or went in this pass, is not hurried.
+  Room down 16, left alone 26, at work 25, the last 21.
+- 2027-01-01, the fifteenth review of K6 and K7: three findings, all fixed, their tests failing first: an owner's `factory down` during the kit's start of
+  a room holds; what was owed to the session before goes into no new one; the days for a requirement the spec changed are those of the orders written since.
+  Room down 16, left alone 26, at work 25, the last 23.
+- 2027-01-01, the sixteenth review of K6 and K7: two findings, both fixed, their tests failing first: a shut gate or its owner's look starts a hung room's
+  clock again and forgets nothing else; one whose turn ended unheard of the monitor with an order picked stands still too. Room down 16, left alone 26, at
+  work 25, the last 26.
+- 2027-01-01, the seventeenth review of K6 and K7: one finding, fixed, its test failing first: a room that registered idle, was told of an order and died
+  before its pick is started again. Room down 16, left alone 26, at work 25, the last 27.
+- 2027-01-01, the eighteenth review of K6 and K7: two findings, both fixed, their tests failing first: a started session that worked before the gate shut
+  has begun; a restart's mark that cannot be read fails no pass. Room down 16, left alone 26, at work 25, the last 29.
+- 2027-01-01, the nineteenth review of K6 and K7: three findings, all fixed, their tests failing first: a room its owner took down and started again is the
+  kit's to watch; a session newer than the kit's start ends what was held against the room; a room is told to go on, with one order too. The suites' copied
+  folders are copied again where a process left by the test before wrote into one (two failures in 47 runs of one class, under load). Room down 16, left
+  alone 26, at work 25, the last 32.
+- 2027-01-01, the twentieth review of K6 and K7: five findings, all fixed, their tests failing first: a subagent freed as silent may run yet, and its room is
+  left alone for half an hour more; when such a one ends is kept; one given up hours ago that its owner starts is not held to it; a record that cannot be
+  written stops no turn under a shut gate; a failure of the rooms' pass is not said while it does not run. Room down 16, left alone 26, at work 25, the
+  last 21, and 15 in `test_v2_0_0_room_reviews_after.py`.
+- 2027-01-01, the twenty-first review of K6 and K7: four findings, all fixed, their tests failing first: what goes wrong with one room stops the look at no
+  other, and no session is closed before the next one's line is made; one given up is its owner's again however long ago that was; the days for a
+  requirement are each task's own, and its tests alone are not it done. Room down 16, left alone 26, at work 25, the last 21, after 18.
+- 2027-01-01, the twenty-second review of K6 and K7: three findings, all fixed, their tests failing first: a room's own session is told from its owner's
+  by tmux's time of it, kept as the kit starts it (a turn that lagged the clock, or a later try that hung too, forgot that it had failed); a room's
+  housekeeping in line for a place is no work of its. Room down 16, left alone 26, at work 25, the last 21, after 21.
+- 2027-01-01, the twenty-third review of K6 and K7: three findings, all fixed, their tests failing first: a try to start a room is on record before it is
+  made, and a start that raises is one that failed; a watcher that a timer starts each seven minutes is judged by its own pace; the collector drops a
+  session killed in a call 75 seconds after its agent was started again, where it kept it half an hour. Room down 16, left alone 26, at work 25, the last
+  21, after 25, the collector's calls in flight 2 more.
