@@ -361,6 +361,7 @@ LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 3, K4", 3))
 LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 3, K4", -4))
 # v2.0.0 (part 4, K3 and K4): a place is one running subagent; a start past them is refused and told when one is free; the inspection's own
 LATER_WORDS["method/the-loop.md"].append(("v2.0.0 part 4, K3", 112))
+LATER_WORDS["method/the-loop.md"].append(("v2.0.0 part 4, K5", 4))
 LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 4, K4", -24))
 LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 4, K4", 5))
 # v2.0.0 (part 4, K1): a library a room asks for, for itself, not "for its own room"; what a run request's form page says, not the charter

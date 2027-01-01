@@ -109,3 +109,36 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the thirty-fifth review of K3 and K4: one finding, fixed, its test failing first: PermissionDenied stood in the two settings twice, and
   JSON keeps the last, so the record of what is denied had gone. Count 84.
 - 2027-01-01, the thirty-sixth review of K3 and K4: nothing found. K3 and K4 are ready; the full run on this commit is in the pull request.
+- 2026-12-31, K5, the supply: `bin/supply.py`, `places.move_minutes`; `board.place_step` and `board.shortfall_minutes` gone. The replay of an invented
+  week: the old rule moved 121 times, by up to 4, used 54 points and left 402 orders undone; by the cost 35 moves of one, 67 points, 87 undone.
+- 2027-01-01, the first review of K5: eight findings, all fixed, ten of the tests failing first. A cost is read over the hours the record measured alone,
+  from a ledger and a meter of the same span, no marked minute and no rise counted twice; an estimate goes up only while every place is used; a ledger
+  silent for a day is estimated over; a punch-list order asks for no place to come; an inspector's hours are not an order's. Supply 21, goal first 18.
+- 2027-01-01, the second review of K5: six findings. Fixed, their tests failing first: a hole in the ledger (the collector down, rows marked) counts neither as
+  place-hours nor as points; a reset is found by the fall itself; the last step to the baselines and to the most is taken; a refused order is one place in
+  use, not two. Not changed: with no weekly reading the places still go down by one each time, as the brief has every move (OPEN Q47). Supply 24.
+- 2027-01-01, the third review of K5: four findings, all fixed, their tests failing first: an old session's low figure is no reset; a ledger row of calls
+  with no tokens covers no hour; the places a must-finish order has still to take are counted for each order; a locked database keeps the number, for a
+  day. Supply 27, goal first 19.
+- 2027-01-01, the fourth review of K5: four findings, all fixed, their tests failing first: the list of wall-clock reads; the places goal work could fill
+  are rounded once for the factory; a watcher's pass that failed once gives the number back; old sessions' figures are dropped over the whole
+  week (`climb`), not stretch by stretch. Supply 29, goal first 20.
+- 2027-01-01, the fifth review of K5: four findings, all fixed, their tests failing first: whether every place is used goes by the pick's own reckoning
+  (`places.share`); a subagent's order is read from its start too; what goal work has still to take is reckoned order by order; tokens are read over
+  the time that was measured alone. Supply 32, goal first 21.
+- 2027-01-01, the sixth review of K5: two findings, fixed, their tests failing first: a mid-week reset is seen whatever its first figure; a silence of the
+  ledger under an hour is a hole too where the places ran an hour between them meanwhile. Supply 34.
+- 2027-01-01, the seventh review of K5: two findings, fixed, their tests failing first: what the sessions use in a quiet stretch is in no place's cost;
+  `board.place_step` and `board.shortfall_minutes` in a `factory.toml` are named as gone. Supply 36.
+- 2027-01-01, the eighth review of K5: three findings, fixed, their tests failing first: a week's meter silent for a day takes the places down to the
+  baselines; a figure that stood while subagents worked and then caught up counts; the tokens are read from the table that has them as they arrive
+  (`usage`), not when a turn is over. Supply 39.
+- 2027-01-01, the ninth review of K5: one finding, fixed, its test failing first: after a silence each session's whole use of it falls on one minute, so a
+  hole ends ten minutes after the tokens come again. Supply 40.
+- 2027-01-01, the tenth review of K5: three findings, fixed, their tests failing first: a rise after a reset is taken from the reset once the meter has
+  climbed from it; a jump a minute after another counts; the places go down from the number in force, not from the one behind goal work's cap. Supply 42.
+- 2027-01-01, the eleventh review of K5: one finding, fixed, its test failing first: a step down behind goal work's cap takes nothing from the number in
+  force while that one is not too many. Supply 43.
+- 2027-01-01, the twelfth review of K5: one finding, fixed, its test failing first: on a step down the number behind goal work's cap goes to the answer at
+  once, so nothing too many opens when the cap lifts. Supply 43.
+- 2027-01-01, the thirteenth review of K5: nothing found. K5 is ready; the full run on this commit is in the pull request.

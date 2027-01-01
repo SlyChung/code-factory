@@ -449,14 +449,16 @@ def unbegun(config, rec, mine, goal_only=False):
     return max(0, min(len(ready), most - len(under))) + max(0, min(open_items(rec), most) - looked)
 
 
-def demand(config, rec):
+def demand(config, rec, takes=1.0):
     """K2: the places past the baselines that must-finish work could fill now, or None when no open phase has lists (nothing caps them): for
     each room its goal work ready, one to a repository, beside all it has in hand (a punch-list order in work keeps its place) and the
     subagents refused for want of a place, less its baseline; the reports to rule; and the items of a phase check still to run. Less the places
-    of their own that the others have nothing for: they are lent."""
+    of their own that the others have nothing for: they are lent. takes: the places an order holds while its
+    subagents run (bin/supply.py)."""
     st = of(rec)
     if not any(is_live(st.phases[n]) for n in st.on) and not any(st.left_over(t) and not st.done(t) for t in rec.tasks):
         return None
+    import math
     import places
     import seats
     total, idle = 0, 0
@@ -465,21 +467,29 @@ def demand(config, rec):
     runs, line = (seats.running(config), seats.waiting(config)) if counted else ([], [])
 
     def refused(stem):
-        return seats.refused(config, rec, stem, runs, line, goal_only=True) if line else 0
+        return seats.refusals(config, rec, stem, runs, line, goal_only=True) if line else {}
     for t in places.rooms(config):
         ready, left = [], [o for o in places.pickable(rec, t) if not tier(rec, o) and not waits(config, rec, o)]
         for o in left:
             if places.clash(rec, o, places.in_work(rec, t) + ready) is None:
                 ready.append(places.begun(config, rec, o))
-        need, own = places.load(config, rec, t) + refused(t) + len(ready), config.baseline(t) if counted else 1
+        by = places.held(config, rec, t, runs)[0] if counted else {}      # one of the punch list keeps the places it holds, and asks for none to come
+        come = refused(t)                         # for each order, what it was refused or has still to take
+        for o in places.in_work(rec, t):
+            i = naming.short(o["id"])
+            if i in by and not tier(rec, o):
+                come[i] = max(come.get(i, 0), takes - by[i])
+        need = places.load(config, rec, t) + sum(come.values()) + takes * len(ready)
+        own = config.baseline(t) if counted else 1
         total += max(0, need - own)
         idle += lent(own, need, wants.get(t, own))
     eyes = places.inspectors(config)
     if not counted:
-        return total + max(0, open_items(rec) - 1)
+        return math.ceil(total) + max(0, open_items(rec) - 1)
     left = unbegun(config, rec, [r for r in runs if r["stem"] in eyes], goal_only=True)       # beside all that runs, helpers too; those refused among them
-    need, own = sum(seats.count.load(runs, s) for s in eyes) + max(left, sum(map(refused, eyes))), sum(config.baseline(s) for s in eyes)
-    return max(0, total + max(0, need - own) - idle - lent(own, need, sum(wants[s] for s in eyes)))
+    need, own = sum(seats.count.load(runs, s) for s in eyes) + max(left, sum(sum(refused(s).values()) for s in eyes)), sum(config.baseline(s) for s in eyes)
+    # rounded up once, for the factory: a share of a place in each of ten rooms is not ten places
+    return max(0, math.ceil(round(total + max(0, need - own) - idle - lent(own, need, sum(wants[s] for s in eyes)), 6)))
 
 
 # ---------------------------------------------------------------- setting the lists (K1)

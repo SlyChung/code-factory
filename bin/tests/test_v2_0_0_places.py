@@ -567,7 +567,7 @@ class ThePick(Seats):
         for n in range(3):
             self.run_("smiths", self.wo, "s%d" % n)
         with mock.patch.object(self.count, "sweep", lambda config, state, now: [self.count._end(state, r, "silent", now) for r in list(state["running"])]), \
-                mock.patch.object(closing, "demand", lambda config, rec: seen.append(len(self.seats.running(config))) or demand(config, rec)):
+                mock.patch.object(closing, "demand", lambda config, rec, *more: seen.append(len(self.seats.running(config))) or demand(config, rec, *more)):
             self.shipped(self.config(), NOW)
         self.assertEqual(seen, [0])
 
@@ -650,7 +650,7 @@ class ThePick(Seats):
         each = mock.patch.object(self.places, "clash", lambda *_: None)
         each.start()
         self.addCleanup(each.stop)
-        live = mock.patch.multiple(closing, is_live=lambda p: True, lent=lambda *_: 0, waits=lambda *_: False, tier=lambda rec, o: o["tier"], of=lambda rec: mock.Mock(
+        live = mock.patch.multiple(closing, is_live=lambda p: True, lent=lambda *_: 0, waits=lambda *_: False, tier=lambda rec, o: o.get("tier", 0), of=lambda rec: mock.Mock(
             on=["1"], phases={"1": {}}, left_over=lambda t: False))
         with live, mock.patch.object(self.places, "pickable", return_value=[]):
             before = closing.demand(self.config(), rec)

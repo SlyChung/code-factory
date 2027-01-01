@@ -136,6 +136,10 @@ class ExtraPlaces(P.Phases):
         busy = mock.patch.object(closing, "lent", lambda own, need, want: 0)
         busy.start()
         self.addCleanup(busy.stop)
+        import supply
+        used = mock.patch.object(supply, "in_use", return_value=99)      # K5: an estimate goes up only while every place is used
+        used.start()
+        self.addCleanup(used.stop)
         config = self.config()
         for m in range(0, 130, 10):                      # a slow week, read every ten minutes
             t = NOW - (130 - m) * MIN
@@ -187,6 +191,48 @@ class ExtraPlaces(P.Phases):
         self.board.pick(self.vault, self.work(a, "masons"), "masons", NOW)
         self.work("p5-t1001-smiths", "masons")
         self.assertEqual(self.step(NOW)[0], 1)
+
+    def test_a_punch_list_order_in_work_asks_for_no_place_to_come(self):
+        """The first review of v2.0.0's K5: it counted for as many places as an order takes, and lifted the cap with no must-finish work."""
+        import closing
+        a, = self.punch(1)
+        self.board.pick(self.vault, self.work(a, "masons"), "masons", NOW)
+        self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 0)
+        self.work("p5-t1001-smiths", "masons")
+        self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 3, "one held, three to come, one of its own")
+
+    def test_a_punch_list_order_s_subagents_hide_none_of_a_must_finish_one_s(self):
+        """The third review: three of it running stood for the three the other has still to take."""
+        import closing
+        import seats
+        a, = self.punch(1)
+        orders = [self.work(a, "masons"), self.work("p5-t1001-smiths", "masons")]
+        for o in orders:
+            self.board.pick(self.vault, o, "masons", NOW)
+        busy = [{"id": "i%d" % n, "stem": "masons", "agent": "a%d" % n, "parent": None, "order": closing.naming.short(orders[0]), "type": "builder", "since": NOW}
+                for n in range(3)]
+        with mock.patch.object(seats, "running", return_value=busy), mock.patch.object(self.places, "_runs", return_value=busy):
+            self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 5, "three held, three to take, one of its own")
+
+    def test_one_order_s_refusals_hide_nothing_of_another_s(self):
+        """The fifth review: two refused for one order stood for the two the other had still to take."""
+        import closing
+        import seats
+        orders = [self.work("p5-t100%d-smiths" % n, "masons") for n in (1, 2)]
+        for o in orders:
+            self.board.pick(self.vault, o, "masons", NOW)
+        one = closing.naming.short(orders[0])
+        busy = [{"id": "i%d" % n, "stem": "masons", "agent": "a%d" % n, "parent": None, "order": one, "type": "builder", "since": NOW} for n in range(3)]
+        line = [{"stem": "masons", "order": one, "since": NOW, "n": 2, "tier": 0, "score": 0}]
+        with mock.patch.multiple(seats, running=lambda c: busy, waiting=lambda c: line), mock.patch.object(self.places, "_runs", return_value=busy):
+            self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 7, "three and two refused, one and two to take, one of its own")
+
+    def test_a_share_of_a_place_in_each_room_is_rounded_once(self):
+        """The fourth review: each room rounded up for itself, and ten rooms at 1.05 asked for ten places."""
+        import closing
+        for stem in ("masons", "smiths"):
+            self.board.pick(self.vault, self.work("p5-t100%d-smiths" % (1 + (stem == "smiths")), stem), stem, NOW)
+        self.assertEqual(closing.demand(self.config(), self.rec(), 1.05), 1)
 
     def test_a_phase_held_by_its_list_opens_them_for_it(self):
         tasks = self.punch(2) + [self.task("p5-t1040-smiths", "delta")]

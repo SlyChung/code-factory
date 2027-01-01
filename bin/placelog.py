@@ -142,18 +142,12 @@ def standing(config, runs, waiting, allowed, now, holding=False):
 
 # ---------------------------------------------------------------- the screen, now
 
-def _short(landing, target, holding, base):
-    """Why the target is what it is, in words."""
+def _why(st, holding):
+    """Why the places are as many as they are, in words: the watcher's (bin/supply.py)."""
     if holding:
         return "The factory holds to its pace, so no subagent starts"
-    if "landing" not in landing:
-        return "The baselines, %d: %s" % (base, landing.get("why") or "no landing yet")
-    if landing.get("line") is not None and landing["used"] >= landing["line"]:
-        return "The week is at its pace's line, so the target is the baselines, %d" % base
-    short = round((landing.get("ceiling") or 0) - landing["landing"])
-    if short <= 0:
-        return "The week lands at its ceiling or over, so the target is the baselines, %d" % base
-    return "The week is %d point%s short of the ceiling, so the target is %d places" % (short, "" if short == 1 else "s", target)
+    why = st.get("why")
+    return why and why[:1].upper() + why[1:]
 
 
 def stopped(config, st, log, now):
@@ -180,7 +174,7 @@ def view(config, rec, now):
     st, log = places.read_state(config), read_state(config)
     still = stopped(config, st, log, now)
     config = places.as_watched(config, st, now, still=still)
-    mx = places.settings(config)[0]
+    mx = places.most(config)
     allowed = min(st.get("places") or 0, mx) if still else places.allowed(config, now)
     holding = bool(st["holding"] if "holding" in st else fleetwatch.pace_holds(config, now))      # the watcher's word, as its figures
     runs, waiting, unread = seats.counted(config) if mx else ([], [], None)
@@ -208,13 +202,13 @@ def view(config, rec, now):
                            waiting=sorted(line, key=lambda c: c["since"]), picked=[{"order": i, "task": rec.orders[i].get("task")} for i in sorted(picked, key=naming.sort_key)]))
     ruling, queued, rest = places.to_rule_now(config, rec, now=now)
     waits = [o["since"] for o in ruling + rest if o.get("since")]
-    land = st.get("landing") or {}
     return {
         "now": now, "turning": places.turning(st, now), "stopped": still, "holding": holding, "most": mx, "uncounted": unread or st.get("uncounted"),
         "measured_since": log.get("since"),
         "counts": dict(s["states"], open=max(allowed, s["running"]), running=None if unread else s["running"], baseline=base, lent=s["lent"], in_line=s["in_line"],
                        waiting_since=min((c["since"] for c in waiting), default=None)),
-        "why": _short(land, st.get("target") or 0, holding, base) if mx else None,
+        "why": _why(st, holding) if mx else None,
+        "target": st.get("target"), "estimating": bool(st.get("estimating")), "cost": (st.get("cost") or {}).get("cost"),
         "next": places.next_step(config, st, now) if mx and not still else None,
         "agents": agents, "folded": {"agents": fold, "places": sum(s["own"][t] for t in fold)},
         "reports": {"ruling": len(ruling), "queued": len(rest), "why": places.rulings_cap(config, now)[1], "longest_since": min(waits, default=None)}}

@@ -113,7 +113,9 @@ def document():
         land = {"landing": 67.0, "ceiling": 87, "used": 1.0, "line": 14.0, "holding": False}
         state, log = count()
         with open(places.state_path(conf), "w") as h:
-            json.dump({"places": 10, "own": {}, "target": 10, "max": 12, "t": NOW - 20, "landing": land, "settings": conf.places}, h)
+            json.dump({"places": 10, "own": {}, "target": 10, "max": 12, "t": NOW - 20, "landing": land, "settings": conf.places,
+                       "cost": {"cost": 0.058, "t": NOW - 20}, "takes": 1.4, "moved": NOW - 40 * MIN,
+                       "why": "the week has 0.60 points an hour left to use, and a place costs 0.058"}, h)
         with open(placelog.state_path(conf), "w") as h:
             json.dump({"t": NOW - 20, "since": NOW - 12 * 86400}, h)
         with open(placelog.seats.count.state_path(conf), "w") as h:

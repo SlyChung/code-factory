@@ -235,6 +235,25 @@ A place used to be an order in work, so an order with one subagent and one with 
 - **The Places screen** shows each running subagent, its order and since when, and who waits. The days recorded the old way are "not measured".
 - **A limit:** the count goes by what Claude Code tells its hooks. A subagent it starts without telling them is not seen.
 
+### How many places (part 4, K5)
+
+- **Places = the burn still wanted, over what one place costs in an hour.** The burn wanted is the points of the week left to the pace's
+  ceiling, over the hours left. The cost is measured: the monitor's token ledger over the last 48 place-hours, and a point of the week
+  as the last seven days' tokens had it. It holds all the factory used while a subagent ran,
+  so the agents that hold no place are paid for too.
+- **The number moves by one, at most every `places.move_minutes`,** and only when the answer is more than one away. The old rule read a
+  meter of whole points and jumped. Over the same invented week (`bin/tests/test_v2_0_0_supply.py --replay`): 121 moves, up to 4 at once,
+  against 36 of one each, and 87 orders left undone against 402.
+- **A factory without a week of its own figures estimates, and says so:** its baselines, and one place more at a time while the week runs behind its
+  pace line, one less while it does not. It adds none while those it has are not all in use.
+- **While the ledger or the week's meter says nothing for an hour,** the number stays as it is. A ledger with nothing new for a day is none: the factory
+  estimates again.
+- **The limit that holds places back from punch-list work is no move:** as it comes and goes, the places it held back close and open at once, as before.
+- **Punch-list work's limit is in places too:** the orders goal work could fill, times the subagents an order has really used at once.
+- **The Places screen** says why the number is what it is and what a place costs in an hour.
+- **Gone:** `board.place_step` and `board.shortfall_minutes`; `places.move_minutes` is what is left to set. A `factory.toml`
+  that has either still loads, and `factory verify` names the line.
+
 **Defaults one edit can undo**
 
 | What | Where | Default |
@@ -242,6 +261,7 @@ A place used to be an order in work, so an order with one subagent and one with 
 | The words an order's text and traps may run to, together | `board.order_words` | 120 |
 | What a room's session may write in a copy | `hooks/order_copies.py`, `PENDING` | the pending list |
 | The most places there ever are | `places.most` | 24, and never past Claude Code's own limit |
+| How often the number of places may move, by one | `places.move_minutes` | 10 |
 | A room's own places | `places.room`; `places` in `[agents.<stem>]` for one | 1 |
 | The inspection's own | `places.inspection` | 2 |
 | How long a place is kept for the agent told of it | `places.claim_minutes` | 5 |
