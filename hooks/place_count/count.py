@@ -176,19 +176,34 @@ def write(config, state, events=(), now=None):
 
 # ---------------------------------------------------------------- what runs still
 
-def _process(pid):
-    """(parent, name and first arguments, when it started) of a process, or None: it is gone, or this machine has no /proc."""
-    try:
-        with open("/proc/%d/stat" % pid, encoding="utf-8", errors="replace") as h:
-            text = h.read()
-        rest = text[text.rindex(")") + 2:].split()
-        if rest[0] in "ZX":
+def _process(pid, proc="/proc", ps="ps"):
+    """(parent, name and first arguments, when it started) of a process; None: it is gone; False: it cannot be told (no /proc and no `ps`)."""
+    if os.path.isdir(os.path.join(proc, "self")):
+        try:
+            with open("%s/%d/stat" % (proc, pid), encoding="utf-8", errors="replace") as h:
+                text = h.read()
+            rest = text[text.rindex(")") + 2:].split()
+            if rest[0] in "ZX":
+                return None
+            with open("%s/%d/cmdline" % (proc, pid), "rb") as h:
+                argv = [a.decode("utf-8", "replace") for a in h.read().split(b"\0")[:2] if a]
+            return int(rest[1]), [text[text.index("(") + 1:text.rindex(")")]] + argv, rest[19]
+        except (OSError, ValueError, IndexError):
             return None
-        with open("/proc/%d/cmdline" % pid, "rb") as h:
-            argv = [a.decode("utf-8", "replace") for a in h.read().split(b"\0")[:2] if a]
-        return int(rest[1]), [text[text.index("(") + 1:text.rindex(")")]] + argv, rest[19]
-    except (OSError, ValueError, IndexError):
-        return None
+    import subprocess                             # a Mac
+    try:
+        r = subprocess.run([ps, "-ww", "-o", "ppid=,stat=,lstart=,args=", "-p", str(pid)], capture_output=True, text=True, errors="replace", timeout=2,
+                           env=dict(os.environ, LC_ALL="C", TZ="UTC"))
+        said = r.stdout.split()
+        return None if not said or said[1][0] in "ZX" else (int(said[0]), said[7:9], " ".join(said[2:7]))
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return False
+
+
+def _dead(p):
+    """Whether the process of an entry is known to be gone, or its number another's now."""
+    there = _process(p[0]) if p else False
+    return there is None or there is not False and there[2] != p[1]
 
 
 def session_process():
@@ -196,7 +211,7 @@ def session_process():
     pid, seen = os.getppid(), 0
     while pid > 1 and seen < 64:
         got = _process(pid)
-        if got is None:
+        if not got:
             return None
         if "claude" in {os.path.basename(w) for w in got[1]} or any("@anthropic-ai/claude-code" in w for w in got[1]):
             return [pid, got[2]]
@@ -208,11 +223,8 @@ def gone(e, now, silent):
     """Why this place is nobody's any more, or None."""
     if not e.get("agent") and now - (e.get("since") or 0) > UNSTARTED_SECONDS:
         return "never started"
-    p = e.get("process")
-    if p and os.path.isdir("/proc/self"):
-        there = _process(p[0])
-        if there is None or there[2] != p[1]:
-            return "its session is gone"
+    if _dead(e.get("process")):
+        return "its session is gone"
     if e.get("agent"):
         base, said = os.path.join(e.get("folder") or "", "agent-%s" % e["agent"]), 0
         try:
@@ -250,9 +262,8 @@ def sweep(config, state, now):
             for e in [came_late(config, r, state["running"])] if e]
     st = watched(config, now) if any(c.get("told") for c in state["waiting"]) else None
     for c in list(state["waiting"]):              # one told and not taken up, or whose session is gone, stands in nobody's way
-        told, p = c.get("told"), c.get("process")
-        there = _process(p[0]) if p and os.path.isdir("/proc/self") else None
-        if (told and st is not None and st["t"] - told > config.places["claim_minutes"] * 60) or (p and os.path.isdir("/proc/self") and (there is None or there[2] != p[1])):
+        told = c.get("told")
+        if (told and st is not None and st["t"] - told > config.places["claim_minutes"] * 60) or _dead(c.get("process")):
             state["waiting"].remove(c)
             out.append({"event": "dropped", "stem": c["stem"], "order": c.get("order"), "why": "not taken up" if told else "its session is gone"})
     return out

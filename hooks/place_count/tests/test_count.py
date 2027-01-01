@@ -860,6 +860,22 @@ class NoneIsLost(Factory):
         p.wait()
         self.assertIsNone(self.ask("weavers"))
 
+    def test_a_process_is_found_without_proc(self):
+        """The thirty-second review: on a Mac every session looked the same, and a second one in a room's folder ended the first one's subagents."""
+        fake = os.path.join(self.sb, "claude")
+        with open(fake, "w") as h:
+            h.write("#!/bin/bash\nread x\n")
+        p = subprocess.Popen(["bash", fake], stdin=subprocess.PIPE)
+        self.addCleanup(p.stdin.close)
+        look = lambda pid, **more: count._process(pid, proc=self.sb, **more)                                                # noqa: E731
+        got = look(p.pid)
+        self.assertEqual((got[0], got[1]), (os.getpid(), ["bash", fake]))
+        self.assertEqual(got[2], look(p.pid)[2])
+        self.assertIs(look(p.pid, ps="/no/such/ps"), False, "nothing tells")
+        p.kill()
+        p.wait()
+        self.assertIsNone(look(p.pid))
+
     def test_a_session_that_ended_or_was_cleared(self):
         self.watcher(1)
         self.start("builders", "a1")

@@ -98,3 +98,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the thirty-first review of K3 and K4: three findings, fixed, the tests failing first: `factory status`, Lanes and the Places screen say that
   what runs cannot be counted, never 0; the Efficiency chart leaves an older kit's hours out (they counted orders); a place told of for one order
   and used for another leaves the first in line. A full run on 30c40939: 12,320 of 12,325 passed, 5 skipped.
+- 2027-01-01, the thirty-second review of K3 and K4: one finding, fixed, its test failing first: where there is no /proc (a Mac) a session's process
+  is found with `ps`, so a second session in a room's folder ends nothing of the first. Count 82.
