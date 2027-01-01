@@ -327,20 +327,21 @@ def agent_down(config, stem, now):
     import typist
     if roomwatch.subagents(config, stem, now):    # the monitor forgets one it hears nothing of for five minutes
         return None, False
+    theirs = lambda: config.agents[stem]["type"] == "room" and (typist.at_prompt(config, stem) or roomwatch.looked_at(session))      # noqa: E731  the rooms' pass leaves it alone too
     if config.agents[stem]["type"] == "room":     # whatever its lane says: a turn that hangs reads as one that works
         if roomwatch.goes_on(config, stem, now, lanes_now(config, now).get(stem)):
             return None, False
-        if roomwatch.given_up(config, stem) and (not roomwatch.rests_in_line(config, stem) or stem in fleetwatch.silent_agents(config, now)):      # a prompt that waits there is its owner's to answer
-            return "the watcher started it again, and that did not take", typist.at_prompt(config, stem) or roomwatch.looked_at(session)
+        if roomwatch.given_up(config, stem) and (not roomwatch.rests_in_line(config, stem) or stem in fleetwatch.silent_agents(config, now)):
+            return "the watcher started it again, and that did not take", theirs()
     if not lanes_now(config, now):                # no monitor to say what it does, and all look silent
         return None, False
     import theloop
     if typist.turn_state(config, stem, now) == "working":
         return None, False
     if stem in fleetwatch.silent_agents(config, now):
-        return "it does not answer", False
+        return "it does not answer", theirs()
     if stem in (theloop.read_state(config).get("stopped_found") or {}):
-        return "it stopped in the middle of an order", False
+        return "it stopped in the middle of an order", theirs()
     return None, False
 
 

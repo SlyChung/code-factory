@@ -112,6 +112,27 @@ class Dead(Rooms):
         self.minutes(8, 10)
         self.assertFalse(has(), "its look fails")
 
+    def test_a_look_that_failed_once_makes_no_idle_room_the_millwright_s(self):
+        import fleetfresh
+        import theloop
+        self.up = ["builders"]
+        self.minutes(0, 1)
+        self.goes()
+        self.minutes(2, 2)
+        c = self.config()
+        was, fleetfresh.no_environment = fleetfresh.no_environment, lambda *a, **k: 1 / 0
+        self.minutes(5, 5)
+        self.assertFalse(self.rw.has_it(c, "builders", self.now))
+        fleetfresh.no_environment = was
+        for n, v in (("work_on_list", lambda *a: []), ("read_state", lambda c: {"idle": {"builders": {}}})):
+            self.addCleanup(setattr, theloop, n, getattr(theloop, n))
+            setattr(theloop, n, v)
+        import places
+        self.addCleanup(setattr, places, "busy", places.busy)
+        places.busy = lambda *a: []
+        self.rw.room_pass(c, self.now + MIN)
+        self.assertTrue(self.rw.has_it(c, "builders", self.now + MIN))
+
     def test_one_down_with_a_terminal_left_open_on_it_is_the_millwright_s_to_hear_of(self):
         self.up = ["builders"]
         self.minutes(0, 1)
@@ -182,6 +203,13 @@ class Dead(Rooms):
             seats.counted = lambda config: ([], [{"stem": "builders", "order": None, "since": since, "tidy": tidy}], None)
             fleetwatch.silent_agents = lambda config, now: silent
             self.assertEqual(restarts.agent_down(c, "builders", NOW), is_down, "it stands in line for a place")
+        seats.counted = lambda config: ([], [], None)
+        self.rw._write(c, {"builders": {"up": NOW - HOUR}})
+        for silent, found, why in ((("builders",), {}, "it does not answer"), ((), {"builders": self.wo}, "it stopped in the middle of an order")):
+            fleetwatch.silent_agents = lambda config, now: silent
+            theloop.read_state = lambda c: {"stopped_found": found}
+            for self.watched_by in (True, False):
+                self.assertEqual(restarts.agent_down(c, "builders", NOW), (why, self.watched_by), "its owner has it open")
         fleetwatch.silent_agents = lambda config, now: ()
         c.agents["inspector"] = dict(c.agents["readers"], type="inspector")
         self.fleetagent.tmux_sessions = lambda: {c.session("inspector")}

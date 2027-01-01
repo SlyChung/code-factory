@@ -377,6 +377,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             if stem in (loop.get("idle") or {}) and not (rec is not None and places.busy(rec, stem)):
                 told = (loop.get("told") or {}).get(stem) or []
                 if rec is None or not any(theloop.told_key(o) in told for o in theloop.work_on_list(config, rec, stem, now)):
+                    state[stem].pop("waits", None)     # a look at it that failed is over too
                     return None                        # it had nothing to do: the loop starts it when something comes it was not told of
             first = "down" not in e
             e.pop("still", None)
