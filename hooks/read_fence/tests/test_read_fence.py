@@ -549,7 +549,8 @@ class TheWatchersOwnFiles(ReadFence):
     def setUp(self):
         super().setUp()
         self.files = [self.P("_tools/watch/status.json"), self.P("_tools/watch/status.txt"),
-                      self.P("_tools/watch/lines-2027-01-15.log"), self.P("_tools/watch/config-fault")]
+                      self.P("_tools/watch/lines-2027-01-15.log"), self.P("_tools/watch/config-fault"),
+                      self.P("_tools/watch/rooms.json"), self.P("_tools/watch/near-cap.jsonl")]
         os.makedirs(self.P("_tools/watch"))
 
     def test_no_agent_reads_them(self):

@@ -266,7 +266,7 @@ class Day(V.Install):
         old = (floor.session_start, floor.session_stop)
         self.addCleanup(lambda: (setattr(floor, "session_start", old[0]), setattr(floor, "session_stop", old[1])))
         self.events = []                # (now, what, stem, text): started, stopped, typed
-        floor.session_start = lambda config, stem, prompt, model=None: self.events.append(
+        floor.session_start = lambda config, stem, prompt, model=None, asked=None: self.events.append(
             [self.now, "started", stem, prompt])
         floor.session_stop = lambda config, stem: self.events.append([self.now, "stopped", stem, None])
         config = self.config()

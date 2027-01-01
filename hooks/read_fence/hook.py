@@ -79,6 +79,7 @@ OWNER_FILES = ("monitor/devices.json", "watch/reads.jsonl", "watch/pokes.jsonl",
                "watch/permission-refusals.jsonl", "watch/at-prompt.json",         # v18.5 (K4)
                "watch/status.json", "watch/status.txt",                           # v21.4 (K3)
                "watch/config-fault",                                              # v21.5 (K4)
+               "watch/rooms.json", "watch/near-cap.jsonl",                        # v2.0.0 (part 4, K6)
                "mcp/calls.jsonl", "mcp/secret.env", "mcp/server.log",             # v18.7 (K1.5, K3)
                "monitor/figures.json",
                "monitor/front-door.key",                                         # v21.1 (K1), and wherever the setting puts it

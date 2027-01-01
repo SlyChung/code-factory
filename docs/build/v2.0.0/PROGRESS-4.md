@@ -181,3 +181,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   forgotten when a later one does. Room down 16, left alone 26, at work 29.
 - 2027-01-01, the tenth review of K6 and K7: one finding, fixed, its tests failing first: a room its owner has just left, or whose long command has just
   ended, is told again before it is taken as stuck. Room down 16, left alone 26, at work 32.
+- 2027-01-01, the eleventh review of K6 and K7: three findings: a time near the cap that a failing pass wrote twice counts once; no agent reads the two new
+  records; an MCP server connected again later is taken for a command, a limit now in OPEN Q47. The day's tests, red on the commit before by a form of
+  `tmux list-clients` the stand-in is not compared on, pass again (27). Room down 16, left alone 26, at work 33.

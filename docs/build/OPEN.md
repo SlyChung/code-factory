@@ -588,7 +588,8 @@ K6, a room that is down:
   command or subagent seen. With the monitor down nothing is taken as stuck. A room that works on the wrong thing is not seen.
 - **A call under way that is no command,** to an MCP server say, has an hour: four times the 15 minutes. So has a room whose claude hangs in such a call.
 - **A shell that began within ten seconds of its claude is taken for an MCP server's,** not a command: a command begun that soon may be cut short after
-  the 15 minutes.
+  the 15 minutes. A server connected again later is taken for a command: a room with one is told after `board.stopped_minutes`, as before, and not
+  started again while it lives.
 - **Words waiting unsent in a room's box keep it from a restart:** they are the owner's, as at a new version's restart.
 - **With `places.most` 0 only a dead room is started again:** no subagent is counted then, so a live one may still have work running.
 - **A room with a subagent in line is not started again,** even with another order of its standing still: it is told after `board.stopped_minutes`, as before.

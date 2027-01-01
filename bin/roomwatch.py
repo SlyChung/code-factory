@@ -115,7 +115,7 @@ def being_restarted(config, stem, now):
 
 def looked_at(session):
     """Whether somebody has the session open: a room its owner is reading is theirs to go on with."""
-    r = subprocess.run(["tmux", "list-clients", "-t", "=" + session], capture_output=True, text=True)
+    r = subprocess.run(["tmux", "list-clients", "-t", "=" + session, "-F", "#{client_activity}"], capture_output=True, text=True)
     return r.returncode == 0 and bool(r.stdout.strip())
 
 

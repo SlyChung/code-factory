@@ -678,10 +678,11 @@ def near_cap(config, since, now):
                     continue
     except OSError:
         pass
-    out = {}
-    for stem, a, b in rows:
-        if min(b, now) > max(a, since):           # a halted factory is near nothing
-            out[stem] = out.get(stem, 0) + halt.elapsed(config, max(a, since), min(b, now))
+    out, ends = {}, {}
+    for stem, a, b in sorted(rows):               # a pass that failed after its row wrote the same time again, longer: counted once
+        a, b = max(a, since, ends.get(stem, since)), min(b, now)
+        if b > a:                                 # a halted factory is near nothing
+            out[stem], ends[stem] = out.get(stem, 0) + halt.elapsed(config, a, b), b
     return out
 
 

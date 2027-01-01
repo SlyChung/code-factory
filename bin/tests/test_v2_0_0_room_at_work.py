@@ -428,5 +428,17 @@ class TheTenthReview(D.Rooms):
         self.assertEqual(len(self.restarts()), 1)
 
 
+class TheEleventhReview(D.Rooms):
+    def test_a_time_near_the_cap_written_twice_counts_once(self):
+        """A pass that fails after the row is written writes it again at the next, with a later end."""
+        import theloop
+        at = theloop.near_cap_path(self.config())
+        os.makedirs(os.path.dirname(at), exist_ok=True)
+        with open(at, "w") as h:
+            for a, b in ((0, 10), (0, 12), (0, 14), (20, 25)):
+                h.write('{"agent": "builders", "from": %d, "t": %d}\n' % (NOW + a * MIN, NOW + b * MIN))
+        self.assertEqual(theloop.near_cap(self.config(), NOW - HOUR, NOW + HOUR), {"builders": 19 * MIN})
+
+
 if __name__ == "__main__":
     unittest.main()
