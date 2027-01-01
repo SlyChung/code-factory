@@ -967,7 +967,7 @@
     // v21.5 (K3, K4): the places a room could fill now and for how long; what the next place waits for
     var fillable = p.fillable ? " · " + p.fillable + (p.fillable === 1 ? " place" : " places") + " a room could fill, " +
       p.fillable_minutes + (p.fillable_minutes === 1 ? " minute" : " minutes") : "";
-    return "Places " + p.places + ", " + p.max + " at most · " + p.used + " in use" + lent + queued + " · " + why +
+    return "Places " + p.places + ", " + p.max + " at most · " + (p.used == null ? "what runs cannot be counted" : p.used + " in use") + lent + queued + " · " + why +
       (p.next ? " · " + p.next : "") + fillable;
   }
   // v21.2 (K3): why an idle room is idle, in words, for its lane; null when it is not idle or nothing says

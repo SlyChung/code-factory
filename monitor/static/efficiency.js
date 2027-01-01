@@ -680,7 +680,7 @@
   // v21 (K5): places allowed (a step line) against places used (points), by the hour, with each release marked
   function capacityNode() {
     var c = E.capacity(S.work);
-    if (!c.points.length) return el("p", "ef-note", "No capacity record yet: the watcher writes one line every ten minutes.");
+    if (!c.text) return el("p", "ef-note", "No capacity record yet: the watcher writes one line every ten minutes.");
     var g = svg("svg", { viewBox: "0 0 100 40", preserveAspectRatio: "none", class: "ef-taskline", role: "img",
                          "aria-label": "places allowed and in use, by hour" });
     var y = function (v) { return (38 - 34 * v / c.top).toFixed(2); };

@@ -30,6 +30,9 @@
   // the five counts, in order
   function counts(d) {
     var c = d.counts;
+    if (c.running == null)                        // the count cannot be read: not known, never 0
+      return [["open", "Places open", c.open, c.baseline + " of the rooms' own · at most " + d.most], ["own", "Running"], ["borrowed", "Lent"], ["kept", "Waiting"],
+        ["free", "Free"]].map(function (t) { return { key: t[0], label: t[1], n: t[2] == null ? "–" : t[2], note: t[3] || "cannot be counted" }; });
     return [
       { key: "open", label: "Places open", n: c.open, note: c.baseline + " of the rooms' own · at most " + d.most },
       { key: "own", label: "Running", n: c.running, note: c.running ? c.own + " on own places · " + c.borrowed + " borrowed" : "no subagent runs" },
@@ -52,6 +55,7 @@
   }
   function squareWord(s) { return STATE_WORD[s.state] + (s.agent ? ": " + s.agent : s.state === "kept" ? " for one in line" : ""); }
   function tally(d) {
+    if (d.counts.running == null) return "who has them cannot be counted";
     return STATES.filter(function (k) { return d.counts[k]; }).map(function (k) { return d.counts[k] + " " + PAST_WORD[k]; }).join(" · ") || "none open";
   }
 

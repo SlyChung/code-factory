@@ -662,9 +662,10 @@ def ask(config, stem, payload, now):
             if why is None:                       # it was told of a place, or waited for this one; a helper answers no claim
                 claim, told = claim_of(state, stem, new)
                 if claim and adds(state["running"], stem, new) > 0:
-                    claim["n"] = (claim.get("n") or 1) - 1
-                    asked = claim.get("asked") or [piece]
-                    asked.remove(piece if piece in asked else asked[0])
+                    if new["order"] in (None, claim.get("order")):        # the place told of may go to another order: this one waits on for the next
+                        claim["n"] = (claim.get("n") or 1) - 1
+                        asked = claim.get("asked") or [piece]
+                        asked.remove(piece if piece in asked else asked[0])
                     # the place it was told of is taken: one more that was refused, of this order or another, is told of the next
                     (claim if claim.get("told") else next((c for c in state["waiting"] if told and c["stem"] == stem and c.get("told")), claim)).pop("told", None)
                 state["waiting"] = [c for c in state["waiting"] if c.get("n") != 0]

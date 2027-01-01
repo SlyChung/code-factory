@@ -95,3 +95,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the thirtieth review of K3 and K4: two findings, fixed, the tests failing first: where the subagents cannot be counted the capacity record,
   the export and the Efficiency screen leave the figure out (a gap, never 0); an older kit's places.json is no figure of this one's. Count 81,
   places 49.
+- 2027-01-01, the thirty-first review of K3 and K4: three findings, fixed, the tests failing first: `factory status`, Lanes and the Places screen say that
+  what runs cannot be counted, never 0; the Efficiency chart leaves an older kit's hours out (they counted orders); a place told of for one order
+  and used for another leaves the first in line. A full run on 30c40939: 12,320 of 12,325 passed, 5 skipped.

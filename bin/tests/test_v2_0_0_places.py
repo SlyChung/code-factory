@@ -637,13 +637,19 @@ class ThePick(Seats):
 
     def test_what_cannot_be_counted_is_not_measured(self):
         """The thirtieth review: the record said that every place was free."""
+        import placelog
         self.places_now(8)
-        seen = []
+        seen, rec = [], self.board.load(self.vault)
         with mock.patch.object(self.places, "_append", lambda path, line: seen.append(line)):
             self.places.measure(self.config(), NOW, changed=True)
             with mock.patch.object(self.count, "read", side_effect=self.count.Unreadable("broken")):
                 self.places.measure(self.config(), NOW + 1, changed=True)
+                view = placelog.view(self.config(), rec, NOW + 1)
+                said = self.places.status_line(self.config(), rec, NOW + 1)
         self.assertEqual([[k in l for k in ("places", "held", "in_line", "in_use", "max")] for l in seen], [[True] * 5, [False] * 4 + [True]])
+        self.assertEqual([view["counts"][k] for k in ("open", "running", "own", "borrowed", "free", "lent", "in_line")], [8] + [None] * 6)
+        self.assertIn("places: 8 of 24 at most, the running subagents cannot be counted (broken), ", said)
+        self.assertEqual(view["uncounted"], "broken")
 
     def test_the_places_begin_at_the_baselines(self):
         """The first review of K3 and K4: turned on, or a room's own raised, the factory stood under them for half an hour."""

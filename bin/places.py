@@ -1085,18 +1085,17 @@ def measure(config, now, rec=None, places=None, changed=False):
         import placelog
         import seats
         land = st.get("landing") or {}
-        try:                                          # what cannot be counted is not measured: never 0 in use
-            count = None if st.get("uncounted") else seats.count.read(config)
-        except (seats.count.Unreadable, OSError):
-            count = None
-        if count is not None:
-            got = placelog.standing(config, count["running"], count["waiting"], places)
+        runs, waits, why = seats.counted(config)
+        if why or st.get("uncounted"):                # what cannot be counted is not measured: never 0 in use
+            line["counted"] = False
+        else:
+            got = placelog.standing(config, runs, waits, places)
             line.update(places=got["states"], held=got["held"], in_line=got["in_line"], in_use=got["running"])
         line.update(max=settings(config)[0], target=st.get("target") or 0,
                     holding=bool(st.get("holding")))
         moving = dict({"gap": GAP} if GAP > placelog.LINE_HOLDS else {}, week_used=land.get("used"), week_landing=land.get("landing"))
     else:
-        line["in_use"] = len(working)
+        line["counted"] = False
     last = st.get("measured") or {}
     same = {k: v for k, v in line.items()                            # v21.2 (K3): a wait growing is no change
             if k not in ("longest_wait", "fillable_minutes")}
@@ -1213,7 +1212,10 @@ def lanes_view(config, rec=None, now=None, follow=False):
     mx = settings(config)[0]
     n = allowed(config, now)                  # review 2 of #57: at the caller's time, not the wall clock
     free, minutes = fillable(st, now) if mx else (0, 0)
-    got = placelog.standing(config, seats.running(config) if mx else [], seats.waiting(config) if mx else [], n)
+    runs, waits, unread = seats.counted(config) if mx else ([], [], None)
+    got = placelog.standing(config, runs, waits, n)
+    if unread:                                # never 0 running: not known
+        got.update(running=None, in_line=None, held={}, states=dict.fromkeys(got["states"]))
     agents, idle = {}, {}
     extra = {"waiting": 0, "queued": 0, "queued_why": None, "longest_wait": 0}
     if rec is not None:
@@ -1226,7 +1228,7 @@ def lanes_view(config, rec=None, now=None, follow=False):
         extra = dict({k: why[k] for k in ("queued", "queued_why", "longest_wait")}, waiting=len(to_rule(rec)))
     return dict({"max": mx, "next": next_step(config, st, time.time() if now is None else now) if mx else None,
                  "fillable": free, "fillable_minutes": minutes, "places": n, "used": got["running"], "borrowed": got["states"]["borrowed"],
-                 "in_line": got["in_line"], "held": got["held"], "own": got["own"], "uncounted": st.get("uncounted"),
+                 "in_line": got["in_line"], "held": got["held"], "own": got["own"], "uncounted": unread or st.get("uncounted"),
                  "landing": st.get("landing"), "target": st.get("target"), "agents": agents, "idle": idle}, **extra)
 
 
@@ -1242,8 +1244,10 @@ def status_line(config, rec=None, now=None):
         said += "; " + v["next"]
     if v["fillable"]:
         said += "; " + fillable_words(v["fillable"], v["fillable_minutes"])
-    return ("places: %d of %d at most, %d subagent%s running, %d on a borrowed place, %d in line, %s; %d agent%s with an order in work; "
+    runs = "the running subagents cannot be counted (%s)" % v["uncounted"] if v["used"] is None else (
+        "%d subagent%s running, %d on a borrowed place, %d in line" % (v["used"], "" if v["used"] == 1 else "s", v["borrowed"], v["in_line"]))
+    return ("places: %d of %d at most, %s, %s; %d agent%s with an order in work; "
             "%d report%s queued%s, the longest waiting %s min" % (
-                v["places"], v["max"], v["used"], "" if v["used"] == 1 else "s", v["borrowed"], v["in_line"], said, len(v["agents"]),
+                v["places"], v["max"], runs, said, len(v["agents"]),
                 "" if len(v["agents"]) == 1 else "s", v["queued"], "" if v["queued"] == 1 else "s",
                 " (%s)" % v["queued_why"] if v["queued_why"] else "", v["longest_wait"]))

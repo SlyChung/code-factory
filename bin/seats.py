@@ -17,20 +17,23 @@ TIDY_LINE = "A place is free for your housekeeping: run factory housekeep start 
 FREE_LINE = "A place is free for %s: start its subagent now. It is kept for you for %d minutes."
 
 
+def counted(config):
+    """-> (the subagents that run, who stands in line, why neither can be told: None where they can)."""
+    try:
+        state = count.read(config)
+        return state["running"], state["waiting"], None
+    except (count.Unreadable, OSError) as problem:
+        return [], [], str(problem)
+
+
 def running(config):
     """The subagents that run, or [] where the count cannot be read: the hook then lends nothing, and Health says so (turn)."""
-    try:
-        return count.read(config)["running"]
-    except (count.Unreadable, OSError):
-        return []
+    return counted(config)[0]
 
 
 def waiting(config):
     """Who stands in line for a place."""
-    try:
-        return count.read(config)["waiting"]
-    except (count.Unreadable, OSError):
-        return []
+    return counted(config)[1]
 
 
 def by_number(rec):

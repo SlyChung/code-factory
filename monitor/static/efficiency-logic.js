@@ -210,9 +210,10 @@
   // release a mark; and what held the factory back in each hour: the limit (every place in use, or none allowed, while
   // an agent sat idle with work on its list) or a lack of work (a place free and no agent idle with work).
   function capacity(w) {
-    var c = w && w.capacity, hours = (c && c.hours) || [];
-    if (!hours.length) return { points: [], marks: [], top: 1, text: null };
-    var t0 = hours[0].t, t1 = hours[hours.length - 1].t, span = t1 - t0;
+    var c = w && w.capacity, all = (c && c.hours) || [];
+    var hours = all.filter(function (h) { return h.allowed != null; }), older = all.length - hours.length;
+    if (!all.length) return { points: [], used: [], marks: [], top: 1, text: null };
+    var t0 = all[0].t, t1 = all[all.length - 1].t, span = t1 - t0;
     var x = function (t) { return span > 0 ? (t - t0) / span : 0; };
     var limit = 0, nowork = 0, allowedHours = 0, uncounted = 0;
     var points = hours.map(function (h) {
@@ -231,9 +232,10 @@
     var used = [[]];                              // v2.0.0 (part 4): the line of those in use breaks at an hour that could not be counted
     points.forEach(function (p) { if (p.used == null) used.push([]); else used[used.length - 1].push(p); });
     return { points: points, used: used.filter(function (s) { return s.length; }), marks: marks, top: top,
-      text: "Places allowed in " + n(allowedHours) + " of " + n(points.length) + ". The limit held work back in " +
+      text: (!hours.length ? "" : "Places allowed in " + n(allowedHours) + " of " + n(points.length) + ". The limit held work back in " +
         n(limit) + "; a lack of work left places unused in " + n(nowork) + "." +
-        (uncounted ? " In " + n(uncounted) + " what ran could not be counted." : ""), idle: idleClasses(hours, x) };
+        (uncounted ? " In " + n(uncounted) + " what ran could not be counted." : "") + (older ? " " : "")) +
+        (older ? n(older) + " from before v2.0.0 counted orders, and " + (older === 1 ? "is" : "are") + " not measured." : ""), idle: idleClasses(all, x) };
   }
   // v21.2 (K3): the room-hours in each idle class, an hour a point; an hour whose lines predate v21.2 is not measured
   // (never drawn as zero)

@@ -20,6 +20,10 @@ test("the five counts, and the places by state add up to those open", () => {
   assert.equal(P.squares(d).length, d.counts.open);
   assert.equal(P.tally(d), "4 on an own place · 2 borrowed · 1 kept for one in line · 3 free");
   assert.equal(P.counts(Object.assign(d, { holding: true }))[4].note, "none starts in the pace's hold");
+  // v2.0.0 (part 4): a count that cannot be read is not 0
+  Object.assign(d.counts, { running: null, own: null, borrowed: null, kept: null, free: null, lent: null, in_line: null });
+  assert.deepEqual(P.counts(d).map((t) => t.n), [d.counts.open, '–', '–', '–', '–']);
+  assert.equal(P.tally(d), 'who has them cannot be counted');
 });
 
 test("each running subagent says its order, its type and since when, and opens its order on the Board", () => {

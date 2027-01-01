@@ -119,6 +119,8 @@ class Bound(unittest.TestCase):
         import _big_board
         cls.before = factory_site.SITE
         cls.root, cls.config = _big_board.factory()
+        import places
+        write(places.capacity_path(cls.config), [])       # the floor folder: without it nothing says what runs
 
     @classmethod
     def tearDownClass(cls):

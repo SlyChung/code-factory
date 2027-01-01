@@ -587,7 +587,7 @@ kept 10 seconds (the history, 60). Times are epoch seconds; `now_iso` carries th
 
 - `counts`: `open`, `running`, `own`, `borrowed`, `kept`, `free` (the last four sum to `open`), `baseline` (the rooms' and the
   inspection's own places together), `lent` (those of them others run on), `in_line`, `waiting_since`. `most` is 0 where subagents are
-  not counted; `why` and `next` in words; `uncounted` why the count cannot be read; `turning` false once the watcher has not turned
+  not counted; `why` and `next` in words; `uncounted` why the count cannot be read (the counts of what runs and waits are then null); `turning` false once the watcher has not turned
   for 10 minutes; `stopped` is `halt` or `gate` while the owner's halt or the shut gate keeps it still.
 - `agents`: each room and the inspection with a subagent, a claim or an order in work: `{agent, baseline, own, borrowed, rows, waiting,
   picked}`; a row is a running subagent, `{order, task, repo, type, since, helper, waits}`. `folded`: the others, and their places.

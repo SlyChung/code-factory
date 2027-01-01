@@ -102,7 +102,10 @@ class TheLine(Factory):
         self.assertEqual(self.waits(), [("builders", "wo2")])
         self.tell("builders", "wo2")
         self.start("builders", "a3", "wo4")
-        self.assertEqual(self.waits(), [], "it used the place it was told of")
+        self.assertEqual([(c["order"], "told" in c) for c in count.read(self.config)["waiting"]], [("wo2", False)], "its own has not started: told again")
+        self.tell("builders", "wo2")
+        self.start("builders", "a4", "see to the store")
+        self.assertEqual(self.waits(), [], "one that names no order is the one it was told of")
 
     def test_one_told_whose_place_another_took_is_told_again(self):
         self.watcher(1)

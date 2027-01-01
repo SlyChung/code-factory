@@ -23,6 +23,8 @@ test('Lanes: the places line', () => {
   assert.equal(W.placesLine(doc), 'Places 2, 3 at most · 1 in use · 1 borrowed · 2 in line · the week lands at 54.2 of 87');
   assert.equal(W.placesLine({ places: { max: 2, places: 0, used: 0, landing: { why: 'no weekly reading' } } }),
     'Places 0, 2 at most · 0 in use · no weekly reading');
+  assert.equal(W.placesLine({ places: { max: 8, places: 6, used: null, landing: {} } }),
+    'Places 6, 8 at most · what runs cannot be counted · no landing yet');
   assert.equal(W.placesLine({ places: { max: 0 } }), null);
   assert.equal(W.placesLine({}), null);
 });
@@ -43,4 +45,10 @@ test('Efficiency: allowed against used, a release marked, and a day of places wi
   const broken = E.capacity({ capacity: { hours: hours } });
   assert.deepEqual(broken.used.map((s) => s.length), [5, 19]);
   assert.match(broken.text, /places unused in 23 hours\. In 1 hour what ran could not be counted\.$/);
+  // an hour of an older kit's lines counted orders, past the baselines: no point of this line
+  hours[0].allowed = hours[0].in_use = null;
+  const old = E.capacity({ capacity: { hours: hours } });
+  assert.equal(old.points.length, 24);
+  assert.match(old.text, /^Places allowed in 24 hours of 24 hours\..* 1 hour from before v2\.0\.0 counted orders, and is not measured\.$/);
+  assert.equal(E.capacity({ capacity: { hours: hours.slice(0, 1) } }).text, '1 hour from before v2.0.0 counted orders, and is not measured.');
 });

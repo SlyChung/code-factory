@@ -113,15 +113,16 @@ class TheWorkDocument(unittest.TestCase):
         with open(os.path.join(d, "places.json"), "w") as h:
             json.dump({"places": 1, "own": {}, "t": now, "landing": {"landing": 50.0, "ceiling": 87}}, h)
         with open(os.path.join(d, "capacity.jsonl"), "w") as h:
+            h.write(json.dumps({"t": now - 9 * 3600, "allowed": 1, "in_use": 1, "places": {"working": 1}, "working": [], "idle_with_work": []}) + "\n")     # v21.7's
             for t, a, u in ((now - 7200, 1, 0), (now - 7000, 2, 1), (now - 100, 1, 1)):
-                h.write(json.dumps({"t": t, "allowed": a, "in_use": u, "working": [], "idle_with_work": []}) + "\n")
-            h.write(json.dumps({"t": now + 3600, "allowed": 2, "working": [], "idle_with_work": []}) + "\n")       # v2.0.0 (part 4): not counted
+                h.write(json.dumps({"t": t, "allowed": a, "in_use": u, "places": {"borrowed": 0}, "working": [], "idle_with_work": []}) + "\n")
+            h.write(json.dumps({"t": now + 3600, "allowed": 2, "counted": False, "working": [], "idle_with_work": []}) + "\n")       # v2.0.0 (part 4): not counted
         src = work_source.WorkSource.__new__(work_source.WorkSource)
         src.config = Config()
         rec = type("Rec", (), {"orders": {}, "tasks": {}, "goals": {}, "phases": {}})()
         view, cap = src.places(rec, now)
         self.assertEqual((view["max"], view["places"], view["landing"]["landing"]), (2, 1, 50.0))
-        self.assertEqual([(h["allowed"], h["in_use"]) for h in cap["hours"]], [(2, 1), (1, 1), (2, None)])
+        self.assertEqual([(h["allowed"], h["in_use"]) for h in cap["hours"]], [(None, None), (2, 1), (1, 1), (2, None)])
 
 
 if __name__ == "__main__":

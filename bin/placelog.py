@@ -181,8 +181,10 @@ def view(config, rec, now):
     mx = places.settings(config)[0]
     allowed = min(st.get("places") or 0, mx) if still else places.allowed(config, now)
     holding = bool(st["holding"] if "holding" in st else fleetwatch.pace_holds(config, now))      # the watcher's word, as its figures
-    runs, waiting = (seats.running(config), seats.waiting(config)) if mx else ([], [])
+    runs, waiting, unread = seats.counted(config) if mx else ([], [], None)
     s, base = standing(config, runs, waiting, allowed), places.baselines(config)
+    if unread:                                    # never 0 running, and every place free: not known
+        s.update(states=dict.fromkeys(s["states"]), lent=None, in_line=None)
     agents, fold, by_number = [], [], seats.by_number(rec)
     for stem in sorted(s["own"], key=lambda t: (config.agents[t]["type"] == "inspector", t)):
         mine = [r for r in runs if r["stem"] == stem]
@@ -206,9 +208,9 @@ def view(config, rec, now):
     waits = [o["since"] for o in ruling + rest if o.get("since")]
     land = st.get("landing") or {}
     return {
-        "now": now, "turning": places.turning(st, now), "stopped": still, "holding": holding, "most": mx, "uncounted": st.get("uncounted"),
+        "now": now, "turning": places.turning(st, now), "stopped": still, "holding": holding, "most": mx, "uncounted": unread or st.get("uncounted"),
         "measured_since": log.get("since"),
-        "counts": dict(s["states"], open=max(allowed, s["running"]), running=s["running"], baseline=base, lent=s["lent"], in_line=s["in_line"],
+        "counts": dict(s["states"], open=max(allowed, s["running"]), running=None if unread else s["running"], baseline=base, lent=s["lent"], in_line=s["in_line"],
                        waiting_since=min((c["since"] for c in waiting), default=None)),
         "why": _short(land, st.get("target") or 0, holding, base) if mx else None,
         "next": places.next_step(config, st, now) if mx and not still else None,
