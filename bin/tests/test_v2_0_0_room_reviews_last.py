@@ -193,5 +193,60 @@ class TheTwelfthReview(D.Rooms):
         self.assertEqual(len(self.letters("issues")), 1)
 
 
+class TheThirteenthReview(D.Rooms):
+    stopped, told, found = A.TheFirstReview.stopped, A.TheFirstReview.told, A.TheFirstReview.found
+
+    def test_one_whose_subagent_has_just_ended(self):
+        import seats
+        self.addCleanup(setattr, seats.count, "read", seats.count.read)
+        one = seats.count.remembered({"stem": "builders", "agent": "a1"}, None, None, NOW + 2 * MIN - 20)      # as the hook keeps it
+        seats.count.read = lambda config: {"running": [], "waiting": [], "ended": [one]}
+        self.minutes(0, 0)
+        self.stopped()
+        self.minutes(2, 2)
+        self.assertEqual(self.told(), [])
+        self.minutes(4, 4)
+        self.assertEqual(len(self.told()), 1)
+
+    def test_one_whose_turn_has_just_ended(self):
+        import theloop
+        self.addCleanup(setattr, theloop, "turn_ended", theloop.turn_ended)
+        theloop.turn_ended = lambda config, stem: NOW + 2 * MIN - 20 if stem == "builders" else None
+        self.minutes(0, 0)
+        self.stopped()
+        self.minutes(2, 2)
+        self.assertEqual(self.told(), [])
+        self.minutes(4, 4)
+        self.assertEqual(len(self.told()), 1)
+
+    def test_a_start_counts_from_when_it_was_made(self):
+        import time
+        was, self.late = time.monotonic, 0
+        self.addCleanup(setattr, time, "monotonic", was)
+        self.minutes(0, 1)
+        self.goes()
+        self.minutes(2, 2)
+        time.monotonic = lambda: was() + self.late
+        start = self.floor.session_start
+
+        def slow(config, stem, prompt, **more):
+            self.late += 240
+            return start(config, stem, prompt, **more)
+        self.floor.session_start = slow
+        self.minutes(3, 3)
+        e = self.rw.read(self.config())["builders"]
+        self.assertEqual([round((t - NOW) / MIN) for t in (e["up"], e["begun"][0], e["tries"][-1])], [7, 7, 7])
+
+    def test_a_stuck_one_the_owner_is_restarting(self):
+        at = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        os.makedirs(at, exist_ok=True)
+        with open(os.path.join(at, "builders.restarting"), "w") as h:
+            h.write("%d-%d" % (NOW, os.getpid()))
+        self.minutes(0, 0)
+        self.stopped()
+        self.minutes(2, 8, 2)
+        self.assertEqual((self.restarts(), "builders" in self.ended), ([], False))
+
+
 if __name__ == "__main__":
     unittest.main()

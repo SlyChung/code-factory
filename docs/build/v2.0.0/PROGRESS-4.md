@@ -188,3 +188,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   monitor missed; a session the kit started whose first turn does not begin within 5 minutes did not take; the hour in which others are on Health alone runs
   from the last letter; a line that is disputed each time is one that does not go in; Health that cannot be written keeps no letter back. The tests of the
   last reviews are `test_v2_0_0_room_reviews_last.py`. Room down 16, left alone 26, at work 25, the last 14.
+- 2027-01-01, the thirteenth review of K6 and K7: three findings, all fixed, their tests failing first: a room whose turn or last subagent ended less than
+  45 seconds ago is told at the next look; a start counts from when it was made, not from its pass's beginning; one the owner is restarting is not closed
+  either. The count now keeps when a subagent ended. Room down 16, left alone 26, at work 25, the last 18.

@@ -1518,6 +1518,8 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
                 s["since"] = max(lane["last_call"], min(now, turn_ended(config, stem) or 0))
                 s.pop("tried", None)
         held = quick and s.get("held") or 0       # until then something of its ran, or its owner read it: it is told from there, afresh
+        if quick and roomwatch.just_ended(config, stem, now):      # the next turn may begin by itself
+            continue
         idle_for = halt.elapsed(config, max(s["since"], held), now)
         if idle_for < soon:
             continue

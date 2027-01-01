@@ -29,6 +29,7 @@ AGAIN = 3600.0                # down or stuck again this soon after a restart: i
 SELDOM = 7200.0               # ... and then a try this often
 IN_A_CALL = 4                 # times watch.room_silent_minutes, while a tool call is under way that is no command
 KINDS = ("broke", "stood", "died")     # of a restart that did not take: claude did not start, the room stood still again, its session went again
+MOMENT = 45.0                 # a turn or a subagent that ended so lately says nothing yet
 STEADY = 600.0                # up this long, it has come back: what was told of it is done with
 GO_ON = ("Your session was started again by the kit: %s. %sfactory board jobs %s")
 PICKED = ("You have in work: %s. The subagents you had are gone, and what they wrote is in each order's copy. For each, read `factory board show "
@@ -134,6 +135,18 @@ def at_work(config, stem, tool=None):
     import seats
     runs, waits, unread = seats.counted(config)
     return not places.enabled(config) or bool(unread) or any(r["stem"] == stem for r in runs + waits) or (tool or (lambda s: runs_a_tool(config, s)))(stem)
+
+
+def just_ended(config, stem, now):
+    """Whether its turn, or a subagent of its, ended a moment ago: what a subagent found may not have reached it yet, and its lane is written each 15 s."""
+    import seats
+    import theloop
+    ends = [theloop.turn_ended(config, stem)]
+    try:
+        ends += [x.get("t") for x in seats.count.read(config)["ended"] if x.get("stem") == stem]
+    except (seats.count.Unreadable, OSError):
+        pass
+    return any(type(t) in (int, float) and 0 <= now - t < MOMENT for t in ends)
 
 
 def line(config, rec, stem, why):
@@ -269,8 +282,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             nothing = why and fleetfresh.no_environment(config, stem)
             if nothing:                                # closed, it could not start: it keeps what it knows
                 out.append((stem, "not: %s; not started again: %s" % (why, nothing)))
-            # a prompt of its waits for the owner, or it is put in the background for a program of theirs; or its housekeeping runs, which ends in minutes
-            theirs = why and (typist.at_prompt(config, stem) or housekeep.open_run(config, stem)
+            # the owner's restart has come to it, or will; a prompt of its waits for them, or it is put in the background for a program of theirs; or its housekeeping runs, which ends in minutes
+            theirs = why and (being_restarted(config, stem, now + time.monotonic() - t0) or typist.at_prompt(config, stem) or housekeep.open_run(config, stem)
                               or floor.session_holds(config, stem) in (agentup.STOPPED, agentup.OTHER))
             if why is None or nothing or theirs or looked(stem) or spoken_to(config, stem, now + time.monotonic() - t0) or at_work(config, stem, tool):
                 if why is None and e.get("failing") and now - e["up"] >= STEADY and (
@@ -330,7 +343,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                 stop(stem)
             made = True
             got = start(stem, line(config, rec, stem, why), asked)
-            e = dict(e, tries=tries + [now])
+            at = now + int(time.monotonic() - t0)      # others' starts came before it
+            e = dict(e, tries=tries + [at])
             e.pop("still", None)
             broke = unstarted = got == floor.START_FAILED      # each may wait minutes, and the next would mostly fail of the same
             if got in (floor.START_FAILED, floor.OCCUPIED):
@@ -342,7 +356,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             else:
                 out.append((stem, "started again: %s" % why))
                 e.pop("down", None)
-                e["up"], e["begun"] = now, [now, (lanes.get(stem) or {}).get("session")]
+                e["up"], e["begun"] = at, [at, (lanes.get(stem) or {}).get("session")]
                 _up_again(config, stem)
         if failed and not e.get("told"):
             kind = "broke" if unstarted else None if got else "stood" if up else "died"

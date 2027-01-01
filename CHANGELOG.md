@@ -259,7 +259,8 @@ A place used to be an order in work, so an order with one subagent and one with 
 One session now answers for many repositories, so one that is gone or stands still stops them all.
 
 - **A dead one is started again within 5 minutes,** and never one the owner took down. **A stuck one** (its turn over with an order picked
-  and nothing running, or its turn standing still for 15 minutes) is told to go on within 2 minutes, and started again within 5.
+  and nothing running, or its turn standing still for 15 minutes) is noticed within 2 minutes, told to go on then, and started again within 5. One that stopped less than 45
+  seconds before the look is told at the next.
 - **It begins with its orders:** the line names each one in work, where it stands and the copy that holds what was done.
 - **Its places are lent meanwhile.**
 - **One restart that does not take goes to the millwright, and the owner is told, once.** The kit then tries every two hours.

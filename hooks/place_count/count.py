@@ -350,7 +350,7 @@ def righted(state, now):
 
 def remembered(e, its, why, now):
     """What is kept of one that ended; of one freed as silent, its whole entry: it may go on yet (heard_again)."""
-    got = {k: e.get(k) for k in REMEMBERED}
+    got = dict({k: e.get(k) for k in REMEMBERED}, t=now)      # t: when it ended (bin/roomwatch.py)
     return dict(got, silent=now, entry=dict(its)) if its and str(why or "").startswith("silent") else got
 
 

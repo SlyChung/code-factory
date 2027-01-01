@@ -475,7 +475,7 @@ it pokes no one and restarts no one.
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `room_notice_minutes` | 2 | v2.0.0 (part 4, K6): a room whose turn is over with an order picked, none of its subagents and no command of its own running, and which is not in line for a place, is told to go on by then. 1 to 60. |
+| `room_notice_minutes` | 2 | v2.0.0 (part 4, K6): a room whose turn is over with an order picked, none of its subagents and no command of its own running, and which is not in line for a place, is told to go on by then, or at the next look where its turn or its last subagent ended less than 45 seconds before. 1 to 60. |
 | `room_restart_minutes` | 5 | v2.0.0 (part 4, K6): and it is started again by then when that brought nothing (`bin/roomwatch.py`). At least 3 more than `room_notice_minutes`. One whose session died is started again within that time. A restart that does not take goes to the millwright and the owner, once, and is tried again every two hours. |
 | `room_silent_minutes` | 15 | v2.0.0 (part 4, K6): a room whose own turn runs with no tool call for this long, and no command or subagent running, is stuck too; four times as long while a call is under way that is no command. 5 to 1440. |
 | `mail_enabled` | true | The mail pass, every 2 minutes: an agent idle 3 minutes with a letter waiting longer than `mail_minutes`, not poked about in that long, gets one line, "N letters waiting: <slug>", the oldest unread letter named first. |
