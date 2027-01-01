@@ -98,7 +98,7 @@ def tried_again(config, stem, now):
     """Whether a room given up on is in a session begun since, by a later try, that has not had STEADY yet to show what it does."""
     import fleetagent
     failing, began = (read(config).get(stem) or {}).get("failing"), fleetagent.tmux_created().get(config.session(stem))
-    return bool(failing and began) and began > failing and now - began < STEADY
+    return bool(failing and began) and began > failing and halt.elapsed(config, began, now) < STEADY
 
 
 def has_it(config, stem, now):
@@ -137,7 +137,7 @@ def goes_on(config, stem, now, lane=None):
     still, most = e.get("still") or {}, config.watch["room_silent_minutes"] * 60
     call = lane.get("in_call") or lane.get("session") is None and still.get("call")      # the monitor forgets a session after half an hour
     called = call and (lane.get("last_call") or (still.get("sig") or [None, None])[1]) or 0
-    return any(t > found and now - t < long for t, long in ((theloop.turn_worked(config, stem) or 0, most), (called, most * IN_A_CALL)))
+    return any(t > found and halt.elapsed(config, t, now) < long for t, long in ((theloop.turn_worked(config, stem) or 0, most), (called, most * IN_A_CALL)))
 
 
 def owner_took_it_down(config, stem, began):

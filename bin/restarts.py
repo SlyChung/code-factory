@@ -782,7 +782,7 @@ def subagents_of(config, now):
     import roomwatch
     import seats
     up, wright = up_now(), repair.millwright(config)
-    reads = [wright] if wright and config.session(wright) in up and any(p.get("state") == "filed" and now - (p.get("filed_at") or 0) < repair.setting(
+    reads = [wright] if wright and config.session(wright) in up and any(p.get("state") == "filed" and halt.elapsed(config, p.get("filed_at") or 0, now) < repair.setting(
         config, "settle_minutes") * 60 for p in repair.filed(config)) else []
     if not places.enabled(config) or seats.counted(config)[2]:       # not counted, or not read: those with something in work may have one
         import board
