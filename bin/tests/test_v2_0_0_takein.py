@@ -416,6 +416,24 @@ class WhatComesIn(Base):
         board.run(["show", "p1-clock-r1"], config, "planner", 5000.0, out=out.append)
         self.assertIn("a test of it fails here", out[0])
 
+    def test_a_requirement_moved_by_hand_to_another_page_and_one_folded_in(self):
+        line = next(l for l in SPEC.split("\n") if l.endswith("^clock-store-r1"))
+        callout = "\n\n> [!pending] change order two-a-day\n> Changed, clock-store-r1, to read:\n> " + line.replace("one commit", "two commits").replace(" ^clock-store-r1", "") + "\n>   example:: when a tick has three, then one commit holds them"
+        self.assertEqual(SPEC.count("example:: when a tick has three, then one commit holds them"), 1)
+        pending = SPEC.replace("state:: built", "state:: pending").replace("The store commits once.", "The store commits once." + callout)
+        for committed, now, page in ((SPEC, SPEC.replace(line + "\n", ""), line), (pending, SPEC, None)):
+            with self.subTest(page=page):
+                self.setUp()
+                put(self.old, "Specs/The Clock.md", committed)
+                self.older(**self.BUILT)
+                put(self.old, "Specs/The Clock.md", now if page else now.replace("make one commit", "make two commits"))
+                if page:
+                    put(self.old, "Specs/The Store.md", "---\ntype: spec\ntags: [spec]\n---\n\n# The Store\n\n## The store of it\nstate:: built · tasks:: [[clock-t2]] ^clock-store\n\n%s\n" % page.replace("one commit", "two commits"))
+                got = self.intake()
+                self.assertEqual(got.wrong, [])
+                self.assertIn("two commits", got.spec["clock-store-r1"].text)
+                self.assertEqual((got.requirements["clock-store-r1"]["state"], got.requirements["clock-store-r1"].get("waits"), len(got.pile)), ("not proven", True, 1))
+
     def test_a_page_reworded_by_hand(self):
         self.older(**self.BUILT)
         put(self.old, "Specs/The Clock.md", SPEC.replace("make one commit", "make two commits"))
@@ -886,7 +904,7 @@ class WhatIsSorted(Base):
                 self.assertEqual((got.requirements["clock-store-r1"]["state"], list(pile)), want)
 
     def test_a_change_s_builder_that_was_merged_on_and_on(self):
-        for third, eighth, fifth, want in (("passing", "failing", None, ("not proven", ["clock-store-r1"])), (None, "passing", None, ("proven", [])), (None, "passing", "failing", ("proven", [])),
+        for third, eighth, fifth, want in (("passing", "failing", None, ("not proven", ["clock-store-r1"])), (None, "passing", None, ("not proven", ["clock-store"])), ("passing", "passing", "failing", ("not proven", ["clock-store-r1"])),
                                            ("passing", None, "failing", ("not proven", ["clock-store-r1"]))):
             with self.subTest(third=third, eighth=eighth, fifth=fifth):
                 self.setUp()
@@ -901,7 +919,7 @@ class WhatIsSorted(Base):
     def test_an_older_proof_of_a_task_that_a_change_s_builder_was_merged_into(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace("The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n"
             "> - The store shall make two commits."))
-        for n, orders in enumerate(([("clock-t3", 3, 4), ("clock-t9", 1, 2)], [("clock-t3", 1, 2), ("clock-t9", 10, 20), ("clock-t5", 0, 3)])):
+        for n, orders in enumerate(([("clock-t3", 3, 4), ("clock-t9", 1, 2)], [("clock-t3", 1, 2), ("clock-t9", 10, 20), ("clock-t5", 0, 3)], [("clock-t3", 7, 20), ("clock-t9", 3, 4)])):
             with self.subTest(orders=orders):
                 shutil.rmtree(os.path.join(self.old, "Conformance"))
                 put(self.old, "Home.md", "# Home %d\n" % n)

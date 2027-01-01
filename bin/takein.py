@@ -392,10 +392,15 @@ class Intake:
                         self.sections[page, m.group(2)] = m.group(1)
                         self.named[page, m.group(2)] = re.findall(r"\[\[([^\]|#]+)", line)
         self.reworded = set()                     # what a hand changed since the older factory proved it
-        for path in older.by_hand:
-            if path in older.pages and path.startswith("Specs/"):
-                was = specreqs.of_page(older.pages[path].decode("utf-8", "replace"), os.path.basename(path)[:-3], path)
-                self.reworded |= {r for r, x in self.spec.items() if x.path == path and r in was and specreqs.digest(was[r]) != specreqs.digest(x)}
+        by_hand, was = {r: x for r, x in self.spec.items() if x.path in older.by_hand}, {}
+        for path in sorted(older.pages) if by_hand else ():
+            if path.startswith("Specs/") and path.endswith(".md"):
+                for r, x in specreqs.of_page(older.pages[path].decode("utf-8", "replace"), os.path.basename(path)[:-3], path).items():
+                    if r not in was or r in by_hand and by_hand[r].path == path:          # on its own page first, else wherever it stood
+                        was[r] = x
+        for r, x in by_hand.items():
+            if r in was and (specreqs.digest(was[r]) != specreqs.digest(x) or was[r].how and not x.how):          # a callout folded in by hand too: its words were not built yet
+                self.reworded.add(r)
         self._names(rec, phases or {})
         if self.wrong:                            # no name, no more to say
             return
@@ -466,8 +471,7 @@ class Intake:
     def of_new_words(self, rid, n, by, passing):
         """Whether what the older task n says of a requirement is said of the words a built change gave it. by: the tasks its callout names. An added
         one had no others. What a task proves of a changed one is of the new words where it is one of those that built it, or began once they
-        had ended; what it fails is, unless it had ended before they began. Who built it: those tasks, and what each was merged into, as far as
-        it went on after it. What the board does not say goes to the planner."""
+        had ended; what it fails is, unless it had ended before they began. Who built it: those tasks, and what each was merged into. What the board does not say goes to the planner."""
         how = self.spec[rid].how
         if how != "changed":
             return how == "added"
@@ -476,7 +480,7 @@ class Intake:
         if n in by or n in built and not passing:
             return True
         if passing:
-            ended = [self.ended(t) for t in built if t != n and (n not in built or n in self._way(t))]
+            ended = [self.ended(t) for t in built if t != n]
             return n in built if not ended else None not in ended and self.after(n, max(ended))
         began, mine = [self.began(t) for t in built], self.ended(n)
         return not began or None in began or mine is None or mine > min(began)
