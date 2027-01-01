@@ -220,24 +220,24 @@ def taken_up(vault):
 
 
 def worked(vault, rec, tasks):
-    """Whether each of these older tasks was sorted, and what took it up is done."""
+    """Whether each of these older tasks is sorted, with nothing new said of it since, and what took it up is done."""
     import closing
-    got, st = read(vault)["items"], closing.of(rec)
-    keys = [next((k for k in ("%s %s" % (kind, t) for kind in takein.BESIDE) if k in got), None) for t in tasks]
-    return all(k and all(st.done(n) for n in where(rec, got[k])[0]) for k in keys)
+    got, st, pile = read(vault), closing.of(rec), {x["id"]: x for x in (before(vault) or {}).get("pile") or [] if x["kind"] in takein.BESIDE}
+    how = [_settled(pile[t], got) if t in pile else None for t in tasks]
+    return all(s and all(st.done(n) for n in where(rec, s)[0]) for s in how)
 
 
 def still(vault, rec, rid):
-    """What the older factory left of a requirement that is still to be done: the older tasks that hold it, and a change of its section, each until what took
-    it up is done."""
+    """What the older factory left of a requirement that is still to be done: the older tasks that hold it, a change of its section, and its own failure or
+    run, each until what took it up is done."""
     done = before(vault)
     if not done:
         return []
     import closing
     r, got, st = done["requirements"].get(rid) or {}, read(vault), closing.of(rec)
-    changes = [(x["id"], _settled(x, got)) for x in done["pile"] if x["kind"] == "change" and rid in x["requirements"]]
+    own = [(x["id"], _settled(x, got)) for x in done["pile"] if x["kind"] in ("change", "requirement") and rid in x["requirements"]]
     return [t for t in r.get("open") or [] if "held" not in r and not worked(vault, rec, [t])] + [
-        i for i, s in changes if s is None or not all(st.done(n) for n in where(rec, s)[0])]
+        i for i, s in own if s is None or not all(st.done(n) for n in where(rec, s)[0])]
 
 
 def closed_keys(rec, got):

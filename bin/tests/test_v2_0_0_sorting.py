@@ -311,6 +311,13 @@ class WhatBecomesOfTheTask(Sorted):
             self.assertIn("clock-store, of", specreqs.stands_now(board.load(self.vault), self.vault, rid, spec)["state"])
             done.add(sorting.read(self.vault)["items"]["change clock-store"]["to"][0])
             self.assertEqual(specreqs.stands_now(board.load(self.vault), self.vault, rid, spec)["state"], "proven")
+            kept = takein.read(self.vault)
+            kept["pile"].append({"id": rid, "kind": "requirement", "title": "It fails", "goal": None, "space": None, "why": "x", "requirements": [rid]})
+            next(x for x in kept["pile"] if x["id"] == "clock-t4")["fails"] = ["tests/test_store.py::test_new"]
+            put(self.vault, takein.BEFORE, kept)
+            git(self.vault, "commit", "-qam", "x")
+            self.assertIn("clock-t4", [x["id"] for x in sorting.left(self.vault)])
+            self.assertEqual(specreqs.stands_now(board.load(self.vault), self.vault, rid, spec)["state"], "not proven: clock-t4, %s, of the older factory, are still to be done" % rid)
 
     def test_a_goal_signed_off_there_stays_so_once_what_spoke_of_it_is_worked(self):
         import specreqs

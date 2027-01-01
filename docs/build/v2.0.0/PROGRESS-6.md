@@ -590,3 +590,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K3, joint review 64: 2 findings, both fixed, tests failing on the code before. A task opened again and then claimed or held is unfinished too; the vault's check takes a built section whose older task was not done, as that is sorted.
 - 2027-01-01 part 6, K3 and K4, joint review 65: 3 findings, all fixed, tests failing on the code before. A task whose log says it was done, and whose state does not, is unfinished (set open by hand, or proposed done again); a change still to be built holds what a new task
   proved of its requirements.
+- 2027-01-01 part 6, K4, joint review 66: 2 findings, both fixed, tests failing on the code before. A requirement's own item (it failed, or waits on a run) holds what a new task proved of it too; an older task back on the list with a new failure is not worked any more.
