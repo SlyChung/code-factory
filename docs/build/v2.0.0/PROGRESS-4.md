@@ -165,3 +165,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   ways (the fourth's was on one); a halt or an install's window during one room's start leaves the others alone; a turn that stands still with a
   subagent in line is left too; with `places.most` 0, where no subagent is counted, no live room is restarted; on a Mac an MCP server's shell is told by
   `ps`; the days for a requirement wait for each order of its task that names none. Room down 16, left alone 38.
+- 2027-01-01, the sixth review of K6 and K7: four findings, all fixed, their tests failing first: the monitor's lane says whether a tool call is under way
+  (`lanes_now.in_call`), as one that hangs stays "working" there; a room a line has just gone into, or with words unsent in its box, is not closed; the
+  time near its cap is kept when its new session is past it too; an alarm that fails is said and on Health. The tests of the later reviews are
+  `test_v2_0_0_room_at_work.py`. Room down 16, left alone 26, at work 17.

@@ -138,8 +138,9 @@ class Watched(L.Loop):
         con = sqlite3.connect(path)
         cols = "id TEXT PRIMARY KEY, kind TEXT, parent TEXT, state TEXT, context_tokens INTEGER, last_call REAL, t REAL"
         owns = any(l.get("own_state") for l in self.lanes.values())
+        calls = any("in_call" in l for l in self.lanes.values())
         con.execute("CREATE TABLE lanes_now(%s%s%s)" % (cols, ", session TEXT, session_t0 REAL" if self.sessions else "",
-                                                       ", own_state TEXT" if owns else ""))
+                                                       (", own_state TEXT" if owns else "") + (", in_call INTEGER" if calls else "")))
         for stem in self.up:
             lane = self.lanes.get(stem) or {"state": "idle", "context_tokens": 90000, "last_call": now - 600}
             row = [stem, "agent", None, lane["state"], lane.get("context_tokens"),
@@ -148,6 +149,8 @@ class Watched(L.Loop):
                 row += [lane.get("session"), lane.get("session_t0")]
             if owns:
                 row.append(lane.get("own_state"))
+            if calls:
+                row.append(lane.get("in_call"))
             for n in range(lane.get("subs") or 0):
                 sub = ["%s/implementation~%d" % (stem, n), "subagent", stem, "working", 9000, now, now]
                 con.execute("INSERT INTO lanes_now VALUES (%s)" % ", ".join("?" * len(row)), sub + [None] * (len(row) - 7))

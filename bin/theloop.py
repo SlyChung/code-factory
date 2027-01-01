@@ -2310,7 +2310,7 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         last = (lanes.get(stem) or {}).get("last_call") or 0     # its own: it runs from now, or its picks would go by
         if typist.new_session(config, stem, had[stem], 0) and typist.stamped(config, stem) <= last:
             state["finishing"][stem] = now
-    _note_near_cap(config, [(t, had[t]) for t in sorted(set(had) - set(state["finishing"]))], now)
+    _note_near_cap(config, [(t, had[t]) for t in sorted(had) if state["finishing"].get(t) != had[t]], now)
     # v21.5: ... and the rooms whose session is down, but for one this pass will start (registered idle, work on its
     # list it was not told of): neither is named an order, and no place is kept for either, here or at a pick
     # (places.set_aside)

@@ -27,8 +27,7 @@ GONE = 45                     # seconds a session is gone before it is taken as 
 PASS = "*"                    # when the pass last ran, beside the rooms
 AGAIN = 3600.0                # down or stuck again this soon after a restart: it did not take
 SELDOM = 7200.0               # ... and then a try this often
-IN_A_CALL = 4                 # times watch.room_silent_minutes, while the monitor still says "working": a call that is no command is under way, or
-#                               the model writes
+IN_A_CALL = 4                 # times watch.room_silent_minutes, while a tool call is under way that is no command
 STEADY = 600.0                # up this long, it has come back: what was told of it is done with
 GO_ON = ("Your session was started again by the kit: %s. %sfactory board jobs %s")
 PICKED = ("You have in work: %s. The subagents you had are gone, and what they wrote is in each order's copy. For each, read `factory board show "
@@ -68,6 +67,15 @@ def shut(config, now):
 
 def shut_since(config, then):
     return ((read(config).get(PASS) or {}).get("shut") or 0) > (then or 0)
+
+
+def spoken_to(config, stem, now):
+    """Whether a line has just gone in, which its lane may not show yet, or words wait unsent in its box (as versions.at_rest)."""
+    import typist
+    import versions
+    session = config.session(stem)
+    return (abs(now - (typist.read_ledger(config, stem).get("typed") or 0)) < versions.TYPED_SECONDS
+            or bool(typist.box(typist.capture("tmux", session + ":"))))
 
 
 def given_up(config, stem):
@@ -125,8 +133,8 @@ def line(config, rec, stem, why):
 def silent(config, e, lane, now, tool, worked=None):
     """Whether its own turn has run for watch.room_silent_minutes with no tool call, no command and no subagent, as this has seen it turn after turn
     (e["still"]). The last call's own time says less: it is when a tool started, before a wait for a subagent or in a turn before this one. worked: when its hooks last saw a tool.
-    The monitor calls a turn it hears nothing of "stale", then "offline": its session is up, so it is a turn that stands still. One it still calls
-    "working" has a call under way, to an MCP server say, and has longer."""
+    The monitor calls a turn it hears nothing of "stale", then "offline": its session is up, so it is a turn that stands still. One with a
+    call under way, to an MCP server say, has longer."""
     if lane.get("state") not in ("working", "stale", "offline") or lane.get("subs_running") or tool():
         e.pop("still", None)
         return False
@@ -134,7 +142,7 @@ def silent(config, e, lane, now, tool, worked=None):
     if seen.get("sig") != sig:
         seen = e["still"] = {"sig": sig, "since": now}
     return halt.elapsed(config, seen["since"], now) >= config.watch["room_silent_minutes"] * 60 * (
-        IN_A_CALL if lane["state"] == "working" else 1)
+        IN_A_CALL if lane.get("in_call", lane["state"] == "working") else 1)
 
 
 def room_pass(config, now, lanes=None, running=None, start=None, stop=None, began=None, holding=None, looked=None, tool=None, tell=None,
@@ -204,7 +212,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             if nothing:                                # closed, it could not start: it keeps what it knows
                 out.append((stem, "not: %s; not started again: %s" % (why, nothing)))
             theirs = why and floor.session_holds(config, stem) in (agentup.STOPPED, agentup.OTHER)     # put in the background, for a program of theirs
-            if why is None or nothing or theirs or looked(stem) or at_work(config, stem, tool):
+            if why is None or nothing or theirs or looked(stem) or spoken_to(config, stem, now + time.monotonic() - t0) or at_work(config, stem, tool):
                 if why is None and e.get("failing") and now - e["up"] >= STEADY and (
                         worked >= max(e["up"] + STEADY, e["failing"]) or rec is not None and not busy):
                     # it has worked, or has nothing to: it came back, and what is next is a fault of its own. One not looked at has not
@@ -327,11 +335,15 @@ def _tell(config, stem, failed, now, letters=True):
 
     def alarm():
         if config.watch.get("alarm_cmd"):
-            fleetwatch.run_alarm_cmd(config.watch["alarm_cmd"], "%s: %s" % (subject, failed))
+            problem = fleetwatch.run_alarm_cmd(config.watch["alarm_cmd"], "%s: %s" % (subject, failed))
+            fleetwatch.record(config, {"kind": "alarm_cmd", "t": now, "ok": problem is None, "error": problem})     # Health shows one that failed
+            return problem
     lost = []
     for what in (millwright, owner, alarm):
         try:
-            what()
+            problem = what()
+            if what is alarm and problem:
+                lost.append("alarm: %s" % problem)
         except Exception as problem:                   # one that cannot be told keeps nothing from the others
             lost.append("%s: %s" % (what.__name__, type(problem).__name__))
     return "; not told: " + ", ".join(lost) if lost else ""
