@@ -580,12 +580,12 @@ class WhatComesIn(Base):
                     self.assertEqual((done["requirements"]["clock-store-r1"]["state"], sum("clock-store-r1" in p["requirements"] for p in done["pile"])), want)
 
     def test_an_older_tag_that_is_another_requirement_s_name_now_proves_nothing(self):
-        for n, how in ((1, "passing"), (2, "passing"), (1, "replaced by clock-t9-r1")):
+        for n, how in ((1, "passing"), (2, "passing"), (1, "replaced by clock-t9-r1"), (3, "passing")):          # the last one's line is off the board
             with self.subTest(n=n, how=how):
                 self.setUp()
                 put(self.old, "Specs/The Clock.md", SPEC + "\n## The second clock\nstate:: built · tasks:: [[clock-t2]] ^clock-t2\n\n- The clock shall tick. ^clock-t2-r%d\n" % n)
                 config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
-                self.older(tasks=self.BUILT["tasks"], more=[("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r%d" % n, "t.py::x", how, "")]))])
+                self.older(tasks=self.BUILT["tasks"] if n < 3 else [], more=[("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r%d" % n, "t.py::x", how, "")]))])
                 takein.take(config, self.old)
                 self.ran(config, run=self.passing("clock-t2-r%d" % n))
                 self.assertEqual(takein.read(config.vault_dir)["requirements"]["clock-t2-r%d" % n]["state"], "not proven")
@@ -598,13 +598,38 @@ class WhatComesIn(Base):
         self.ran(config, run=self.passing("clock-t2-r1"))
         r = takein.read(config.vault_dir)["requirements"]["clock-store-r1"]
         self.assertEqual((r["state"], r["free"]["state"]), ("not proven", "proven"))
+        self.ran(config, run=self.passing())
+        r = takein.read(config.vault_dir)["requirements"]["clock-store-r1"]
+        self.assertEqual((r["free"]["state"], r["free"]["item"]), ("not proven", "no test that ran here carries its tag"))
 
     def test_two_committed_pages_with_one_section_s_name(self):
         for page, line in ("A", "state:: pending"), ("B", "state:: built"):
             put(self.old, "Specs/%s.md" % page, "---\ntype: spec\ntags: [spec]\n---\n\n# %s\n\n## What it is\n%s ^overview\n\nWords.\n%s" % (
                 page, line, "\n> [!pending] change order x\n> Prose, to read:\n> More words.\n" if page == "A" else ""))
         self.older(tasks=self.BUILT["tasks"] + [task("clock-t8", "ledger-g1", "planned", builds=["[[B#^overview]]"])], more=self.BUILT["more"])
-        self.assertEqual({(p["id"], p["title"]) for p in self.intake().pile if p["kind"] == "change"}, {("overview", "A change of A")})
+        for typo in False, True:
+            if typo:
+                with open(os.path.join(self.old, "Specs/A.md"), "a") as h:
+                    h.write("\nMore.\n")
+            self.assertEqual({(p["id"], p["title"]) for p in self.intake().pile if p["kind"] == "change"}, {("overview", "A change of A")})
+
+    def test_a_change_waiting_in_each_of_two_sections_of_one_name(self):
+        for page, says in ("A", "Changed, overview-r1, to read:\n> - The clock shall tock."), ("B", "Prose, to read:\n> More words."):
+            put(self.old, "Specs/%s.md" % page, "---\ntype: spec\ntags: [spec]\n---\n\n# %s\n\n## What it is\nstate:: pending ^overview\n\nWords.\n%s\n> [!pending] change order x\n> %s\n" % (
+                page, "\n- The clock shall tick. ^overview-r1\n" if page == "A" else "", says))
+        self.older(**self.BUILT)
+        self.assertEqual([(p["title"], p["requirements"]) for p in self.intake().pile if p["kind"] == "change"], [("A change of A, B", ["overview-r1"])])
+
+    def test_the_words_of_a_built_change_whose_older_test_was_replaced(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
+            "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n> - The store shall make two commits."))
+        self.older(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1", reqs=[("Two.", ["clock-store-r1"])])], more=[
+            ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "", "replaced by clock-t3-r1", "")])),
+            ("Conformance/clock-t3.md", conformance("clock-t3", [("clock-t3-r1", "t.py::two", "passing", "abc1234")]))])
+        config = self.config()
+        takein.take(config, self.old)
+        spec = specreqs.read(config.vault_dir)
+        self.assertEqual(spec.before("clock-store-r1"), specreqs.digest(spec["clock-store-r1"]))
 
     def test_the_older_words_of_a_built_change_once_the_vault_folds_it_in(self):
         said = specreqs.digest(specreqs.of_page(SPEC, "The Clock")["clock-store-r1"])

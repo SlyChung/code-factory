@@ -405,7 +405,7 @@ class Intake:
         self.waits_for = {}                       # {(page, block): its pending callouts (sections_of)}
         self.prose = []                           # [((page, block), the tasks of a change of it in prose)], on the disk or in the last commit: a hand that folds one in, moves it
         #                                           or writes another state builds nothing
-        self.moved, hand = set(), set(older.by_hand) | set(older.gone)           # moved: the blocks a hand may have taken to another page: one section on them all (one)
+        on = {}                                   # {a section's block: (the pages it was committed on, those it is on now)}
         self.changers = {}                        # {a requirement: the tasks named by the callout that gives it its words}
         for path in sorted(set(older.pages) | set(older.by_hand), key=lambda p: (p not in older.by_hand, p)):          # what stands on two is as the hand left it
             if path.startswith("Specs/") and path.endswith(".md"):
@@ -420,8 +420,12 @@ class Intake:
                 was = sections_of(older.pages[path].decode("utf-8", "replace"), page) if path in older.by_hand and path in older.pages else ({}, {}, {}, {})
                 for at_all in waits_for, was[2]:
                     self.prose += [(at, ts) for at, each in at_all.items() for ts, prose in each if prose]
-                if path in hand:
-                    self.moved |= {block for at_all in (sections, was[0]) for _, block in at_all}
+                for _, block in sections:
+                    for n in (0,) * (path not in older.by_hand) + (1,) * (path not in older.gone):
+                        on.setdefault(block, (set(), set()))[n].add(page)
+                for _, block in was[0]:
+                    on.setdefault(block, (set(), set()))[0].add(page)
+        self.moved = {block for block, (then, now) in on.items() if then != now}          # those a hand took to another page: one section on them all (one)
         self.reworded = set()                     # what a hand changed since the older factory proved it
         by_hand, was = {r: x for r, x in self.spec.items() if x.path in older.by_hand}, {}
         for path in sorted(older.pages) if by_hand else ():
@@ -750,6 +754,8 @@ class Intake:
                         checked.add(rid)
         for nid, rows in sorted(self.rows.items()):          # a result of something the board has no line for: nobody loses it unseen
             for rid, row in sorted(rows.items()):
+                if ("requirements", rid) not in self.fate and rid in known:
+                    self.clash.append(rid)
                 if ("requirements", rid) not in self.fate and row.get("result") != "replaced":
                     self.vault.append({"id": rid, "text": "", "task": nid, "title": "", "test": row.get("test"),
                                        "why": "Conformance/ has a result of it (%s), and the older board has no such requirement" % row.get("result")})
@@ -764,14 +770,15 @@ class Intake:
             if rid in folded:
                 got = [(o, n, row if self.of_new_words(rid, n, folded[rid], row.get("result") == "passing") else {}, over) for o, n, row, over in got]
             proof = {n for _, n, row, over in got if row.get("result") == "passing" and over}
+            words = bool(stale)
             since = lambda o, n: [t for t in replaced.get(o, []) + replaced.get(rid, []) if t != n and not self.after(n, self.ended(t))]          # noqa: E731, B023
             stale |= {o for o, n, _, _ in got if since(o, n)}
             got = [(o, n, dict(row, result="replaced since") if row.get("result") == "passing" and set(since(o, n)) - proof else row, over) for o, n, row, over in got]
             good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
             spent = lambda n: n in rec["tasks"] and any(x[1] != n and self.dropped(n) or self.after(x[1], self.ended(n)) for x in good)          # noqa: E731, B023   another proved it since, or nobody is to mend it
             got = [(o, n, {} if row.get("result") not in (None, "passing", "replaced since") and spent(n) else row, over) for o, n, row, over in got]
-            bad = ["%s was %s" % (o, OWED.get(row["result"], row["result"])) for o, _, row, _ in got
-                   if row.get("result") not in (None, "passing")]
+            bad = ["%s was %s" % (o, OWED.get(row["result"], row["result"])) for o, _, row, over in got
+                   if over and row.get("result") not in (None, "passing")]          # an unfinished task holds it by itself
             unproven = rid in folded and self.spec[rid].how != "removed" and not good           # built, and no result of its new words: the older tests are of the old
             change = rid in self.reworded or unproven or rid in self.spec and self.spec[rid].how and rid not in folded           # a pending callout's: the page reads as it is to be, and nothing has built that
             proven = bool(good) and not bad and not change
@@ -795,7 +802,7 @@ class Intake:
             owed = sorted(o for o, _, row, over in got if over and row.get("result") in OWED and row["result"] != "replaced since")          # an unfinished task holds it by itself, until it is closed
             if owed:
                 entry["owed"] = owed                                   # a test of another task's passing here settles none of them
-            if rid in folded and self.spec[rid].how == "changed":
+            if words and self.spec[rid].how == "changed":
                 entry["callout"] = True                                # by a callout that is built: its older tests are of the words beside it (specreqs.Pages.before)
             if stale and not entry.get("out"):
                 entry["stale"] = sorted(stale)                 # a test with one of these tags alone proves nothing: it is of what was replaced
@@ -831,7 +838,7 @@ class Intake:
                 self.paged.setdefault(block, []).append(page)
         for block, rids in waits.items():
             why = "; ".join(dict.fromkeys([self.requirements[i]["why"] for i in rids] + [UNBUILT] * (block in prose)))
-            self.pile.append({"id": block, "kind": "change", "title": "A change of %s" % (self.spec[rids[0]].page if rids else ", ".join(self.paged[block])), "goal": None, "space": None,
+            self.pile.append({"id": block, "kind": "change", "title": "A change of %s" % ", ".join(dict.fromkeys([self.spec[i].page for i in rids] + self.paged.get(block, []))), "goal": None, "space": None,
                               "why": "%s, and no unfinished task is about it%s" % (why, self._maybe(block)), "requirements": rids})
 
     def _rest(self, rec):

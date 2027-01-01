@@ -516,3 +516,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   nothing; a `builds` with no section is no error; and the older words of a built change are found once it is folded in.
 - 2027-01-01 part 6, K3, joint review 28: 5 findings, all fixed, tests failing on the code before. A change in prose holds a section that a hand called planned too; two committed pages with one section's name are two sections, and only what a hand
   took to another page is one on both; every older tag that is another requirement's name now proves nothing; an unfinished task's failure goes with it; the words of a requirement that a callout added are found.
+- 2027-01-01 part 6, K3, joint review 29: 5 findings, all fixed, tests failing on the code before. What an unfinished task failed is no part of how its requirement stands without it; a section is one on two pages only where a hand took it there; an
+  item names each page with a change that waits; the older words of a built change are looked for only where a test of them is left; and a result whose line is off the older board keeps its tag from proving another requirement.
