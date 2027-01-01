@@ -57,10 +57,11 @@ def pytest_runtest_protocol(item):
 
 
 def written(item):
-    """[the file, the name] a test's function is written under, or None."""
+    """[the file, the name] a test's function is written under, its class before it (`Base::test_x`), or None."""
     f = inspect.unwrap(getattr(item, "function", None) or (lambda: None))
     code = getattr(f, "__code__", None)
-    return [os.path.realpath(code.co_filename), code.co_name] if code and hasattr(item, "function") else None
+    inside = getattr(f, "__qualname__", "").rsplit("<locals>.", 1)[-1].split(".")[:-1]
+    return [os.path.realpath(code.co_filename), "::".join(inside + [code.co_name])] if code and hasattr(item, "function") else None
 
 
 def pytest_runtest_logreport(report):

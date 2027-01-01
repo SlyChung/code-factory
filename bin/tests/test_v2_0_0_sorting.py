@@ -456,7 +456,7 @@ class TheOnePage(Sorted):
         done["judged"] = 1.0
         put(self.vault, takein.BEFORE, done)
         got = self.page()
-        self.assertEqual(got["Red"], ["desk: its suite did not come to its end (exit 4): no such file",
+        self.assertEqual(got["Red"], ["desk: its suite did not come to its end (exit 4). Its last words: no such file",
                                       "ledger has no test command: nothing of it is proven here", "store: 1 of its 2 tests failed: t.py::a"])
         self.assertIn("ledger: give it its test command", "\n".join(got["Yours to do"]))
 
@@ -501,6 +501,14 @@ class TheOnePage(Sorted):
         self.assertIsNone(outgoing.refusal(self.cfg, put_up[0]))
         self.assertIn("Came in: on the whole page alone\nRed: store: 1 of its 3 tests failed", put_up[0])
         self.assertIn("- `factory up`", put_up[0])
+
+    def test_half_a_secret_does_not_go_up(self):
+        secret = "q" * 21
+        refusal = lambda text: "a secret" if secret in text else None          # noqa: E731
+        rows = {"Red": ["store: its suite did not come to its end (exit 1)" + startcheck.WORDS + "x" * 290 + secret[:8]], "Yours to do": ["x" * 290 + " " + secret]}
+        out = startcheck.short(rows, refusal)
+        self.assertNotIn("qq", out)
+        self.assertIn("Red: store: its suite did not come to its end (exit 1)\n", out)
 
     def test_it_comes_down_once_the_watcher_runs(self):
         import fleetwatch

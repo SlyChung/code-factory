@@ -26,6 +26,9 @@ def count(n, one, many=None):
     return "%d %s" % (n, one if n == 1 else many or one + "s")
 
 
+WORDS = ". Its last words: "                   # what follows is a project's own output: it stays on this machine, as a cut may leave half a secret
+
+
 def _red(done):
     """[(what is red, what the owner may do of it or None)] of each suite."""
     import takein
@@ -37,8 +40,8 @@ def _red(done):
         elif got.get("held"):
             out.append(("%s: its suite was not run, as %s" % (name, got["held"]), "%s: what held its suite; mended, `factory step suites` runs it" % name))
         elif not takein.told(got):
-            out.append(("%s: its suite did not come to its end (%s): %s" % (
-                name, "stopped at its limit" if got["exit"] is None else "exit %d" % got["exit"], got["said"] or "it said nothing"), None))
+            out.append(("%s: its suite did not come to its end (%s)%s%s" % (
+                name, "stopped at its limit" if got["exit"] is None else "exit %d" % got["exit"], WORDS, got["said"] or "nothing"), None))
         if failed:
             out.append(("%s: %d of its %s failed: %s" % (name, len(failed), count(len(got["tests"]), "test"), some(failed)), None))
     return out
@@ -123,10 +126,10 @@ def one_line(text):
 
 def short(got, refusal=lambda text: None):
     """The tracker's form: the first line of each part, and all that is the owner's. refusal: why a text may not leave this machine, as a line
-    with a path of it: that line says where to read it, and the rest goes up."""
+    with a path of it: that line says where to read it, and the rest goes up. Each is asked about before it is cut."""
     def line(before, row):
-        said = before + one_line(row)
-        return before + "on the whole page alone" if refusal(said) else said
+        row = row.split(WORDS)[0]
+        return before + ("on the whole page alone" if refusal(before + row) else one_line(row))
     last = "The whole page: `factory check start`."
     out = "\n".join([line("%s: " % h, rows[0]) for h, rows in got.items() if h != "Yours to do"] + ["", "Yours to do:"] + [
         line("- ", r) for r in got["Yours to do"]] + ["", last])

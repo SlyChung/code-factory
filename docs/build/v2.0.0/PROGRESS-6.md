@@ -524,3 +524,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K3 and K4, joint review 31: 7 findings, all fixed, tests failing on the code before. Whether a hand arranged the spec anew is read as the spec itself is read, headings too; every link among the spec's pages and decisions stops the plan; a
   task about one of several sections settles the change of none; what was carried on is settled by finished work alone; a requirement on a page without its section is of that section everywhere; a line with a path of this machine stays off the
   owner's tracker and the rest of the notice goes up.
+- 2027-01-01 part 6, K3 and K4, joint review 32: 5 findings, all fixed, tests failing on the code before. A pending change counts for the section of each requirement it names, and one in prose under a heading with no state line for each section of its page; a change in
+  prose is always on the planner's list unless a task builds its section; a `Specs` or `Decisions` folder that is a link or a repository of its own stops the plan; what a suite printed stays off the owner's tracker; and a test is told from
+  one of the same name in another class.

@@ -482,6 +482,44 @@ class WhatComesIn(Base):
         self.older(tasks=self.BUILT["tasks"] + [task("clock-t8", "ledger-g1", "planned", builds=["[[A#^overview]]"])], more=self.BUILT["more"])
         self.assertIn("A change of B, C", [p["title"] for p in self.intake().pile])
 
+    def test_a_change_under_a_heading_of_its_own(self):
+        for says in "Changed, clock-store-r1, to read:\n> - The store shall make two commits.", "Prose, to read:\n> Twice.", "Removed: clock-store-r1":
+            with self.subTest(says=says):
+                self.setUp()
+                put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]]").replace(
+                    "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t2]]\n> Changed, clock-store-r2, to read:\n> - The store shall keep two files.")
+                    + "\n## Waiting\n\n> [!pending] change order y\n> %s\n" % says)
+                self.older(**self.BUILT)
+                got = self.intake()
+                self.assertEqual(got.wrong, [])
+                if says.startswith("Prose"):
+                    self.assertIn(takein.UNBUILT, " ".join(p["why"] for p in got.pile if p["kind"] == "change"))
+                else:
+                    self.assertEqual(got.requirements["clock-store-r1"]["state"], "not proven")
+                    self.assertIn("clock-store-r1", [i for p in got.pile for i in p["requirements"]])
+
+    def test_a_change_in_prose_whose_requirements_unfinished_tasks_name(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built", "state:: pending").replace("The store commits once.", "The store commits once.\n\n> [!pending] change order x\n> Prose, to read:\n> Twice."))
+        self.older(tasks=self.BUILT["tasks"] + [task("clock-t8", "ledger-g1", "planned", [("It.", ["clock-store-r%d" % n for n in (1, 2, 3)])], builds=[])], more=self.BUILT["more"])
+        self.assertEqual(sorted((p["kind"], p["id"]) for p in self.intake().pile), [("change", "clock-store"), ("task", "clock-t8")])
+
+    def test_a_folder_of_the_vault_that_is_a_link(self):
+        os.rename(os.path.join(self.old, "Specs"), self.old + "-specs")
+        os.symlink(self.old + "-specs", os.path.join(self.old, "Specs"))
+        self.older(**self.BUILT)
+        self.assertIn("Specs is a link", " ".join(self.intake().wrong))
+
+    def test_a_test_of_one_name_in_another_class_that_was_not_run(self):
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        self.older(**self.BUILT)
+        takein.take(config, self.old)
+        for at, want in ((None, "not proven"), ("t.py::TestTwo::test_it", "proven")):
+            run = lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "ended": True, "tests": {          # noqa: E731
+                "t.py::TestOne::test_it[1]": dict({"tags": ["clock-store-r1"], "how": "passed"}, **{"at": at} if at else {})}}
+            with mock.patch.object(takein, "_tags", return_value={"clock-store-r1": ["t.py::TestOne::test_it", "t.py::TestTwo::test_it"]}):
+                self.ran(config, run=run)
+            self.assertEqual(takein.read(config.vault_dir)["requirements"]["clock-store-r1"]["state"], want)
+
     def test_a_change_in_prose_after_a_block_of_code(self):
         for head in "##", "#":
             with self.subTest(head=head):
