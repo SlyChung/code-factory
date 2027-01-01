@@ -172,16 +172,22 @@ class Dead(Rooms):
         seats = self.seats()
         seats.counted = lambda config: ([], [], "no count")
         self.assertEqual(restarts.agent_down(c, "builders", NOW), down, "a count nobody can read says nothing")
-        for tidy, is_down in ((True, down), (False, (None, False))):
-            seats.counted = lambda config: ([], [{"stem": "builders", "order": None, "since": NOW, "tidy": tidy}], None)
+        import fleetwatch
+        self.addCleanup(setattr, fleetwatch, "silent_agents", fleetwatch.silent_agents)
+        restarts.lanes_now = lambda c, now: {"builders": {"state": "idle", "session": "x", "last_call": self.worked}}
+        ended = NOW - 20 * MIN
+        for tidy, since, silent, is_down in ((False, NOW - 21 * MIN, (), (None, False)), (True, NOW - 21 * MIN, (), down), (False, NOW - 19 * MIN, (), down), (False, NOW - 21 * MIN, ("builders",), down)):
+            seats.counted = lambda config: ([], [{"stem": "builders", "order": None, "since": since, "tidy": tidy}], None)
+            fleetwatch.silent_agents = lambda config, now: silent
             self.assertEqual(restarts.agent_down(c, "builders", NOW), is_down, "it stands in line for a place")
+        fleetwatch.silent_agents = lambda config, now: ()
         c.agents["inspector"] = dict(c.agents["readers"], type="inspector")
         self.fleetagent.tmux_sessions = lambda: {c.session("inspector")}
         agentup.states = lambda: {c.session("inspector"): agentup.CLAUDE}
         theloop.read_state = lambda c: {"stopped_found": {"inspector": self.wo}}
         restarts.lanes_now = lambda c, now: {"inspector": {"state": "idle", "session": "x", "last_call": NOW - HOUR}}
         for runs, is_down in (([], ("it stopped in the middle of an order", False)), ([{"stem": "inspector", "agent": "a1", "since": NOW - 20 * MIN}], (None, False))):
-            seats.counted = lambda config: (runs, [], None)
+            seats.counted = lambda config: (runs, [{"stem": "inspector", "order": None, "since": NOW - HOUR}], None)
             self.assertEqual(restarts.agent_down(c, "inspector", NOW), is_down, "a checker of the inspector's in a long suite")
         self.fleetagent.tmux_sessions = lambda: {session}
         agentup.states = claude

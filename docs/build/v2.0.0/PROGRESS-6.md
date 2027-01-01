@@ -271,3 +271,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   holds for a restart of the whole factory too; an agent told of an order whose pick the restart refused is told of it in its new session. 222 tests of 6 files pass.
 - 2027-01-01 part 6, K1: the eighth review of the merge with part 4, 4 findings, all fixed, 3 tests failing on the code before. A room in line for a place and an inspector whose checker runs are not down; an agent whose pick a whole restart refused is told of it again
   however that restart ended, by a mark the loop's pass takes up; where the places' count cannot be read, a whole restart waits for every room and inspector, up to `repair.settle_minutes`. 315 tests of 10 files pass.
+- 2027-01-01 part 6, K1: the ninth review of the merge with part 4, 2 findings, both fixed, 2 tests failing on the code before. What a session ended by a whole restart had been told, its new one is told, an inspector's report too; standing in line for a place speaks for
+  a room given up on only when it ended its turn since and is not silent. 316 tests of 10 files pass.

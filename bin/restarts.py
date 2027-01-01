@@ -322,6 +322,7 @@ def agent_down(config, stem, now):
         return "no claude runs in its session", read_by_owner(config, stem)
     if state in (agentup.OTHER, agentup.STOPPED):
         return "no claude answers in its session", True
+    import fleetwatch
     import roomwatch
     import typist
     if roomwatch.subagents(config, stem, now):    # the monitor forgets one it hears nothing of for five minutes
@@ -329,11 +330,10 @@ def agent_down(config, stem, now):
     if config.agents[stem]["type"] == "room":     # whatever its lane says: a turn that hangs reads as one that works
         if roomwatch.goes_on(config, stem, now, lanes_now(config, now).get(stem)):
             return None, False
-        if roomwatch.given_up(config, stem):      # a prompt that waits there is its owner's to answer
+        if roomwatch.given_up(config, stem) and (not roomwatch.rests_in_line(config, stem) or stem in fleetwatch.silent_agents(config, now)):      # a prompt that waits there is its owner's to answer
             return "the watcher started it again, and that did not take", typist.at_prompt(config, stem) or roomwatch.looked_at(session)
     if not lanes_now(config, now):                # no monitor to say what it does, and all look silent
         return None, False
-    import fleetwatch
     import theloop
     if typist.turn_state(config, stem, now) == "working":
         return None, False
@@ -901,6 +901,8 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             up, there = up_now(), fleetagent.tmux_sessions()
             j["left"] = {s: said for s in config.agents if config.session(s) in up}       # what would not end is not started again
             j["left"].update({s: said for s in others & there})
+            for stem in set(j["agents"]) - set(j["left"]):
+                put_off(config, stem)             # what its ended session was told, the new one is told
             to("start")
     cut, left = j["cut"], j.get("left") or {}
     builds, closed = [], []
@@ -954,7 +956,7 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
 
 
 def put_off(config, stem):
-    """An agent's pick was refused for a whole restart: it is told of the order again once that is over, however it ended, in a new session or not."""
+    """An agent's pick was refused for a whole restart, or its session ended by it: it is told of its orders again once that is over, however it ended."""
     with contextlib.suppress(OSError):            # it is refused all the same
         repair.write_json(at(config, "put-off", stem + ".json"), {"t": time.time()})
 

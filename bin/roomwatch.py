@@ -104,13 +104,18 @@ def has_it(config, stem, now):
 
 
 def subagents(config, stem, now):
-    """Whether a subagent of a room's or an inspector's runs by the count, or is silent for less than an hour, or it stands in line for one, as
-    at_work has it, but not for its housekeeping. No where the count cannot be read."""
+    """Whether a subagent of a room's or an inspector's runs by the count, or is silent for less than an hour. No where the count cannot be read."""
     import places
     import seats
-    _, waits, unread = seats.counted(config)
-    return places.enabled(config) and unread is None and (
-        stem in seats.live(config, now, silent=True) or any(w["stem"] == stem and not w.get("tidy") for w in waits) or freed(config, stem, now))
+    return places.enabled(config) and seats.counted(config)[2] is None and (stem in seats.live(config, now, silent=True) or freed(config, stem, now))
+
+
+def rests_in_line(config, stem):
+    """Whether a room stands in line for a place and ended its turn since, as it is told to: one whose turn hangs stands there too."""
+    import seats
+    import theloop
+    ended = theloop.turn_ended(config, stem) or 0
+    return any(w["stem"] == stem and not w.get("tidy") and ended >= w["since"] for w in seats.waiting(config))
 
 
 def goes_on(config, stem, now, lane=None):

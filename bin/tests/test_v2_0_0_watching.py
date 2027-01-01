@@ -45,6 +45,17 @@ class TheWhole(R.Base):
         self.assertEqual(w.said(), ["close --everything", "up builders", "up readers", "up wright", "begin rest"])
         self.assertTrue(all(e.get("FACTORY_START_WAIT") for a, e in w.calls if a[0] == "up"), "it undoes no owner's down")
 
+    def test_what_an_ended_session_was_told_its_new_one_is_told(self):
+        """An inspector rules on a report and picks nothing."""
+        import restarts
+        said = []
+        with World(self) as w:
+            self.assertEqual(self.go(w)[0], "done")
+        restarts.tell_again(self.config(), said.extend)
+        self.assertEqual(said, ["builders", "readers", "wright"])
+        restarts.tell_again(self.config(), said.extend)
+        self.assertEqual(len(said), 3)
+
     def test_no_session_of_a_room_its_owner_reads_is_ended_and_another_s_is_started_again(self):
         """The seventh review of the merge with part 4: no pass starts a millwright or an inspector once the terminal is closed."""
         import agentup
