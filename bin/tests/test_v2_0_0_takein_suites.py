@@ -149,8 +149,8 @@ class TheSuites(K.Base):
         takein.take(config, self.old)
         takein.suites(config)
         pile = takein.read(config.vault_dir)["pile"]
-        self.assertEqual([p["requirements"] for p in pile], [["clock-store-r1", "clock-store-r2"]])
-        self.assertIn("what they prove is not known: test_b.py", pile[0]["why"])
+        self.assertEqual(sorted(p["requirements"] for p in pile), [[], ["clock-store-r1"], ["clock-store-r2"]], "the older factory had no result of them: each is on the list already")
+        self.assertIn("what they prove is not known: test_b.py", next(p for p in pile if p["kind"] == "suite")["why"])
 
     def test_one_stopped_at_its_limit_with_some_done(self):
         self.older(**self.BUILT)

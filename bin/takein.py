@@ -241,9 +241,13 @@ class Older:
         return {p: by_hand.get(p) for p in sorted(texts) if os.path.basename(p)[:-3] in named}
 
     def loose(self, top):
-        """The pages under a folder that stand on the disk alone."""
-        out = []
-        for base, folders, names in os.walk(os.path.join(self.vault, top)):
+        """The pages under a folder that stand on the disk alone. A link among the spec's pages or the decisions stops the intake, as a committed one does."""
+        out, whole = [], os.path.join(self.vault, top)
+        for base, folders, names in os.walk(whole):
+            for p in [os.path.join(base, n) for n in folders + names if os.path.islink(os.path.join(base, n))] + [whole] * (base == whole and os.path.islink(whole)):
+                rel = os.path.relpath(p, self.vault)
+                if not self.moved and rel not in self.files and (rel + "/").startswith(WHOLE[:2]):
+                    self.wrong.append("%s is a link, in no commit, and what it leads to would stay behind: put the file or the folder itself there, or take it away" % rel)
             folders[:] = [f for f in folders if not f.startswith(".")]
             rels = [os.path.relpath(os.path.join(base, n), self.vault) for n in names if n.endswith(".md") and not n.startswith(".")]
             out += [r for r in rels if r not in self.files and self.on_disk(r) is not None]
@@ -532,6 +536,8 @@ class Intake:
     def finished(self, tid):
         """Whether an older task was done: as it was recorded, or by its orders."""
         t = self.older.record["tasks"][tid]
+        if any(o.get("status") not in ("done", "withdrawn") for o in self.orders_of.get(tid, [])):          # one written after it was done: the note may not say so yet
+            return False
         if (t.get("front") or {}).get("state") == "done":
             return True
         if t.get("aside") or t.get("gained"):                  # its orders are over, and it is not: one ended for nothing, or it was given more
@@ -632,6 +638,7 @@ class Intake:
                     self.sections[self.at(b)] = "built"
         self.folded = {}                          # {(page, block): the finished tasks that built the change its callouts still keep apart}
         built_by = lambda ts: bool(ts) and all(t in rec["tasks"] and self.over(t) for t in ts)          # noqa: E731
+        self.beside = {page: sorted(set(ts), key=naming_key) for page, ts in self.loose if built_by(ts)}          # a change built, and kept apart in no section
         self.loose = sorted({page for page, ts in self.loose if not built_by(ts)})
         for at, each in self.waits_for.items():
             if at[0] not in self.loose and self.sections.get(at) == "pending" and all(built_by(ts) for ts, _ in each):
@@ -755,6 +762,8 @@ class Intake:
                         "why": "the section on %s still reads planned, and this task built it" % page} for (page, block), tid in self.unmarked.items()]
         self.vault += [{"id": block, "text": "", "task": ts[0], "title": title_of(rec["tasks"][ts[0]]), "test": None,
                         "why": "the section on %s still keeps a change in a callout, and %s built it" % (page, ", ".join(ts))} for (page, block), ts in self.folded.items()]
+        self.vault += [{"id": page, "text": "", "task": ts[0], "title": title_of(rec["tasks"][ts[0]]), "test": None,
+                        "why": "%s still keeps a change in a callout of no section, and %s built it" % (page, ", ".join(ts))} for page, ts in self.beside.items()]
         folded = {rid: self.changers.get(rid, self.folded[at]) for rid, x in self.spec.items() for at in [(x.page, re.sub(r"-r[0-9]+$", "", rid))] if x.how and at in self.folded}
         known = set(self.spec) | set(goal_ids.values())
         self.old, self.clash = 0, []              # clash: the older requirements whose tag is another's own name now
@@ -829,8 +838,10 @@ class Intake:
             stale |= {o for o, n, _, _ in got if since(o, n)}
             got = [(o, n, dict(row, result="replaced since") if row.get("result") == "passing" and set(since(o, n)) - proof else row, over) for o, n, row, over in got]
             good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
-            spent = lambda n: n in rec["tasks"] and any(x[1] != n and self.dropped(n) or self.after(x[1], self.ended(n)) for x in good)          # noqa: E731, B023   another proved it since, or nobody is to mend it
-            got = [(o, n, {} if row.get("result") not in (None, "passing", "replaced since") and spent(n) else row, over) for o, n, row, over in got]
+            # another proved it since, or nobody is to mend it. What fails is written down at each merge, also long after its task: when, nobody can say
+            spent = lambda n, how: n in rec["tasks"] and any(x[1] != n and self.dropped(n) or how != "failing" and self.after(x[1], self.ended(n)) for x in good)          # noqa: E731, B023
+            silent = [o for o, n, row, over in got if not good and over and not row.get("result") and n in rec["tasks"] and self.over(n) and o not in stale]
+            got = [(o, n, {} if row.get("result") not in (None, "passing", "replaced since") and spent(n, row["result"]) else row, over) for o, n, row, over in got]
             bad = ["%s was %s" % (o, OWED.get(row["result"], row["result"])) for o, _, row, over in got
                    if over and row.get("result") not in (None, "passing")]          # an unfinished task holds it by itself
             unproven = rid in folded and self.spec[rid].how != "removed" and not good           # built, and no result of its new words: the older tests are of the old
@@ -847,12 +858,16 @@ class Intake:
                 "%s built a change of it, and nothing proves the new words" % ", ".join(folded[rid])) if unproven else UNBUILT
             if not proven:
                 entry["why"] = waiting or "; ".join(bad) or (
-                    "a change that is built took it out" if rid in folded and self.spec[rid].how == "removed" else NO_TEST)
+                    "a change that is built took it out" if rid in folded and self.spec[rid].how == "removed" else
+                    "%s, done there, has no result of it" % ", ".join(silent) if silent else NO_TEST)
                 entry["open"] = []
             elif all(o in checked for o, _, _ in good):
                 entry["check"] = True                                  # by the vault's own check: no test carries its tag
             if rid in folded and self.spec[rid].how == "removed":
                 entry["out"] = True                                    # whatever a test of it says (judge)
+            needs = sorted(o for o, _, row in good if row.get("test") and o not in checked and o not in stale)
+            if needs:
+                entry["needs"] = needs                                 # each was proof of it there, in whatever language: each is asked for here
             owed = sorted(o for o, _, row, over in got if over and row.get("result") in OWED and row["result"] != "replaced since")          # an unfinished task holds it by itself, until it is closed
             if owed:
                 entry["owed"] = owed                                   # a test of another task's passing here settles none of them
@@ -860,7 +875,7 @@ class Intake:
                 entry["callout"] = True                                # by a callout that is built: its older tests are of the words beside it (specreqs.Pages.before)
             if stale and not entry.get("out"):
                 entry["stale"] = sorted(stale)                 # a test with one of these tags alone proves nothing: it is of what was replaced
-            item = entry["why"] if not proven and any(row.get("result") in OWED and over for _, _, row, over in got) else None
+            item = entry["why"] if not proven and any(row.get("result") in OWED and over for _, _, row, over in got) or silent and not entry.get("out") and not proven else None
             if rid in self.touched:
                 beside(entry, self.touched[rid], waiting, item)
             elif change:
@@ -883,25 +898,37 @@ class Intake:
                             x["requirements"] = x["requirements"] + [i]
                     beside(self.requirements[i], self.touched[i], UNBUILT, None)
                 if i in self.touched:
-                    self.requirements[i]["free"].update(state="not proven", why=UNBUILT, changed=UNBUILT, item=UNBUILT)
-                    self.requirements[i]["free"].pop("check", None)
+                    self._held(i)
             alone = [i for i in mine if i not in self.touched]
             if at not in self.about:              # also where unfinished tasks name all of its requirements: none of them builds this
                 new = [i for i in alone if i not in waits.get(block, ())]          # one reworded by hand too is there already
                 prose.add(block)
                 waits[block] = waits.get(block, []) + new
                 for i in new:
-                    self.requirements[i].update(state="not proven", why=UNBUILT, waits=True)
-                    self.requirements[i].pop("check", None)
+                    self._held(i)
                 self.paged.setdefault(block, []).append(page)
         for page in self.loose:                   # one no section of its page has on the list
-            if not any(at[0] == page and state == "pending" and at not in self.about for at, state in self.sections.items()):
+            bare = [i for i, x in self.spec.items() if x.page == page and not x.how and not self.within(i)]
+            for i in bare:
+                self._held(i)
+            alone = [i for i in bare if i not in self.touched]
+            if alone or not any(at[0] == page and state == "pending" and at not in self.about for at, state in self.sections.items()):
                 self.pile.append({"id": "page " + page.replace(",", ""), "kind": "change", "title": "A change of " + page, "goal": None, "space": None,
-                                  "why": UNBUILT + ", and it stands in no section of its page", "requirements": []})
+                                  "why": UNBUILT + ", and it stands in no section of its page", "requirements": alone})
         for block, rids in waits.items():
             why = "; ".join(dict.fromkeys([self.requirements[i]["why"] for i in rids] + [UNBUILT] * (block in prose)))
             self.pile.append({"id": block, "kind": "change", "title": "A change of %s" % ", ".join(dict.fromkeys([self.spec[i].page for i in rids] + self.paged.get(block, []))), "goal": None, "space": None,
                               "why": "%s, and no unfinished task is about it%s" % (why, self._maybe(block)), "requirements": rids})
+
+    def _held(self, rid):
+        """A requirement that a change nobody built may be about, whatever was proven of it."""
+        entry = self.requirements[rid]
+        if rid in self.touched:
+            entry["free"].update(state="not proven", why=UNBUILT, changed=UNBUILT, item=UNBUILT)
+            entry = entry["free"]
+        else:
+            entry.update(state="not proven", why=UNBUILT, waits=True)
+        entry.pop("check", None)
 
     def _rest(self, rec):
         for kind in ("orders", "questions", "runs", "gaps"):
@@ -1498,7 +1525,8 @@ def judge(config, done):
                     f["item"] = why
             continue
         halfway = said and there
-        if "passed" in said and not halfway and not set(r.get("owed") or ()) - passed and not said & {"failed", "pending", "skipped"}:
+        lacks = sorted(set(r.get("needs") or ()) - passed)
+        if "passed" in said and not halfway and not lacks and not set(r.get("owed") or ()) - passed and not said & {"failed", "pending", "skipped"}:
             r["here"] = sorted({"%s: %s" % (n, t) for n, t, _ in tests[rid]})
             r["commits"] = sorted({c for _, _, c in tests[rid] if c})
             if waits:
@@ -1524,6 +1552,8 @@ def judge(config, done):
             why = "a test of it is on the pending list"
         elif halfway:
             why = "not every test of it was run"
+        elif lacks and said:
+            why = "it was proven there by %s too, and no test that ran here carries that tag" % ", ".join(lacks)
         elif was == "proven":
             why = "no test that ran here carries its tag"
         else:

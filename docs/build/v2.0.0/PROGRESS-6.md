@@ -531,3 +531,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   sections, holds them back while it is not built, and is on the planner's list by its page's name where the page has none to hold.
 - 2027-01-01 part 6, K3, joint review 34: 5 findings, all fixed, tests failing on the code before. A change kept on another page than its requirement stops the plan, as no reader of the spec puts the two together (three of the five came of trying to); a change in
   no section holds its page's built changes back too; and the item of a task that builds a section's change names every requirement it holds.
+- 2027-01-01 part 6, K3, joint review 35: 7 findings, all fixed, tests failing on the code before. Each older test that proved a requirement is asked for here; what fails there is settled by no later proof, as when it began to fail nobody wrote down; an order written
+  after its task was done keeps the task unfinished; a finished task with no result of a requirement is asked about; a requirement in no section is held back by a change in none, and a built one of those is the vault's to fold in; a link in no
+  commit stops the plan.

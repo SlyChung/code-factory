@@ -595,6 +595,8 @@ K3, taking in a project under way:
   the pending list, proves nothing here. A suite that did not run is one thing for the planner, not one for each requirement. So is one whose folder is not on
   its branch as committed: it is not run, as what passes there may be in no commit.
 - **A requirement of a goal signed off there counts as met here,** unless a test of it fails or its record says otherwise.
+- **Each older test that proved a requirement is asked for here,** in whatever language: one whose tag no test that ran here carries leaves it not proven, for the planner. A failure of a
+  finished task is settled by no other task's proof, however late; and one that finished with no result of a requirement is asked about.
 - **A suite that was not run, or could not be read, is run when the millwright asks for the step again** (`factory step suites`), until the list is done.
 - **A requirement is proven here only once every test tagged with it was run and passed.** One the command leaves out (`-m "not slow"`) is named under its
   suite, for the planner.
