@@ -177,6 +177,27 @@ class TheTell(Seats):
             self.seats.tells(self.config(), NOW + n * MIN, lambda s, t: sent.append(s) or ("submitted", ""), lambda s: None)
         self.assertEqual(sent, ["smiths"])
 
+    def test_a_housekeeping_s_claim_is_told_again_when_another_took_its_place_and_goes_with_an_order(self):
+        """The twentieth review."""
+        self.places_now(1)
+        self.run_("builders", self.wo, "b1")
+        waits = lambda: [(c["stem"], c.get("told"), c.get("tidy")) for c in self.seats.waiting(self.config())]       # noqa: E731
+        self.assertTrue(self.seats.no_place(self.config(), "smiths", NOW))
+        self.assertEqual(waits(), [("smiths", None, True)])
+        with self.seats.count.locked(self.config()):
+            state = self.seats.count.read(self.config())
+            state["waiting"][0]["told"] = NOW
+            self.seats.count.write(self.config(), state, [], NOW)
+        self.assertTrue(self.seats.no_place(self.config(), "smiths", NOW + MIN))
+        self.assertEqual(waits(), [("smiths", None, True)])
+        rec = self.board.load(self.vault)
+        self.seats.turn(self.config(), NOW + MIN, rec)
+        busy = any(o.get("agent") == "smiths" for o in rec.orders.values())
+        self.assertEqual(len(waits()), 0 if busy else 1)
+        next(iter(rec.orders.values())).update(agent="smiths", status="open")
+        self.seats.turn(self.config(), NOW + MIN, rec)
+        self.assertEqual(waits(), [])
+
     def test_a_housekeeper_refused_a_place_is_told(self):
         import housekeep
         import theloop

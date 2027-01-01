@@ -656,7 +656,9 @@ def ask(config, stem, payload, now):
             for c in told if waits and not new["helper"] else ():
                 c.pop("told")                     # the place it was told of for another order is gone too: it is told again
             for c in same if waits and not new["helper"] else ():
-                if c.pop("told", None) is None:   # another has the place it was told of: it is told again; else one start more
+                told = c.pop("told", None)
+                if c.pop("tidy", None) is None and told is None:       # its housekeeping's claim is this subagent's now
+                    # another has the place it was told of: it is told again; else one start more
                     c["n"] = min((c.get("n") or 1) + 1, CLAIM_MOST)
             write(config, state, events + [{"event": "refused", "stem": stem, "order": new["order"], "type": new["type"], "why": why}], now)
             return refusal(stem, new, why, waits)
@@ -772,7 +774,7 @@ def follow(config, stem, payload, now):
             for r in list(state["running"]):
                 if over(r) and not goes_on(r):
                     events.append(_end(state, r, "its session ended", now))
-            state["waiting"] = [c for c in state["waiting"] if not over(c)]
+            state["waiting"] = [c for c in state["waiting"] if c.get("tidy") or not over(c)]      # the watcher's word brings its room back to it
         write(config, state, events + sweep(config, state, now), now)
 
 

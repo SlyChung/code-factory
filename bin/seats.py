@@ -50,6 +50,7 @@ def answered(config, c, orders):
 
 def turn(config, now, rec=None):
     """The watcher's look at the count: what has ended is freed, and a claim nobody needs dropped. -> why it cannot be read, or None."""
+    import housekeep
     import placelog
     import places
     last = places.read_state(config).get("t")     # whether the watcher stood still until this turn: a halt, a shut gate, or it was down
@@ -65,8 +66,13 @@ def turn(config, now, rec=None):
             events = count.sweep(config, state, now)
             orders = by_number(rec) if rec is not None and state["waiting"] else {}
             seen = False
+            busy = {o.get("agent") for o in orders.values() if o.get("status") in housekeep.LIVE}
             for c in list(state["waiting"]) if orders else ():
-                if not answered(config, c, orders):
+                if c.get("tidy"):
+                    if c["stem"] in busy:         # housekeeping is for a list with nothing open
+                        state["waiting"].remove(c)
+                        seen = True
+                elif not answered(config, c, orders):
                     seen, c["live"] = seen or not c.get("live"), True
                 elif c.get("live"):               # its order moved on since; one asked for a finished order from the start is told as any
                     state["waiting"].remove(c)
@@ -101,8 +107,12 @@ def no_place(config, stem, now):
         with count.locked(config):
             state = count.read(config)
             why = count.may_start(config, state, stem, new, count.watched(config, now))
-            if why and why[1] and not any(c["stem"] == stem and c.get("order") is None for c in state["waiting"]):
-                state["waiting"].append({"stem": stem, "order": None, "since": now, "n": 1, "tidy": True})
+            if why and why[1]:
+                mine = [c for c in state["waiting"] if c["stem"] == stem]
+                for c in mine:
+                    c.pop("told", None)           # another has the place it was told of: it is told again
+                if not any(c.get("order") is None for c in mine):
+                    state["waiting"].append({"stem": stem, "order": None, "since": now, "n": 1, "tidy": True})
                 count.write(config, state, [], now)
     except (count.Unreadable, OSError):
         return None

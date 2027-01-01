@@ -70,3 +70,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   must-finish work goes before the punch list wherever a place came from; the places the inspection's reports wait for are no borrower's; an open
   phase check's items count among what the inspection wants; a room whose housekeeping finds no place stands in line for it; after a stop each is
   told again once. Count 74, places 42, housekeeping 31.
+- 2027-01-01, the twentieth review of K3 and K4: three findings, all of the claim a room holds for its housekeeping, fixed, the tests failing first:
+  it outlives a `/clear`, is told again when another took the place, and goes once the room has an order. Count 75, places 43.

@@ -611,6 +611,20 @@ class TheLine(Factory):
         self.assertIn("kept for wo3", self.ask("weavers", "wo2"))
         self.assertIsNone(self.ask("dyers", "wo3"))
 
+    def test_a_housekeeping_s_claim_outlives_a_clear_and_is_its_subagent_s_once_that_is_refused(self):
+        """The twentieth review."""
+        self.watcher(1)
+        self.start("builders", "a1")
+        with count.locked(self.config):
+            state = count.read(self.config)
+            state["waiting"] = [{"stem": "weavers", "order": None, "since": time.time(), "n": 1, "tidy": True}]
+            count.write(self.config, state, [], time.time())
+        for event, said in (("SessionEnd", {"reason": "clear"}), ("SessionStart", {"source": "clear"}), ("SessionStart", {"source": "startup"})):
+            self.hook("weavers", event, session_id="another", **said)
+        self.assertEqual(self.waits(), [("weavers", None)])
+        self.assertIn("in line", self.ask("weavers", "tidy the store"))
+        self.assertEqual([(c["n"], c.get("tidy")) for c in count.read(self.config)["waiting"]], [(1, None)])
+
     def test_the_places_reports_wait_for_are_no_borrower_s(self):
         self.watcher(4, kept={"inspector": 2})
         self.start("builders", "a1")
