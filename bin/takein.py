@@ -358,11 +358,11 @@ def linked(text):
 
 
 def sections_of(text, page):
-    """-> ({(page, block): its state}, {(page, block): the tasks its line names}, {(page, block): [the tasks each pending callout of it names]},
-    {a requirement: the tasks named by the callout that gives it its words}, {(page, block) with a pending callout that says more than which
-    requirements it changes}) of one spec page."""
+    """-> ({(page, block): its state}, {(page, block): the tasks its line names}, {(page, block): [[the tasks a pending callout of it names,
+    whether it says more than which requirements it changes]]}, {a requirement: the tasks named by the callout that gives it its words}) of one
+    spec page."""
     import specreqs
-    sections, named, waits_for, changers, prose = {}, {}, {}, {}, set()
+    sections, named, waits_for, changers = {}, {}, {}, {}
     at = callout = None
     bare = False                                  # whether the callout has named no requirement so far
     for line in text.split("\n"):
@@ -374,7 +374,7 @@ def sections_of(text, page):
         if callout is not None and specreqs.CALLOUT_RE.match(line):
             bare = True
             if at:
-                waits_for.setdefault(at, []).append(callout)
+                waits_for.setdefault(at, []).append([callout, False])
         elif callout is not None:
             says = specreqs.SAYS_RE.match(re.sub(r"^> ?", "", line))
             rid = says and (says.group("a") or says.group("c"))
@@ -383,11 +383,11 @@ def sections_of(text, page):
             if rid or says and says.group("r"):
                 bare = False
             elif at and (says or bare and line.strip("> \t")):
-                prose.add(at)
+                waits_for[at][-1][1] = True
         if m:
             at = page, m.group(2)
             sections[at], named[at] = m.group(1), re.findall(r"\[\[([^\]|#]+)", line)
-    return sections, named, waits_for, changers, prose
+    return sections, named, waits_for, changers
 
 
 class Intake:
@@ -402,28 +402,23 @@ class Intake:
         self.fate = {}                            # {(kind, name): what became of it}
         self.spec = {}
         self.sections, self.named = {}, {}        # {(page, block): state}, and the tasks its line names
-        self.waits_for = {}                       # {(page, block): [the tasks each pending callout of it names]}
-        self.prose = set()                        # the sections with a pending callout in prose
+        self.waits_for = {}                       # {(page, block): its pending callouts (sections_of)}
+        self.prose = {}                           # {a section's block: [the tasks of each change of it in prose]}, of any page that has it, on the disk or in the last commit: a hand that
+        #                                           folds one in, moves it or writes another state builds nothing
         self.changers = {}                        # {a requirement: the tasks named by the callout that gives it its words}
-        self.unfolded = {}                        # {(page, block): the same of the page's last commit}, where that waited for a change and the page on the disk says built
         for path in sorted(set(older.pages) | set(older.by_hand), key=lambda p: (p not in older.by_hand, p)):          # what stands on two is as the hand left it
             if path.startswith("Specs/") and path.endswith(".md"):
                 page, text = os.path.basename(path)[:-3], older.text(path)
                 for rid, s in specreqs.of_page(text, page, path).items():
                     self.spec.setdefault(rid, s)
-                sections, named, waits_for, changers, prose = sections_of(text, page)
-                self.prose |= prose
+                sections, named, waits_for, changers = sections_of(text, page)
                 self.sections.update(sections)
                 self.named.update(named)
                 self.waits_for.update(waits_for)
                 self.changers.update(changers)
-        for path in sorted(older.pages) if older.by_hand else ():
-            if path.startswith("Specs/") and path.endswith(".md") and (path in older.by_hand or path in older.gone):
-                sections, _, waits_for, _, _ = sections_of(older.pages[path].decode("utf-8", "replace"), os.path.basename(path)[:-3])
-                for (page, block), state in sections.items():
-                    for at in self.sections if state == "pending" else ():
-                        if at[1] == block and self.sections[at] == "built":
-                            self.unfolded[at] = waits_for.get((page, block), [])
+                for at_all in [waits_for] + ([sections_of(older.pages[path].decode("utf-8", "replace"), page)[2]] if path in older.by_hand and path in older.pages else []):
+                    for (_, block), each in at_all.items():
+                        self.prose.setdefault(block, []).extend(ts for ts, prose in each if prose)
         self.reworded = set()                     # what a hand changed since the older factory proved it
         by_hand, was = {r: x for r, x in self.spec.items() if x.path in older.by_hand}, {}
         for path in sorted(older.pages) if by_hand else ():
@@ -534,7 +529,7 @@ class Intake:
             l.get("kind") in ("question", "run") for l in o.get("links") or []) or self.unsaid and o.get("status") != "held"
 
     def _tasks(self, rec):
-        self.orders_of, self.pile, self.touched, self.about = {}, [], {}, {}          # about: {a section: the unfinished tasks that build it}
+        self.orders_of, self.pile, self.touched, self.about = {}, [], {}, {}          # about: {a section's block: the unfinished tasks that build it}
         for o in (o for o in rec["orders"].values() if o.get("kind") != "built"):          # the vault's mark, made after the task was done (board.task_orders)
             self.orders_of.setdefault(o.get("task"), []).append(o)
         self.unsaid = any(o.get("status") == "done" for o in rec["orders"].values()) and not any(o.get("picked_at") for o in rec["orders"].values())
@@ -568,14 +563,15 @@ class Intake:
                     self.unmarked.setdefault(self.at(b), tid)
                     self.sections[self.at(b)] = "built"
         self.folded = {}                          # {(page, block): the finished tasks that built the change its callouts still keep apart}
+        built_by = lambda ts: bool(ts) and all(t in rec["tasks"] and self.over(t) for t in ts)          # noqa: E731
         for at, each in self.waits_for.items():
-            if self.sections.get(at) == "pending" and all(each) and all(t in rec["tasks"] and self.over(t) for ts in each for t in ts):
-                self.folded[at] = sorted({t for ts in each for t in ts}, key=naming_key)
+            if self.sections.get(at) == "pending" and all(built_by(ts) for ts, _ in each):
+                self.folded[at] = sorted({t for ts, _ in each for t in ts}, key=naming_key)
                 self.sections[at] = "built"
-        for at, each in self.unfolded.items():    # a hand folded its change in, in no commit: that builds nothing
-            if not (each and all(each) and all(t in rec["tasks"] and self.over(t) for ts in each for t in ts)):
+        self.prose = {block for block, each in self.prose.items() if not all(map(built_by, each))}          # what nobody built
+        for at, state in self.sections.items():
+            if at[1] in self.prose and state == "built":
                 self.sections[at] = "pending"
-                self.prose.add(at)
         proved = {(rid, tid) for tid, rows in self.rows.items() for old, row in rows.items() if row["result"] == "passing" and old in own for rid in spec_ids(own[old])}
         built = {rid for rid, _ in proved}
         for tid in sorted(rec["tasks"], key=naming_key):
@@ -607,7 +603,7 @@ class Intake:
                 gone = [i for y in was for i in ([y] if y in self.spec else spec_ids(own[y]) if y in own else [])]
                 about += [i for i in mine + gone if i in self.spec]
                 for page, block in builds:            # each built section it names no requirement of
-                    of = [rid for rid, sp in self.spec.items() if sp.page == page and re.fullmatch(re.escape(block) + r"-r[0-9]+", rid)]
+                    of = [rid for rid in self.spec if block and re.fullmatch(re.escape(block) + r"-r[0-9]+", rid)]          # on any page: a hand may have split it
                     if self.sections.get((page, block)) in ("built", "pending") and not set(of) & set(mine + gone):
                         about += of
                 ids, states, old = ids + mine, states + [self.sections.get(b) for b in builds], old + was
@@ -639,8 +635,8 @@ class Intake:
                 self.fate["tasks", tid] = "stays"         # clearly a plan of what is not built: the goal is planned anew
                 continue
             self.fate["tasks", tid] = "to the planner"
-            for at in dict.fromkeys(sections):
-                self.about.setdefault(at, []).append(tid)
+            for block in dict.fromkeys(block for _, block in sections if block):
+                self.about.setdefault(block, []).append(tid)
             for rid in about:
                 self.touched.setdefault(rid, []).append(tid)
             self.pile.append({"id": tid, "kind": "task", "title": title_of(t), "goal": self.goals.get(linked(front.get("goal"))[0]),
@@ -693,7 +689,7 @@ class Intake:
                         "why": "the section on %s still keeps a change in a callout, and %s built it" % (page, ", ".join(ts))} for (page, block), ts in self.folded.items()]
         folded = {rid: self.changers.get(rid) or self.folded[at] for rid, x in self.spec.items() for at in [(x.page, re.sub(r"-r[0-9]+$", "", rid))] if x.how and at in self.folded}
         known = set(self.spec) | set(goal_ids.values())
-        self.old = 0
+        self.old, self.clash = 0, []              # clash: the older requirements whose tag is another's own name now
         self.proves = {}                          # {an older requirement no test is known of: those of the spec it proves}; the others are on the page of old tags
         for kind in ("tasks", "goals"):
             for nid in sorted(rec[kind], key=naming_key):
@@ -717,6 +713,8 @@ class Intake:
                         self.vault.append({"id": rid, "text": r.get("text", ""), "task": nid, "title": title_of(rec[kind][nid]), "test": None,
                                            "why": "the vault's own check proves it, and it %s" % ("was %s" % row["result"] if row.get("result") else "has no result")})
                         continue
+                    if proves and rid in known and set(proves) != {rid}:
+                        self.clash.append(rid)
                     if not proves or rid in known and set(proves) != {rid}:
                         self.fate["requirements", rid] = "to the vault"
                         self.vault.append({"id": rid, "text": r.get("text", ""), "task": nid, "title": title_of(rec[kind][nid]), "test": row.get("test"),
@@ -783,7 +781,10 @@ class Intake:
                 entry["check"] = True                                  # by the vault's own check: no test carries its tag
             if rid in folded and self.spec[rid].how == "removed":
                 entry["out"] = True                                    # whatever a test of it says (judge)
-            elif stale:
+            owed = sorted(o for o, _, row, _ in got if row.get("result") in OWED and row["result"] != "replaced since")
+            if owed:
+                entry["owed"] = owed                                   # a test of another task's passing here settles none of them
+            if stale and not entry.get("out"):
                 entry["stale"] = sorted(stale)                 # a test with one of these tags alone proves nothing: it is of what was replaced
             item = entry["why"] if not proven and any(row.get("result") in OWED and over for _, _, row, over in got) else None
             if rid in self.touched:
@@ -795,19 +796,19 @@ class Intake:
                 self.pile.append(requirement_item(rid, item))
             self.requirements[rid] = entry
         for (page, block), state in self.sections.items():       # one whose change is prose: it says of no requirement what it does to it
-            mine = [i for i, x in self.spec.items() if x.page == page and re.sub(r"-r[0-9]+$", "", i) == block]
-            if state != "pending" or any(self.spec[i].how for i in mine) and (page, block) not in self.prose:
+            mine = [i for i in self.spec if re.sub(r"-r[0-9]+$", "", i) == block]
+            if state != "pending" or any(self.spec[i].how for i in mine) and block not in self.prose:
                 continue
             mine = [i for i in mine if not self.spec[i].how]
             for i in mine:
-                if i not in self.touched and (page, block) in self.about:
-                    self.touched[i] = self.about[page, block]              # that builds the change, whatever it says of the requirement
+                if i not in self.touched and block in self.about:
+                    self.touched[i] = self.about[block]              # that builds the change, whatever it says of the requirement
                     beside(self.requirements[i], self.touched[i], UNBUILT, None)
                 if i in self.touched:
                     self.requirements[i]["free"].update(state="not proven", why=UNBUILT, changed=UNBUILT, item=UNBUILT)
                     self.requirements[i]["free"].pop("check", None)
             alone = [i for i in mine if i not in self.touched]
-            if (page, block) not in self.about and (alone or not mine):
+            if block not in self.about and (alone or not mine):
                 new = [i for i in alone if i not in waits.get(block, ())]          # one reworded by hand too is there already
                 prose.add(block)
                 waits[block] = waits.get(block, []) + new
@@ -898,7 +899,7 @@ class Intake:
         return {"schema": 1, "from": {"vault": self.older.vault, "commit": self.older.sha}, "counts": self.counts,
                 "names": dict({"phase %s" % k: "p" + v for k, v in self.phases.items()}, **self.goals),
                 "requirements": self.requirements, "pile": self.pile, "vault": self.vault,
-                "proves": self.proves,
+                "proves": self.proves, "clash": self.clash,
                 "by_hand": sorted(self.older.by_hand), "gone": self.older.gone, "lost": self.older.lost, "edited": self.older.edited,
                 **({"later": self.older.later} if self.older.later else {})}
 
@@ -1352,12 +1353,15 @@ def judge(config, done):
     new = config.vault_dir
     known = set(done["requirements"])
     old = dict(done.get("proves") or {}, **specreqs.old_tags(new, known))          # a tag that is computed is on no page: only the run says it
+    clash, passed = set(done.get("clash") or []), set()          # a test with a tag of clash is of an older requirement, which the vault settles
+    of = lambda tag: () if tag in clash else old.get(tag, (tag,))          # noqa: E731
     set_aside(done, ())                           # as it was before any was closed: judged from there
     how, tests = {}, {}
     for name, got in done["suites"].items():
         for node, t in got["tests"].items():
+            passed |= set(t["tags"]) if t["how"] == "passed" else set()
             for tag in t["tags"]:
-                for rid in old.get(tag, (tag,)):
+                for rid in of(tag):
                     if t["how"] != "failed" and tag in done["requirements"].get(rid, {}).get("stale", ()):
                         continue                  # of the words before
                     how.setdefault(rid, set()).add(t["how"])
@@ -1366,7 +1370,7 @@ def judge(config, done):
     seen = {name: {_plain(x) for t, g in got["tests"].items() for x in (t, g.get("at") or t)} | {_plain(t) for t in got.get("left") or {}} for name, got in done["suites"].items()}
     pile, short = done["pile"], []                 # short: the suites that did not run to their end
     for name, got in sorted(done["suites"].items()):
-        failed = sorted(n for n, t in got["tests"].items() if t["how"] == "failed" and not any(r in known for tag in t["tags"] for r in old.get(tag, (tag,))))
+        failed = sorted(n for n, t in got["tests"].items() if t["how"] == "failed" and not any(r in known for tag in t["tags"] for r in of(tag)))
         if got.get("none"):
             why = "it has no test command: nothing of it is proven here"
         elif got.get("held"):
@@ -1400,8 +1404,8 @@ def judge(config, done):
         f = r.get("free") or r                    # beside an unfinished task: as it stands but for that
         waits, was, said = f.get("changed") or r.get("waits"), f["state"], how.get(rid, set())
         # the spaces with a test of it that was not run: past the end of a run that broke off, left out by the command, or in a run never begun
-        there = [n for n, got in sorted(done["suites"].items()) if any(rid in old.get(t, (t,)) for tags in (got.get("left") or {}).values() for t in tags) or any(
-            _plain(x) not in seen[n] for t, where in (got.get("tagged") or {}).items() if rid in old.get(t, (t,)) for x in where)]
+        there = [n for n, got in sorted(done["suites"].items()) if any(rid in of(t) for tags in (got.get("left") or {}).values() for t in tags) or any(
+            _plain(x) not in seen[n] for t, where in (got.get("tagged") or {}).items() if rid in of(t) for x in where)]
         if r.get("out"):                          # no test proves what the spec has no more
             if said or there:
                 why = "%s, and %s" % (f["why"], "its tests are still here: %s" % ", ".join(sorted({"%s: %s" % (n, t) for n, t, _ in tests.get(rid, [])})[:3]) if rid in tests else
@@ -1412,7 +1416,7 @@ def judge(config, done):
                     f["item"] = why
             continue
         halfway = said and there
-        if "passed" in said and not halfway and not said & {"failed", "pending", "skipped"}:
+        if "passed" in said and not halfway and not set(r.get("owed") or ()) - passed and not said & {"failed", "pending", "skipped"}:
             r["here"] = sorted({"%s: %s" % (n, t) for n, t, _ in tests[rid]})
             r["commits"] = sorted({c for _, _, c in tests[rid] if c})
             if waits:

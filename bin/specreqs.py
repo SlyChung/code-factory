@@ -126,7 +126,7 @@ class Pages(dict):
             return None
         import takein
         sha, taken = min(rows)[1], ((takein.read(self.vault) or {}).get("requirements") or {}).get(rid) or {}
-        waits = taken.get("waits") or (taken.get("free") or {}).get("changed")          # a callout's words, which those tests are not of
+        waits = taken.get("waits") or (taken.get("free") or {}).get("changed") or taken.get("stale")          # a callout's words, which those tests are not of
 
         def on(path):
             text = self._git("show", "%s:./%s" % (sha, path))

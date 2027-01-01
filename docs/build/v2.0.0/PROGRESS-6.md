@@ -511,3 +511,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   proven by no test, and its tests left behind are the planner's; a proof that a finished task replaced counts for nothing; and the older words of a moved or folded requirement are found, so a tests order may change its older test.
 - 2027-01-01 part 6, K3, joint review 26: 5 findings, all fixed, tests failing on the code before. A test of words that were changed or replaced since proves nothing here either (`stale`); an older task's `builds` finds a section that a hand took to
   another page; a change in prose holds its section beside one of a requirement; a test left behind of what a change took out is named though it did not run.
+- 2027-01-01 part 6, K3, joint review 27: 9 findings, all fixed, tests failing on the code before. One rule for a change in prose: it holds its section, by the section's name on whatever page, until the tasks of its own callout built it, and a hand
+  that folds it in, copies the page or writes another state builds nothing. An older task holds its section's requirements on every page; a pass here settles no failure of another older task; a tag that is another requirement's name now proves
+  nothing; a `builds` with no section is no error; and the older words of a built change are found once it is folded in.
