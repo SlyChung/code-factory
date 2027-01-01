@@ -16,9 +16,7 @@ stays as it is. Standard library only.
 import bisect
 import os
 import sqlite3
-import sys
 
-KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOUR, WEEK = 3600.0, 7 * 86400.0
 RECENT = 48.0                 # the place-hours the cost is read over, the newest
 POINTS_MIN = 5.0              # a week that moved less says nothing of what a token is worth
@@ -143,7 +141,7 @@ def climb(samples):
     at is a reset in the middle of the week, unless they come back to where it was; a rise of RESET_DROP that they do not stay at is a figure from before it. Where they do stay, and the one
     before stood minutes ago, it was that one that was old: no week moves so far in so short a time."""
     import places
-    drop, out, top, was, points = places.RESET_DROP, [], None, None, 0.0
+    drop, out, top, was, since, points = places.RESET_DROP, [], None, None, 0.0, 0.0
 
     def stays(n, holds):
         after = [s[1] for s in samples[n:n + STAYS] if abs(s[2] - samples[n][2]) < HOUR]
@@ -163,8 +161,10 @@ def climb(samples):
             continue
         elif was is not None and x > was - drop:              # no reset: one old session alone wrote for a while
             points, was = points + max(0, x - was), None
-        elif t - out[-1][0] >= SILENT:
+        elif t - since >= PAUSE:                              # a session that waits on its subagents writes the same figure meanwhile
             points += x - top
+        if x != top:
+            since = t
         top = x
         out.append((t, points, week))
     return out
@@ -205,28 +205,20 @@ def _open(config):
 
 
 def _ledger(config, since):
-    """-> ([(the minute's time, weighted tokens)] in time order, the newest row's time, the minutes marked as wrong), or (None, why, None).
-    A row of calls alone is none: what they used did not arrive."""
-    sys.path[:0] = [p for p in (os.path.join(KIT, "monitor", "collector"),) if p not in sys.path]
+    """-> ([(the minute's time, weighted tokens)] in time order, the newest row's time, the minutes marked as wrong), or (None, why, None). Read from
+    the ledger's table of minutes, which has the tokens as they arrive: the one by activity has a turn's reading only once the turn is over, and
+    would make a place cheap while many run."""
     try:
-        import efficiency
-        import history_store
-        efficiency.CACHE_LIFETIME.update(config.monitor.get("cache_lifetime") or {})
         con = _open(config)
         try:
-            rows = con.execute("SELECT minute, sub != '', model, weighted_only, SUM(input), SUM(output), SUM(cache_read), SUM(cache_write), SUM(w) FROM ledger "
-                               "WHERE minute >= ? AND marked = 0 AND %s GROUP BY minute, sub != '', model, weighted_only ORDER BY minute"
-                               % history_store._HAS_TOKENS, (int(since // 60),)).fetchall()
-            marked = [m * 60.0 for m, in con.execute("SELECT DISTINCT minute FROM ledger WHERE minute >= ? AND marked != 0", (int(since // 60),))]
+            rows = con.execute("SELECT minute, SUM(w) FROM usage WHERE minute >= ? AND marked = 0 AND w > 0 GROUP BY minute ORDER BY minute",
+                               (int(since // 60),)).fetchall()
+            marked = [m * 60.0 for m, in con.execute("SELECT DISTINCT minute FROM usage WHERE minute >= ? AND marked != 0", (int(since // 60),))]
         finally:
             con.close()
-    except (sqlite3.Error, OSError, ImportError) as e:
+    except (sqlite3.Error, OSError) as e:
         return None, e, None
-    kinds, models, out = config.monitor["token_weights"], config.monitor["model_weights"], []
-    for minute, sub, model, only, i, o, cr, cw, w in rows:
-        out.append((minute * 60.0, efficiency.weigh({"sub": "s" if sub else "", "model": model, "weighted_only": only, "input": i, "output": o,
-                                                     "cache_read": cr, "cache_write": cw, "w": w}, kinds, models)))
-    return out, max((t for t, _ in out), default=0.0), marked
+    return [(m * 60.0, w) for m, w in rows], rows[-1][0] * 60.0 if rows else 0.0, marked
 
 
 def _meter(config, since):
@@ -301,6 +293,9 @@ def turn(config, st, land, base, most, now, rec=None):
     st["cost"] = cost
     if land is None:                                          # down by one each time too (the brief): one reading missed is no spent week
         want, why = base - 1, "no weekly reading: down to the baselines"
+    elif land["age"] >= LONG:                                 # nothing measures the week, the pace's hold neither
+        want, why = base - 1, "the week's meter has said nothing for a day: down to the baselines"
+        cost = dict(cost, stay=True)
     elif land["age"] >= SILENT:                               # a meter nothing writes any more is no slow week
         want, why = have, "the week's meter has said nothing for %d min: as many as before" % (land["age"] // 60)
         cost = dict(cost, stay=True)

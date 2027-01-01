@@ -130,3 +130,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   ledger under an hour is a hole too where the places ran an hour between them meanwhile. Supply 34.
 - 2027-01-01, the seventh review of K5: two findings, fixed, their tests failing first: what the sessions use in a quiet stretch is in no place's cost;
   `board.place_step` and `board.shortfall_minutes` in a `factory.toml` are named as gone. Supply 36.
+- 2027-01-01, the eighth review of K5: three findings, fixed, their tests failing first: a week's meter silent for a day takes the places down to the
+  baselines; a figure that stood while subagents worked and then caught up counts; the tokens are read from the table that has them as they arrive
+  (`usage`), not when a turn is over. Supply 39.

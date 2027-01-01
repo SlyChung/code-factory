@@ -144,7 +144,7 @@ class Measured(S.Seats):
         with open(self.places.capacity_path(self.config()), "w") as h:
             h.writelines(json.dumps(x) + "\n" for x in lines)
         con = sqlite3.connect(self.db)
-        con.executemany("INSERT OR REPLACE INTO ledger(minute, agent, sub, model, activity, task, input, calls) VALUES (?, 'builders', 's', 'sonnet', 'code', '', ?, 1)",
+        con.executemany("INSERT OR REPLACE INTO usage(minute, agent, w) VALUES (?, 'builders', ?)",
                         [(m, tokens * running) for m in range(int(t0 // 60), int((until - silent) // 60))])
         for n in range(int(days * 24)):
             at = t0 + n * HOUR
@@ -170,7 +170,7 @@ class Measured(S.Seats):
         self.assertAlmostEqual(got["cost"], 0.5 / 4, delta=0.01)
         self.record(running=4, points=0.5, tokens=1000)
         con = sqlite3.connect(self.db)
-        con.execute("UPDATE ledger SET input = input * 2 WHERE minute >= ?", (int((NOW - 13 * HOUR) // 60),))
+        con.execute("UPDATE usage SET w = w * 2 WHERE minute >= ?", (int((NOW - 13 * HOUR) // 60),))
         con.commit()
         self.assertGreater(self.supply.figures(self.config(), NOW)["cost"], 0.2, "dearer today, and it is seen the same day")
 
@@ -251,12 +251,12 @@ class Measured(S.Seats):
     def test_a_ledger_younger_than_the_meter_s_week(self):
         """The meter's points of the days the ledger has no rows for made a token dear."""
         self.record()
-        self.sql("DELETE FROM ledger WHERE minute < ?", (int((NOW - 3 * 86400) // 60),))
+        self.sql("DELETE FROM usage WHERE minute < ?", (int((NOW - 3 * 86400) // 60),))
         self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 4, delta=0.02)
 
     def test_minutes_marked_as_wrong(self):
         self.record()
-        self.sql("UPDATE ledger SET marked = 1 WHERE minute BETWEEN ? AND ?", (int((NOW - 6 * 86400) // 60), int((NOW - 3 * 86400) // 60)))
+        self.sql("UPDATE usage SET marked = 1 WHERE minute BETWEEN ? AND ?", (int((NOW - 6 * 86400) // 60), int((NOW - 3 * 86400) // 60)))
         self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 4, delta=0.02)
 
     def test_two_sessions_figures_in_turn_move_nothing(self):
@@ -278,7 +278,7 @@ class Measured(S.Seats):
         st, said = self.turn_at(20, places=11, moved=NOW - HOUR)
         self.assertEqual((st["places"], st["estimating"]), (12, True), said)
         self.assertIn("nothing new for a day", st["why"])
-        self.sql("DELETE FROM ledger")
+        self.sql("DELETE FROM usage")
         got = self.supply.figures(self.config(), NOW)
         self.assertEqual((got["stay"], "cost" in got), (False, False))
 
@@ -319,10 +319,10 @@ class Measured(S.Seats):
         """Their hours cost nothing, and the meter's rise meanwhile was the other tokens'."""
         for first, last in ((50, 40), (20, 6), (90, 42)):
             self.record()
-            self.sql("DELETE FROM ledger WHERE minute BETWEEN ? AND ?", (int((NOW - first * HOUR) // 60), int((NOW - last * HOUR) // 60)))
+            self.sql("DELETE FROM usage WHERE minute BETWEEN ? AND ?", (int((NOW - first * HOUR) // 60), int((NOW - last * HOUR) // 60)))
             self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 4, delta=0.01, msg=str((first, last)))
         self.record()
-        self.sql("UPDATE ledger SET marked = 1 WHERE minute BETWEEN ? AND ?", (int((NOW - 11 * HOUR) // 60), int((NOW - 2 * HOUR) // 60)))
+        self.sql("UPDATE usage SET marked = 1 WHERE minute BETWEEN ? AND ?", (int((NOW - 11 * HOUR) // 60), int((NOW - 2 * HOUR) // 60)))
         self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 4, delta=0.01)
 
     def test_a_reset_of_a_week_that_began_at_nothing(self):
@@ -337,7 +337,7 @@ class Measured(S.Seats):
 
     def test_an_old_low_figure_is_no_reset(self):
         for figures, points in (((50, 53, 3, 56, 58), 8), ((2, 60, 2, 60, 61), 1), ((50, 53, 3, 3, 56, 57, 58, 58, 59), 9), ((40, 44, 0), 4)):
-            self.assertEqual(self.points(figures), points, figures)
+            self.assertEqual(self.points(figures, 60.0), points, figures)
 
     # ---- the fourth review
 
@@ -360,9 +360,9 @@ class Measured(S.Seats):
 
     def test_hours_of_calls_whose_tokens_did_not_arrive(self):
         self.record()
-        self.sql("UPDATE ledger SET input = 0 WHERE minute BETWEEN ? AND ?", (int((NOW - 11 * HOUR) // 60), int((NOW - 2 * HOUR) // 60)))
+        self.sql("UPDATE usage SET w = 0 WHERE minute BETWEEN ? AND ?", (int((NOW - 11 * HOUR) // 60), int((NOW - 2 * HOUR) // 60)))
         self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 4, delta=0.01)
-        self.sql("UPDATE ledger SET input = 0 WHERE minute >= ?", (int((NOW - 2 * HOUR) // 60),))
+        self.sql("UPDATE usage SET w = 0 WHERE minute >= ?", (int((NOW - 2 * HOUR) // 60),))
         self.assertIn("said nothing", self.supply.figures(self.config(), NOW)["why"])
 
     def test_a_locked_database_keeps_the_number_for_a_day(self):
@@ -383,7 +383,7 @@ class Measured(S.Seats):
         """An hour's tokens were cut by the share of it that was measured, and the halted part of it had none."""
         self.record(running=20)
         path, out = self.places.capacity_path(self.config()), (NOW - 85 * MIN, NOW - 35 * MIN)
-        self.sql("DELETE FROM ledger WHERE minute >= ? AND minute < ?", tuple(int(t // 60) for t in out))
+        self.sql("DELETE FROM usage WHERE minute >= ? AND minute < ?", tuple(int(t // 60) for t in out))
         lines = [x for x in self.places.read_lines(path) if not out[0] <= x["t"] < out[1]]
         with open(path, "w") as h:
             h.writelines(json.dumps(x) + "\n" for x in sorted(lines + [dict(lines[0], t=out[1])], key=lambda x: x["t"]))
@@ -422,7 +422,7 @@ class Measured(S.Seats):
     def test_a_collector_down_for_less_than_an_hour(self):
         """Twenty places ran for 55 minutes beside no token: a third off the cost."""
         self.record(running=20)
-        self.sql("DELETE FROM ledger WHERE minute >= ? AND minute < ?", (int((NOW - 75 * MIN) // 60), int((NOW - 20 * MIN) // 60)))
+        self.sql("DELETE FROM usage WHERE minute >= ? AND minute < ?", (int((NOW - 75 * MIN) // 60), int((NOW - 20 * MIN) // 60)))
         self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 20, delta=0.0008)
         self.assertEqual(self.supply.unread([(0.0, 1), (3000.0, 1)], [], 3060.0, [({"places": {"own": 1}}, 0.0, 3060.0)]), [], "one place may be that long in a call")
 
@@ -439,7 +439,7 @@ class Measured(S.Seats):
         lines = [x if x["t"] < quiet else dict(x, places=dict(x["places"], own=0)) for x in self.places.read_lines(path)]
         with open(path, "w") as h:
             h.writelines(json.dumps(x) + "\n" for x in lines)
-        self.sql("UPDATE ledger SET input = input / 4 WHERE minute >= ?", (int(quiet // 60),))
+        self.sql("UPDATE usage SET w = w / 4 WHERE minute >= ?", (int(quiet // 60),))
         self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], steady, delta=0.01)
 
     def test_the_old_rule_s_settings_are_named(self):
@@ -447,6 +447,31 @@ class Measured(S.Seats):
         said = "\n".join(self.config().retired_lines)
         self.assertIn("board.place_step: gone", said)
         self.assertIn("board.shortfall_minutes: gone", said)
+
+    # ---- the eighth review
+
+    def test_a_meter_nothing_writes_for_a_day(self):
+        self.record()
+        self.turn_at(20, places=20, moved=NOW)
+        for n, want in ((2, 20), (25, 19), (26, 18)):
+            self.shipped(self.config(), NOW + n * HOUR)
+            st = self.places.read_state(self.config())
+            self.assertEqual(st["places"], want, st["why"])
+        self.assertIn("nothing for a day", st["why"])
+
+    def test_a_figure_that_stood_while_subagents_worked(self):
+        """A session writes the figure of its last response each minute while it waits: five points at once after 50 minutes are five."""
+        self.assertEqual(self.points([20.0 + 5 * (n // 50) for n in range(360)], 60.0), 35)
+
+    def test_tokens_of_a_turn_under_way(self):
+        """The ledger by activity has them only when the turn ends."""
+        import history_store
+        store = history_store.HistoryStore(self.db, str)
+        store.usage[(int(NOW // 60) - 5, "builders")] = 700
+        store.held["builders"] = [(NOW - 300, [700, 0, 0, 0, 0, 0, 0], None)]
+        store.flush()
+        store.db.close()
+        self.assertEqual(self.supply._ledger(self.config(), NOW - HOUR)[0], [(int(NOW // 60) * 60.0 - 300, 700)])
 
     def test_an_order_refused_its_subagent_is_counted_once(self):
         self.working(0)
