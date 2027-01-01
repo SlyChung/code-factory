@@ -77,3 +77,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the twenty-second review of K3 and K4: two findings, fixed, the tests failing first: reports nothing is at yet ask for a place beside
   all that runs, helpers counted; a housekeeping claim its subagent took over goes on with its session.
   A full run on c26d1458: 12,306 of 12,313 passed, 5 skipped, 2 failed, both tests' own: one expected no lent places, one held the year 2026.
+- 2027-01-01, the twenty-third review of K3 and K4: one finding, fixed, its test failing first: a retired room's claim goes. Places 44.

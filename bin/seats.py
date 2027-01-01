@@ -63,7 +63,10 @@ def turn(config, now, rec=None):
             for c in state["waiting"] if stood else ():       # it could not take the place up: one told before the stop is told again
                 if (c.get("told") or 0) <= stood:
                     c.pop("told", None)
-            events = count.sweep(config, state, now)
+            gone = [c for c in state["waiting"] if c["stem"] not in config.agents]        # retired while it stood in line
+            state["waiting"] = [c for c in state["waiting"] if c not in gone]
+            events = count.sweep(config, state, now) + [
+                {"event": "dropped", "stem": c["stem"], "order": c.get("order"), "why": "its agent is retired"} for c in gone]
             orders = by_number(rec) if rec is not None and state["waiting"] else {}
             seen = False
             busy = {o.get("agent") for o in orders.values() if o.get("status") in housekeep.LIVE}

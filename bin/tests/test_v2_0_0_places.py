@@ -198,6 +198,14 @@ class TheTell(Seats):
         self.seats.turn(self.config(), NOW + MIN, rec)
         self.assertEqual(waits(), [])
 
+    def test_a_retired_agent_s_claim_goes(self):
+        """The twenty-third review: a free place was kept for it for good."""
+        self.places_now(5)
+        self.line("gone", None, NOW, tidy=True)
+        self.line("smiths", self.wo, NOW)
+        self.seats.turn(self.config(), NOW + MIN)
+        self.assertEqual([c["stem"] for c in self.waits()], ["smiths"])
+
     def test_a_housekeeper_refused_a_place_is_told(self):
         import housekeep
         import theloop
