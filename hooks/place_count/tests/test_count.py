@@ -576,6 +576,28 @@ class TheLine(Factory):
         self.hook("builders", "SubagentStart", agent_id="f3", agent_type="fork")
         self.assertEqual([(r["agent"], r["order"]) for r in count.read(self.config)["running"]], [("f1", "wo7"), (None, "wo8"), ("f3", "wo9")])
 
+    # the seventeenth review
+
+    def test_a_place_told_of_is_kept_when_the_ranks_change(self):
+        self.watcher(2, ranks={"wo5": [0, 1, -9], "wo2": [0, 1, -5]})
+        self.start("builders", "a1", "wo1")
+        self.start("builders", "a2", "wo4")
+        self.ask("weavers", "wo5")
+        self.ask("weavers", "wo2")
+        self.stop("builders", "a1")
+        self.tell("weavers", "wo5")
+        self.watcher(2, ranks={"wo5": [0, 1, -9], "wo2": [0, 1, -20], "wo3": [0, 1, -40]})
+        self.assertIn("kept for wo5", self.ask("dyers", "wo3"))
+        self.assertIsNone(self.ask("weavers", "wo5"))
+
+    def test_one_that_goes_on_after_a_clear_is_looked_for_where_it_wrote(self):
+        self.watcher(2)
+        self.start("builders", "a1", "wo7")
+        self.stop("builders", "a1")
+        for event, said in (("SessionEnd", {"reason": "clear"}), ("SessionStart", {"source": "clear"}), ("SubagentStart", {"agent_id": "a1", "agent_type": "scout"})):
+            self.hook("builders", event, session_id="s2", transcript_path=os.path.join(self.sb, "projects", "builders", "s2.jsonl"), **said)
+        self.assertEqual([r["folder"] for r in count.read(self.config)["running"]], [self.files()])
+
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
         self.watcher(4)

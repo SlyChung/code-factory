@@ -63,3 +63,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   orders its picks would allow.
 - 2026-12-31, the sixteenth review of K3 and K4: three findings, all fixed, three tests failing first: an owner told of a place has it before
   another owner; a subagent that starts as another type than asked for has the place asked for; after a halt a room in line is not told to go on.
+- 2026-12-31, the seventeenth review of K3 and K4: three findings, all fixed, three tests failing first: a place told of is kept when the ranks
+  change; a subagent that goes on after a `/clear` is looked for where it wrote; housekeeping opens no run while no place is free for it.

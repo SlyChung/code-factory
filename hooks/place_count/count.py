@@ -45,7 +45,7 @@ UNSTARTED_SECONDS = 60        # a place taken for a start that never came (anoth
 BACK_SECONDS = 2 * 86400      # how far back the log is read for the state
 STALE = 600                   # as places.STATE_STALE: the watcher's figure older than this is none
 ENDED_KEPT = 200              # the ended subagents remembered, for a message that starts one again
-REMEMBERED = ("stem", "agent", "name", "order", "type", "parent")
+REMEMBERED = ("stem", "agent", "name", "order", "type", "parent", "folder")
 CLAIM_MOST = 4                # the starts one claim stands for: an agent that asks again and again is not in line for more
 
 
@@ -378,7 +378,7 @@ def _end(state, e, why=None, now=None):
         if e.get("parent") and r.get("agent") == e["parent"]:
             r["woke"] = now
     return dict({"event": "ended", "id": e.get("id"), "agent": e.get("agent"), "stem": e["stem"], "order": e.get("order"), "type": e.get("type"), "name": e.get("name"),
-                 "parent": e.get("parent")}, **({"why": why} if why else {}))
+                 "parent": e.get("parent"), "folder": e.get("folder")}, **({"why": why} if why else {}))
 
 
 # ---------------------------------------------------------------- the count
@@ -443,7 +443,7 @@ def in_line(waiting, running, config, st):
     out = []
     for stem in sorted({c["stem"] for c in waiting}):
         left = config.baseline(stem) - load(running, stem)
-        mine = sorted((c for c in waiting if c["stem"] == stem), key=lambda c: worth(c, st))
+        mine = sorted((c for c in waiting if c["stem"] == stem), key=lambda c: (not c.get("told"),) + worth(c, st))      # told first, whatever ranks now
         starts = [(c, n) for c in mine for n in range(c.get("n") or 1)]
         out += [((-(bool(c.get("told")) and not n) if i < left else 1 if c.get("told") and not n else 2,) + worth(c, st), c) for i, (c, n) in enumerate(starts)]
     return sorted(out, key=lambda x: x[0])
@@ -584,7 +584,8 @@ def entry(payload, stem, now, running, before=None):
     path = str(payload.get("transcript_path") or "")
     return {"id": str(payload.get("tool_use_id") or "at-%f" % now), "stem": stem, "session": payload.get("session_id"), "parent": parent, "helper": bool(by), "agent": None,
             "type": str((before or said).get("type" if before else "subagent_type") or "general-purpose"), "order": order, "since": now, "process": session_process(),
-            "folder": os.path.join(path[:-len(".jsonl")], "subagents") if path.endswith(".jsonl") else None,
+            # one that ended goes on writing where it wrote, after a /clear too
+            "folder": (before or {}).get("folder") or (os.path.join(path[:-len(".jsonl")], "subagents") if path.endswith(".jsonl") else None),
             "name": (before or said).get("name")}
 
 

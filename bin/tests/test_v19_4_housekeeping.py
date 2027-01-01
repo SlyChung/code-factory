@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(os.path.dirname(HERE))
@@ -123,6 +124,22 @@ class TheWeek(Housekeeping):
         repo, why = self.start()
         self.assertIsNone(repo)
         self.assertIn("open", why)
+
+    def test_no_place_free_opens_no_run_and_uses_up_no_week(self):
+        """v2.0.0 (part 4, K3), the seventeenth review: its housekeeper was refused, its 20 minutes went by, and the week counted as tidied."""
+        import places
+        import seats
+        config = self.config()
+        config.places["most"] = 24
+        self.config = lambda: config
+        self.assertTrue(places.enabled(config))
+        busy = {"stem": "builders", "agent": "a1", "id": "i1", "parent": None, "order": None, "since": NOW}
+        with mock.patch.object(seats.count, "read", return_value={"running": [busy] * self.config().baseline("builders"), "waiting": [], "ended": []}):
+            repo, why = self.start()
+        self.assertIsNone(repo)
+        self.assertIn("no place is free", why)
+        self.assertEqual(self.hk.last_runs(self.config()), {})
+        self.assertEqual(self.start()[0], self.repos["builders"])
 
     def test_a_tree_not_clean_starts_none(self):
         with open(os.path.join(self.repos["builders"], "scratch.txt"), "w") as h:

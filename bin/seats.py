@@ -89,6 +89,16 @@ def refused(config, rec, stem, runs, line, goal_only=False):
     return total
 
 
+def no_place(config, stem, now):
+    """Why a subagent of this agent's, for no order, would be refused now, or None; a count that cannot be read leaves it to the hook."""
+    new = {"stem": stem, "agent": None, "parent": None, "helper": False, "order": None, "since": now}
+    try:
+        why = count.may_start(config, count.read(config), stem, new, count.watched(config, now))
+    except (count.Unreadable, OSError):
+        return None
+    return why and why[0]
+
+
 def ranks(config, rec):
     """{order, by its number: [0 goal work or 1 punch list, 0 denied and back in work or 1, less its score]}: how the hook orders those that
     wait for a place."""
