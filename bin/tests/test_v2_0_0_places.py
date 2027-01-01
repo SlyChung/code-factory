@@ -216,6 +216,41 @@ class TheTell(Seats):
         self.assertIn("kept for masons", self.seats.no_place(self.config(), "smiths", NOW))
         self.assertEqual([(c["stem"], bool(c.get("told"))) for c in self.waits()], [("masons", True), ("smiths", False)])
 
+    def test_a_housekeeping_that_does_not_open_gives_its_place_up(self):
+        """The thirty-fourth review."""
+        import housekeep
+        self.places_now(1)
+        with mock.patch.object(housekeep, "repositories", return_value=["/r"]), mock.patch.object(housekeep.subprocess, "run"), \
+                mock.patch("copies.on", return_value=True), mock.patch("copies.dirty", return_value=False), mock.patch("spaces.name_of", return_value=None), \
+                mock.patch.object(housekeep, "_own_copy", side_effect=housekeep.Refused("no copy")):
+            with self.assertRaises(housekeep.Refused):
+                housekeep.start(self.config(), "smiths", NOW)
+        self.assertEqual(self.waits(), [])
+
+    def test_a_place_is_kept_as_the_hook_keeps_it(self):
+        """The thirty-fourth review: one for whom none is kept, and every one in a hold, were kept on the screen and in the record."""
+        import placelog
+        rec = self.board.load(self.vault)
+        counts = lambda: [placelog.view(self.config(), rec, NOW)["counts"][k] for k in ("kept", "free", "in_line")]          # noqa: E731
+        self.places_now(6)
+        self.line("smiths", self.wo, NOW - 60 * MIN, n=3)
+        self.assertEqual(counts(), [3, 3, 3])
+        self.change(lambda s: s["waiting"][0].update(busy=NOW - 60 * MIN))
+        self.assertEqual(counts(), [0, 6, 3])
+        self.change(lambda s: s["waiting"][0].pop("busy"))
+        self.places_now(6, holding=True)
+        self.assertEqual(counts(), [0, 6, 3])
+
+    def test_an_order_in_line_is_on_the_screen_once(self):
+        """The thirty-fourth review."""
+        import placelog
+        rec = self.board.load(self.vault)
+        row = lambda: next(a for a in placelog.view(self.config(), rec, NOW)["agents"] if a["agent"] == "builders")          # noqa: E731
+        self.places_now(6)
+        self.assertEqual([p["order"] for p in row()["picked"]], [self.wo])
+        self.line("builders", self.wo, NOW)
+        self.assertEqual((row()["picked"], [w["order"] for w in row()["waiting"]]), ([], [self.wo]))
+
     def test_a_retired_agent_s_claim_goes(self):
         """The twenty-third review: a free place was kept for it for good."""
         self.places_now(5)

@@ -103,3 +103,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the thirty-third review of K3 and K4: three findings, fixed, the tests failing first: a place found for housekeeping is kept for that room;
   a start that failed or was denied gives its place back at once (two more of Claude Code's events, PostToolUseFailure and PermissionDenied, in the
   room's and the inspector's settings); a report worded anew is one in line. Count 83, places 50.
+- 2027-01-01, the thirty-fourth review of K3 and K4: three findings, fixed, the tests failing first: the screen and the record keep a place as the hook
+  does (none in a hold, none for one that could not be told); an order in line is on the Places screen once; a housekeeping that does not open
+  gives its place up. Places 53. A full run on 6869be0d: 12,322 of 12,327 passed, 5 skipped.

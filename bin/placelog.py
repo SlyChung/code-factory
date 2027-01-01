@@ -120,10 +120,11 @@ def note_stop(config, now, why):
 
 # ---------------------------------------------------------------- the places by state
 
-def standing(config, runs, waiting, allowed):
+def standing(config, runs, waiting, allowed, now, holding=False):
     """Every open place in its state. runs, waiting: the count's (seats). -> {running, own ({agent: its baseline}), states, held ({agent:
     {own, borrowed}} for those that hold one), in_line, lent}. A place a subagent still holds is open until it ends, whatever the
-    watcher's figure has come down to. lent: how many baseline places others run on."""
+    watcher's figure has come down to. kept: for those in line, as the hook keeps them (count.keeps): none in a hold, nor for one that could not be
+    told. lent: how many baseline places others run on."""
     own = {s: config.baseline(s) for s in config.agents if config.baseline(s)}
     held = {}
     for stem in sorted({r["stem"] for r in runs}):
@@ -132,9 +133,10 @@ def standing(config, runs, waiting, allowed):
     states = {s: sum(h[s] for h in held.values()) for s in ("own", "borrowed")}
     running = states["own"] + states["borrowed"]
     left = max(0, allowed - running)
-    states["kept"] = min(left, len(waiting))
+    starts = lambda claims: sum(c.get("n") or 1 for c in claims)                                                  # noqa: E731
+    states["kept"] = 0 if holding else min(left, starts(c for c in waiting if seats.count.keeps(c, config, now)))
     states["free"] = left - states["kept"]
-    return {"running": running, "own": own, "states": states, "held": held, "in_line": len(waiting),
+    return {"running": running, "own": own, "states": states, "held": held, "in_line": starts(waiting),
             "lent": max(0, states["borrowed"] - max(0, allowed - sum(own.values())))}
 
 
@@ -182,7 +184,7 @@ def view(config, rec, now):
     allowed = min(st.get("places") or 0, mx) if still else places.allowed(config, now)
     holding = bool(st["holding"] if "holding" in st else fleetwatch.pace_holds(config, now))      # the watcher's word, as its figures
     runs, waiting, unread = seats.counted(config) if mx else ([], [], None)
-    s, base = standing(config, runs, waiting, allowed), places.baselines(config)
+    s, base = standing(config, runs, waiting, allowed, now, holding), places.baselines(config)
     if unread:                                    # never 0 running, and every place free: not known
         s.update(states=dict.fromkeys(s["states"]), lent=None, in_line=None)
     agents, fold, by_number = [], [], seats.by_number(rec)
@@ -197,7 +199,7 @@ def view(config, rec, now):
                          "since": r.get("since"), "helper": r.get("parent") in ids, "waits": r.get("agent") in helped})
         of = lambda i: by_number.get(i) or {}                                                                     # noqa: E731
         line = [{"order": of(c.get("order")).get("id") or c.get("order"), "task": of(c.get("order")).get("task"), "since": c["since"], "told": c.get("told")} for c in waiting if c["stem"] == stem]
-        picked = [o["id"] for o in places.busy(rec, stem) if o["status"] == "picked" and o["id"] not in {r["order"] for r in rows}]
+        picked = [o["id"] for o in places.busy(rec, stem) if o["status"] == "picked" and o["id"] not in {r["order"] for r in rows + line}]
         held = s["held"].get(stem) or {"own": 0, "borrowed": 0}
         if not rows and not line and not picked:
             fold.append(stem)

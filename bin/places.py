@@ -1089,7 +1089,7 @@ def measure(config, now, rec=None, places=None, changed=False):
         if why or st.get("uncounted"):                # what cannot be counted is not measured: never 0 in use
             line["counted"] = False
         else:
-            got = placelog.standing(config, runs, waits, places)
+            got = placelog.standing(config, runs, waits, places, now, bool(st.get("holding")))
             line.update(places=got["states"], held=got["held"], in_line=got["in_line"], in_use=got["running"])
         line.update(max=settings(config)[0], target=st.get("target") or 0,
                     holding=bool(st.get("holding")))
@@ -1213,7 +1213,7 @@ def lanes_view(config, rec=None, now=None, follow=False):
     n = allowed(config, now)                  # review 2 of #57: at the caller's time, not the wall clock
     free, minutes = fillable(st, now) if mx else (0, 0)
     runs, waits, unread = seats.counted(config) if mx else ([], [], None)
-    got = placelog.standing(config, runs, waits, n)
+    got = placelog.standing(config, runs, waits, n, time.time() if now is None else now, bool(st.get("holding")))
     if unread:                                # never 0 running: not known
         got.update(running=None, in_line=None, held={}, states=dict.fromkeys(got["states"]))
     agents, idle = {}, {}

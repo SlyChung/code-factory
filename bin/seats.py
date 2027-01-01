@@ -131,6 +131,17 @@ def no_place(config, stem, now):
     return why and why[0]
 
 
+def give_up(config, stem):
+    """The place found for a room's housekeeping is anybody's: the run did not open."""
+    try:
+        with count.locked(config):
+            state = count.read(config)
+            state["waiting"] = [c for c in state["waiting"] if c["stem"] != stem or not c.get("tidy")]
+            count.write(config, state)
+    except (count.Unreadable, OSError):
+        pass                                      # kept places.claim_minutes, then the watcher drops it
+
+
 def ranks(config, rec):
     """{order, by its number: [0 goal work or 1 punch list, 0 denied and back in work or 1, less its score]}: how the hook orders those that
     wait for a place."""

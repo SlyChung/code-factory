@@ -68,7 +68,7 @@
         detail: (r.helper ? "a helper · " : "") + (r.repo ? r.repo + " · " : "") + since(d, r.since),
         state: r.waits ? "Waits on its helper" : "Runs", cls: r.waits ? "lends" : "runs" };
     }).concat(a.picked.map(function (o) {
-      return { order: o.order, href: hrefOf(o.task), what: "no subagent runs", detail: "its next has the agent's own place", state: "In work", cls: "waits" };
+      return { order: o.order, href: hrefOf(o.task), what: "no subagent runs", detail: a.own < a.baseline ? "its next has the agent's own place" : "its next asks for a place", state: "In work", cls: "waits" };
     }), a.waiting.map(function (w) {
       return { order: w.order || "no order named", href: hrefOf(w.task), what: "in line for a place", detail: since(d, w.since),
         state: w.told ? "Told: a place is free" : "Waits", cls: "waits" };

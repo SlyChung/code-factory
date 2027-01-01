@@ -47,6 +47,9 @@ test("an order in work with no subagent, and one in line, each say so", () => {
   assert.deepEqual([line.order, line.what, line.detail, line.state], ["wo44", "in line for a place", "14:05 · 5 min", "Waits"]);
   d.agents.find((a) => a.agent === "dyers").waiting[0].told = d.now - 60;
   assert.equal(of("dyers")[1].state, "Told: a place is free");
+  const picked = { baseline: 1, own: 0, rows: [], picked: [{ order: 'wo6' }], waiting: [] };
+  assert.equal(P.rows(d, picked)[0].detail, "its next has the agent's own place");
+  assert.equal(P.rows(d, Object.assign(picked, { own: 1 }))[0].detail, 'its next asks for a place');
   assert.equal(P.rows(d, { rows: [{ order: null, type: null, since: null, repo: null, task: null }], picked: [], waiting: [] })[0].detail, "since: not measured");
 });
 
