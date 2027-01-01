@@ -1058,10 +1058,14 @@ class WhatIsSorted(Base):
     def test_an_order_of_no_task_and_a_goal_under_way_about_what_is_built(self):
         letter = {"task": None, "kind": "mail", "letter": "crew/2026-01-05-inspector-clock-store-r1-loses-a-tick.md"}
         goals = [goal("clock-g1", "1", started="2026-01-02", accomplished="2026-02-01"), goal("ledger-g1", "2", "working", ["clock-store-r2 loses the last day: it is mended."], ["- carried forward:: [[clock-t2]]"]),
-                 goal("bell-g1", "1", "working", more=["clock-store-r2 rings."]), goal("plain-g1", "2", "working", ["It posts."])]
-        got, pile = self.pile(goals=goals, tasks=self.BUILT["tasks"], more=self.BUILT["more"], orders=[dict(letter, id="wo" + "-%d" % n, status=s) for n, s in ((31, "open"), (32, "done"))])
+                 goal("bell-g1", "1", "working", more=["clock-store-r2 rings."]), goal("plain-g1", "2", "working", ["It posts."])] + [goal("%s-g1" % n, "2", "working", ["It posts."]) for n in ("line", "title")]
+        goals[-2]["body"][1]["requirements"][0]["lines"] = ["  spec:: ^clock-store-r1", "  example:: clock-store-r2 loses a tick, then the day is whole"]
+        goals[-1]["body"][0]["text"][1] = "# title-g1 · Mend the tick that clock-store-r2 loses"
+        others = [{"id": "wo" + "-33", "task": "clock-g1", "status": "open", "text": "Mend it."}, {"id": "wo" + "-34", "task": "clock-t9", "status": "open", "text": "clock-store-r1 is slow."}]
+        got, pile = self.pile(goals=goals, tasks=self.BUILT["tasks"], more=self.BUILT["more"], orders=[dict(letter, id="wo" + "-%d" % n, status=s) for n, s in ((31, "open"), (32, "done"))] + others)
         self.assertEqual({(x["kind"], i): x["requirements"] for i, x in pile.items()}, {
-            ("order", "wo" + "-31"): ["clock-store-r1"], ("goal", "ledger-g1"): ["clock-store-r2"], ("goal", "bell-g1"): ["clock-store-r2"]})
+            ("order", "wo" + "-31"): ["clock-store-r1"], ("goal", "ledger-g1"): ["clock-store-r2"], ("goal", "bell-g1"): ["clock-store-r2"],
+            ("goal", "line-g1"): ["clock-store-r2"], ("goal", "title-g1"): ["clock-store-r2"], ("order", "wo" + "-33"): ["clock-store-r1", "clock-store-r2", "clock-store-r3"], ("order", "wo" + "-34"): ["clock-store-r1"]})
         self.assertIn("its phase was closed and it was not signed off; ", pile["bell-g1"]["why"])
         self.assertEqual(got.requirements["clock-store-r1"]["state"], "not proven")
 

@@ -906,9 +906,9 @@ class Intake:
                 if not any(y.get(k) for k in ("closed", "answer", "result")) and left_open(
                         name, one, "An open %s of the older board" % one, "it is open, and about %s, built already", texts_of(y) + same.get(name, [])):
                     self.fate[kind, name] = "to the planner"
-        for name, y in sorted(rec["orders"].items()):                # a letter's, a fault's or a merge's: of no task
-            if not y.get("task") and y.get("status") not in ("done", "withdrawn") and left_open(
-                    name, "order", "An order of no task", "it was not done, and is about %s, built already", texts_of(y)):
+        for name, y in sorted(rec["orders"].items()):                # a letter's, a fault's or a merge's; or a goal's, or of a task the board has not
+            if y.get("task") not in rec["tasks"] and y.get("status") not in ("done", "withdrawn") and left_open(
+                    name, "order", "An order of no task", "it was not done, and is about %s, built already", texts_of(y) + [str(y.get("task") or "")]):
                 self.fate["orders", name] = "to the planner"
         import provisional
         for d, texts in self.older.provisional:
@@ -918,8 +918,8 @@ class Intake:
             if state == "accomplished":
                 continue
             closed = "its phase was closed and it was not signed off; " * self._closed(rec, n)
-            if not left_open(gid, "goal", title_of(g), closed + "it is not signed off, and its words name %s, built already", prose_of(g) + [r.get("text", "") for r in requirements_of(g)] + [
-                    l for l in g.get("log") or [] if not CARRIED_RE.match(l)], self.goals[gid]) and closed:
+            if not left_open(gid, "goal", title_of(g), closed + "it is not signed off, and its words name %s, built already", [title_of(g)] + prose_of(g) + [
+                    l for r in requirements_of(g) for l in [r.get("text", "")] + [l for l in r.get("lines") or [] if not l.strip().startswith("spec::")]] + [l for l in g.get("log") or [] if not CARRIED_RE.match(l)], self.goals[gid]) and closed:
                 self.pile.append({"id": gid, "kind": "goal", "title": title_of(g), "goal": self.goals[gid], "space": None, "requirements": [],
                                   "why": "its phase was closed and it was not signed off"})
 
