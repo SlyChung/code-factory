@@ -319,8 +319,7 @@ def agent_down(config, stem, now):
         return "its session is gone", False
     state = agentup.states().get(session)
     if state == agentup.IDLE:
-        import roomwatch
-        return "no claude runs in its session", roomwatch.looked_at(session)      # the owner may be reading there why it ended, as factory-up has it
+        return "no claude runs in its session", read_by_owner(config, stem)
     if state in (agentup.OTHER, agentup.STOPPED):
         return "no claude answers in its session", True
     if config.agents[stem]["type"] == "room":     # whatever its lane says: a turn that hangs reads as one that works
@@ -344,6 +343,13 @@ def agent_down(config, stem, now):
     return None, False
 
 
+def read_by_owner(config, stem):
+    """Whether its owner may be reading in a room's session why its claude ended, as factory-up's own guard has it. Once they leave, the rooms' pass
+    starts it; no pass does that for another agent, which a terminal left open would keep down for good."""
+    import roomwatch
+    return config.agents[stem]["type"] == "room" and roomwatch.looked_at(config.session(stem))
+
+
 def in_use(config):
     """Whether a session the whole restart would end holds something of the owner's: which, or None."""
     import typist
@@ -353,6 +359,8 @@ def in_use(config):
             return "something of the owner's is in %s's session: factory attach %s shows it" % (stem, stem)
         if config.session(stem) in states and typist.typing("tmux", "=" + config.session(stem)):
             return "somebody is typing in %s's session" % stem
+        if states.get(config.session(stem)) == agentup.IDLE and read_by_owner(config, stem):
+            return "%s's claude has ended and a terminal is open on its session: once it is closed, this can be asked for again" % stem
     return None
 
 
@@ -890,6 +898,7 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             up, there = up_now(), fleetagent.tmux_sessions()
             j["left"] = {s: said for s in config.agents if config.session(s) in up}       # what would not end is not started again
             j["left"].update({s: said for s in others & there})
+            tell_afresh(config, set(j["agents"]) - set(j["left"]))
             to("start")
     cut, left = j["cut"], j.get("left") or {}
     builds, closed = [], []
@@ -940,6 +949,21 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
                  "whose turn was over, so after %d minutes these were ended, in a turn or not: %s") % (
                      repair.setting(config, "settle_minutes"), ", ".join(cut))
     return over(config, ("failed", "; ".join(failed)) if failed else ("done", said))
+
+
+def tell_afresh(config, stems):
+    """The loop forgets what it told the sessions that are ended: a pick was refused meanwhile, and the new session is told of the order. With the
+    watcher's turn held."""
+    try:
+        import theloop
+        state = theloop.read_state(config)
+        for part in ("told", "told_session", "told_at", "several_told"):
+            for stem in stems:
+                (state.get(part) or {}).pop(stem, None)
+        if state:
+            theloop.write_state(config, state)
+    except Exception as problem:                  # it does not load, or its disk is full: started all the same
+        print("what the loop told cannot be taken back: %s: %s" % (type(problem).__name__, problem), file=sys.stderr)
 
 
 def let_go(config):

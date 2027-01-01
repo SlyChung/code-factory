@@ -267,3 +267,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   call the monitor has forgotten count. A room that is down with a terminal left open on it is the millwright's to hear of after five minutes. 222 tests of 7 files pass.
 - 2027-01-01 part 6, K1: the sixth review of the merge with part 4, 1 finding, fixed, 1 test failing on the code before. An agent whose claude has ended while a terminal is attached to its session is not restarted by a request until that is closed, as `factory-up` has
   it: its owner may be reading why it ended. 220 tests of 6 files pass.
+- 2027-01-01 part 6, K1: the seventh review of the merge with part 4, 4 findings, all fixed, 2 tests failing on the code before. That a terminal open on a session whose claude has ended holds a restart up is kept to rooms, which the watcher starts once it is closed, and
+  holds for a restart of the whole factory too; an agent told of an order whose pick the restart refused is told of it in its new session. 222 tests of 6 files pass.

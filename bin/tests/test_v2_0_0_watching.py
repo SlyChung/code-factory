@@ -45,6 +45,25 @@ class TheWhole(R.Base):
         self.assertEqual(w.said(), ["close --everything", "up builders", "up readers", "up wright", "begin rest"])
         self.assertTrue(all(e.get("FACTORY_START_WAIT") for a, e in w.calls if a[0] == "up"), "it undoes no owner's down")
 
+    def test_an_agent_told_of_an_order_it_could_not_pick_is_told_again_in_its_new_session(self):
+        import theloop
+        theloop.write_state(self.config(), {"told": {"readers": ["%s@1" % ("wo" + "7")], "stays": ["x"]}, "told_session": {"readers": "s1"}, "log_seen": 4})
+        with World(self) as w:
+            self.assertEqual(self.go(w)[0], "done")
+        self.assertEqual(theloop.read_state(self.config()), {"told": {"stays": ["x"]}, "told_session": {}, "log_seen": 4})
+
+    def test_no_session_of_a_room_its_owner_reads_is_ended_and_another_s_is_started_again(self):
+        """The seventh review of the merge with part 4: no pass starts a millwright or an inspector once the terminal is closed."""
+        import agentup
+        import restarts
+        c, now = self.config(), time.time()
+        c.agents["builders"] = dict(c.agents["builders"], type="room")
+        with World(self), mock.patch("roomwatch.looked_at", lambda session: True), \
+                mock.patch.object(agentup, "states", lambda **k: {c.session(s): agentup.IDLE for s in self.idle}):
+            for self.idle, theirs in ((["builders"], True), (["wright"], False)):
+                self.assertEqual(restarts.agent_down(c, self.idle[0], now), ("no claude runs in its session", theirs))
+                self.assertEqual("a terminal is open" in (restarts.in_use(c) or ""), theirs)
+
     def test_one_that_keeps_failing_is_given_up_and_told(self):
         import restarts
         restarts.begin(self.config(), "start", ["builders"])
