@@ -851,20 +851,20 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
 def requirement_days(rec, rows, confirms, now):
     """v2.0.0 (part 4, K7): [(days, when done)] for each requirement done in the last four weeks: from the first pick of the orders that cover
     it to the last of their confirms; an order that names none has its task's, and
-    one written before the spec changed the requirement counts for its old text alone. One with an order still open, or with a pick not on record, is left out."""
+    one written before the spec changed the requirement counts for its old text alone; each task that has it has its own days. One with an order still open, or with a pick not on record, is left out."""
     import board
     picked = {r["order"]: r.get("picked") for r in rows}
-    past = {r["id"]: r["past"] for task in rec.tasks.values() for r in board.requirements(task) if "past" in r}
+    past = {(tid, r["id"]): r["past"] for tid, task in rec.tasks.items() for r in board.requirements(task) if "past" in r}
     covered = {}
     for o in rec.orders.values():
         if o.get("status") != "withdrawn":
             for req in board.coverable(rec, o) if o.get("kind") in ("tests", "code", "one", None) else o.get("covers") or []:
-                if req in past and _n(o["id"]) <= past[req]:
-                    continue
-                covered.setdefault(req, []).append(o["id"])
+                key = (o.get("task"), req)            # a requirement changed when its task was done is a new task's
+                if _n(o["id"]) > past.get(key, -1):
+                    covered.setdefault(key, []).append(o["id"])
     out = []
     for ids in covered.values():
-        if all(i in confirms and picked.get(i) for i in ids):
+        if all(i in confirms and picked.get(i) for i in ids) and any(rec.orders[i].get("kind") != "tests" for i in ids):     # its tests alone build nothing
             at = max(confirms[i] for i in ids)
             if at >= now - MARK_DAYS * 86400.0:
                 out.append(((at - min(picked[i] for i in ids)) / 86400.0, at))

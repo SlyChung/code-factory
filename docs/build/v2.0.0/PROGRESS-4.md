@@ -212,3 +212,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   left alone for half an hour more; when such a one ends is kept; one given up hours ago that its owner starts is not held to it; a record that cannot be
   written stops no turn under a shut gate; a failure of the rooms' pass is not said while it does not run. Room down 16, left alone 26, at work 25, the
   last 21, and 15 in `test_v2_0_0_room_reviews_after.py`.
+- 2027-01-01, the twenty-first review of K6 and K7: four findings, all fixed, their tests failing first: what goes wrong with one room stops the look at no
+  other, and no session is closed before the next one's line is made; one given up is its owner's again however long ago that was; the days for a
+  requirement are each task's own, and its tests alone are not it done. Room down 16, left alone 26, at work 25, the last 21, after 18.

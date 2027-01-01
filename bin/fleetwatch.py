@@ -1324,8 +1324,9 @@ def rooms_pass(config, now):
     and the turn goes on."""
     try:
         import roomwatch
-        out = roomwatch.room_pass(config, now)
-        own_failure("rooms")
+        wrong = []
+        out = roomwatch.room_pass(config, now, failed_at=wrong)
+        own_failure("rooms", wrong[0] if wrong else None)
         return out
     except Exception as problem:
         own_failure("rooms", problem)

@@ -214,5 +214,42 @@ class TheTwentiethReview(D.Rooms):
         self.assertNotIn("rooms", fleetwatch.FAILING)
 
 
+class TheTwentyFirstReview(D.Rooms):
+    def test_one_room_s_error_stops_no_other(self):
+        import fleetfresh
+        import fleetwatch
+        self.up = list(self.up) + ["smiths"]
+        self.lane("smiths", state="working", ctx=1000, last_call=NOW)
+        self.minutes(0, 1)
+        self.goes("smiths")
+        none = fleetfresh.no_environment
+        fleetfresh.no_environment = lambda config, stem, dry_run=False: none(config, stem) if stem != "smiths" else [][0]
+        self.minutes(2, 3)
+        self.goes()
+        self.minutes(4, 6)
+        self.assertEqual(len(self.restarts()), 1)
+        self.assertEqual(fleetwatch.FAILING.get("rooms"), "IndexError")
+        self.addCleanup(fleetwatch.own_failure, "rooms")
+        fleetfresh.no_environment = none
+        self.minutes(7, 8)
+        self.assertEqual([s for s, _ in self.launched if s in ("builders", "smiths")], ["builders", "smiths"])
+        self.assertNotIn("rooms", fleetwatch.FAILING)
+
+    def test_a_line_that_cannot_be_made_closes_no_session(self):
+        self.addCleanup(setattr, self.rw, "line", self.rw.line)
+        self.rw.line = lambda *a: [][0]
+        self.minutes(0, 0)
+        self.lane("builders", state="stale", ctx=20000, last_call=NOW, session="s1", session_t0=NOW - HOUR)
+        self.minutes(2, 20, 2)
+        self.assertNotIn("builders", self.ended)
+
+    def test_one_given_up_whose_tries_are_forgotten(self):
+        at = NOW - 10 * HOUR
+        self.rw._write(self.config(), {"*": {"t": NOW}, "builders": {"up": at - HOUR, "tries": [], "failing": at, "told": at}})
+        self.began = NOW - 30
+        self.minutes(0, 0)
+        self.assertFalse(self.rw.given_up(self.config(), "builders"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -234,8 +234,8 @@ def silent(config, e, lane, now, tool, worked=None, over=lambda: False, picked=F
 
 
 def room_pass(config, now, lanes=None, running=None, start=None, stop=None, began=None, holding=None, looked=None, tool=None, tell=None,
-              gate_shut=None):
-    """The watcher's, after the loop's own, which finds the rooms that stopped. -> [(stem, what)]"""
+              gate_shut=None, failed_at=None):
+    """The watcher's, after the loop's own, which finds the rooms that stopped. failed_at: a list for what went wrong with one room. -> [(stem, what)]"""
     import agentup
     import board
     import fleetagent
@@ -262,7 +262,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
     given, lanes = lanes, theloop.read_lanes(config, now) if lanes is None else lanes
     loop = theloop.read_state(config)
     rec = board.load(config.vault_dir) if board.exists(config.vault_dir) else None
-    state, out, broke = read(config), [], False
+    state, out, broke, failed_at = read(config), [], False, [] if failed_at is None else failed_at
     was = json.dumps(state, sort_keys=True)
     last = state.pop(PASS, None) or {}
     for stem in [s for s in state if s not in places.rooms(config)]:
@@ -274,7 +274,10 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             if e.get("begun"):
                 e["begun"] = e["begun"][:2] + [now]
     state[PASS] = {"t": now}
-    for stem in places.rooms(config):
+
+    def one(stem):
+        """-> True: the pass ends with this one."""
+        nonlocal made, broke, lanes, rec
         asked = agentup.asked(config, stem)            # an owner's down from here on ends the start
         e, up = dict(state.get(stem) or {}), running(stem)
         tries = [t for t in e.get("tries") or [] if now - t < SELDOM]
@@ -284,7 +287,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
         if up:
             e = dict(e, up=began(stem) or e.get("up") or now)
             e.pop("down", None)
-            if e.get("tries") and e["up"] > max(e["tries"]) + 5:      # not the session the kit started: what befalls this one is its own
+            last = max(e.get("tries") or [e.get("failing") or 0])
+            if last and e["up"] > last + 5:            # not the session the kit started: what befalls this one is its own
                 e, tries = {k: v for k, v in e.items() if k not in ("failing", "told", "begun") + KINDS}, []
             lane = lanes.get(stem) or {}
             if lane.get("pane"):                       # no monitor: nothing says whether its subagents run
@@ -306,7 +310,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                 why = None
             if why is not None and owner_took_it_down(config, stem, e["up"]):
                 state.pop(stem, None)                  # the owner is closing it now
-                continue
+                return None
             nothing = why and fleetfresh.no_environment(config, stem)
             if nothing:                                # closed, it could not start: it keeps what it knows
                 out.append((stem, "not: %s; not started again: %s" % (why, nothing)))
@@ -321,27 +325,27 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                 if e.get("still") and looked(stem):
                     e["still"]["since"] = now          # its time begins when its owner leaves it
                 state[stem] = dict(e, tries=tries)
-                continue
+                return None
         else:
             if e.get("up") is None or owner_took_it_down(config, stem, e["up"]):
                 state.pop(stem, None)                  # never up while this was looking, or the owner's: theirs to start
-                continue
+                return None
             if stem in (loop.get("idle") or {}) and not (rec is not None and places.busy(rec, stem)):
                 told = (loop.get("told") or {}).get(stem) or []
                 if rec is None or not any(theloop.told_key(o) in told for o in theloop.work_on_list(config, rec, stem, now)):
-                    continue                           # it had nothing to do: the loop starts it when something comes it was not told of
+                    return None                        # it had nothing to do: the loop starts it when something comes it was not told of
             first = "down" not in e
             e.pop("still", None)
             e.setdefault("down", now)
             state[stem] = dict(e, tries=tries)
             if first:
                 out.append((stem, "its session is gone: started again if it is not back in %d s" % GONE))
-                continue
+                return None
             if being_restarted(config, stem, now + time.monotonic() - t0):
-                continue
+                return None
             why = "its session was gone"
             if halt.elapsed(config, e["down"], now) < GONE:
-                continue
+                return None
             wait = ("somebody has its session open" if looked(stem)
                     else "something else is open in its session (on Health)" if floor.session_holds(config, stem) == agentup.OTHER
                     else "its housekeeping run is open: it ends, or is put back, first" if housekeep.open_run(config, stem)
@@ -352,27 +356,28 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                     else fleetfresh.no_environment(config, stem))
             if wait:
                 out.append((stem, "not: down, not started again: %s" % wait))
-                continue
+                return None
         failed, unstarted, got = None, False, None
         if tries and now - tries[-1] < AGAIN and not e.get("told"):
             failed = "%s, %d minutes after the kit had started it again" % (why, (now - tries[-1]) // 60)
         elif e.get("told") and tries:                  # told already: the next try is in a while
             state[stem] = dict(e, tries=tries, failing=e.get("failing") or now)
-            continue
+            return None
         elif broke:
             out.append((stem, "not: %s; not started again yet: another room's start has just failed" % why))
-            continue
+            return None
         elif gate_shut():                              # since this turn began
             out.append((stem, "not: %s; not started again: the usage gate is shut" % why))
-            continue
+            return None
         elif halt.door(config) or monitorwatch.window_open(config, now + time.monotonic() - t0):
             out.append((stem, "not: %s; not started again: the factory was halted, or an update's window opened" % why))
-            break
+            return True
         else:
+            says = line(config, rec, stem, why)
             if up:
                 stop(stem)
             made, before = True, now + int(time.monotonic() - t0)      # a down of the owner's during the start is later than this
-            got = start(stem, line(config, rec, stem, why), asked)
+            got = start(stem, says, asked)
             at = now + int(time.monotonic() - t0)      # others' starts came before it
             e = dict(e, tries=tries + [at])
             e.pop("still", None)
@@ -382,7 +387,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             elif got:                                  # another start came first, the owner's down, a halt: no try of the kit's
                 state[stem] = dict(e, tries=tries)
                 out.append((stem, "not started again: %s" % got))
-                continue
+                return None
             else:
                 out.append((stem, "started again: %s" % why))
                 e.pop("down", None)
@@ -398,6 +403,14 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             lost = (tell or _tell)(config, stem, failed, now, letters=not same)
             out.append((stem, "does not come back: %s (%s)%s" % ("on Health, as another room did the same" if same else
                                                                  "the millwright and the owner are told", failed, lost or "")))
+
+    for stem in places.rooms(config):
+        try:
+            if one(stem):
+                break
+        except Exception as problem:                   # one room's: the others are looked at, and what is known is kept
+            failed_at.append(problem)
+            out.append((stem, "not: the look at it failed: %s" % type(problem).__name__))
     if json.dumps(state, sort_keys=True) != was:
         _write(config, state)
     return out
