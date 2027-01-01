@@ -121,8 +121,6 @@ WALL = {
         "the week of the record that is read",
     ("bin/supply.py", "figures", "now - HOUR"):
         "the record's newest hour; a halted one has no place in it",
-    ("bin/supply.py", "read_hours", "now - since"):
-        "the record's hours",
     ("bin/supply.py", "turn", "now - cost['since']"):
         "how long the monitor's database has not been read",
     ("bin/supply.py", "figures", "now - newest"):

@@ -377,14 +377,49 @@ class Measured(S.Seats):
         with mock.patch.object(self.supply, "_meter", return_value=None):
             self.assertIs(self.supply.figures(self.config(), NOW)["stay"], True)
 
-    def test_an_order_refused_its_subagent_is_counted_once(self):
+    # ---- the fifth review
+
+    def test_a_short_halt_makes_no_place_cheap(self):
+        """An hour's tokens were cut by the share of it that was measured, and the halted part of it had none."""
+        self.record(running=20)
+        path, out = self.places.capacity_path(self.config()), (NOW - 85 * MIN, NOW - 35 * MIN)
+        self.sql("DELETE FROM ledger WHERE minute >= ? AND minute < ?", tuple(int(t // 60) for t in out))
+        lines = [x for x in self.places.read_lines(path) if not out[0] <= x["t"] < out[1]]
+        with open(path, "w") as h:
+            h.writelines(json.dumps(x) + "\n" for x in sorted(lines + [dict(lines[0], t=out[1])], key=lambda x: x["t"]))
+        import placelog
+        with mock.patch.object(placelog, "read_events", return_value=[{"t": out[0], "event": "stopped", "why": "halt"}]):
+            self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 20, delta=0.0008)
+
+    def test_a_subagent_whose_order_is_known_at_its_start(self):
+        log = []
+        for n in range(3):
+            e = {"id": "i%d" % n, "stem": "builders", "order": None, "agent": None, "parent": None}
+            log += [{"t": NOW - 10 * HOUR, "event": "taken", "id": e["id"], "stem": "builders", "order": None, "entry": e},
+                    {"t": NOW - 10 * HOUR, "event": "started", "id": e["id"], "stem": "builders", "order": "wo1", "parent": None, "agent": "a%d" % n},
+                    {"t": NOW - 6 * HOUR, "event": "ended", "id": e["id"], "stem": "builders", "order": "wo1", "agent": "a%d" % n}]
+        os.makedirs(os.path.dirname(self.count.log_path(self.config())), exist_ok=True)
+        with open(self.count.log_path(self.config()), "w") as h:
+            h.writelines(json.dumps(e) + "\n" for e in log)
+        self.assertEqual(self.supply.an_order_takes(self.config(), NOW), 3.0)
+
+    def test_a_place_kept_for_the_inspection_is_in_use(self):
+        """A room refused at its pick, as two places were kept for the reports, was said to have no work for more."""
         self.working(0)
         rec = self.board.load(self.vault)
         before = self.supply.in_use(self.config(), rec)
+        rec = self.board.load(self.vault)
+        with mock.patch("closing.unbegun", return_value=2):
+            self.assertEqual(self.supply.in_use(self.config(), rec), before + 2)
+
+    def test_an_order_refused_its_subagent_is_counted_once(self):
+        self.working(0)
+        in_use = lambda: self.supply.in_use(self.config(), self.board.load(self.vault), NOW)        # noqa: E731
+        before = in_use()
         self.line("builders", self.wo, NOW)
-        self.assertEqual(self.supply.in_use(self.config(), rec), before, "its place is counted with the order")
+        self.assertEqual(in_use(), before, "its place is counted with the order")
         self.line("builders", None, NOW)
-        self.assertEqual(self.supply.in_use(self.config(), rec), before + 1)
+        self.assertEqual(in_use(), before + 1)
 
     def test_the_places_an_order_takes(self):
         log = []

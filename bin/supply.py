@@ -81,9 +81,10 @@ def figures(config, now):
                 "stay": False}
     got = used = 0.0
     tokens_of = _spent(tokens)
-    for c in reversed(placelog.totals(lines, read_hours(holes, first, now), now)):       # the newest first, each for as much of it as was measured
-        got += (c["own"] + c["borrowed"]) / HOUR
-        used += tokens_of(c["from"], c["to"]) * min(1.0, c["measured"] / (c["to"] - c["from"]))
+    for line, a, b in reversed(placelog.spans(lines, now)):                  # the newest first, and the tokens of the time that was measured alone
+        for a, b in between(max(a, first), b, holes):
+            got += (b - a) / HOUR * sum(line["places"].get(k) or 0 for k in ("own", "borrowed"))
+            used += tokens_of(a, b)
         if got >= RECENT:
             break
     if got < 1:
@@ -109,21 +110,16 @@ def unread(tokens, marked, now):
     return out
 
 
-def read_hours(holes, since, now):
-    """The hours from `since` to `now` without the holes: [(from, to)], in time order."""
-    out, n = [], 0
-    for h in range(int((now - since) // HOUR)):
-        at, end = since + h * HOUR, since + (h + 1) * HOUR
-        while n < len(holes) and holes[n][1] <= at:
-            n += 1
-        k = n
-        while k < len(holes) and holes[k][0] < end:
-            if holes[k][0] > at:
-                out.append((at, holes[k][0]))
-            at, k = max(at, holes[k][1]), k + 1
-        if at < end:
-            out.append((at, end))
-    return out
+def between(a, b, holes):
+    """The parts of a span that no hole covers: [(from, to)], in time order."""
+    out = []
+    for x, y in holes[bisect.bisect_right([h[1] for h in holes], a):]:
+        if x >= b:
+            break
+        if x > a:
+            out.append((a, x))
+        a = y
+    return out + [(a, b)] if a < b else out
 
 
 def climb(samples):
@@ -235,34 +231,37 @@ def an_order_takes(config, now):
         events = sorted(seats.count.lines(seats.count.log_path(config), now - WEEK), key=lambda e: e["t"])
     except (OSError, ValueError, KeyError):
         return 1.0
-    open_, held, ran = {}, 0.0, 0.0
-    last = {}
+    live, last, held, ran = {}, {}, 0.0, 0.0
     for e in events:
-        oid, i = e.get("order"), e.get("id")
-        if not oid or (config.agents.get(e.get("stem")) or {}).get("type") != "room" or e.get("event") not in ("taken", "started", "ended") or not i:
+        t, one = e["t"], live.get(e.get("id"))
+        if e.get("event") == "taken" and isinstance(e.get("entry"), dict):
+            one = dict(e["entry"])
+            if (config.agents.get(one.get("stem")) or {}).get("type") != "room":
+                continue
+        elif one is None or e.get("event") not in ("started", "ended"):
             continue
-        mine, t = open_.setdefault(oid, {}), e["t"]
-        if mine:
-            n = seats.count.load(list(mine.values()))
-            held, ran = held + n * (t - last[oid]), ran + (t - last[oid] if n else 0)
-        last[oid] = t
-        if e["event"] == "taken":
-            mine[i] = dict(e["entry"])
-        elif e["event"] == "started" and i in mine:
-            mine[i]["agent"] = e.get("agent")
-        elif e["event"] == "ended":
-            mine.pop(i, None)
+        for oid in {one.get("order"), e.get("order") or one.get("order")} - {None}:       # a late start says its order only then (count.replay)
+            mine = [r for r in live.values() if r.get("order") == oid]
+            if mine:
+                held, ran = held + seats.count.load(mine) * (t - last[oid]), ran + t - last[oid]
+            last[oid] = t
+        if e["event"] == "ended":
+            live.pop(e["id"])
+        else:
+            one.update({k: e[k] for k in ("agent", "order", "parent") if k in e})
+            live[e["id"]] = one
     return max(1.0, held / ran) if ran >= HOUR else 1.0
 
 
-def in_use(config, rec):
-    """The places held or asked for now: an order in work counts as one between its subagents too."""
+def in_use(config, rec, now=None):
+    """The places held, asked for or kept for an agent now, as the pick reckons them (places.share): an order in work has one between its subagents
+    too, and the inspection its own while reports wait."""
     import places
     import seats
     runs, line, _ = seats.counted(config)
     if rec is None:
         return seats.count.load(runs) + sum(c.get("n") or 1 for c in line)
-    return sum(places.load(config, rec, s, runs) + seats.refused(config, rec, s, runs, line) for s in places.rooms(config) + places.inspectors(config))
+    return sum(places.share(config, rec, 0, now)["wants"].values())
 
 
 # ---------------------------------------------------------------- the watcher's turn
@@ -295,7 +294,7 @@ def turn(config, st, land, base, most, now, rec=None):
     elif cost.get("stay"):
         want, why = have, cost["why"] + ": as many as before"
     else:
-        late, full = behind(land), in_use(config, rec) >= have
+        late, full = behind(land), in_use(config, rec, now) >= have
         want = max(base, min(most, have + (1 if late and full else 0 if late else -1)))
         why = "an estimate, as %s: the week is %s its pace line%s" % (cost["why"], "behind" if late else "not behind", "" if full or not late else
                                                                       ", and there is no work for more places")

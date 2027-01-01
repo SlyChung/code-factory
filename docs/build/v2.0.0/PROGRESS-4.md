@@ -123,3 +123,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the fourth review of K5: four findings, all fixed, their tests failing first: the list of wall-clock reads; the places goal work could fill
   are rounded once for the factory; a watcher's pass that failed once gives the number back; old sessions' figures are dropped over the whole
   week (`climb`), not stretch by stretch. Supply 29, goal first 20.
+- 2027-01-01, the fifth review of K5: four findings, all fixed, their tests failing first: whether every place is used goes by the pick's own reckoning
+  (`places.share`); a subagent's order is read from its start too; what goal work has still to take is reckoned order by order; tokens are read over
+  the time that was measured alone. Supply 32, goal first 21.

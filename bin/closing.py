@@ -467,15 +467,19 @@ def demand(config, rec, takes=1.0):
     runs, line = (seats.running(config), seats.waiting(config)) if counted else ([], [])
 
     def refused(stem):
-        return seats.refused(config, rec, stem, runs, line, goal_only=True) if line else 0
+        return seats.refusals(config, rec, stem, runs, line, goal_only=True) if line else {}
     for t in places.rooms(config):
         ready, left = [], [o for o in places.pickable(rec, t) if not tier(rec, o) and not waits(config, rec, o)]
         for o in left:
             if places.clash(rec, o, places.in_work(rec, t) + ready) is None:
                 ready.append(places.begun(config, rec, o))
         by = places.held(config, rec, t, runs)[0] if counted else {}      # one of the punch list keeps the places it holds, and asks for none to come
-        come = sum(max(0, takes - by[naming.short(o["id"])]) for o in places.in_work(rec, t) if naming.short(o["id"]) in by and not tier(rec, o))
-        need = places.load(config, rec, t) + max(refused(t), come) + takes * len(ready)
+        come = refused(t)                         # for each order, what it was refused or has still to take
+        for o in places.in_work(rec, t):
+            i = naming.short(o["id"])
+            if i in by and not tier(rec, o):
+                come[i] = max(come.get(i, 0), takes - by[i])
+        need = places.load(config, rec, t) + sum(come.values()) + takes * len(ready)
         own = config.baseline(t) if counted else 1
         total += max(0, need - own)
         idle += lent(own, need, wants.get(t, own))
@@ -483,7 +487,7 @@ def demand(config, rec, takes=1.0):
     if not counted:
         return math.ceil(total) + max(0, open_items(rec) - 1)
     left = unbegun(config, rec, [r for r in runs if r["stem"] in eyes], goal_only=True)       # beside all that runs, helpers too; those refused among them
-    need, own = sum(seats.count.load(runs, s) for s in eyes) + max(left, sum(map(refused, eyes))), sum(config.baseline(s) for s in eyes)
+    need, own = sum(seats.count.load(runs, s) for s in eyes) + max(left, sum(sum(refused(s).values()) for s in eyes)), sum(config.baseline(s) for s in eyes)
     # rounded up once, for the factory: a share of a place in each of ten rooms is not ten places
     return max(0, math.ceil(round(total + max(0, need - own) - idle - lent(own, need, sum(wants[s] for s in eyes)), 6)))
 

@@ -214,6 +214,19 @@ class ExtraPlaces(P.Phases):
         with mock.patch.object(seats, "running", return_value=busy), mock.patch.object(self.places, "_runs", return_value=busy):
             self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 5, "three held, three to take, one of its own")
 
+    def test_one_order_s_refusals_hide_nothing_of_another_s(self):
+        """The fifth review: two refused for one order stood for the two the other had still to take."""
+        import closing
+        import seats
+        orders = [self.work("p5-t100%d-smiths" % n, "masons") for n in (1, 2)]
+        for o in orders:
+            self.board.pick(self.vault, o, "masons", NOW)
+        one = closing.naming.short(orders[0])
+        busy = [{"id": "i%d" % n, "stem": "masons", "agent": "a%d" % n, "parent": None, "order": one, "type": "builder", "since": NOW} for n in range(3)]
+        line = [{"stem": "masons", "order": one, "since": NOW, "n": 2, "tier": 0, "score": 0}]
+        with mock.patch.multiple(seats, running=lambda c: busy, waiting=lambda c: line), mock.patch.object(self.places, "_runs", return_value=busy):
+            self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 7, "three and two refused, one and two to take, one of its own")
+
     def test_a_share_of_a_place_in_each_room_is_rounded_once(self):
         """The fourth review: each room rounded up for itself, and ten rooms at 1.05 asked for ten places."""
         import closing

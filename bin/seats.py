@@ -91,17 +91,22 @@ def turn(config, now, rec=None):
 
 
 def refused(config, rec, stem, runs, line, goal_only=False):
-    """The subagents of this agent's that stand in line past what it holds: an order picked with nothing running has a place in its room's
+    """The subagents of this agent's that stand in line past what it holds (refusals)."""
+    return sum(refusals(config, rec, stem, runs, line, goal_only).values())
+
+
+def refusals(config, rec, stem, runs, line, goal_only=False):
+    """{the order's number, or None: how many of its subagents stand in line past what it holds}: an order picked with nothing running has a place in its room's
     load already (places.load). goal_only: must-finish work's (closing.demand)."""
     import closing
     import places
-    busy, orders, total = {r.get("order") for r in runs if r["stem"] == stem}, by_number(rec), 0
+    busy, orders, total = {r.get("order") for r in runs if r["stem"] == stem}, by_number(rec), {}
     for c in line:
         o = orders.get(c.get("order"))
         if c["stem"] != stem or goal_only and (o is None or closing.tier(rec, o)):
             continue
         idle = o is not None and o.get("agent") == stem and o.get("status") == "picked" and c["order"] not in busy and stem not in places.inspectors(config)
-        total += max(0, (c.get("n") or 1) - idle)
+        total[c.get("order")] = total.get(c.get("order"), 0) + max(0, (c.get("n") or 1) - idle)
     return total
 
 
