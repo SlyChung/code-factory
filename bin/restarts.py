@@ -625,6 +625,8 @@ def start_agent(config, stem, marks, run=None):
     code, said = (run or factory_up)(config, command[1:], env)
     if code == 3 and agentup.states().get(config.session(stem)) != agentup.CLAUDE:       # up already, or another start of it goes on
         return "another start of it had not ended after a minute, and no claude runs in its session: %s" % (said or "factory-up exit 3")
+    if code in (0, 3):
+        put_off(config, stem)                     # what the session before it was told, this one is told
     return None if code in (0, 3) else CLOSED if code == 5 else said or "factory-up exit %d" % code
 
 
@@ -956,7 +958,7 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
 
 
 def put_off(config, stem):
-    """An agent's pick was refused for a whole restart, or its session ended by it: it is told of its orders again once that is over, however it ended."""
+    """An agent's pick was refused for a whole restart, or the kit ended or started its session: it is told of its orders again, once a whole restart is over."""
     with contextlib.suppress(OSError):            # it is refused all the same
         repair.write_json(at(config, "put-off", stem + ".json"), {"t": time.time()})
 

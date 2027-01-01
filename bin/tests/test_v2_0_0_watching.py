@@ -55,6 +55,11 @@ class TheWhole(R.Base):
         self.assertEqual(said, ["builders", "readers", "wright"])
         restarts.tell_again(self.config(), said.extend)
         self.assertEqual(len(said), 3)
+        for code, more in ((1, 0), (0, 1)):        # one agent alone, or after a reboot
+            with World(self):
+                restarts.start_agent(self.config(), "readers", "", lambda c, a, e: (code, ""))
+            restarts.tell_again(self.config(), said.extend)
+            self.assertEqual(len(said), 3 + more)
 
     def test_no_session_of_a_room_its_owner_reads_is_ended_and_another_s_is_started_again(self):
         """The seventh review of the merge with part 4: no pass starts a millwright or an inspector once the terminal is closed."""

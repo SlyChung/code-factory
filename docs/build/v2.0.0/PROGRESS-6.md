@@ -273,3 +273,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   however that restart ended, by a mark the loop's pass takes up; where the places' count cannot be read, a whole restart waits for every room and inspector, up to `repair.settle_minutes`. 315 tests of 10 files pass.
 - 2027-01-01 part 6, K1: the ninth review of the merge with part 4, 2 findings, both fixed, 2 tests failing on the code before. What a session ended by a whole restart had been told, its new one is told, an inspector's report too; standing in line for a place speaks for
   a room given up on only when it ended its turn since and is not silent. 316 tests of 10 files pass.
+- 2027-01-01 part 6, K1: the tenth review of the merge with part 4, 1 finding, fixed, 1 test failing on the code before. Every session the kit's own worker starts, one agent alone or after a reboot too, is told what the one before it was told. 316 tests of 10 files pass.
