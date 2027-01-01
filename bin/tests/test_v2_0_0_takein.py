@@ -1346,6 +1346,25 @@ class WhatIsSorted(Base):
         self.assertEqual(pile["ledger-t5"]["requirements"], ["clock-ledger-r1", "clock-store-r3", "p1-clock-r1"])
         self.assertEqual([got.requirements[i]["state"] for i in ("clock-store-r3", "p1-clock-r1")], ["not proven"] * 2)
 
+    def test_an_unfinished_task_that_replaces_a_goal_s_own_that_names_none_of_the_spec_s(self):
+        got, pile = self.pile(goals=[goal("clock-g1", "1", reqs=["It says so."], accomplished="2026-02-01"), goal("ledger-g1", "2", "working")], tasks=[
+            task("ledger-t5", "ledger-g1", "planned", [("It posts.", [])], ["[[The Clock#^clock-ledger]]"], replaces=["clock-g1-r1"])], more=[
+                ("Conformance/clock-g1.md", conformance("clock-g1", [("clock-g1-r1", "t.py::x", "passing", "abc1234")]))])
+        self.assertEqual((pile["ledger-t5"]["requirements"], got.requirements["p1-clock-r1"]["state"]), (["p1-clock-r1"], "not proven"))
+
+    def test_two_notes_of_one_task_and_two_rows_of_one_requirement(self):
+        row = lambda how: ("clock-t2-r1", "t.py::x", how, "abc1234")          # noqa: E731
+        self.older(tasks=self.BUILT["tasks"], more=[("Conformance/clock-t2.md", conformance("clock-t2", [row("passing")]))])
+        for where, rows, said in (("clock-g1/clock-t2.md", [row("passing")], ""), ("clock-g1/clock-t2.md", [row("failing")], "say two things"), ("a/b/clock-t2.md", [row("failing")], "say two things"),
+                                  ("clock-t2.md", [row("failing"), row("passing")], "two rows of clock-t2-r1"), ("clock-t2.md", [row("passing"), row("passing")], "")):
+            with self.subTest(where=where, said=said):
+                path = os.path.join(self.old, "Conformance", where)
+                put(self.old, "Conformance/" + where, conformance("clock-t2", rows))
+                wrong = self.intake().wrong
+                self.assertTrue(said in " ".join(wrong) if said else not wrong, wrong)
+                if os.sep in where:
+                    os.unlink(path)
+
     def test_a_finished_task_with_no_result(self):
         got, pile = self.pile(tasks=self.BUILT["tasks"])
         self.assertEqual(sorted(pile), ["clock-store-r1", "clock-store-r2"])

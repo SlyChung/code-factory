@@ -541,3 +541,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   name no block twice.
 - 2027-01-01 part 6, K3, joint review 38: 4 findings, all fixed, tests failing on the code before. An unfinished task holds what is proven of each section that it builds or whose line names it, unless it names a requirement there; one that replaces a goal's own
   requirement holds that and the spec's; a goal's `spec::` line keeps its links whole.
+- 2027-01-01 part 6, K3, joint review 39: 2 findings, both fixed, tests failing on the code before. A task that replaces a goal's own requirement no longer breaks the plan; two conformance notes of one task, or two rows of one requirement, that differ
+  stop it and are named.

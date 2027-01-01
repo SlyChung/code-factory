@@ -274,17 +274,28 @@ class Older:
         import vaultnotes
         self.later, self.unread = [], {}          # unread: {one of those: why it cannot be read}
         out, until = {}, int(git(self.vault, "show", "-s", "--format=%ct", self.sha)) if self.moved else None
-        found = vaultnotes.grouped_notes(os.path.join(self.vault, "Conformance"), vault=self.vault)
+        found = vaultnotes._notes(os.path.join(self.vault, "Conformance"), recursive=True, vault=self.vault)          # every one: the older factory read one of a name
         if not isinstance(found, list):
             self.wrong.append("%s is not there, or leads out of the vault: it holds what the older factory proved, and git does not keep it. Put it back "
                               "from the older factory's own folder; where there never was one, make it, empty" % os.path.join(self.vault, "Conformance"))
             found = []
+        first = {}
         for rel, path in found:
             nid = os.path.basename(rel)[:-3]
+            if nid in first:
+                with open(first[nid][1], "rb") as a, open(path, "rb") as b:
+                    if a.read() != b.read():
+                        self.wrong.append("Conformance/%s and Conformance/%s are of one task and say two things: keep the one that holds" % (first[nid][0], rel))
+                continue
+            first[nid] = rel, path
             if until is not None and int(os.stat(path).st_mtime) > until:
                 self.later.append(nid)
             try:
-                out[nid] = vaultnotes.parse_conformance(vaultnotes.read_note(path), nid)["rows"]
+                text, rows = vaultnotes.read_note(path), {}
+                out[nid] = vaultnotes.parse_conformance(text, nid)["rows"]
+                for cells in ([c.strip() for c in l.strip().strip("|").split("|")] for l in text.splitlines() if l.strip().startswith("|")):
+                    if cells[0].strip("`") in out[nid] and rows.setdefault(cells[0].strip("`"), cells) != cells:
+                        raise vaultnotes.Malformed("it has two rows of %s that differ" % cells[0].strip("`"))
             except vaultnotes.Malformed as problem:
                 why = "Conformance/%s cannot be read (%s): what it proves would be lost" % (rel, problem)
                 if nid in self.later:
@@ -542,6 +553,8 @@ class Intake:
 
     def within(self, rid):
         """The sections that a requirement is of (of)."""
+        if rid not in self.spec:                  # a goal's own
+            return []
         at = self.spec[rid].page, re.sub(r"-r[0-9]+$", "", rid)
         here = self.stands.get(rid)
         return ([at] if at in self.sections else [x for x in self.sections if x[1] == at[1]]) + [here] * (here not in (None, at))
