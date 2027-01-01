@@ -211,6 +211,8 @@ def close(config, now=None):
             import placelog
             _append(placelog.events_path(config), _beside(config, {"t": now, "event": "stopped", "why": "fault"}))
             st.pop("measured", None)              # ... and the next turn that works writes one
+            if type(st.get("paced")) is not int and type(st.get("places")) is int:
+                st["paced"] = st["places"]        # v2.0.0 (part 4, K5): and goes on from the number there was: it climbs by one in ten minutes
         base = baselines(config)
         st.pop("rulings", None)                   # worked out while places were lent
         st.update(places=base, target=base, answer=base, fillable={}, t=now, gap=GAP, landing={"why": "the places cannot be worked out"},

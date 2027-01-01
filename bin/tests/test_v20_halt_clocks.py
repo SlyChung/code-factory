@@ -119,10 +119,12 @@ WALL = {
         "how many days the record has",
     ("bin/supply.py", "figures", "now - WEEK"):
         "the week of the record that is read",
-    ("bin/supply.py", "figures", "now - HOUR * (n + 1)"):
-        "the record's hours; a halted one has no place in it",
-    ("bin/supply.py", "figures", "now - HOUR * n"):
+    ("bin/supply.py", "figures", "now - HOUR"):
+        "the record's newest hour; a halted one has no place in it",
+    ("bin/supply.py", "read_hours", "now - since"):
         "the record's hours",
+    ("bin/supply.py", "turn", "now - cost['since']"):
+        "how long the monitor's database has not been read",
     ("bin/supply.py", "figures", "now - newest"):
         "whether the monitor's ledger is written now",
     ("bin/placelog.py", "history", "now - c['from']"): "v21.7: the part of the hour under way that has passed",

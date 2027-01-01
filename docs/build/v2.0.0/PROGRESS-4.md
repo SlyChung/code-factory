@@ -120,3 +120,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the third review of K5: four findings, all fixed, their tests failing first: an old session's low figure is no reset; a ledger row of calls
   with no tokens covers no hour; the places a must-finish order has still to take are counted for each order; a locked database keeps the number, for a
   day. Supply 27, goal first 19.
+- 2027-01-01, the fourth review of K5: four findings, all fixed, their tests failing first: the list of wall-clock reads; the places goal work could fill
+  are rounded once for the factory; a watcher's pass that failed once gives the number back; old sessions' figures are dropped over the whole
+  week (`climb`), not stretch by stretch. Supply 29, goal first 20.

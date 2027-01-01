@@ -214,6 +214,13 @@ class ExtraPlaces(P.Phases):
         with mock.patch.object(seats, "running", return_value=busy), mock.patch.object(self.places, "_runs", return_value=busy):
             self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 5, "three held, three to take, one of its own")
 
+    def test_a_share_of_a_place_in_each_room_is_rounded_once(self):
+        """The fourth review: each room rounded up for itself, and ten rooms at 1.05 asked for ten places."""
+        import closing
+        for stem in ("masons", "smiths"):
+            self.board.pick(self.vault, self.work("p5-t100%d-smiths" % (1 + (stem == "smiths")), stem), stem, NOW)
+        self.assertEqual(closing.demand(self.config(), self.rec(), 1.05), 1)
+
     def test_a_phase_held_by_its_list_opens_them_for_it(self):
         tasks = self.punch(2) + [self.task("p5-t1040-smiths", "delta")]
         self.write_config(P.CONFIG + "punch_limit = 0\n")

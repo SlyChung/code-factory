@@ -475,16 +475,17 @@ def demand(config, rec, takes=1.0):
                 ready.append(places.begun(config, rec, o))
         by = places.held(config, rec, t, runs)[0] if counted else {}      # one of the punch list keeps the places it holds, and asks for none to come
         come = sum(max(0, takes - by[naming.short(o["id"])]) for o in places.in_work(rec, t) if naming.short(o["id"]) in by and not tier(rec, o))
-        need = places.load(config, rec, t) + max(refused(t), math.ceil(come)) + math.ceil(takes * len(ready))
+        need = places.load(config, rec, t) + max(refused(t), come) + takes * len(ready)
         own = config.baseline(t) if counted else 1
         total += max(0, need - own)
         idle += lent(own, need, wants.get(t, own))
     eyes = places.inspectors(config)
     if not counted:
-        return total + max(0, open_items(rec) - 1)
+        return math.ceil(total) + max(0, open_items(rec) - 1)
     left = unbegun(config, rec, [r for r in runs if r["stem"] in eyes], goal_only=True)       # beside all that runs, helpers too; those refused among them
     need, own = sum(seats.count.load(runs, s) for s in eyes) + max(left, sum(map(refused, eyes))), sum(config.baseline(s) for s in eyes)
-    return max(0, total + max(0, need - own) - idle - lent(own, need, sum(wants[s] for s in eyes)))
+    # rounded up once, for the factory: a share of a place in each of ten rooms is not ten places
+    return max(0, math.ceil(round(total + max(0, need - own) - idle - lent(own, need, sum(wants[s] for s in eyes)), 6)))
 
 
 # ---------------------------------------------------------------- setting the lists (K1)

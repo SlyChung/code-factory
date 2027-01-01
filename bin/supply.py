@@ -21,7 +21,7 @@ KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOUR, WEEK = 3600.0, 7 * 86400.0
 RECENT = 48.0                 # the place-hours the cost is read over, the newest
 POINTS_MIN = 5.0              # a week that moved less says nothing of what a token is worth
-STAYS = 6                     # the readings that say whether a fall of the meter's stays
+STAYS = 6                     # the readings that say whether a jump of the meter's stays
 LONG = 86400.0                # ... and with none this long it is no ledger: the monitor is off, and the factory estimates
 SILENT = 3600                 # a ledger with no row this long, while subagents run, is not read
 
@@ -126,38 +126,48 @@ def read_hours(holes, since, now):
     return out
 
 
-def moved(part):
-    """The points the week's meter moved in a stretch of readings of one week. It only rises, so of two sessions' figures in turn one is old. A fall to
-    about 0 that the readings after it stay at is a reset in the middle of the week, and it starts again; one they leave again is an old figure."""
+def climb(samples):
+    """-> [(t, the points used since the first, resets_at)], of the true readings alone. The week's meter only rises, and every session writes the
+    figure of its own last response: one under the newest is old, and so is one of a week before. A fall to about 0 that the readings after it stay at
+    is a reset in the middle of the week; a rise of RESET_DROP that they do not stay at is a figure from before it. Where they do stay, and the one
+    before stood minutes ago, it was that one that was old: no week moves so far in so short a time."""
     import places
-    drop, part = places.RESET_DROP, list(part)
-    while len(part) > 1 and part[1][1] - part[0][1] >= 2 * drop and part[1][0] - part[0][0] < SILENT:      # no week moves so far in so short a time
-        part.pop(0)
-    figures, top = [s[1] for s in part], part[0][1]
-    for n, x in enumerate(figures):
-        after = figures[n:n + STAYS]
-        if x < drop and top - x >= drop and 2 * sum(top - y >= drop for y in after) > len(after):
-            low, since = float("inf"), []
-            for y in reversed(figures[n:]):
-                low = min(low, y)
-                since.append(y if y - low < drop else x)
-            return top - figures[0] + max(since) - x
-        top = max(top, x)
-    return top - figures[0]
+    drop, out, top, points = places.RESET_DROP, [], None, 0.0
+
+    def stays(n, holds):
+        after = [s[1] for s in samples[n:n + STAYS] if abs(s[2] - samples[n][2]) < HOUR]
+        return 2 * sum(map(holds, after)) > len(after)
+    for n, (t, x, week) in enumerate(samples):
+        if top is None or week - out[-1][2] >= HOUR:
+            pass
+        elif out[-1][2] - week >= HOUR:
+            continue
+        elif x < top:
+            if not (x < drop and top - x >= drop and stays(n, lambda y: top - y >= drop)):
+                continue
+        elif x - top < drop:
+            points += x - top
+        elif not stays(n, lambda y: y > x - drop):
+            continue
+        elif t - out[-1][0] >= SILENT:
+            points += x - top
+        top = x
+        out.append((t, points, week))
+    return out
 
 
 def worth(samples, tokens, holes=()):
     """-> (the points the week's meter moved, the tokens spent meanwhile), over the stretches of readings with no hole of the ledger's between two of
     them, each in one week."""
     ends, parts = [b for _, b in holes], []
-    for s in samples:
+    for s in climb(samples):
         last = parts[-1][-1] if parts else None
         n = bisect.bisect_right(ends, last[0]) if last else 0
-        if last is None or abs(last[2] - s[2]) >= HOUR or n < len(holes) and holes[n][0] < s[0]:
+        if last is None or s[2] - last[2] >= HOUR or n < len(holes) and holes[n][0] < s[0]:
             parts.append([])
         parts[-1].append(s)
     spent = _spent(tokens)
-    return sum(map(moved, parts)), sum(spent(p[0][0], p[-1][0]) for p in parts)
+    return sum(p[-1][1] - p[0][1] for p in parts), sum(spent(p[0][0], p[-1][0]) for p in parts)
 
 
 def _spent(tokens):

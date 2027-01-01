@@ -266,10 +266,10 @@ class Measured(S.Seats):
         self.assertEqual(self.supply.worth(rises, tokens)[0], 34 - 30)
 
     def test_a_reset_in_the_middle_of_a_week_starts_it_again(self):
-        samples = [(n * 600.0, x, 9e5) for n, x in enumerate((40.0, 44.0, 50.0, 0.0, 3.0, 7.0))]
-        self.assertEqual(self.supply.worth(samples, [(0.0, 1.0)])[0], 10 + 7)
+        samples = [(n * 600.0, x, 9e5) for n, x in enumerate((40.0, 44.0, 48.0, 0.0, 3.0, 7.0))]
+        self.assertEqual(self.supply.worth(samples, [(0.0, 1.0)])[0], 8 + 7)
         later = [(t, x, 9e5 if t < 1500 else 15e5) for t, x, _ in samples]
-        self.assertEqual(self.supply.worth(later, [(0.0, 1.0)])[0], 10 + 7)
+        self.assertEqual(self.supply.worth(later, [(0.0, 1.0)])[0], 8 + 7)
 
     def test_a_ledger_that_nothing_writes_is_estimated_over(self):
         """With the monitor off the places stood still for good."""
@@ -326,14 +326,37 @@ class Measured(S.Seats):
         self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 4, delta=0.01)
 
     def test_a_reset_of_a_week_that_began_at_nothing(self):
-        for figures, moved in (((0, 20, 40, 0, 10, 20), 60), ((0, 20, 40, 1, 10, 20), 59), ((0, 40, 0, 40, 0, 10), 50), ((3, 4, 3, 4), 1)):
-            self.assertEqual(self.supply.moved([(n * 7200.0, float(x), 9e5) for n, x in enumerate(figures)]), moved, figures)
+        week = (0, *[20] * 6, *[40] * 6)
+        for figures, points in ((week + (0, 10, 20), 60), (week + (1, 10, 20), 59), ((3, 4, 3, 4), 1), (week + (0, 40, 0, 1, 2, 10), 50)):
+            self.assertEqual(self.points(figures, 2 * HOUR), points, figures)
+
+    def points(self, figures, gap=600.0):
+        return self.supply.worth([(n * gap, float(x), 9e5) for n, x in enumerate(figures)], [(0.0, 1.0)])[0]
 
     # ---- the third review
 
     def test_an_old_low_figure_is_no_reset(self):
-        for figures, moved in (((50, 55, 3, 58, 60), 10), ((2, 60, 2, 60, 61), 1), ((50, 55, 3, 3, 56, 57, 58, 58, 59), 9), ((40, 44, 0), 4)):
-            self.assertEqual(self.supply.moved([(n * 600.0, float(x), 9e5) for n, x in enumerate(figures)]), moved, figures)
+        for figures, points in (((50, 53, 3, 56, 58), 8), ((2, 60, 2, 60, 61), 1), ((50, 53, 3, 3, 56, 57, 58, 58, 59), 9), ((40, 44, 0), 4)):
+            self.assertEqual(self.points(figures), points, figures)
+
+    # ---- the fourth review
+
+    def test_an_old_figure_after_a_quiet_night(self):
+        """Each night's hole started the readings anew, with an old session's figure first."""
+        day = [(n * 600.0, 40.0 + n, 9e5) for n in range(7)]
+        night = 3600.0 + 8 * HOUR
+        samples = day + [(night, 30.0, 9e5), (night + 60, 30.0, 9e5), (night + 120, 46.0, 9e5), (night + 3600, 48.0, 9e5)]
+        tokens = [(n * 60.0, 1.0) for n in range(60)] + [(night + n * 60.0, 1.0) for n in range(60)]
+        self.assertEqual(self.supply.worth(samples, tokens, self.supply.unread(tokens, [], night + 3600)), (8.0, 118.0))
+
+    def test_a_watcher_s_pass_that_failed_once_keeps_the_number(self):
+        self.record()
+        self.turn_at(20, places=18, moved=NOW)
+        self.places.close(self.config(), NOW + 2 * MIN)
+        self.assertEqual(self.places.read_state(self.config())["places"], 6, "until a step works again")
+        self.places.close(self.config(), NOW + 4 * MIN)
+        st, said = self.turn_at(20, NOW + 6 * MIN)
+        self.assertEqual(st["places"], 18, said)
 
     def test_hours_of_calls_whose_tokens_did_not_arrive(self):
         self.record()
