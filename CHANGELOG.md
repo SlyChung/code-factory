@@ -248,6 +248,7 @@ A place used to be an order in work, so an order with one subagent and one with 
   pace line, one less while it does not. It adds none while those it has are not all in use.
 - **While the ledger or the week's meter says nothing for an hour,** the number stays as it is. A ledger with nothing new for a day is none: the factory
   estimates again.
+- **The limit that holds places back from punch-list work is no move:** as it comes and goes, the places it held back close and open at once, as before.
 - **Punch-list work's limit is in places too:** the orders goal work could fill, times the subagents an order has really used at once.
 - **The Places screen** says why the number is what it is and what a place costs in an hour.
 - **Gone:** `board.place_step` and `board.shortfall_minutes`; `places.move_minutes` is what is left to set. A `factory.toml`

@@ -482,6 +482,22 @@ class Measured(S.Seats):
         self.sql("UPDATE usage SET w = w * 181 WHERE minute = ?", (back,))
         self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 10, delta=0.002)
 
+    # ---- the tenth review
+
+    def test_the_meter_s_steps_after_a_reset_and_in_two(self):
+        self.assertEqual(self.points([38, 39, 40, *range(0, 61), 65, 65]), 2 + 65)
+        self.assertEqual(self.points([38, 39, 40, *range(0, 31), 37, 37]), 2 + 37)
+        self.assertEqual(self.points([19] + [20] * 50 + [21] + [26] * 6, 60.0), 7, "two sessions, a minute apart")
+
+    def test_down_from_the_number_in_force(self):
+        """The cap of goal work held eight, twenty-four stood behind it, and the first to go went after sixteen moves."""
+        self.record()
+        with mock.patch.object(self.places, "_demand", side_effect=lambda config, rec, takes=1.0: (rec, 8)):
+            st, said = self.turn_at(20, places=8, paced=24, moved=NOW - HOUR)
+            self.assertEqual((st["places"], st["paced"]), (7, 7), said)
+            st, said = self.turn_at(20, NOW + 2 * MIN)
+            self.assertEqual(st["places"], 7, said)
+
     def test_an_order_refused_its_subagent_is_counted_once(self):
         self.working(0)
         in_use = lambda: self.supply.in_use(self.config(), self.board.load(self.vault), NOW)        # noqa: E731

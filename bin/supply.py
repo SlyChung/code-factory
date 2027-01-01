@@ -138,33 +138,32 @@ def between(a, b, holes):
 def climb(samples):
     """-> [(t, the points used since the first, resets_at)], of the true readings alone. The week's meter only rises, and every session writes the
     figure of its own last response: one under the newest is old, and so is one of a week before. A fall of RESET_DROP that the readings after it stay
-    at is a reset in the middle of the week, unless they come back to where it was; a rise of RESET_DROP that they do not stay at is a figure from before it. Where they do stay, and the one
-    before stood minutes ago, it was that one that was old: no week moves so far in so short a time."""
+    at is a reset in the middle of the week, unless the next rise comes back to where it was: then one old session alone wrote for a while. A rise of
+    RESET_DROP that they do not stay at is a figure from before a reset. The very first may be an old one too: a rise of that much minutes after it is
+    none, as no week moves so far in so short a time."""
     import places
-    drop, out, top, was, since, points = places.RESET_DROP, [], None, None, 0.0, 0.0
+    drop, out, top, was, first, points = places.RESET_DROP, [], None, None, None, 0.0
 
     def stays(n, holds):
         after = [s[1] for s in samples[n:n + STAYS] if abs(s[2] - samples[n][2]) < HOUR]
         return 2 * sum(map(holds, after)) > len(after)
     for n, (t, x, week) in enumerate(samples):
         if top is None or week - out[-1][2] >= HOUR:
-            was = None
+            was, first = None, t
         elif out[-1][2] - week >= HOUR:
             continue
         elif x < top:
             if not (top - x >= drop and stays(n, lambda y: top - y >= drop)):
                 continue
-            was = top
-        elif x - top < drop:
-            points += x - top
-        elif not stays(n, lambda y: y > x - drop):
-            continue
-        elif was is not None and x > was - drop:              # no reset: one old session alone wrote for a while
-            points, was = points + max(0, x - was), None
-        elif t - since >= PAUSE:                              # a session that waits on its subagents writes the same figure meanwhile
-            points += x - top
-        if x != top:
-            since = t
+            was, first = top, None
+        elif x > top:
+            if x - top >= drop and not stays(n, lambda y: y > x - drop):
+                continue
+            if was is not None and x > was - drop:
+                points += max(0, x - was)
+            elif first is None or x - top < drop or t - first >= PAUSE:
+                points += x - top
+            was = first = None
         top = x
         out.append((t, points, week))
     return out

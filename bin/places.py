@@ -379,6 +379,7 @@ def step(config, now=None, rec=None):
     before, cap = max(0, min(st["places"], mx)) if type(st.get("places")) is int else base, None
     if type(st.get("paced")) is int:
         st["places"] = st["paced"]
+    st.setdefault("places", before)
     st["uncounted"] = None
     if mx:
         import seats
@@ -387,6 +388,8 @@ def step(config, now=None, rec=None):
         if rec is not None:
             rec._seats = None
         new, want, because = supply.turn(config, st, reading(config, now), base, mx, now, rec)
+        if new < st["places"] and not st.get("faulted"):          # down from the number in force, not from the one behind the cap of goal work
+            new = max(base, min(new, before - 1))
         rec, cap = _demand(config, rec, st.get("takes") or 1.0)   # v22.3 (K2): and no more than goal work could fill now
     else:
         new = want = 0
