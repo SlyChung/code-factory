@@ -506,6 +506,13 @@ class TheSuites(K.Base):
                 self.repo(os.path.join(self.root, "shop", "store"), {"test_x.py": "import os, unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        %s\n" % body})
                 self.assertEqual([t["how"] for t in takein.run_suite(config, "store", config.spaces["store"])["tests"].values()], [want] if want else [])
 
+    def test_a_test_whose_clean_up_ends_the_run_has_not_passed(self):
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)
+        self.repo(os.path.join(self.root, "shop", "store"), {"test_x.py": "import os, pytest\n@pytest.fixture\ndef x():\n    yield\n    os._exit(3)\n"
+                                                             "@pytest.mark.req('clock-t2-r1')\ndef test_a(x): pass\n"})
+        got = takein.run_suite(config, "store", config.spaces["store"])
+        self.assertEqual((got["tests"], got["left"]), ({}, {"test_x.py::test_a": ["clock-t2-r1"]}))
+
     def test_a_suite_is_nobody_in_the_factory_and_nothing_it_detached_outlives_it(self):
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)
         at = self.repo(os.path.join(self.root, "shop", "store"), {".gitignore": "pid\nsaid\n", "test_x.py": (

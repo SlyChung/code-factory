@@ -543,3 +543,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   requirement holds that and the spec's; a goal's `spec::` line keeps its links whole.
 - 2027-01-01 part 6, K3, joint review 39: 2 findings, both fixed, tests failing on the code before. A task that replaces a goal's own requirement no longer breaks the plan; two conformance notes of one task, or two rows of one requirement, that differ
   stop it and are named.
+- 2027-01-01 part 6, K3, joint review 40: 5 findings, all fixed, tests failing on the code before. A row `replaced by` another is settled only for the requirements that one, or what replaced it, proved; one that stands in another task's note outweighs a passing row, and
+  no proof settles a result from such a note by its time; a conformance note put away deeper than one folder is not read, as the older factory read none; a test counts as passed once its clean-up is over.

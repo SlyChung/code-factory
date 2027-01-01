@@ -1355,7 +1355,7 @@ class WhatIsSorted(Base):
     def test_two_notes_of_one_task_and_two_rows_of_one_requirement(self):
         row = lambda how: ("clock-t2-r1", "t.py::x", how, "abc1234")          # noqa: E731
         self.older(tasks=self.BUILT["tasks"], more=[("Conformance/clock-t2.md", conformance("clock-t2", [row("passing")]))])
-        for where, rows, said in (("clock-g1/clock-t2.md", [row("passing")], ""), ("clock-g1/clock-t2.md", [row("failing")], "say two things"), ("a/b/clock-t2.md", [row("failing")], "say two things"),
+        for where, rows, said in (("clock-g1/clock-t2.md", [row("passing")], ""), ("clock-g1/clock-t2.md", [row("failing")], "say two things"), ("a/b/clock-t2.md", [row("failing")], ""),
                                   ("clock-t2.md", [row("failing"), row("passing")], "two rows of clock-t2-r1"), ("clock-t2.md", [row("passing"), row("passing")], "")):
             with self.subTest(where=where, said=said):
                 path = os.path.join(self.old, "Conformance", where)
@@ -1364,6 +1364,33 @@ class WhatIsSorted(Base):
                 self.assertTrue(said in " ".join(wrong) if said else not wrong, wrong)
                 if os.sep in where:
                     os.unlink(path)
+
+    def test_a_row_that_says_replaced_settles_what_the_other_proved(self):
+        note = lambda t, *rows: ("Conformance/%s.md" % t, conformance(t, [(r, "t.py::x", how, "abc1234") for r, how in rows]))          # noqa: E731
+        five = lambda *ids: task("clock-t5", "clock-g1", reqs=[("So.", list(ids))])          # noqa: E731
+        gone, six = ("clock-t2-r1", "replaced by clock-t5-r1"), task("clock-t6", "clock-g1", reqs=[("So.", ["clock-store-r1", "clock-store-r2"])])
+        for what, tasks, notes, want in (
+                ("one of two", [five("clock-store-r1")], [note("clock-t2", gone), note("clock-t5", ("clock-t5-r1", "passing"))], ["clock-store-r2"]),
+                ("both", [five("clock-store-r1", "clock-store-r2")], [note("clock-t2", gone), note("clock-t5", ("clock-t5-r1", "passing"))], []),
+                ("both, by the next", [five("clock-store-r1"), six], [note("clock-t2", gone), note("clock-t5", ("clock-t5-r1", "replaced by clock-t6-r1")), note("clock-t6", ("clock-t6-r1", "passing"))], []),
+                ("in the other's note", [five("clock-store-r3")], [note("clock-t2", ("clock-t2-r1", "passing")), note("clock-t5", gone, ("clock-t5-r1", "passing"))], ["clock-store-r1", "clock-store-r2"])):
+            with self.subTest(what=what):
+                self.setUp()
+                got, pile = self.pile(tasks=self.BUILT["tasks"] + tasks, more=notes)
+                self.assertEqual(sorted(pile), want)
+                self.assertEqual([i for i in ("clock-store-r1", "clock-store-r2") if got.requirements[i]["state"] != "proven"], want)
+
+    def test_a_pending_result_in_a_later_task_s_note_is_settled_by_no_older_proof(self):
+        got, pile = self.pile(orders=[worked("clock-t2", 1, 2), worked("clock-t3", 3, 4), worked("clock-t5", 5, 6)], tasks=self.BUILT["tasks"] + [
+            task("clock-t3", "clock-g1", reqs=[("So.", ["clock-store-r1"])]), task("clock-t5", "clock-g1", reqs=[("Else.", ["clock-store-r3"])])], more=self.BUILT["more"] + [
+                ("Conformance/clock-t3.md", conformance("clock-t3", [("clock-t3-r1", "t.py::x", "passing", "abc1234")])),
+                ("Conformance/clock-t5.md", conformance("clock-t5", [("clock-t5-r1", "t.py::x", "passing", "abc1234"), ("clock-t2-r1", "t.py::x", "pending", "abc1234")]))])
+        self.assertEqual((got.requirements["clock-store-r1"]["state"], "clock-store-r1" in pile), ("not proven", True))
+
+    def test_a_note_put_away_proves_nothing(self):
+        note = conformance("clock-t2", [("clock-t2-r1", "t.py::x", "passing", "abc1234")])
+        got, pile = self.pile(tasks=self.BUILT["tasks"], more=[("Conformance/archive/2026/clock-t2.md", note)])
+        self.assertEqual(got.requirements["clock-store-r1"]["state"], "not proven")
 
     def test_a_finished_task_with_no_result(self):
         got, pile = self.pile(tasks=self.BUILT["tasks"])

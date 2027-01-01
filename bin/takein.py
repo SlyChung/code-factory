@@ -282,6 +282,8 @@ class Older:
         first = {}
         for rel, path in found:
             nid = os.path.basename(rel)[:-3]
+            if rel.count(os.sep) > 1:             # put away: the older factory read none of these (vaultnotes.grouped_notes)
+                continue
             if nid in first:
                 with open(first[nid][1], "rb") as a, open(path, "rb") as b:
                     if a.read() != b.read():
@@ -662,11 +664,12 @@ class Intake:
                 self.wrong += [self.older.unread[nid]] if nid in self.older.unread else []
             else:
                 self.rows.pop(nid, None)
-        bad = lambda row: {None: -1, "passing": 0, "replaced": 0, "failing": 2}.get(row.get("result"), 1)          # noqa: E731
+        bad = lambda row: {None: -1, "passing": 0, "replaced": 0.5, "failing": 2}.get(row.get("result"), 1)          # noqa: E731
         for nid, rid, row in [(nid, rid, row) for nid, rows in self.rows.items() for rid, row in rows.items() if owner.get(rid, nid) != nid]:
             mine = self.rows.setdefault(owner[rid], {})          # a result in another's note is the requirement's all the same: the worst counts
             if bad(row) > bad(mine.get(rid) or {}):
-                mine[rid] = row
+                mine[rid] = dict(row, moved=True)
+        self.owner = owner
         self.unmarked = {}                        # {(page, block): the finished task that built it}: the vault had not said so on its page yet
         for tid in sorted(rec["tasks"], key=naming_key):
             for b in (rec["tasks"][tid].get("front") or {}).get("builds") or []:
@@ -824,6 +827,8 @@ class Intake:
                         self.clash.append(rid)
                     if row.get("result") == "replaced":
                         self.fate["requirements", rid] = "stays"
+                        for i in proves:
+                            provers.setdefault(i, []).append((rid, nid, row, kind == "goals" or self.finished(self._merged_to(nid) or nid)))
                         continue
                     if not proves and any(l.strip().startswith("check::") for l in r.get("lines") or []):
                         if row.get("result") == "passing" or not self.over(nid):
@@ -869,7 +874,7 @@ class Intake:
             for y in (x.get("front") or {}).get("replaces") or [] if self.over(t) else ():
                 replaced.setdefault(str(y).strip("\"' "), []).append(t)
         for rid in list(self.spec) + sorted(goal_ids.values(), key=naming_key):
-            got = provers.get(rid, [])
+            got = self._replaced(rid, provers.get(rid, []), folded)
             stale = {o for o, n, _, _ in got if rid in folded and not self.of_new_words(rid, n, folded[rid], True)}          # its words are the change's: what was said of the words before says nothing of them
             if rid in folded:
                 got = [(o, n, row if self.of_new_words(rid, n, folded[rid], row.get("result") == "passing") else {}, over) for o, n, row, over in got]
@@ -880,11 +885,11 @@ class Intake:
             got = [(o, n, dict(row, result="replaced since") if row.get("result") == "passing" and set(since(o, n)) - proof else row, over) for o, n, row, over in got]
             good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
             # another proved it since, or nobody is to mend it. What fails is written down at each merge, also long after its task: when, nobody can say
-            spent = lambda n, how: n in rec["tasks"] and any(x[1] != n and self.dropped(n) or how != "failing" and self.after(x[1], self.ended(n)) for x in good)          # noqa: E731, B023
+            spent = lambda n, row: n in rec["tasks"] and any(x[1] != n and self.dropped(n) or row["result"] != "failing" and not row.get("moved") and self.after(x[1], self.ended(n)) for x in good)          # noqa: E731, B023
             silent = [o for o, n, row, over in got if over and not row.get("result") and n in rec["tasks"] and self.over(n) and o not in older and not (
                 set(since(o, n)) and set(since(o, n)) <= proof) and not any(
                 x[1] != n and (self.after(x[1], self.ended(n)) or n in self._way(x[1]) and not self.orders_of.get(n)) for x in good)]          # nor one that only took over work that was done
-            got = [(o, n, {} if row.get("result") not in (None, "passing", "replaced since") and spent(n, row["result"]) else row, over) for o, n, row, over in got]
+            got = [(o, n, {} if row.get("result") not in (None, "passing", "replaced since") and spent(n, row) else row, over) for o, n, row, over in got]
             bad = ["%s was %s" % (o, OWED.get(row["result"], row["result"])) for o, _, row, over in got
                    if over and row.get("result") not in (None, "passing")]          # an unfinished task holds it by itself
             unproven = rid in folded and self.spec[rid].how != "removed" and not good           # built, and no result of its new words: the older tests are of the old
@@ -961,6 +966,25 @@ class Intake:
             why = "; ".join(dict.fromkeys([self.requirements[i]["why"] for i in rids] + [UNBUILT] * (block in prose)))
             self.pile.append({"id": block, "kind": "change", "title": "A change of %s" % ", ".join(dict.fromkeys([self.spec[i].page for i in rids] + self.paged.get(block, []))), "goal": None, "space": None,
                               "why": "%s, and no unfinished task is about it%s" % (why, self._maybe(block)), "requirements": rids})
+
+    def _replaced(self, rid, got, folded):
+        """What is said of a requirement, with each row `replaced by <ids>` read: left out where what replaced it, or what replaced that, is of a task
+        that proved this requirement too, or where it was said of other words; else it is what nothing proves since."""
+        proof = {n for _, n, row, over in got if row.get("result") == "passing" and over}
+        out = []
+        for o, n, row, over in got:
+            if row.get("result") == "replaced":
+                seen, todo = set(), list(row.get("by") or [])
+                while todo:
+                    x = todo.pop()
+                    if x not in seen:
+                        seen.add(x)
+                        todo += (self.rows.get(self.owner.get(x), {}).get(x) or {}).get("by") or []
+                if {self.owner.get(x) for x in seen} & proof or rid in folded and not self.of_new_words(rid, n, folded[rid], True):
+                    continue
+                row = dict(row, result="replaced since")
+            out.append((o, n, row, over))
+        return out
 
     def _held(self, rid):
         """A requirement that a change nobody built may be about, whatever was proven of it."""

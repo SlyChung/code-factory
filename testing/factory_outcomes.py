@@ -64,6 +64,9 @@ def written(item):
     return [os.path.realpath(code.co_filename), "::".join(inside + [code.co_name])] if code and hasattr(item, "function") else None
 
 
+CALLED = set()                                   # the tests whose own part passed
+
+
 def pytest_runtest_logreport(report):
     got = FOUND.get(report.nodeid)
     if got is None:                              # pytest-xdist's own process hears of what its workers run, and they say it themselves
@@ -76,7 +79,9 @@ def pytest_runtest_logreport(report):
         how = "skipped"
     else:
         part = hasattr(report, "context")        # a subtest's own (pytest 9, pytest-subtests): the test itself goes on
-        how = "passed" if report.passed and report.when == "call" and not part else None
+        if report.when == "call" and not part:
+            CALLED.add(report.nodeid)
+        how = "passed" if report.when == "teardown" and report.nodeid in CALLED else None          # not before its clean-up is over: that may end the run
     if WORST.index(how) > WORST.index(got["how"]):          # a test is no better than the worst of its parts
         got["how"] = how
         write(dict(got, test=report.nodeid))
