@@ -94,6 +94,12 @@ def given_up(config, stem):
     return bool((read(config).get(stem) or {}).get("failing"))
 
 
+def has_it(config, stem):
+    """Whether this starts a room that is down again, or tells of it: not one it never saw up, nor one it cannot start for now (room_pass)."""
+    e = read(config).get(stem)
+    return e is not None and not e.get("waits")
+
+
 def owner_took_it_down(config, stem, began):
     """Whether the owner's `factory down` came after this session began (factory-up's mark: <seconds>-<pid>-<a number>), and no start they asked for
     after it has undone it (<agent>.undone holds the mark then)."""
@@ -289,6 +295,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
         if up:
             e = dict(e, up=began(stem) or e.get("up") or now)
             e.pop("down", None)
+            e.pop("waits", None)
             if "kits" in e and began(stem):
                 if e["kits"] is None:
                     e["kits"] = e["up"]                # it could not be read when it was started
@@ -350,14 +357,17 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             why = "its session was gone"
             if halt.elapsed(config, e["down"], now) < GONE:
                 return None
-            wait = ("somebody has its session open" if looked(stem)
-                    else "something else is open in its session (on Health)" if floor.session_holds(config, stem) == agentup.OTHER
+            long = ("something else is open in its session (on Health)" if floor.session_holds(config, stem) == agentup.OTHER
                     else "its housekeeping run is open: it ends, or is put back, first" if housekeep.open_run(config, stem)
-                    else "the factory holds to its pace, and it had nothing in work"
+                    else fleetfresh.no_environment(config, stem))
+            e.pop("waits", None)
+            if long:                                   # nothing this does ends that: the millwright has a letter (has_it, restarts.tell_down)
+                e["waits"] = long
+            state[stem] = dict(e, tries=tries)
+            wait = ("somebody has its session open" if looked(stem) else long if long else "the factory holds to its pace, and it had nothing in work"
                     if holding() and not (rec is not None and places.busy(rec, stem))
                     else "another room's start has just failed" if broke else
-                    "its last start failed minutes ago (on Health)" if not tries and floor.start_failed(config, stem, now)
-                    else fleetfresh.no_environment(config, stem))
+                    "its last start failed minutes ago (on Health)" if not tries and floor.start_failed(config, stem, now) else None)
             if wait:
                 out.append((stem, "not: down, not started again: %s" % wait))
                 return None

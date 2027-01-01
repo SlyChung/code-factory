@@ -87,6 +87,29 @@ class Dead(Rooms):
         rec.orders[self.wo] = dict(rec.orders[self.wo], copy={"space": "alpha", "name": self.wo, "at_once": 2})
         self.assertIn(os.path.join("alpha", self.wo), self.rw.line(self.config(), rec, "builders", "x"))
 
+    def test_one_it_cannot_start_is_the_millwright_s_to_hear_of(self):
+        self.assertFalse(self.rw.has_it(self.config(), "builders"), "never seen up")
+        self.minutes(0, 1)
+        self.goes()
+        self.no_env = "its environment is being built"
+        self.minutes(2, 5)
+        self.assertEqual((self.restarts(), self.rw.has_it(self.config(), "builders")), ([], False))
+        self.no_env = None
+        self.minutes(6, 7)
+        self.assertEqual((len(self.restarts()), self.rw.has_it(self.config(), "builders")), (1, True))
+
+    def test_a_restart_by_the_kit_says_where_each_order_s_work_is(self):
+        import board
+        import restarts
+        rec = board.load(self.vault)
+        rec.orders[self.wo] = dict(rec.orders[self.wo], copy={"space": "alpha", "name": self.wo, "at_once": 2})
+        self.addCleanup(setattr, board, "load", board.load)
+        board.load = lambda vault: rec
+        said = restarts.go_on_prompt(self.config(), "builders")
+        self.assertIn(os.path.join("alpha", self.wo), said)
+        self.assertIn("The subagents you had are gone", said)
+        self.assertNotIn("working copy", said)
+
     def test_the_owner_s_down_is_left_alone(self):
         self.minutes(0, 1)
         at = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")

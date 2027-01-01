@@ -322,6 +322,10 @@ def agent_down(config, stem, now):
         return "no claude runs in its session", False
     if state in (agentup.OTHER, agentup.STOPPED):
         return "no claude answers in its session", True
+    if config.agents[stem]["type"] == "room":     # whatever its lane says: a turn that hangs reads as one that works
+        import roomwatch
+        if roomwatch.given_up(config, stem):
+            return "the watcher started it again, and that did not take", False
     if not lanes_now(config, now):                # no monitor to say what it does, and all look silent
         return None, False
     import fleetwatch
@@ -518,6 +522,12 @@ def go_on_prompt(config, stem):
                 [GO_ON % (", ".join(rest), rest[0])] if rest else []))
         except Exception as problem:              # it does not load: told as any order is, and started
             print("the words for %s's phase check cannot be read: %s" % (stem, problem), file=sys.stderr)
+    if picked and config.agents[stem]["type"] == "room":
+        try:
+            import roomwatch                      # each order's work is in its own copy, and the subagents that did it are gone
+            return roomwatch.line(config, rec, stem, "what ran was ended for it")
+        except Exception as problem:
+            print("the words for %s's orders cannot be read: %s" % (stem, problem), file=sys.stderr)
     return GO_ON % (", ".join(picked), picked[0]) if picked else None
 
 
@@ -709,6 +719,12 @@ def under_way(config):
     got = repair.read_json(restart_path(config), None)
     return got if isinstance(got, dict) and got.get("phase") in ("settle", "stop", "start") else {
         "phase": "start", "agents": (was_running(config) or {}).get("agents") or [], "asked": asked(config), "at": time.time()}
+
+
+def settling(config):
+    """Whether a whole restart waits for the work under way to end: no subagent is started until it has (hooks/place_count/count.py)."""
+    got = under_way(config)
+    return got is not None and got["phase"] == "settle" and not stopped(config)
 
 
 def quiet(config):
@@ -1289,10 +1305,11 @@ def tell_down(config, now, want, sessions):
     """One letter in issues for each time an agent goes down and stays down DOWN_SECONDS, and for a monitor the watcher has
     given up on: nobody else would ask for its restart."""
     import monitorwatch
+    import roomwatch
     path = at(config, "down.json")
     st = repair.read_json(path, None) or {}
-    down = {s for s in want if s != repair.millwright(config) and config.session(s) not in sessions and (
-        config.agents.get(s) or {}).get("type") != "room"}          # a room the watcher starts again itself (bin/roomwatch.py)
+    down = {s for s in want if s != repair.millwright(config) and config.session(s) not in sessions and not (
+        (config.agents.get(s) or {}).get("type") == "room" and roomwatch.has_it(config, s))}
     stop = (monitorwatch.read_state(config).get("stop") or {}) if config.monitor.get("enabled") else {}
     if stop.get("refused"):
         down.add("monitor")

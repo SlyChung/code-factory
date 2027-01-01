@@ -731,6 +731,25 @@ class TheLimit(Factory):
             self.assertIsNone(self.ask("builders"))
         self.assertFalse(os.path.exists(count.state_path(self.config)))
 
+    def test_nothing_starts_while_the_kit_waits_to_start_the_whole_factory_again(self):
+        """v2.0.0 (part 6, K1): what started now would be cut short; what runs comes to its end."""
+        self.watcher(5)
+        self.start("builders", "a1", "wo1")
+        at, marks = os.path.join(self.root, "_tools", "repair"), os.path.join(self.root, "_tools", "launch")
+        os.makedirs(at)
+        os.makedirs(marks)
+        for phase, refused in (("settle", True), ("start", False)):
+            with open(os.path.join(at, "restart.json"), "w") as h:
+                json.dump({"phase": phase, "agents": ["builders"], "asked": "", "at": time.time()}, h)
+            got = self.ask("weavers")
+            self.assertEqual("starts the whole factory again" in (got or ""), refused, got)
+        with open(os.path.join(at, "restart.json"), "w") as h:
+            json.dump({"phase": "settle", "agents": ["builders"], "asked": "", "at": time.time()}, h)
+        self.assertIsNone(self.ask("builders", "wo1", parent="a1"), "without its helper the one that runs could not finish")
+        with open(os.path.join(marks, "+all.owner"), "w") as h:
+            h.write("%d-1-1" % time.time())
+        self.assertIsNone(self.ask("dyers"), "the owner's down ended it")
+
     def test_a_hold_starts_nothing_and_stops_nothing(self):
         self.watcher(5)
         self.start("builders", "a1")

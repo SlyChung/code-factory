@@ -255,3 +255,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K1: the fifth review of that merge, 1 finding, fixed, its test failing on the code before: whether a file of the kit changed is asked from when the merge's process began, before it read any.
 - 2027-01-01 part 6, K1: `v2-dev` taken in with the whole of part 4 (pull requests 89 to 92), 12 files in conflict, each side's rules kept. A room that is down is the watcher's own (`bin/roomwatch.py`), so the millwright has no letter of it from
   `restarts.tell_down`; `seats.py`, `supply.py` and `roomwatch.py`, which hold the places' limit and start a room again, are off limits to a repair.
+- 2027-01-01 part 6, K1: the first review of the merge with part 4, 5 findings, all fixed, 11 checks of 6 tests failing on the code before. No subagent starts while the kit waits to start the whole factory again; a room started again by the kit is told where each order's
+  copy is; one the watcher could not bring back may be asked for again, and one the watcher cannot start is the millwright's to hear of; the places' count and settings are off limits to a repair in any file.

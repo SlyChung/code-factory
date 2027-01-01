@@ -849,7 +849,7 @@ class WhoWatchesIt(R.Base):
         with open(box, "w"):
             pass
         with World(self, ("wright",)), mock.patch.object(restarts, "pending", lambda *a: ["repairs"]), \
-                mock.patch.object(restarts, "note_running", lambda *a: ["wright", "builders", "keeper"]), \
+                mock.patch.object(restarts, "note_running", lambda *a: ["wright", "builders"]), \
                 mock.patch.object(restarts, "DOWN_SECONDS", 0):
             turn = lambda: restarts.watch_over(c, time.time(), spawn=lambda config, kind: begun.append(kind) or True)     # noqa: E731
             turn()
@@ -895,6 +895,15 @@ class WhoWatchesIt(R.Base):
                     mock.patch("fleetfresh.read_lanes", lambda config, now=None: lanes), \
                     mock.patch("typist.turn_state", lambda *a, **k: state):
                 self.assertEqual(restarts.agent_down(c, "builders", now), (down, False))
+
+    def test_a_room_the_watcher_could_not_bring_back_is_down_whatever_its_lane_says(self):
+        import restarts
+        import roomwatch
+        c, now = self.config(), time.time()
+        with World(self, ("builders",)), mock.patch("fleetfresh.read_lanes", lambda config, now=None: {"builders": {}}), mock.patch("typist.turn_state", lambda *a, **k: "working"):
+            self.assertEqual(restarts.agent_down(c, "builders", now), (None, False))
+            roomwatch._write(c, {"builders": {"up": now - 900, "failing": now - 60, "tries": [now - 900]}})
+            self.assertEqual(restarts.agent_down(c, "builders", now), ("the watcher started it again, and that did not take", False))
 
     def test_a_request_the_kit_cannot_carry_out_holds_up_no_other(self):
         import restarts
@@ -1004,16 +1013,24 @@ class WhoWatchesIt(R.Base):
 
     def test_an_agent_that_stays_down_is_a_letter_to_the_millwright_once(self):
         import restarts
+        import roomwatch
         c, now = self.config(), time.time()
         with World(self) as w:
             w.up.add(c.session("keeper"))
+            roomwatch._write(c, {"builders": {"up": now}, "readers": {"up": now, "waits": "its environment is being built"}})
             self.ran(w)
-            for stem in ("keeper", "builders"):
+            for stem in ("keeper", "builders", "readers"):
                 w.up.discard(c.session(stem))
             for n in range(12):
                 restarts.watch_over(c, now + 60 * n, spawn=lambda *a: True)
         self.assertIn("factory repair restart keeper", self.letter("issues", "keeper-down"))
-        self.assertEqual(len(self.letters("issues")), 1, "a room's the watcher starts again itself, and tells of where that fails (bin/roomwatch.py)")
+        self.assertIn("factory repair restart readers", self.letter("issues", "readers-down"), "one the watcher cannot start")
+        self.assertEqual(len(self.letters("issues")), 2, "a room the watcher starts again itself has none: that tells of it where it fails (bin/roomwatch.py)")
+        roomwatch._write(c, {})
+        with World(self, ("keeper", "readers")):
+            for n in range(20, 32):
+                restarts.watch_over(c, now + 60 * n, spawn=lambda *a: True)
+        self.assertIn("factory repair restart builders", self.letter("issues", "builders-down"), "one the watcher never saw up")
 
     def test_the_note_of_what_runs_holds_no_secret(self):
         with World(self) as w, mock.patch.dict(os.environ, {"SOME_TOKEN": "abc", "PATH": "/x:/usr/bin"}):
