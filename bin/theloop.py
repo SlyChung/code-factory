@@ -1506,7 +1506,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             quick = False
         # a pane's lane does not say whether subagents run; one in line for a place would lose it with its session
         if quick:                                 # v2.0.0 (part 4, K6): one session answers for many repositories
-            if roomwatch.at_work(config, stem) or roomwatch.looked_at(config.session(stem)):       # it waits for what runs, or its owner reads it
+            if roomwatch.at_work(config, stem, now=now) or roomwatch.looked_at(config.session(stem)):       # it waits for what runs, or its owner reads it
                 quick, s["held"] = False, now
                 if halt.elapsed(config, s["since"], now) < bound:
                     continue

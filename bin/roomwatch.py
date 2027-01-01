@@ -30,6 +30,7 @@ SELDOM = 7200.0               # ... and then a try this often
 IN_A_CALL = 4                 # times watch.room_silent_minutes, while a tool call is under way that is no command
 KINDS = ("broke", "stood", "died")     # of a restart that did not take: claude did not start, the room stood still again, its session went again
 MOMENT = 45.0                 # a turn or a subagent that ended so lately says nothing yet
+FREED = 1800.0                # a subagent the count freed as silent (places.silent_minutes) is waited for this much longer
 STEADY = 600.0                # up this long, it has come back: what was told of it is done with
 GO_ON = ("Your session was started again by the kit: %s. %sfactory board jobs %s")
 PICKED = ("You have in work: %s. The subagents you had are gone, and what they wrote is in each order's copy. For each, read `factory board show "
@@ -137,13 +138,25 @@ def runs_a_tool(config, stem):
     return agentup.commands(config.session(stem)) is not False
 
 
-def at_work(config, stem, tool=None):
+def freed(config, stem, now):
+    """Whether a subagent of its that the count freed as silent may run yet: an hour in all, as a call of the room's own has."""
+    import seats
+    try:
+        ended = seats.count.read(config)["ended"]
+    except (seats.count.Unreadable, OSError):
+        return True
+    return any(x.get("stem") == stem and x.get("entry") and now - (x.get("t") or x.get("silent") or 0) < FREED
+               and not seats.count._dead(x["entry"].get("process")) for x in ended)
+
+
+def at_work(config, stem, tool=None, now=None):
     """Whether something of the room's runs: a command, or a subagent by the kit's own count, as the monitor forgets one it hears nothing of for
     five minutes; or it stands in line for a place, which it would lose. What cannot be read runs, and with places.most 0 none is counted."""
     import places
     import seats
     runs, waits, unread = seats.counted(config)
-    return not places.enabled(config) or bool(unread) or any(r["stem"] == stem for r in runs + waits) or (tool or (lambda s: runs_a_tool(config, s)))(stem)
+    return not places.enabled(config) or bool(unread) or any(r["stem"] == stem for r in runs + waits) or freed(
+        config, stem, time.time() if now is None else now) or (tool or (lambda s: runs_a_tool(config, s)))(stem)
 
 
 def just_ended(config, stem, now):
@@ -271,7 +284,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
         if up:
             e = dict(e, up=began(stem) or e.get("up") or now)
             e.pop("down", None)
-            if tries and e["up"] > tries[-1] + 5:      # not the session the kit started: what befalls this one is its own
+            if e.get("tries") and e["up"] > max(e["tries"]) + 5:      # not the session the kit started: what befalls this one is its own
                 e, tries = {k: v for k, v in e.items() if k not in ("failing", "told", "begun") + KINDS}, []
             lane = lanes.get(stem) or {}
             if lane.get("pane"):                       # no monitor: nothing says whether its subagents run
@@ -279,7 +292,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             held = (loop.get("stuck") or {}).get(stem)
             busy = rec is not None and any(o["status"] == "picked" for o in places.busy(rec, stem))
             worked = theloop.turn_worked(config, stem)
-            still = silent(config, e, lane, now, lambda: at_work(config, stem, tool), worked,
+            still = silent(config, e, lane, now, lambda: at_work(config, stem, tool, now), worked,
                            lambda: turn_is_over(config, e, stem, lane, worked), busy)
             unbegun = not_begun(config, e, stem, lane, now, worked)
             worked = max(worked or 0, lane.get("last_call") or 0)
@@ -300,7 +313,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             # the owner's restart has come to it, or will; a prompt of its waits for them, or it is put in the background for a program of theirs; or its housekeeping runs, which ends in minutes
             theirs = why and (being_restarted(config, stem, now + time.monotonic() - t0) or typist.at_prompt(config, stem) or housekeep.open_run(config, stem)
                               or floor.session_holds(config, stem) in (agentup.STOPPED, agentup.OTHER))
-            if why is None or nothing or theirs or looked(stem) or spoken_to(config, stem, now + time.monotonic() - t0) or at_work(config, stem, tool):
+            if why is None or nothing or theirs or looked(stem) or spoken_to(config, stem, now + time.monotonic() - t0) or at_work(config, stem, tool, now):
                 if why is None and e.get("failing") and now - e["up"] >= STEADY and (
                         worked >= max(e["up"] + STEADY, e["failing"]) or rec is not None and not busy and fleetwatch.turn_over(lane)):
                     # it has worked, or has nothing to: it came back, and what is next is a fault of its own. One not looked at has not

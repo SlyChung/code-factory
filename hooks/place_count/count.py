@@ -799,6 +799,7 @@ def follow(config, stem, payload, now):
         elif event == "SubagentStop" and agent:
             for x in state["ended"]:              # one freed as silent has ended now
                 if x.get("agent") == agent and x.pop("entry", None):
+                    x["t"] = now
                     events.append(dict({k: x.get(k) for k in REMEMBERED}, event="ended", again=True))
             events += [_end(state, r, None, now) for r in state["running"] if r.get("agent") == agent]
         elif event in ("SessionStart", "SessionEnd"):

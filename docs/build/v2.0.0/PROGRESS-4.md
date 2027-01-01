@@ -208,3 +208,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   kit's to watch; a session newer than the kit's start ends what was held against the room; a room is told to go on, with one order too. The suites' copied
   folders are copied again where a process left by the test before wrote into one (two failures in 47 runs of one class, under load). Room down 16, left
   alone 26, at work 25, the last 32.
+- 2027-01-01, the twentieth review of K6 and K7: five findings, all fixed, their tests failing first: a subagent freed as silent may run yet, and its room is
+  left alone for half an hour more; when such a one ends is kept; one given up hours ago that its owner starts is not held to it; a record that cannot be
+  written stops no turn under a shut gate; a failure of the rooms' pass is not said while it does not run. Room down 16, left alone 26, at work 25, the
+  last 21, and 15 in `test_v2_0_0_room_reviews_after.py`.

@@ -1442,7 +1442,10 @@ def offers_back(config, now, why="gate"):
     import places
     import roomwatch
     import theloop
-    roomwatch.shut(config, now)           # v2.0.0 (part 4, K6): however short, no time that a room stood still
+    try:
+        roomwatch.shut(config, now)       # v2.0.0 (part 4, K6): however short, no time that a room stood still
+    except OSError as problem:
+        print("watch: the rooms' record: %s" % type(problem).__name__, file=sys.stderr, flush=True)
     places_stop(config, now, why)
     places.pause(config)
     state = theloop.read_state(config)
@@ -1563,7 +1566,7 @@ def status_written(config, now, failed=None):
     try:
         import statusfile
         if halt.read(config) is not None or gate_is_shut(config, now):
-            for part in ("pace", "places", "places-record", "pokes", "check", "versions", "merging") + (("pushing",) if halt.read(config) is not None else ()):          # they do not run now: whether they would is not known
+            for part in ("pace", "places", "places-record", "pokes", "check", "versions", "merging", "rooms") + (("pushing",) if halt.read(config) is not None else ()):          # they do not run now: whether they would is not known
                 own_failure(part)
         parts = ([failed] if failed else []) + ["%s %s" % x for x in sorted(FAILING.items())]
         statusfile.write(config, now, failed=", ".join(parts) or None)
