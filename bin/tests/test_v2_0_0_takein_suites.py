@@ -497,6 +497,15 @@ class TheSuites(K.Base):
             "    os.kill(pid, signal.SIGKILL)\n    end = time.monotonic() + 10\n    while os.path.exists('/proc/%d' % pid):\n        assert time.monotonic() < end\n        time.sleep(0.05)\n")})
         self.assertEqual([t["how"] for t in takein.run_suite(config, "store", config.spaces["store"])["tests"].values()], ["passed"])
 
+    def test_a_test_with_subtests_is_as_good_as_the_worst_of_them(self):
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)
+        for body, want in (("for n in 1, 2:\n            with self.subTest(n=n): self.skipTest('x')", "skipped"), ("for n in 1, 2:\n            with self.subTest(n=n): n == 1 or os._exit(3)", None),
+                           ("for n in 1, 2:\n            with self.subTest(n=n): self.assertEqual(n, 2)", "failed"), ("for n in 1, 2:\n            with self.subTest(n=n): pass", "passed")):
+            with self.subTest(body=body):
+                shutil.rmtree(os.path.join(self.root, "shop"), ignore_errors=True)
+                self.repo(os.path.join(self.root, "shop", "store"), {"test_x.py": "import os, unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        %s\n" % body})
+                self.assertEqual([t["how"] for t in takein.run_suite(config, "store", config.spaces["store"])["tests"].values()], [want] if want else [])
+
     def test_a_suite_is_nobody_in_the_factory_and_nothing_it_detached_outlives_it(self):
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)
         at = self.repo(os.path.join(self.root, "shop", "store"), {".gitignore": "pid\nsaid\n", "test_x.py": (

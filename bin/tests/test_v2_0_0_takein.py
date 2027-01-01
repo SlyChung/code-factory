@@ -911,6 +911,21 @@ class WhatIsSorted(Base):
                                        "clock-t3", "clock-t5", "clock-t9")])
                 self.assertEqual(got.requirements["clock-store-r1"]["state"], "not proven")
 
+    def test_a_proof_from_while_a_change_was_still_being_built(self):
+        """clock-t9 went on with it, from 3 to 10; and two merged into each other, with no order, which nobody can date."""
+        into = ["02-05 merged into [[clock-t9]]"]
+        for third, sixth, ninth, orders in (("done", False, (), [dict(worked("clock-t3", 1, 2), status="withdrawn"), worked("clock-t9", 3, 10), worked("clock-t5", 4, 5)]),
+                                            ("planned", True, (), [worked("clock-t6", 1, 2), worked("clock-t9", 3, 10), worked("clock-t5", 4, 5)]),
+                                            ("done", False, ["02-05 merged into [[clock-t3]]"], [])):
+            for how in ("passing", "failing"):
+                with self.subTest(orders=orders, how=how):
+                    self.setUp()
+                    put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace("The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]%s\n> Changed, clock-store-r1, to read:\n"
+                        "> - The store shall make two commits." % (", [[clock-t6]]" if sixth else "")))
+                    got, pile = self.pile(orders=orders, more=self.BUILT["more"] + [("Conformance/clock-t5.md", conformance("clock-t5", [("clock-t5-r1", "t.py::x", how, "abc1234")]))], tasks=self.BUILT["tasks"] + [
+                        task("clock-t3", "clock-g1", third, log=into), task("clock-t5", "clock-g1", reqs=[("Once.", ["clock-store-r1"])]), task("clock-t6", "clock-g1"), task("clock-t9", "clock-g1", log=ninth)])
+                    self.assertEqual((got.requirements["clock-store-r1"]["state"], list(pile)), ("not proven", ["clock-store"]))
+
     def test_two_built_changes_of_one_requirement_the_last_one_s_words_are_its(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace("The store commits once.", "The store commits once.\n\n" + "\n\n".join(
             "> [!pending] [[%s]]\n> Changed, clock-store-r1, to read:\n> - The store shall make %s commits." % x for x in (("clock-t3", "two"), ("clock-t5", "three")))))

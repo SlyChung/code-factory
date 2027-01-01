@@ -466,18 +466,20 @@ class Intake:
     def of_new_words(self, rid, n, by, passing):
         """Whether what the older task n says of a requirement is said of the words a built change gave it. by: the tasks its callout names. An added
         one had no others. What a task proves of a changed one is of the new words where it is one of those that built it, or began once they
-        had ended; what it fails is, unless it had ended before they began. What the board does not say goes to the planner."""
+        had ended; what it fails is, unless it had ended before they began. Who built it: those tasks, and what each was merged into, as far as
+        it went on after it. What the board does not say goes to the planner."""
         how = self.spec[rid].how
         if how != "changed":
             return how == "added"
         worked = lambda t: bool(self.orders_of.get(t)) or t not in self.into          # noqa: E731   the others were merged before anybody worked them
-        built = [t for t in by if worked(t)] or [t for t in {x for t in by for x in self._way(t)} if worked(t)]
-        if n in by or n in built:
+        built = [t for t in dict.fromkeys(x for t in by for x in self._way(t)) if worked(t)]
+        if n in by or n in built and not passing:
             return True
-        began, ended, mine = [self.began(t) for t in built], [self.ended(t) for t in built], self.ended(n)
         if passing:
-            return None not in ended and self.after(n, max(ended))
-        return None in began or mine is None or mine > min(began)
+            ended = [self.ended(t) for t in built if t != n and (n not in built or n in self._way(t))]
+            return n in built if not ended else None not in ended and self.after(n, max(ended))
+        began, mine = [self.began(t) for t in built], self.ended(n)
+        return not began or None in began or mine is None or mine > min(began)
 
     def begun(self, o):
         """Whether an older order was ever taken up: one goes back to open with its question answered, and ends withdrawn once replaced. A board

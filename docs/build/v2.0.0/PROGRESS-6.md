@@ -503,3 +503,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   change's builder was merged into built the change too; the planner's charter has the sorting job and `sort`.
 - 2027-01-01 part 6, K3, joint review 22: 5 findings, all of what four rounds had added to tell which older result came first. That is one rule now, which can only err towards the planner: a proof is as old as its task's first pick, a failure and a
   builder as young as their last end, and a merge settles nothing by itself. Tests failing on the code before.
+- 2027-01-01 part 6, K3, joint review 23: 3 findings, all fixed, tests failing on the code before. A change is built by each task its builders went into, so a proof from before the last of them ended is of the old words; two older tasks merged into
+  each other no longer end the intake in an error; a test with subtests is as good as the worst of them, and passes only when it has ended.

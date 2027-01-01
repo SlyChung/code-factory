@@ -13,6 +13,7 @@ import os
 import pytest
 
 FOUND = {}
+WORST = (None, "passed", "skipped", "pending", "failed")
 ROOT = [""]
 PATH = os.environ.get("KIT_OUTCOMES")
 WRITE, OPEN, DUMPS = os.write, os.open, json.dumps          # as they were before any test: a test may put its own in their place while it runs
@@ -73,8 +74,9 @@ def pytest_runtest_logreport(report):
     elif report.skipped:
         how = "skipped"
     else:
-        how = "passed" if report.passed and report.when == "call" else None
-    if how and got["how"] != "failed":
+        part = hasattr(report, "context")        # a subtest's own (pytest 9, pytest-subtests): the test itself goes on
+        how = "passed" if report.passed and report.when == "call" and not part else None
+    if WORST.index(how) > WORST.index(got["how"]):          # a test is no better than the worst of its parts
         got["how"] = how
         write(dict(got, test=report.nodeid))
 
