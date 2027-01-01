@@ -104,17 +104,20 @@ def has_it(config, stem, now):
 
 
 def goes_on(config, stem, now, lane=None):
-    """Whether a room the kit could not bring back, or that stopped, works after all: a subagent of its runs by the count, or it used a tool lately,
-    since that was found, and its turn has not ended since; one under way, to an MCP server say, has longer, as in silent. A command it left running says nothing of that, nor does a count nobody can read."""
+    """Whether a room the kit could not bring back, or that stopped, works after all. By the rooms' pass's own rules (at_work, silent): a subagent of
+    its runs or is silent for less than an hour, a call is under way, or it used a tool lately; the last two since that was found, its turn not
+    over since. Not by what is no sign of it: a command it left running, or a count nobody can read."""
     import places
     import seats
     import theloop
-    st = theloop.read_state(config)
-    found = ((st.get("stopped_looked") or now) if stem in (st.get("stopped_found") or {}) else 0, (read(config).get(stem) or {}).get("failing") or 0, theloop.turn_ended(config, stem) or 0)
-    worked, call = theloop.turn_worked(config, stem) or 0, (lane or {}).get("in_call") and lane.get("last_call") or 0
-    most = config.watch["room_silent_minutes"] * 60
-    return places.enabled(config) and stem in seats.live(config, now) or any(
-        t > max(found) and now - t < long for t, long in ((worked, most), (call, most * IN_A_CALL)))
+    st, e, lane = theloop.read_state(config), read(config).get(stem) or {}, lane or {}
+    if places.enabled(config) and seats.counted(config)[2] is None and (stem in seats.live(config, now, silent=True) or freed(config, stem, now)):
+        return True
+    found = max((st.get("stopped_looked") or now) if stem in (st.get("stopped_found") or {}) else 0, e.get("failing") or 0, theloop.turn_ended(config, stem) or 0)
+    still, most = e.get("still") or {}, config.watch["room_silent_minutes"] * 60
+    call = lane.get("in_call") or lane.get("session") is None and still.get("call")      # the monitor forgets a session after half an hour
+    called = call and (lane.get("last_call") or (still.get("sig") or [None, None])[1]) or 0
+    return any(t > found and now - t < long for t, long in ((theloop.turn_worked(config, stem) or 0, most), (called, most * IN_A_CALL)))
 
 
 def owner_took_it_down(config, stem, began):
@@ -374,14 +377,14 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             why = "its session was gone"
             if halt.elapsed(config, e["down"], now) < GONE:
                 return None
-            long = ("something else is open in its session (on Health)" if floor.session_holds(config, stem) == agentup.OTHER
+            long = ("somebody has its session open" if looked(stem) else "something else is open in its session (on Health)" if floor.session_holds(config, stem) == agentup.OTHER
                     else "its housekeeping run is open: it ends, or is put back, first" if housekeep.open_run(config, stem)
                     else fleetfresh.no_environment(config, stem))
             e.pop("waits", None)
-            if long:                                   # nothing this does ends that: the millwright has a letter (has_it, restarts.tell_down)
+            if long:                                   # nothing this does ends that, a terminal left open on it too: the millwright has a letter (has_it, restarts.tell_down)
                 e["waits"] = long
             state[stem] = dict(e, tries=tries)
-            wait = ("somebody has its session open" if looked(stem) else long if long else "the factory holds to its pace, and it had nothing in work"
+            wait = (long if long else "the factory holds to its pace, and it had nothing in work"
                     if holding() and not (rec is not None and places.busy(rec, stem))
                     else "another room's start has just failed" if broke else
                     "its last start failed minutes ago (on Health)" if not tries and floor.start_failed(config, stem, now) else None)

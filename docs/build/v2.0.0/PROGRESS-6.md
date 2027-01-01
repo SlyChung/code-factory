@@ -263,3 +263,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   nobody can read; a whole restart waits for a command an agent's own session runs, up to `repair.settle_minutes`, and not for a subagent that is over; the places' count cannot be taken in under another name by a repair, wherever it stands in the line.
 - 2027-01-01 part 6, K1: the fourth review of the merge with part 4, 2 findings, both fixed, 2 tests failing on the code before. A room given up on that waits at a permission prompt, or whose call is under way, is not restarted by a request; a whole restart waits
   for the second reader of a repair filed within `repair.settle_minutes`. 219 tests of 6 files pass.
+- 2027-01-01 part 6, K1: the fifth review of the merge with part 4, 3 findings, all fixed, 2 tests failing on the code before. Whether a room given up on works after all is now read by the rooms' pass's own rules (`roomwatch.goes_on`): a subagent in a long command and a
+  call the monitor has forgotten count. A room that is down with a terminal left open on it is the millwright's to hear of after five minutes. 222 tests of 7 files pass.

@@ -110,6 +110,14 @@ class Dead(Rooms):
         self.minutes(8, 10)
         self.assertFalse(has(), "its look fails")
 
+    def test_one_down_with_a_terminal_left_open_on_it_is_the_millwright_s_to_hear_of(self):
+        self.up = ["builders"]
+        self.minutes(0, 1)
+        self.goes()
+        self.watched_by = True
+        self.minutes(2, 8)
+        self.assertEqual((self.restarts(), self.rw.has_it(self.config(), "builders", self.now)), ([], False))
+
     def test_one_given_up_on_that_works_is_not_down_to_the_millwright(self):
         import agentup
         import restarts
@@ -143,10 +151,15 @@ class Dead(Rooms):
         self.worked = NOW - HOUR
         theloop.read_state = lambda c: {}
         self.addCleanup(setattr, restarts, "lanes_now", restarts.lanes_now)
-        restarts.lanes_now = lambda c, now: {"builders": {"state": "working", "in_call": self.call, "last_call": self.called}}
+        restarts.lanes_now = lambda c, now: {"builders": {"state": "working", "session": "x", "in_call": self.call, "last_call": self.called}}
         self.rw._write(c, {"builders": {"up": NOW - HOUR, "failing": NOW - 50 * MIN}})
         for self.call, self.called, is_down in ((True, NOW - 20 * MIN, (None, False)), (False, NOW - 20 * MIN, down), (True, NOW - 55 * MIN, down)):
             self.assertEqual(restarts.agent_down(c, "builders", NOW), is_down, "a call under way")
+        was, restarts.lanes_now = restarts.lanes_now, lambda c, now: {"builders": {"state": "offline", "session": None, "in_call": False, "last_call": NOW - 35 * MIN}}
+        for call, is_down in ((True, (None, False)), (False, down)):
+            self.rw._write(c, {"builders": {"up": NOW - HOUR, "failing": NOW - 50 * MIN, "still": {"sig": ["x", NOW - 35 * MIN, None], "since": NOW - 35 * MIN, "call": call}}})
+            self.assertEqual(restarts.agent_down(c, "builders", NOW), is_down, "a call the monitor has forgotten")
+        restarts.lanes_now = was
         import typist
         self.addCleanup(setattr, typist, "at_prompt", typist.at_prompt)
         typist.at_prompt = lambda c, s: True
@@ -155,8 +168,9 @@ class Dead(Rooms):
         seats = self.seats()
         seats.counted = lambda config: ([], [], "no count")
         self.assertEqual(restarts.agent_down(c, "builders", NOW), down, "a count nobody can read says nothing")
-        seats.counted = lambda config: ([{"stem": "builders", "agent": "a1", "since": NOW - MIN}], [], None)
-        self.assertEqual(restarts.agent_down(c, "builders", NOW), (None, False))
+        for ago in (MIN, 50 * MIN):
+            seats.counted = lambda config: ([{"stem": "builders", "agent": "a1", "since": NOW - ago}], [], None)
+            self.assertEqual(restarts.agent_down(c, "builders", NOW), (None, False), "one in a long command of its own too")
 
     def seats(self):
         import seats
