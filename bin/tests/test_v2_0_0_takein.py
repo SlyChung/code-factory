@@ -998,7 +998,7 @@ class WhatIsSorted(Base):
         put(self.old, "Specs/The Clock.md", SPEC.replace("tasks:: [[ledger-t1]] ^clock-ledger", "tasks:: [[ledger-t1]], [[ledger-t2]] ^clock-ledger"))
         plan = ["[[The Clock#^clock-ledger]]"]
         got, pile = self.pile(tasks=[task("ledger-t1", "ledger-g1", reqs=[("It posts.", ["clock-ledger-r1"])], builds=plan), task("ledger-t2", "ledger-g1", "planned", [("More.", [])], plan)])
-        self.assertEqual((list(pile), [v for v in got.vault if "still reads planned" in v["why"]]), (["clock-ledger-r1"], []), "ledger-t1 has no result of it")
+        self.assertEqual((list(pile), [v for v in got.vault if "still reads planned" in v["why"]]), (["ledger-t2"], []), "ledger-t1 worked on it, and has no result of it")
 
     def test_a_requirement_that_names_two(self):
         g = goal("clock-g1", "1", reqs=["One clock."])
@@ -1411,6 +1411,18 @@ class WhatIsSorted(Base):
             ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "", "replaced by clock-t5-r2", "")])),
             ("Conformance/clock-t5.md", conformance("clock-t5", [("clock-t5-r1", "t.py::x", "passing", "abc1234"), ("clock-t5-r2", "t.py::y", "failing", "abc1234")]))])
         self.assertEqual(sorted(pile), ["clock-store-r1", "clock-store-r2", "clock-store-r3"])
+
+    def test_an_unfinished_task_about_what_another_worked_on_and_did_not_prove(self):
+        plan = ["[[The Clock#^clock-ledger]]"]
+        for how in "failing", "owner run", None:
+            for reqs in [("More.", ["clock-ledger-r1"])], [("More.", [])]:
+                with self.subTest(how=how, reqs=reqs):
+                    self.setUp()
+                    put(self.old, "Specs/The Clock.md", SPEC.replace("tasks:: [[ledger-t1]] ^clock-ledger", "tasks:: [[ledger-t1]], [[ledger-t2]] ^clock-ledger"))
+                    got, pile = self.pile(tasks=[task("ledger-t1", "ledger-g1", reqs=[("It posts.", ["clock-ledger-r1"])], builds=plan), task("ledger-t2", "ledger-g1", "planned", reqs, plan)],
+                                          more=[("Conformance/ledger-t1.md", conformance("ledger-t1", [("ledger-t1-r1", "t.py::x", how, "abc1234")]))] if how else [])
+                    self.assertEqual((list(pile), pile["ledger-t2"]["requirements"], pile["ledger-t2"]["why"]), (["ledger-t2"], ["clock-ledger-r1"], "it asks for something worked on already"))
+                    self.assertEqual(got.requirements["clock-ledger-r1"]["open"], ["ledger-t2"])
 
     def test_a_note_put_away_proves_nothing(self):
         note = conformance("clock-t2", [("clock-t2-r1", "t.py::x", "passing", "abc1234")])

@@ -447,7 +447,6 @@ class TheSuites(K.Base):
         git(at, "add", "-f", ".claude/settings.json")
         git(at, "commit", "-qm", "its settings", "--", ".claude/settings.json")
         put(at, ".claude/settings.json", "{1}")
-        put(at, "notes.txt", "")
         self.assertIsNone(takein.not_its_branch(store), "the kit's own line on top")
         git(at, "mv", "CLAUDE.md", "AGENTS.md")
         put(at, "AGENTS.md", "Our own.\n")
@@ -457,7 +456,12 @@ class TheSuites(K.Base):
         put(at, "AGENTS.md", "@/kit/rules.md\n\nOur own.\n")
         self.assertIsNone(takein.not_its_branch(store))
         put(at, "test_new.py", "")
-        self.assertIn("code in no commit: test_new.py", takein.not_its_branch(store))
+        self.assertIn("files in no commit, which its repository does not ignore: test_new.py", takein.not_its_branch(store, before=False))
+        os.unlink(os.path.join(at, "test_new.py"))
+        put(at, "data.json", "{}")
+        self.assertIn("files in no commit, which its repository does not ignore: data.json", takein.not_its_branch(store))
+        self.assertIsNone(takein.not_its_branch(store, before=False), "what a suite leaves behind is its own")
+        os.unlink(os.path.join(at, "data.json"))
         put(at, "AGENTS.md", "Another's.\n")
         self.assertIn("changes in no commit: AGENTS.md", takein.not_its_branch(store))
         put(at, "x", "y")
@@ -505,6 +509,19 @@ class TheSuites(K.Base):
                 shutil.rmtree(os.path.join(self.root, "shop"), ignore_errors=True)
                 self.repo(os.path.join(self.root, "shop", "store"), {"test_x.py": "import os, unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        %s\n" % body})
                 self.assertEqual([t["how"] for t in takein.run_suite(config, "store", config.spaces["store"])["tests"].values()], [want] if want else [])
+
+    def test_code_its_repository_ignores_is_named(self):
+        self.older(**self.BUILT)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)
+        at = self.repo(os.path.join(self.root, "shop", "store"), {".gitignore": "local_store.py\nvenv\nbuild\n", "test_x.py": "import local_store, pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_a(): pass\n"})
+        for p in "local_store.py", "build/a.py", "venv/b.py", "venv/pyvenv.cfg", "node_modules/c.py":
+            put(at, p, "")
+        put(at, ".git/info/exclude", "node_modules\n")
+        takein.take(config, self.old)
+        takein.suites(config)
+        done = takein.read(config.vault_dir)
+        self.assertEqual([p["why"] for p in done["pile"]], ["it ran beside code that its repository ignores, so what passes may not pass in a clone: local_store.py"])
+        self.assertEqual(done["requirements"]["clock-store-r1"]["state"], "proven")
 
     def test_a_test_whose_clean_up_ends_the_run_has_not_passed(self):
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)

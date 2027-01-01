@@ -593,7 +593,8 @@ K3, taking in a project under way:
 - **A requirement with no spec requirement goes to the vault's list,** except one the vault's own check proved, or one that was replaced.
 - **Each suite has an hour,** and runs in its room's environment once nothing in the rooms leads to a closed path. A test that is skipped, or on
   the pending list, proves nothing here. A suite that did not run is one thing for the planner, not one for each requirement. So is one whose folder is not on
-  its branch as committed: it is not run, as what passes there may be in no commit.
+  its branch as committed: it is not run, as what passes there may be in no commit. Any file that no commit has and its repository does not ignore counts, past what the suite itself leaves;
+  Python that the repository ignores is named for the planner.
 - **A requirement of a goal signed off there counts as met here,** unless a test of it fails or its record says otherwise.
 - **Each older test that proved a requirement is asked for here,** in whatever language: one whose tag no test that ran here carries leaves it not proven, for the planner. A failure of a
   finished task is settled by no other task's proof, however late; and one that finished with no result of a requirement is asked about.

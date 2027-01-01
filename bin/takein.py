@@ -51,6 +51,7 @@ STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*
 NOT_PICKED = ("new", "open", "held")                     # an order nobody has, and nobody had unless it says so (Intake.begun)
 SUITE_SECONDS = 3600
 LOOK = 5                                                # seconds between two looks at whether the owner stopped the factory
+MADE = ("node_modules", "site-packages", "build", "dist", "__pycache__")          # what no commit holds, and nobody wrote
 NO_TEST = "no test of the older factory proves it"
 UNBUILT = "a change of the spec waits to be built"
 LEFT_OUT = "its run did not come to every test that proves something"
@@ -687,7 +688,8 @@ class Intake:
                 self.folded[at] = sorted({t for ts, _ in each for t in ts}, key=naming_key)
                 self.sections[at] = "built"
         proved = {(rid, tid) for tid, rows in self.rows.items() for old, row in rows.items() if row["result"] == "passing" and (old in own or old in of_goals) for rid in spec_ids(own.get(old) or of_goals[old])}
-        built = {rid for rid, _ in proved}
+        built = {rid for rid, _ in proved} | {rid for kind in ("tasks", "goals") for nid, x in rec[kind].items() if (
+            kind == "tasks" and self.over(nid) or self.rows.get(nid)) for r in requirements_of(x) if kind == "tasks" and self.over(nid) or r["id"] in self.rows[nid] for rid in spec_ids(r)}
         self.prose = {at for at, ts in self.prose if not built_by(ts)} | {at for at in self.sections if at[0] in self.loose}          # what nobody built
         for at, state in self.sections.items():
             if at in self.prose and (state == "built" or any(i in built for i in self.of(at))):
@@ -743,7 +745,7 @@ class Intake:
             if any((x.get("list") or {}).get("on") == "punch" for x in brought):
                 why.append("it is on a punch list")
             if set(ids) & built or half:
-                why.append("it asks for something proven already")
+                why.append("it asks for something proven already" if (set(ids) | set(half)) & {rid for rid, _ in proved} else "it asks for something worked on already")
             if any(not self.orders_of.get(x["id"]) and (x.get("front") or {}).get("state") not in (None, "", "planned") for x in brought) or any(self.begun(o) for x in brought for o in self.orders_of.get(x["id"], [])) or any(self.rows.get(x["id"]) for x in brought):
                 why.append("its work had begun")
             if not why and (any((x.get("front") or {}).get("type") == "chore" or not (x.get("front") or {}).get("builds") for x in brought) or None in states):
@@ -1384,8 +1386,26 @@ def activation(name):
     return "source %s && conda activate %s || exit 97\n" % (shlex.quote(there), shlex.quote(name)) if base and os.path.isfile(there) else ""
 
 
-def not_its_branch(s):
-    """Why what stands in a space's folder is not its branch as committed, or None."""
+def _loose(s, *how):
+    """The files of a space's folder that are in no commit, past the kit's own. how: what git is asked besides."""
+    import board
+    return [p for p in board.git(s["dir"], "ls-files", "-o", "--exclude-standard", "-z", *how, "--", ".", ":(exclude).claude", ":(exclude).factory", ":(exclude)CLAUDE.md").stdout.split("\0") if p]
+
+
+def ignored_code(s):
+    """Python that stands in a space's folder and that its repository ignores, past environments and what a build leaves: what passes with it may not
+    pass in a clone."""
+    out = []
+    for p in _loose(s, "-i"):
+        parts = p.split("/")
+        if p.endswith(".py") and not any(x.startswith(".") or x in MADE for x in parts[:-1]) and not any(
+                os.path.exists(os.path.join(s["dir"], *parts[:n], "pyvenv.cfg")) for n in range(1, len(parts))):
+            out.append(p)
+    return sorted(out)[:3]
+
+
+def not_its_branch(s, before=True):
+    """Why what stands in a space's folder is not its branch as committed, or None. before: the suite has not run yet; what it leaves behind, past code, is its own."""
     import board
     on = board.git(s["dir"], "symbolic-ref", "--quiet", "--short", "HEAD").stdout.strip()
     if on != s["branch"]:
@@ -1398,8 +1418,8 @@ def not_its_branch(s):
             changed.remove(page)
     if changed:
         return "its folder has changes in no commit: %s" % ", ".join(changed[:3])
-    loose = [p for p in board.git(s["dir"], "ls-files", "-o", "--exclude-standard", "-z", "--", "*.py", ":(exclude).claude", ":(exclude).factory").stdout.split("\0") if p]
-    return "its folder has code in no commit: %s" % ", ".join(loose[:3]) if loose else None
+    loose = [p for p in _loose(s) if before or p.endswith(".py")]
+    return "its folder has files in no commit, which its repository does not ignore: %s" % ", ".join(loose[:3]) if loose else None
 
 
 def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
@@ -1409,7 +1429,7 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
     import together
     import versions
     at = lambda: board.git(s["dir"], "rev-parse", "--short=12", "HEAD").stdout.strip() or None        # noqa: E731
-    held, commit = not_its_branch(s), at()
+    held, commit = not_its_branch(s, before=plugin), at()          # without the plugin: a second run, right after the first
     if held:                                      # what would pass there is in no commit of its branch
         return {"commit": commit, "exit": None, "tests": {}, "said": "", "held": held}
     folder = tempfile.mkdtemp(prefix="factory-suite-")
@@ -1434,7 +1454,7 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
             finally:                             # what it left in the background too
                 versions.end(p)
         now = at()                                # the room may work there meanwhile: what passed is then no commit's. Before the factory's
-        why = "it went from %s to %s" % (commit, now) if now != commit else None if together.alone(config) else not_its_branch(s)       # first start, a file changed is the suite's own doing
+        why = "it went from %s to %s" % (commit, now) if now != commit else None if together.alone(config) else not_its_branch(s, before=False)       # first start, a file changed is the suite's own doing
         if why:
             return {"commit": commit, "exit": None, "tests": {}, "said": "", "held": "its folder changed while its suite ran: %s" % why}
         tests, ends = {}, []
@@ -1470,7 +1490,7 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
         if plugin and code and not tests and "No module named 'factory_outcomes'" in text:
             got = run_suite(config, name, s, seconds, plugin=False)           # its own PYTHONPATH, set where the kit cannot reach
             return dict(got, blind=True)
-        return {"commit": commit, "exit": code, "tests": tests, "left": left, "ended": code is not None and bool(ends) and all(ends), "said": " / ".join(said)[:300]}
+        return {"commit": commit, "exit": code, "tests": tests, "left": left, "ended": code is not None and bool(ends) and all(ends), "ignored": ignored_code(s), "said": " / ".join(said)[:300]}
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -1572,6 +1592,8 @@ def judge(config, done):
         blind = [f for f in got.get("unread") or [] if told(got) and f not in {p for p, _ in seen[name]}]
         if blind:
             why = (why + "; " if why else "") + "files whose tags are no plain text were not run, so what they prove is not known: %s" % ", ".join(blind[:3])
+        if got.get("ignored") and got["tests"]:
+            why = (why + "; " if why else "") + "it ran beside code that its repository ignores, so what passes may not pass in a clone: %s" % ", ".join(got["ignored"])
         if why is None:
             continue
         mark = why.replace(": " + got["said"], "") if got.get("said") else why

@@ -547,3 +547,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   no proof settles a result from such a note by its time; a conformance note put away deeper than one folder is not read, as the older factory read none; a test counts as passed once its clean-up is over.
 - 2027-01-01 part 6, K3, joint review 41: 4 findings, all fixed, tests failing on the code before. One rule for a result in another task's note: it holds the requirement back, whatever its own note says, and proves nothing of it. What was replaced is settled by the
   very requirement that replaced it, not by its task; and where nothing proved it since, no older test that passes here settles it.
+- 2027-01-01 part 6, K3, joint review 42: 2 findings, both fixed, tests failing on the code before. An unfinished task about a requirement that a finished one worked on, proven or not, goes to the planner; a suite whose folder holds any file in no commit is not run, and
+  Python its repository ignores is named.
