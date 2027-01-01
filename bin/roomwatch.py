@@ -151,11 +151,12 @@ def freed(config, stem, now):
 
 def at_work(config, stem, tool=None, now=None):
     """Whether something of the room's runs: a command, or a subagent by the kit's own count, as the monitor forgets one it hears nothing of for
-    five minutes; or it stands in line for a place, which it would lose. What cannot be read runs, and with places.most 0 none is counted."""
+    five minutes; or it stands in line for a place, which it would lose, but not for its housekeeping alone. What cannot be read runs, and with places.most 0 none is counted."""
     import places
     import seats
     runs, waits, unread = seats.counted(config)
-    return not places.enabled(config) or bool(unread) or any(r["stem"] == stem for r in runs + waits) or freed(
+    return not places.enabled(config) or bool(unread) or any(
+        r["stem"] == stem for r in runs + [w for w in waits if not w.get("tidy")]) or freed(
         config, stem, time.time() if now is None else now) or (tool or (lambda s: runs_a_tool(config, s)))(stem)
 
 
@@ -256,6 +257,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
     gate_shut = gate_shut or (lambda: fleetwatch.gate_is_shut(config, now + time.monotonic() - t0))
     t0, made = time.monotonic(), False
     holding = holding or (lambda: fleetwatch.pace_holds(config, now))
+    began_now = began or (lambda s: fleetagent.tmux_created().get(config.session(s)))
     if began is None:
         created = fleetagent.tmux_created()
         began = lambda s: created.get(config.session(s))                                         # noqa: E731
@@ -287,9 +289,11 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
         if up:
             e = dict(e, up=began(stem) or e.get("up") or now)
             e.pop("down", None)
-            last = max(e.get("tries") or [e.get("failing") or 0])
-            if last and e["up"] > last + 5:            # not the session the kit started: what befalls this one is its own
-                e, tries = {k: v for k, v in e.items() if k not in ("failing", "told", "begun") + KINDS}, []
+            if "kits" in e and began(stem):
+                if e["kits"] is None:
+                    e["kits"] = e["up"]                # it could not be read when it was started
+                elif e["up"] != e["kits"]:             # not the session the kit started: what befalls this one is its own
+                    e, tries = {k: v for k, v in e.items() if k not in ("failing", "told", "begun", "kits") + KINDS}, []
             lane = lanes.get(stem) or {}
             if lane.get("pane"):                       # no monitor: nothing says whether its subagents run
                 lane = {}
@@ -379,13 +383,13 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             made, before = True, now + int(time.monotonic() - t0)      # a down of the owner's during the start is later than this
             got = start(stem, says, asked)
             at = now + int(time.monotonic() - t0)      # others' starts came before it
-            e = dict(e, tries=tries + [at])
+            e = dict(e, tries=tries + [at], kits=began_now(stem) or (0 if got else None))      # by tmux's own time of it, as `now` may lag
             e.pop("still", None)
             broke = unstarted = got == floor.START_FAILED      # each may wait minutes, and the next would mostly fail of the same
             if got in (floor.START_FAILED, floor.OCCUPIED):
                 failed = "%s, and it did not start again: %s" % (why, got)
             elif got:                                  # another start came first, the owner's down, a halt: no try of the kit's
-                state[stem] = dict(e, tries=tries)
+                state[stem] = dict({k: v for k, v in e.items() if k != "kits"}, tries=tries)
                 out.append((stem, "not started again: %s" % got))
                 return None
             else:

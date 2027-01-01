@@ -277,7 +277,6 @@ class TheThirdReview(D.Rooms):
         self.comes_up = True
         self.minutes(1, 18)
         self.assertEqual(len(self.restarts()), 1)
-        self.began = NOW + 15 * MIN
         self.lane("builders", state="stale", ctx=1000, last_call=NOW + 18 * MIN)
         self.minutes(19, 40)
         self.assertEqual((len(self.letters("issues")), len(self.found("room down"))), (1, 1))

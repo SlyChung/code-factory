@@ -42,6 +42,8 @@ class Rooms(V.Several):
             self.launched.append((stem, prompt))
             if self.why is None and self.comes_up:
                 self.up = list(self.up) + [stem]
+                if stem == "builders":                 # tmux's own time of it
+                    self.began = self.now
                 self.lane(stem, state="working", ctx=1000, last_call=self.now)
             return self.why
         floor.session_start = start

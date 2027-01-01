@@ -215,3 +215,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the twenty-first review of K6 and K7: four findings, all fixed, their tests failing first: what goes wrong with one room stops the look at no
   other, and no session is closed before the next one's line is made; one given up is its owner's again however long ago that was; the days for a
   requirement are each task's own, and its tests alone are not it done. Room down 16, left alone 26, at work 25, the last 21, after 18.
+- 2027-01-01, the twenty-second review of K6 and K7: three findings, all fixed, their tests failing first: a room's own session is told from its owner's
+  by tmux's time of it, kept as the kit starts it (a turn that lagged the clock, or a later try that hung too, forgot that it had failed); a room's
+  housekeeping in line for a place is no work of its. Room down 16, left alone 26, at work 25, the last 21, after 21.

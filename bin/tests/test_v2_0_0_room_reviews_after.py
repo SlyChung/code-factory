@@ -156,7 +156,7 @@ class TheNineteenthReview(D.Rooms):
         self.assertEqual(len(self.restarts()), 1)
 
     def test_one_given_up_that_its_owner_started(self):
-        self.rw._write(self.config(), {"*": {"t": NOW}, "builders": {"up": NOW - HOUR, "tries": [NOW - 30 * MIN], "failing": NOW - 30 * MIN,
+        self.rw._write(self.config(), {"*": {"t": NOW}, "builders": {"up": NOW - HOUR, "tries": [NOW - 30 * MIN], "kits": NOW - HOUR, "failing": NOW - 30 * MIN,
                                                                     "told": NOW - 30 * MIN, "stood": NOW - 30 * MIN}})
         self.assertEqual(self.rw.lent(self.config(), NOW), {"builders"})
         self.began = NOW - 30
@@ -188,7 +188,7 @@ class TheTwentiethReview(D.Rooms):
 
     def test_one_given_up_hours_ago_that_its_owner_started(self):
         at = NOW - 10 * HOUR
-        self.rw._write(self.config(), {"*": {"t": NOW}, "builders": {"up": at - HOUR, "tries": [at], "failing": at, "told": at}})
+        self.rw._write(self.config(), {"*": {"t": NOW}, "builders": {"up": at - HOUR, "tries": [at], "kits": at - HOUR, "failing": at, "told": at}})
         self.began = NOW - 30
         self.minutes(0, 0)
         self.assertFalse(self.rw.given_up(self.config(), "builders"))
@@ -245,10 +245,44 @@ class TheTwentyFirstReview(D.Rooms):
 
     def test_one_given_up_whose_tries_are_forgotten(self):
         at = NOW - 10 * HOUR
-        self.rw._write(self.config(), {"*": {"t": NOW}, "builders": {"up": at - HOUR, "tries": [], "failing": at, "told": at}})
+        self.rw._write(self.config(), {"*": {"t": NOW}, "builders": {"up": at - HOUR, "tries": [], "kits": at - HOUR, "failing": at, "told": at}})
         self.began = NOW - 30
         self.minutes(0, 0)
         self.assertFalse(self.rw.given_up(self.config(), "builders"))
+
+
+class TheTwentySecondReview(D.Rooms):
+    def test_a_turn_that_lags_the_clock_takes_the_kit_s_session_for_its_own(self):
+        """tmux dates a session by the clock, and the turn that started it may have begun half a minute before."""
+        import floor
+        start = floor.session_start                    # put back by the class
+
+        def launched(config, stem, prompt, **more):
+            got = start(config, stem, prompt, **more)
+            self.began = self.now + 30
+            self.lane(stem, state="stale", ctx=1000, last_call=self.now)
+            return got
+        floor.session_start = launched
+        self.minutes(0, 0)
+        self.lane("builders", state="stale", ctx=20000, last_call=NOW, session="s1", session_t0=NOW - HOUR)
+        self.minutes(2, 80, 2)
+        self.assertEqual(len(self.restarts()), 1, self.results)
+        self.assertTrue(self.rw.given_up(self.config(), "builders"))
+
+    def test_one_given_up_whose_later_try_hung_too_is_not_forgotten(self):
+        at = NOW - 4 * HOUR
+        self.began = at + 2 * HOUR
+        self.rw._write(self.config(), {"*": {"t": NOW}, "builders": {"up": self.began, "tries": [], "kits": self.began, "failing": at, "told": at}})
+        self.lane("builders", state="stale", ctx=1000, last_call=self.began)
+        self.minutes(0, 0)
+        self.assertTrue(self.rw.given_up(self.config(), "builders"))
+
+    def test_its_housekeeping_in_line_is_no_work_of_its(self):
+        import seats
+        self.addCleanup(setattr, seats, "counted", seats.counted)
+        for claim, works in (({"tidy": True, "order": None}, False), ({"order": "wo7"}, True)):
+            seats.counted = lambda config: ([], [dict(claim, stem="builders", since=NOW, n=1)], None)
+            self.assertEqual(self.rw.at_work(self.config(), "builders", lambda s: False, NOW), works)
 
 
 if __name__ == "__main__":
