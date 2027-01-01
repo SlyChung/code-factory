@@ -513,14 +513,16 @@ class TheSuites(K.Base):
     def test_code_its_repository_ignores_is_named(self):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)
-        at = self.repo(os.path.join(self.root, "shop", "store"), {".gitignore": "local_store.py\nvenv\nbuild\n", "test_x.py": "import local_store, pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_a(): pass\n"})
+        at = self.repo(os.path.join(self.root, "shop", "store"), {".gitignore": "local_store.py\nvenv\nbuild\nvendor\nshared\n", "test_x.py": "import local_store, pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_a(): pass\n"})
         for p in "local_store.py", "build/a.py", "venv/b.py", "venv/pyvenv.cfg", "node_modules/c.py":
             put(at, p, "")
         put(at, ".git/info/exclude", "node_modules\n")
+        self.repo(os.path.join(at, "vendor", "lib"), {"a.py": ""})
+        os.symlink("vendor/lib", os.path.join(at, "shared"))
         takein.take(config, self.old)
         takein.suites(config)
         done = takein.read(config.vault_dir)
-        self.assertEqual([p["why"] for p in done["pile"]], ["it ran beside code that its repository ignores, so what passes may not pass in a clone: local_store.py"])
+        self.assertEqual([p["why"] for p in done["pile"]], ["it ran beside code that its repository ignores, so what passes may not pass in a clone: local_store.py, shared, vendor/lib/"])
         self.assertEqual(done["requirements"]["clock-store-r1"]["state"], "proven")
 
     def test_a_test_whose_clean_up_ends_the_run_has_not_passed(self):
@@ -578,6 +580,38 @@ class TheSuites(K.Base):
             said = takein.activation("shop-env")
         self.assertEqual(subprocess.run(["bash", "-c", takein.command("echo $ROOM_ENV", said)], capture_output=True, text=True).stdout, "shop-env\n")
         self.assertEqual(takein.activation(None), "")
+        envs = os.path.join(self.tmp, "envs")
+        config = self.config('[ops]\nconda_envs_dir = "%s"\n[spaces.store]\nroom = "shop"\ntest = "echo at $ROOM_ENV; exit 3"\n' % envs)
+        config.agents["shop"]["env"] = "auto"
+        self.repo(os.path.join(self.root, "shop", "store"), {"x": "x"})
+        with mock.patch.dict(os.environ, PATH=os.path.join(conda, "bin") + os.pathsep + os.environ["PATH"]):
+            self.assertEqual(takein.run_suite(config, "store", config.spaces["store"])["said"], "at " + os.path.join(envs, config.env_name("shop")), "the kit's own is known by its folder alone")
+
+    def test_a_room_with_an_environment_does_not_see_the_user_s_packages(self):
+        for own in False, True:
+            there = takein.user_base(os.path.join(self.tmp, str(own)), own=own)
+            with open(os.path.join(there, "lib", "python3.11", "site-packages", "factory.pth")) as h:
+                self.assertEqual(".local" in h.read(), not own)
+
+    def test_a_file_whose_name_is_no_text(self):
+        at = self.repo(os.path.join(self.root, "shop", "store"), {".gitignore": "data\n", "x": "x"})
+        os.makedirs(os.path.join(at, "data"))
+        for p in b"data/caf\xe9.csv", b"caf\xe9.csv":
+            with open(os.path.join(os.fsencode(at), p), "wb"):
+                pass
+        s = {"dir": at, "branch": "main"}
+        self.assertEqual(takein.ignored_code(s), [])
+        self.assertIn("caf\\xe9.csv", takein.not_its_branch(s))
+
+    def test_what_the_vault_s_own_check_proved_and_a_test_of_it_left_out(self):
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        self.older(**self.BUILT)
+        takein.take(config, self.old)
+        done = takein.read(config.vault_dir)
+        done["requirements"]["clock-store-r1"].update(check=True, state="proven", needs=[])
+        done["suites"] = {"store": {"commit": "a", "exit": 0, "said": "", "ended": True, "tests": {"t": {"tags": [], "how": "passed"}}, "left": {"t.py::slow": ["clock-store-r1"]}}}
+        takein.judge(config, done)
+        self.assertEqual(done["requirements"]["clock-store-r1"]["state"], "not proven")
 
     def test_a_halt_ends_the_one_that_runs(self):
         import restarts

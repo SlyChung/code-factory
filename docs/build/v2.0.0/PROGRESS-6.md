@@ -549,3 +549,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   very requirement that replaced it, not by its task; and where nothing proved it since, no older test that passes here settles it.
 - 2027-01-01 part 6, K3, joint review 42: 2 findings, both fixed, tests failing on the code before. An unfinished task about a requirement that a finished one worked on, proven or not, goes to the planner; a suite whose folder holds any file in no commit is not run, and
   Python its repository ignores is named.
+- 2027-01-01 part 6, K3, joint review 43: 6 findings, all fixed, tests failing on the code before. A suite sees what its room sees: none of the user's packages where the room has an environment, and the kit's own environment by its folder; a file name that is no text stops
+  no suite; a repository or a linked folder that is ignored is named; a test left out counts against the vault's own check too; an unfinished task of a section that a finished one worked on, and does not say of which requirement, goes to the planner.

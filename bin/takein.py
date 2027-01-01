@@ -694,6 +694,8 @@ class Intake:
         for at, state in self.sections.items():
             if at in self.prose and (state == "built" or any(i in built for i in self.of(at))):
                 self.sections[at] = "pending"
+        vague = {at for tid, t in rec["tasks"].items() if self.over(tid) and not all(map(spec_ids, requirements_of(t) or [{}]))          # worked on by a task that is done, and does not say which of it
+                 for at in [at for b in (t.get("front") or {}).get("builds") or [] for at in self.ats(b)] + [at for at, ts in self.named.items() if tid in ts]}
         for tid in sorted(rec["tasks"], key=naming_key):
             t = rec["tasks"][tid]
             front = t.get("front") or {}
@@ -715,7 +717,7 @@ class Intake:
                                           ", ".join(r["id"] for r in owed), ", ".join(sorted({g for g, _ in self.carried[tid]})))})
                 continue
             brought = [t] + [rec["tasks"][x] for x in self.into if self._merged_to(x) == tid]
-            ids, states, old, about, sections, half = [], [], [], [], [], []
+            ids, states, old, about, sections, half, unsaid = [], [], [], [], [], [], False
             for x in brought:                         # each says what it is about by itself: by the spec's names, else by the sections it builds
                 mine = [i for r in requirements_of(x) for i in spec_ids(r)]
                 builds = list(dict.fromkeys([at for b in (x.get("front") or {}).get("builds") or [] for at in self.ats(b)] + [
@@ -727,6 +729,8 @@ class Intake:
                     of = self.of((page, block))
                     if self.sections.get((page, block)) in ("built", "pending") and not set(of) & set(mine + gone):
                         about += of
+                    elif self.sections.get((page, block)) == "planned" and (page, block) in vague:
+                        half, unsaid = half + of, True
                     elif self.sections.get((page, block)) == "planned" and not set(of) & set(mine + gone):          # which of it, it does not say
                         half += [i for i in of if i in built]
                 ids, states, old = ids + mine, states + [self.sections.get(b) for b in builds], old + was
@@ -744,7 +748,7 @@ class Intake:
                 why.append("it names a requirement of a section already built")
             if any((x.get("list") or {}).get("on") == "punch" for x in brought):
                 why.append("it is on a punch list")
-            if set(ids) & built or half:
+            if set(ids) & built or half or unsaid:
                 why.append("it asks for something proven already" if (set(ids) | set(half)) & {rid for rid, _ in proved} else "it asks for something worked on already")
             if any(not self.orders_of.get(x["id"]) and (x.get("front") or {}).get("state") not in (None, "", "planned") for x in brought) or any(self.begun(o) for x in brought for o in self.orders_of.get(x["id"], [])) or any(self.rows.get(x["id"]) for x in brought):
                 why.append("its work had begun")
@@ -1348,7 +1352,8 @@ def environment(config, stem):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "FACTORY", "PYTHON", "PYTEST", "CONDA"))}
     name = config.env_name(stem)
     if name:
-        prefix = fleetagent.conda_folders().get(name) or os.path.join(config.at_root(config.ops["conda_envs_dir"]), name)
+        made = os.path.join(config.at_root(config.ops["conda_envs_dir"]), name)          # the kit builds its own by folder (bin/versions.py)
+        prefix = made if config.agents[stem]["env"] == "auto" else fleetagent.conda_folders().get(name) or made
         env.update(CONDA_PREFIX=prefix, CONDA_DEFAULT_ENV=name, PATH=os.path.join(prefix, "bin") + os.pathsep + env.get("PATH", ""))
     return env
 
@@ -1360,22 +1365,22 @@ def command(said, activate=""):
     return activate + said
 
 
-def user_base(folder):
+def user_base(folder, own=False):
     """A user's Python folder that has the kit's plugin beside the user's own packages, for a command that sets PYTHONPATH where the kit cannot
-    reach it: a Makefile, a script, the environment itself."""
+    reach it: a Makefile, a script, the environment itself. own: the room has an environment, and never sees the user's packages (factory-up)."""
     home = os.path.expanduser("~")
     for v in ["python3.%d" % n for n in range(8, 20)] + ["python"]:
         there = os.path.join(folder, "lib", v, "site-packages")
         os.makedirs(there)
         with open(os.path.join(there, "factory.pth"), "w", encoding="utf-8") as h:
-            h.write(os.path.join(KIT, "testing") + "\n" + "".join("import site; site.addsitedir(%r)\n" % p for p in (         # what is in it too
+            h.write(os.path.join(KIT, "testing") + "\n" + "".join("import site; site.addsitedir(%r)\n" % p for p in (() if own else (         # what is in it too
                 os.path.join(home, ".local", "lib", v, "site-packages"),
-                os.path.join(home, "Library", "Python", v.replace("python", ""), "lib", "python", "site-packages"))))
+                os.path.join(home, "Library", "Python", v.replace("python", ""), "lib", "python", "site-packages")))))
     return folder
 
 
 def activation(name):
-    """What makes a room's environment the shell's own, as factory-up does it, its scripts and variables too; "" where there is no conda."""
+    """name: an environment's, or its folder. What makes a room's environment the shell's own, as factory-up does it, its scripts and variables too; "" where there is no conda."""
     if not name:
         return ""
     try:
@@ -1388,18 +1393,25 @@ def activation(name):
 
 def _loose(s, *how):
     """The files of a space's folder that are in no commit, past the kit's own. how: what git is asked besides."""
-    import board
-    return [p for p in board.git(s["dir"], "ls-files", "-o", "--exclude-standard", "-z", *how, "--", ".", ":(exclude).claude", ":(exclude).factory", ":(exclude)CLAUDE.md").stdout.split("\0") if p]
+    return _named(s, "ls-files", "-o", "--exclude-standard", "-z", *how, "--", ".", ":(exclude).claude", ":(exclude).factory", ":(exclude)CLAUDE.md")
+
+
+def _named(s, *args):
+    """The files that git names of a space's folder, one that is no UTF-8 as it can be written."""
+    out = subprocess.run(["git", "-C", s["dir"], *args], capture_output=True).stdout
+    return [p for p in out.decode("utf-8", "backslashreplace").split("\0") if p]
 
 
 def ignored_code(s):
     """Python that stands in a space's folder and that its repository ignores, past environments and what a build leaves: what passes with it may not
-    pass in a clone."""
+    pass in a clone. A repository inside it, or a link to a folder, is named as one."""
     out = []
     for p in _loose(s, "-i"):
-        parts = p.split("/")
-        if p.endswith(".py") and not any(x.startswith(".") or x in MADE for x in parts[:-1]) and not any(
-                os.path.exists(os.path.join(s["dir"], *parts[:n], "pyvenv.cfg")) for n in range(1, len(parts))):
+        whole, parts = os.path.join(s["dir"], p), p.rstrip("/").split("/")
+        folder = os.path.isdir(whole)
+        if (folder and any(n.endswith(".py") for _, _, names in os.walk(whole) for n in names) or not folder and p.endswith(".py")) and not any(
+                x.startswith(".") or x in MADE for x in parts[:len(parts) - (not folder)]) and not any(
+                os.path.exists(os.path.join(s["dir"], *parts[:n], "pyvenv.cfg")) for n in range(1, len(parts) + 1)):
             out.append(p)
     return sorted(out)[:3]
 
@@ -1410,7 +1422,7 @@ def not_its_branch(s, before=True):
     on = board.git(s["dir"], "symbolic-ref", "--quiet", "--short", "HEAD").stdout.strip()
     if on != s["branch"]:
         return "its folder is on %s, not on its branch %s" % (on or "no branch", s["branch"])
-    changed = [p for p in board.git(s["dir"], "diff", "--name-only", "-z", "HEAD").stdout.split("\0") if p and not p.startswith((".claude/", ".factory/"))]
+    changed = [p for p in _named(s, "diff", "--name-only", "-z", "HEAD") if not p.startswith((".claude/", ".factory/"))]
     page = os.path.relpath(os.path.realpath(os.path.join(s["dir"], "CLAUDE.md")), os.path.realpath(s["dir"]))        # it may be a link to another
     if page in changed:                            # where a room is its own space, the kit's line stands on top of the page that was there
         was, now = board.git(s["dir"], "show", "HEAD:" + page).stdout, board._read_text(os.path.join(s["dir"], page)) or ""
@@ -1437,12 +1449,12 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS, plugin=True):
     env = dict(environment(config, s["room"]), KIT_OUTCOMES=out, PYTHONPATH=os.path.join(KIT, "testing"), PYTHONDONTWRITEBYTECODE="1",
                PYTEST_PLUGINS="factory_outcomes")
     if plugin:
-        env["PYTHONUSERBASE"] = user_base(os.path.join(folder, "user"))
+        env["PYTHONUSERBASE"] = user_base(os.path.join(folder, "user"), own="CONDA_PREFIX" in env)
     else:
         env.pop("PYTEST_PLUGINS")
     try:
         with open(log, "wb") as h:
-            p = subprocess.Popen([sys.executable, versions.SPACECODE, "bash", "-c", (command if plugin else lambda said, first: first + said)(s["test"], activation(config.env_name(s["room"])))], cwd=s["dir"], env=env, stdin=subprocess.DEVNULL, stdout=h, stderr=h, start_new_session=True)
+            p = subprocess.Popen([sys.executable, versions.SPACECODE, "bash", "-c", (command if plugin else lambda said, first: first + said)(s["test"], activation(env.get("CONDA_PREFIX") if config.agents[s["room"]]["env"] == "auto" else config.env_name(s["room"])))], cwd=s["dir"], env=env, stdin=subprocess.DEVNULL, stdout=h, stderr=h, start_new_session=True)
             try:
                 code, end = None, time.monotonic() + seconds
                 while code is None and time.monotonic() < end:
@@ -1633,7 +1645,7 @@ def judge(config, done):
         if "failed" in said and (f is not r or waits):          # an older task, or a change, is on the list for it already, and says so
             r["why"] += "; a test of it fails here"
             fell += [(x, rid) for x in pile if rid in x["requirements"] and x["kind"] not in ("requirement", "suite")]
-        if f.get("check") and not said or r.get("over") and "failed" not in said:           # signed off there: only a test that fails says otherwise
+        if f.get("check") and not said and not there or r.get("over") and "failed" not in said:           # signed off there: only a test that fails says otherwise
             continue
         f["state"] = "not proven"
         if "failed" in said:

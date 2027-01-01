@@ -1424,6 +1424,12 @@ class WhatIsSorted(Base):
                     self.assertEqual((list(pile), pile["ledger-t2"]["requirements"], pile["ledger-t2"]["why"]), (["ledger-t2"], ["clock-ledger-r1"], "it asks for something worked on already"))
                     self.assertEqual(got.requirements["clock-ledger-r1"]["open"], ["ledger-t2"])
 
+    def test_an_unfinished_task_of_a_section_that_a_finished_one_worked_on_and_does_not_say_what(self):
+        plan = ["[[The Clock#^clock-ledger]]"]
+        put(self.old, "Specs/The Clock.md", SPEC.replace("tasks:: [[ledger-t1]] ^clock-ledger", "tasks:: [[ledger-t1]], [[ledger-t2]] ^clock-ledger"))
+        got, pile = self.pile(tasks=[task("ledger-t1", "ledger-g1", reqs=[("It posts.", [])], builds=plan), task("ledger-t2", "ledger-g1", "planned", [("More.", ["clock-ledger-r1"])], plan)])
+        self.assertEqual((pile["ledger-t2"]["requirements"], got.requirements["clock-ledger-r1"]["open"]), (["clock-ledger-r1"], ["ledger-t2"]))
+
     def test_a_note_put_away_proves_nothing(self):
         note = conformance("clock-t2", [("clock-t2-r1", "t.py::x", "passing", "abc1234")])
         got, pile = self.pile(tasks=self.BUILT["tasks"], more=[("Conformance/archive/2026/clock-t2.md", note)])
