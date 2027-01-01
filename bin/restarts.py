@@ -319,7 +319,8 @@ def agent_down(config, stem, now):
         return "its session is gone", False
     state = agentup.states().get(session)
     if state == agentup.IDLE:
-        return "no claude runs in its session", False
+        import roomwatch
+        return "no claude runs in its session", roomwatch.looked_at(session)      # the owner may be reading there why it ended, as factory-up has it
     if state in (agentup.OTHER, agentup.STOPPED):
         return "no claude answers in its session", True
     if config.agents[stem]["type"] == "room":     # whatever its lane says: a turn that hangs reads as one that works

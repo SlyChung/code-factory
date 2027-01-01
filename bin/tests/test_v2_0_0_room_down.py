@@ -128,6 +128,10 @@ class Dead(Rooms):
             self.addCleanup(setattr, m, n, getattr(m, n))
             setattr(m, n, v)
         self.worked = NOW - HOUR
+        claude, agentup.states = agentup.states, lambda: {session: agentup.IDLE}
+        for self.watched_by in (True, False):
+            self.assertEqual(restarts.agent_down(c, "builders", NOW), ("no claude runs in its session", self.watched_by))
+        agentup.states = claude
         self.rw._write(c, {"builders": {"up": NOW - HOUR, "failing": NOW - 10 * MIN}})
         down = ("the watcher started it again, and that did not take", False)
         self.assertEqual(restarts.agent_down(c, "builders", NOW), down)
