@@ -448,15 +448,15 @@ class Intake:
         return max(at) if at and all(isinstance(x, (int, float)) for x in at) else None
 
     def after(self, n, tid, when):
-        """Whether what the older task n proved is later than what tid left at that time: tid was merged into it, or its work began after. Where
-        the board does not say, it is not: the planner looks at it."""
-        began, seen = self.began(n), {tid}
+        """Whether what the older task n proved is later than what tid left at that time: its work began after, or tid was merged into it and it did
+        not end before. Where the board does not say of another than those, it is not: the planner looks at it."""
+        began, ended, seen = self.began(n), self.ended(n), {tid}
         if n == tid:
             return False
         while self.into.get(tid) and self.into[tid] not in seen:
             tid = self.into[tid]
             seen.add(tid)
-        return n in seen or None not in (began, when) and began > when
+        return None not in (began, when) and began > when or n in seen and (None in (ended, when) or ended > when)
 
     def sent_on(self, tid, rid):
         """When the last goal that carried a requirement of an older task on was signed off; None where one does not say."""
@@ -468,16 +468,20 @@ class Intake:
 
     def of_new_words(self, rid, n, by, passing):
         """Whether what the older task n says of a requirement is said of the words a built change gave it. by: the tasks that built the change. An
-        added one had no others. Another task than those read the new words where it began after they did, and the old ones where it ended
-        before; where the board does not say, a proof is taken for one of the old words, and a failure for one of the new."""
+        added one had no others. Another task read the new words where it began once they had ended, and the old ones where it ended before they
+        began; one merged into them is theirs if it went on after they began. Where the board does not say, or two went on at once, a proof is
+        taken for one of the old words, and a failure for one of the new."""
         how, end = self.spec[rid].how, lambda t: self._merged_to(t) or t
-        by = {end(t) for t in by}
-        if how == "added" or how == "changed" and end(n) in by:
+        if how != "changed":
+            return how == "added"
+        into = {end(t) for t in by}
+        if n in by or n in into:
             return True
-        built, ended = [self.began(t) for t in by], self.ended(n)
-        if how == "removed" or None in built:
-            return how != "removed" and not passing
-        return self.after(n, None, max(built)) or not passing and not (ended is not None and ended <= min(built))
+        began, ended, mine = [self.began(t) for t in into], [self.ended(t) for t in into], self.ended(n)
+        before = None if None in began or mine is None else mine <= min(began)
+        if not passing:
+            return not before
+        return end(n) in into and before is False or None not in ended and self.after(n, None, max(ended))
 
     def begun(self, o):
         """Whether an older order was ever taken up: one goes back to open with its question answered, and ends withdrawn once replaced. A board
@@ -487,7 +491,7 @@ class Intake:
 
     def _tasks(self, rec):
         self.orders_of, self.pile, self.touched, self.about = {}, [], {}, {}          # about: {a section: the unfinished tasks that build it}
-        for o in rec["orders"].values():
+        for o in (o for o in rec["orders"].values() if o.get("kind") != "built"):          # the vault's mark, made after the task was done (board.task_orders)
             self.orders_of.setdefault(o.get("task"), []).append(o)
         self.unsaid = any(o.get("status") == "done" for o in rec["orders"].values()) and not any(o.get("picked_at") for o in rec["orders"].values())
         self.carried, own = {}, {}

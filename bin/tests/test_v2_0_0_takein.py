@@ -806,7 +806,7 @@ class WhatIsSorted(Base):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
             "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n> - When a tick has observations, the store shall make two commits."))
         got, pile = self.pile(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1"), task("clock-t4", "clock-g1", reqs=[("Two.", ["clock-store-r1"])], log=["02-05 merged into [[clock-t3]]"])],
-                              more=self.BUILT["more"] + [("Conformance/clock-t4.md", conformance("clock-t4", [("clock-t4-r1", "t.py::two", "passing", "abc1234")]))])
+                              orders=[worked("clock-t3", 1, 9), worked("clock-t4", 2, 3)], more=self.BUILT["more"] + [("Conformance/clock-t4.md", conformance("clock-t4", [("clock-t4-r1", "t.py::two", "passing", "abc1234")]))])
         self.assertEqual((got.requirements["clock-store-r1"]["state"], list(pile)), ("proven", []))
 
     def test_what_was_carried_from_one_and_proven_by_another(self):
@@ -857,16 +857,30 @@ class WhatIsSorted(Base):
                 ("Conformance/%s.md" % t, conformance(t, [(t + "-r1", "t.py::x", r, "")])) for t, r in (("clock-t4", "failing"), ("clock-t5", "passing"))])
         self.assertEqual((got.requirements["clock-store-r3"]["state"], list(pile)), ("proven", []))
 
+    def test_an_older_proof_settles_no_later_failure_of_a_task_merged_into_it(self):
+        for orders, want in (([worked("clock-t5", 1, 2), worked("clock-t4", 3, 4)], ("not proven", ["clock-store-r3"])), ([worked("clock-t5", 1, 9), worked("clock-t4", 3, 4)], ("proven", [])),
+                             ([worked("clock-t5", 5, 6), worked("clock-t4", 3, 4), dict(worked("clock-t4", 7, 10), kind="built")], ("proven", [])),
+                             ([worked("clock-t5", 5, 6), worked("clock-t4", 3, 4), dict(worked("clock-t4", 7, 10), kind="built", status="open")], ("proven", []))):
+            for log in (["02-05 merged into [[clock-t5]]"],) + (() if len(orders) == 2 else ((),)):
+                with self.subTest(orders=orders, log=log):
+                    self.setUp()
+                    got, pile = self.pile(orders=orders, tasks=self.BUILT["tasks"] + [
+                        task(t, "clock-g1", reqs=[("It says so.", ["clock-store-r3"])], log=log if t == "clock-t4" else ()) for t in ("clock-t4", "clock-t5")], more=self.BUILT["more"] + [
+                            ("Conformance/%s.md" % t, conformance(t, [(t + "-r1", "t.py::x", r, "")])) for t, r in (("clock-t4", "failing"), ("clock-t5", "passing"))])
+                    self.assertEqual((got.requirements["clock-store-r3"]["state"], list(pile)), want)
+
     def test_whose_proof_is_of_a_built_change_s_new_words(self):
         """The callout's clock-t3 was merged into clock-t9, which built it."""
         nothing = ("not proven", ["clock-store"])
-        for orders, want in (([worked("clock-t5", 1, 2), worked("clock-t9", 3, 4)], nothing), ([], nothing), ([worked("clock-t5", 5, 6), worked("clock-t9", 3, 4)], ("proven", []))):
-            with self.subTest(orders=orders):
+        for log, orders, want in (((), [worked("clock-t5", 1, 2), worked("clock-t9", 3, 4)], nothing), ((), [], nothing), ((), [worked("clock-t5", 5, 6), worked("clock-t9", 3, 4)], ("proven", [])),
+                                  ((), [worked("clock-t5", 4, 5), worked("clock-t9", 3, 9)], nothing), (["02-05 merged into [[clock-t9]]"], [worked("clock-t5", 1, 2), worked("clock-t9", 3, 4)], nothing),
+                                  (["02-05 merged into [[clock-t9]]"], [], nothing), (["02-05 merged into [[clock-t9]]"], [worked("clock-t5", 4, 5), worked("clock-t9", 3, 9)], ("proven", []))):
+            with self.subTest(log=log, orders=orders):
                 self.setUp()
                 put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace("The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n"
                     "> - The store shall make two commits."))
                 got, pile = self.pile(orders=orders, more=self.BUILT["more"] + [("Conformance/clock-t5.md", conformance("clock-t5", [("clock-t5-r1", "t.py::x", "passing", "abc1234")]))], tasks=self.BUILT["tasks"] + [
-                    task("clock-t3", "clock-g1", log=["02-05 merged into [[clock-t9]]"]), task("clock-t5", "clock-g1", reqs=[("Once.", ["clock-store-r1"])]), task("clock-t9", "clock-g1")])
+                    task("clock-t3", "clock-g1", log=["02-05 merged into [[clock-t9]]"]), task("clock-t5", "clock-g1", reqs=[("Once.", ["clock-store-r1"])], log=log), task("clock-t9", "clock-g1")])
                 self.assertEqual((got.requirements["clock-store-r1"]["state"], list(pile)), want)
 
     def test_two_built_changes_of_one_requirement_the_last_one_s_words_are_its(self):
