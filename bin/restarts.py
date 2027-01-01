@@ -763,10 +763,9 @@ def subagents_of(config, now):
     import places
     import roomwatch
     import seats
-    runs, _, unread = seats.counted(config) if places.enabled(config) else ([], [], True)
-    if unread:
+    if not places.enabled(config) or seats.counted(config)[2]:
         return []
-    up, has = up_now(), {r["stem"] for r in runs}
+    up, has = up_now(), seats.live(config, now, silent=True)
     return [s for s in places.rooms(config) + places.inspectors(config) if config.session(s) in up and (
         s in has or roomwatch.freed(config, s, now) or roomwatch.just_ended(config, s, now))]
 
@@ -782,7 +781,7 @@ def working_now(config):
             lanes = with_desk(config, fleetwatch.with_millwright_lanes(config, lanes, None, now), now)
             found = halt.sessions(config, now, lanes)
             return sorted({*found["working"], *subagents_of(config, now), *(s for s in found["idle"] if not fleetwatch.has_lane(lanes.get(s))
-                                                                            and (lanes.get(s) or {}).get("state") is None)}), True
+                                                                            and (lanes.get(s) or {}).get("state") is None or agentup.commands(config.session(s)))}), True
     except Exception as problem:                  # what reads a turn (a repair may touch it) does not load
         print("whose turn is over cannot be read: %s: %s" % (type(problem).__name__, problem), file=sys.stderr)
     up = up_now()

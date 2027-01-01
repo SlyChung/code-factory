@@ -6,6 +6,7 @@ a minute apart. The stand-in tmux says which sessions are up; the starts are rec
 """
 import os
 import sys
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -128,22 +129,49 @@ class Dead(Rooms):
         self.watched_by = True
         self.assertEqual(restarts.agent_down(c, "builders", NOW), (down[0], True), "its owner reads it")
         self.watched_by, self.command = False, True
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), down, "a server it left running")
+        self.worked, ended = NOW - MIN, NOW - 30
+        self.addCleanup(setattr, theloop, "turn_ended", theloop.turn_ended)
+        theloop.turn_ended = lambda c, s: ended
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), down, "its turn is over since")
+        ended = NOW - HOUR
+        self.addCleanup(setattr, theloop, "read_state", theloop.read_state)
+        theloop.read_state = lambda c: {"stopped_found": {"builders": self.wo}, "stopped_looked": NOW - 20}
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), down, "the loop found it stopped since")
+        self.worked = NOW - 10
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), (None, False))
+        self.worked = NOW - HOUR
+        seats = self.seats()
+        seats.counted = lambda config: ([], [], "no count")
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), down, "a count nobody can read says nothing")
+        seats.counted = lambda config: ([{"stem": "builders", "agent": "a1", "since": NOW - MIN}], [], None)
         self.assertEqual(restarts.agent_down(c, "builders", NOW), (None, False))
 
-    def test_a_whole_restart_waits_for_a_subagent_the_monitor_forgot(self):
-        import restarts
+    def seats(self):
         import seats
+        self.addCleanup(setattr, seats, "counted", seats.counted)
+        return seats
+
+    def test_a_whole_restart_waits_for_a_subagent_the_monitor_forgot(self):
+        import halt
+        import restarts
+        seats = self.seats()
         self.lane("builders", state="idle", ctx=20000)
         for m, n, v in ((restarts, "lanes_now", lambda c, now: {s: {"state": "idle", "session": "x", "t": now} for s in c.agents}), (restarts, "up_now", lambda: {self.config().session("builders")}),
-                        (self.rw, "just_ended", lambda *a: False)):
+                        (self.rw, "just_ended", lambda *a: False), (halt, "sessions", lambda *a: {"idle": ["builders"], "working": [], "down": []})):
             self.addCleanup(setattr, m, n, getattr(m, n))
             setattr(m, n, v)
         runs = []
-        self.addCleanup(setattr, seats, "counted", seats.counted)
         seats.counted = lambda config: (runs, [], None)
         self.assertNotIn("builders", restarts.working_now(self.config())[0])
-        runs.append({"stem": "builders", "agent": "a1"})
-        self.assertIn("builders", restarts.working_now(self.config())[0])
+        now = time.time()
+        runs.append({"stem": "builders", "agent": "a1", "since": now - 2 * HOUR})
+        self.assertIn("builders", restarts.working_now(self.config())[0], "silent for long")
+        runs[:] = [{"stem": "builders", "id": "i1", "agent": None, "since": now - 900}]
+        self.assertNotIn("builders", restarts.working_now(self.config())[0], "one that never started")
+        runs.clear()
+        self.command = True
+        self.assertIn("builders", restarts.working_now(self.config())[0], "a command of its own")
 
     def test_a_restart_by_the_kit_says_where_each_order_s_work_is(self):
         import board

@@ -104,13 +104,15 @@ def has_it(config, stem, now):
 
 
 def goes_on(config, stem, now):
-    """Whether a room the kit could not bring back, or that stopped, works after all: by the count of its subagents, a command of its, or a tool it
-    used since and lately."""
+    """Whether a room the kit could not bring back, or that stopped, works after all: a subagent of its runs by the count, or it used a tool lately,
+    since that was found, and its turn has not ended since. A command it left running says nothing of that, nor does a count nobody can read."""
     import places
+    import seats
     import theloop
+    st = theloop.read_state(config)
+    found = ((st.get("stopped_looked") or now) if stem in (st.get("stopped_found") or {}) else 0, (read(config).get(stem) or {}).get("failing") or 0, theloop.turn_ended(config, stem) or 0)
     worked = theloop.turn_worked(config, stem) or 0
-    return places.enabled(config) and at_work(config, stem, None, now) or worked > ((read(config).get(stem) or {}).get("failing") or 0) and (
-        now - worked < config.watch["room_silent_minutes"] * 60)
+    return places.enabled(config) and stem in seats.live(config, now) or worked > max(found) and now - worked < config.watch["room_silent_minutes"] * 60
 
 
 def owner_took_it_down(config, stem, began):
