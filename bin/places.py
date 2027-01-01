@@ -192,6 +192,11 @@ def stopped(last, now):
     return last is not None and now - last > GAP
 
 
+def missed(last, now):
+    """v2.0.0 (part 4, K6): whether the watcher took no turn for more than a turn's time since `last` (a shut gate, a halt), at its own pace."""
+    return last is None or not 0 <= now - last < 0.6 * GAP
+
+
 def turning(st, now=None):
     """Whether this state is of a watcher that still turns: worked out within STATE_STALE seconds, or the longer stretch
     one told to turn seldom wrote with it (fleetwatch.turns_every)."""

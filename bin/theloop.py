@@ -1445,7 +1445,8 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
     down = state.setdefault("down", {})
     nudged = state.setdefault("nudged", {})
     looked_at, state["stopped_looked"] = state.get("stopped_looked"), now
-    missed = looked_at is None or not 0 <= now - looked_at < 300
+    import places
+    missed = places.missed(looked_at, now)
     line = in_line(config)
     found = {}
     out = []
@@ -1487,6 +1488,12 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
         soon = again = bound
         quick = bool(picked) and a["type"] == "room" and not lane.get("pane")      # a pane's lane does not say whether subagents run
         if quick:                                 # v2.0.0 (part 4, K6): one session answers for many repositories
+            import roomwatch
+            if roomwatch.at_work(config, stem) or roomwatch.looked_at(config.session(stem)):       # it waits for what runs, or its owner reads it
+                quick = False
+                if halt.elapsed(config, s["since"], now) < bound:
+                    continue
+        if quick:
             # told, and started again, within so many, by a watcher that looks each MAIL_EVERY seconds
             import fleetwatch
             told_in_, over_in = config.watch["room_notice_minutes"] * 60, config.watch["room_restart_minutes"] * 60
@@ -1497,10 +1504,6 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
         idle_for = halt.elapsed(config, s["since"], now)
         if idle_for < soon:
             continue
-        if quick and idle_for < bound:            # one that waits for a command of its own has stopped for nothing yet
-            import agentup
-            if agentup.commands(config.session(stem)) is not False:
-                continue
         if not busy:
             listening.add(stem)
             told_at = (state.get("told_at") or {}).get(stem)
@@ -1548,7 +1551,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
         if missed:
             n["unseen"] = now                     # the gate was shut meanwhile, or the factory halted: it could not go on
         if quick and halt.elapsed(config, max(n["at"], s["since"], n.get("unseen", 0)), now) >= again:
-            stuck[stem] = {"order": oid, "session": lane.get("session"), "since": s["since"]}
+            stuck[stem] = {"order": oid, "session": lane.get("session"), "since": s["since"], "at": now}
             out.append((stem, "stopped with %s picked, and told: to be started again" % oid))
         if halt.elapsed(config, max(n["at"], s["since"]), now) >= bound:
             floor.find(config, stem, "%s has %s picked and its turn has ended with nothing filed, after a line naming "

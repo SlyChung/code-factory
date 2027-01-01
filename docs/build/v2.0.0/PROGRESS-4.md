@@ -154,3 +154,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the second review of K6 and K7: eight findings, all fixed, their tests failing first: the rooms' pass runs after the loop's, so two and five
   minutes hold at the watcher's own two-minute pace; a turn the monitor calls stale or offline stands still too; a shut gate's hours count for nothing;
   a session is not closed while the owner is closing it or where there is nothing to start it on. Room down 36.
+- 2027-01-01, the third review of K6 and K7: six findings, all fixed, their tests failing first: whether a room's subagent runs is asked of the kit's own
+  count; one its owner reads is not typed into; a given-up room has come back only once it works again; the others are looked at anew after a start; a
+  gate that shuts during the turn holds the starts; the clocks go by the watcher's own pace. Room down 16, left alone 26.
