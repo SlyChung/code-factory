@@ -128,3 +128,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the time that was measured alone. Supply 32, goal first 21.
 - 2027-01-01, the sixth review of K5: two findings, fixed, their tests failing first: a mid-week reset is seen whatever its first figure; a silence of the
   ledger under an hour is a hole too where the places ran an hour between them meanwhile. Supply 34.
+- 2027-01-01, the seventh review of K5: two findings, fixed, their tests failing first: what the sessions use in a quiet stretch is in no place's cost;
+  `board.place_step` and `board.shortfall_minutes` in a `factory.toml` are named as gone. Supply 36.

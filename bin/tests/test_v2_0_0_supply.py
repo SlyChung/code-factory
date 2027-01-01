@@ -426,6 +426,28 @@ class Measured(S.Seats):
         self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 20, delta=0.0008)
         self.assertEqual(self.supply.unread([(0.0, 1), (3000.0, 1)], [], 3060.0, [({"places": {"own": 1}}, 0.0, 3060.0)]), [], "one place may be that long in a call")
 
+    # ---- the seventh review
+
+    def test_a_quiet_stretch_makes_no_place_dear(self):
+        """Forty hours of the sessions alone were put on the place-hours before them."""
+        self.record()
+        one = mock.patch.object(self.supply, "worth", return_value=(50.0, 1e6))      # what a token is worth is not the matter here
+        one.start()
+        self.addCleanup(one.stop)
+        steady, quiet = self.supply.figures(self.config(), NOW)["cost"], NOW - 40 * HOUR
+        path = self.places.capacity_path(self.config())
+        lines = [x if x["t"] < quiet else dict(x, places=dict(x["places"], own=0)) for x in self.places.read_lines(path)]
+        with open(path, "w") as h:
+            h.writelines(json.dumps(x) + "\n" for x in lines)
+        self.sql("UPDATE ledger SET input = input / 4 WHERE minute >= ?", (int(quiet // 60),))
+        self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], steady, delta=0.01)
+
+    def test_the_old_rule_s_settings_are_named(self):
+        self.write_config(S.V.Wd.CONFIG + S.V.EXTRA + "\n[places]\nmost = 24\n\n[board]\nplace_step = 50\nshortfall_minutes = 60\n")
+        said = "\n".join(self.config().retired_lines)
+        self.assertIn("board.place_step: gone", said)
+        self.assertIn("board.shortfall_minutes: gone", said)
+
     def test_an_order_refused_its_subagent_is_counted_once(self):
         self.working(0)
         in_use = lambda: self.supply.in_use(self.config(), self.board.load(self.vault), NOW)        # noqa: E731

@@ -239,7 +239,8 @@ A place used to be an order in work, so an order with one subagent and one with 
 
 - **Places = the burn still wanted, over what one place costs in an hour.** The burn wanted is the points of the week left to the pace's
   ceiling, over the hours left. The cost is measured: the monitor's token ledger over the last 48 place-hours, and a point of the week
-  as the last seven days' tokens had it. It holds all the factory used, so the agents that hold no place are paid for too.
+  as the last seven days' tokens had it. It holds all the factory used while a subagent ran,
+  so the agents that hold no place are paid for too.
 - **The number moves by one, at most every `places.move_minutes`,** and only when the answer is more than one away. The old rule read a
   meter of whole points and jumped. Over the same invented week (`bin/tests/test_v2_0_0_supply.py --replay`): 121 moves, up to 4 at once,
   against 35 of one each, and 87 orders left undone against 402.
@@ -249,7 +250,8 @@ A place used to be an order in work, so an order with one subagent and one with 
   estimates again.
 - **Punch-list work's limit is in places too:** the orders goal work could fill, times the subagents an order has really used at once.
 - **The Places screen** says why the number is what it is and what a place costs in an hour.
-- **Gone:** `board.place_step` and `board.shortfall_minutes`; `places.move_minutes` is what is left to set.
+- **Gone:** `board.place_step` and `board.shortfall_minutes`; `places.move_minutes` is what is left to set. A `factory.toml`
+  that has either still loads, and `factory verify` names the line.
 
 **Defaults one edit can undo**
 

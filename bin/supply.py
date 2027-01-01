@@ -5,7 +5,8 @@
 The burn wanted is the points of the week left to the pace's ceiling, over the hours left to its reset. The cost is measured: the token ledger
 (the monitor's history database) says what was used, the capacity record (bin/placelog.py) how many places ran, and the week's own meter how
 many points a token was worth over the last seven days. The meter moves in whole points; a week of them is no guess, and the ledger moves with
-every call. The cost holds all the factory used, so the agents that hold no place are paid for too.
+every call. The cost holds all the factory used while
+a subagent ran, so the agents that hold no place are paid for too; what they use in a quiet stretch makes no place dearer.
 
 The number moves by one, at most every places.move_minutes, and only when the answer is more than one away; never under the baselines, never
 over places.most. A factory without a week of its own figures estimates: one place more each time while the week runs behind its pace line, one
@@ -84,7 +85,7 @@ def figures(config, now):
     got = used = 0.0
     tokens_of = _spent(tokens)
     for line, a, b in reversed(spans):                  # the newest first, and the tokens of the time that was measured alone
-        for a, b in between(max(a, first), b, holes):
+        for a, b in between(max(a, first), b, holes) if _places(line) else ():
             got += (b - a) / HOUR * _places(line)
             used += tokens_of(a, b)
         if got >= RECENT:

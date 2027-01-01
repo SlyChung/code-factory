@@ -1041,6 +1041,10 @@ class Config:
         if "extra_places_max" in self.board:                 # v2.0.0 (part 4, K3): a limit that stopped working is never passed over
             raise ConfigError("%s: board.extra_places_max is gone: a place is one running subagent now, and places.most is the most there ever are "
                               "(24; 0 for one order in work an agent). Take the line out" % path)
+        for key in ("place_step", "shortfall_minutes"):      # ... (K5): set for the old rule, which reckoned in points
+            if key in self.board:
+                self.retired_lines.append("board.%s: gone in v2.0.0; how many places there are goes by what one costs, one more or less each "
+                                          "places.move_minutes, and places.most is the limit" % key)
         for key in ("held_limit_hours", "denial_note_words", "where_stopped_words", "verdict_wait_minutes",
                     "clear_owed_minutes", "stopped_minutes", "told_minutes", "text_words", "order_words",
                     "unfilled_minutes", "told_pick_minutes"):
