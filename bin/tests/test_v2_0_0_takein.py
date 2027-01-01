@@ -434,6 +434,68 @@ class WhatComesIn(Base):
                 self.assertIn("two commits", got.spec["clock-store-r1"].text)
                 self.assertEqual((got.requirements["clock-store-r1"]["state"], got.requirements["clock-store-r1"].get("waits"), len(got.pile)), ("not proven", True, 1))
 
+    def test_a_page_deleted_by_hand_whose_requirement_stands_reworded_on_another(self):
+        self.older(**self.BUILT)
+        os.unlink(os.path.join(self.old, "Specs/The Clock.md"))
+        put(self.old, "Specs/Yard.md", "---\ntype: spec\ntags: [spec]\n---\n\n# Yard\n\n## The store\nstate:: built · tasks:: [[clock-t2]] ^clock-store\n\n- The store shall make two commits. ^clock-store-r1\n")
+        got = self.intake()
+        self.assertEqual((got.wrong, got.older.gone), ([], ["Specs/The Clock.md"]))
+        self.assertEqual((got.spec["clock-store-r1"].page, got.requirements["clock-store-r1"]["state"]), ("Yard", "not proven"))
+
+    def test_a_change_in_prose_folded_in_by_hand(self):
+        for by, want in (("change order two-a-day", "not proven"), ("[[clock-t2]]", "proven")):
+            with self.subTest(by=by):
+                self.setUp()
+                put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built", "state:: pending").replace(
+                    "The store commits once.", "The store commits once.\n\n> [!pending] %s\n> Prose, to read:\n> The store posts a checkpoint too." % by))
+                self.older(**self.BUILT)
+                put(self.old, "Specs/The Clock.md", SPEC.replace("The store commits once.", "The store posts a checkpoint too."))
+                got = self.intake()
+                self.assertEqual(([got.requirements["clock-store-r%d" % n]["state"] for n in (1, 2)], [p["id"] for p in got.pile]), ([want] * 2, ["clock-store"] if want == "not proven" else []))
+
+    def test_what_a_built_change_took_out_is_proven_by_no_test_here(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
+            "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Removed: clock-store-r2"))
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
+        self.older(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1")], more=self.BUILT["more"])
+        takein.take(config, self.old)
+        for _ in 1, 2:
+            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "ended": True, "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
+            done = takein.read(config.vault_dir)
+            self.assertEqual([done["requirements"]["clock-store-r%d" % n]["state"] for n in (1, 2)], ["proven", "not proven"])
+            self.assertEqual([(p["id"], p["why"]) for p in done["pile"] if p["kind"] == "requirement"], [("clock-store-r2", "a change that is built took it out, and its tests are still here: store: t")])
+
+    def test_an_older_proof_of_a_requirement_a_finished_task_replaced(self):
+        for third, want in ((None, ("not proven", ["clock-store-r1"])), ("passing", ("proven", []))):
+            with self.subTest(third=third):
+                self.setUp()
+                one = task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1"])])
+                self.older(tasks=[one, task("clock-t3", "clock-g1", reqs=[("Two.", ["clock-store-r1"])], replaces=["clock-t2-r1"])], orders=[worked("clock-t2", 1, 2), worked("clock-t3", 3, 4)], more=[
+                    ("Conformance/%s.md" % t, conformance(t, [(t + "-r1", "t.py::x", r, "abc1234")])) for t, r in (("clock-t2", "passing"), ("clock-t3", third)) if r])
+                got = self.intake()
+                self.assertEqual((got.requirements["clock-store-r1"]["state"], [p["id"] for p in got.pile]), want)
+
+    def test_the_older_words_of_what_a_hand_moved_or_folded_in(self):
+        """What lets a tests order change the older test (specreqs.may_change)."""
+        line = next(l for l in SPEC.split("\n") if l.endswith("^clock-store-r1"))
+        two = line.replace("one commit", "two commits")
+        said = specreqs.digest(specreqs.of_page(SPEC, "The Clock")["clock-store-r1"])
+        pending = SPEC.replace("state:: built", "state:: pending").replace("The store commits once.", "The store commits once.\n\n> [!pending] change order x\n> Changed, clock-store-r1, to read:\n> "
+                                                                           + two.replace(" ^clock-store-r1", "") + "\n>   example:: when a tick has three, then one commit holds them")
+        for committed, now, store in ((SPEC, SPEC.replace(line + "\n", ""), two), (pending, SPEC.replace(line, two), None)):
+            with self.subTest(store=store):
+                self.setUp()
+                put(self.old, "Specs/The Clock.md", committed)
+                self.older(**self.BUILT)
+                put(self.old, "Specs/The Clock.md", now)
+                if store:
+                    put(self.old, "Specs/The Store.md", "---\ntype: spec\ntags: [spec]\n---\n\n# The Store\n\n## The store of it\nstate:: built · tasks:: [[clock-t2]] ^clock-yard\n\n%s\n" % store)
+                config = self.config()
+                takein.take(config, self.old)
+                spec = specreqs.read(config.vault_dir)
+                self.assertNotEqual(specreqs.digest(spec["clock-store-r1"]), said)
+                self.assertEqual(spec.before("clock-store-r1"), said)
+
     def test_a_page_reworded_by_hand(self):
         self.older(**self.BUILT)
         put(self.old, "Specs/The Clock.md", SPEC.replace("make one commit", "make two commits"))

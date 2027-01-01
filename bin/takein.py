@@ -55,7 +55,8 @@ NO_TEST = "no test of the older factory proves it"
 UNBUILT = "a change of the spec waits to be built"
 LEFT_OUT = "its run did not come to every test that proves something"
 STANDING = ("state", "why", "tests", "check")            # how a requirement stands
-OWED = {"failing": "failing", "owner run": "waiting on the owner's run", "pending": "pending"}         # what a finished task left
+OWED = {"failing": "failing", "owner run": "waiting on the owner's run", "pending": "pending",         # what a finished task left
+        "replaced since": "replaced by a later task, which has no result of it"}
 WORST = ("left", "passed", "skipped", "pending", "failed")
 
 
@@ -356,6 +357,29 @@ def linked(text):
     return (m.group(1).strip(), (m.group(2) or "").strip() or None) if m else (str(text or "").strip(), None)
 
 
+def sections_of(text, page):
+    """-> ({(page, block): its state}, {(page, block): the tasks its line names}, {(page, block): [the tasks each pending callout of it names]},
+    {a requirement: the tasks named by the callout that gives it its words}) of one spec page."""
+    import specreqs
+    sections, named, waits_for, changers = {}, {}, {}, {}
+    at = callout = None
+    for line in text.split("\n"):
+        m = STATE_RE.match(line.strip())
+        if line.startswith("## "):
+            at = None
+        if specreqs.CALLOUT_RE.match(line) or not line.startswith(">"):
+            callout = re.findall(r"\[\[([^\]|#]+)", line) if line.startswith(">") else None
+        if at and callout is not None and specreqs.CALLOUT_RE.match(line):
+            waits_for.setdefault(at, []).append(callout)
+        says = specreqs.SAYS_RE.match(re.sub(r"^> ?", "", line)) if callout else None
+        if says and (says.group("a") or says.group("c")):
+            changers[says.group("a") or says.group("c")] = callout           # the last one's words are kept (specreqs.of_page)
+        if m:
+            at = page, m.group(2)
+            sections[at], named[at] = m.group(1), re.findall(r"\[\[([^\]|#]+)", line)
+    return sections, named, waits_for, changers
+
+
 class Intake:
     """What of an older vault comes in as what. wrong: what stops it. Nothing is written by this."""
 
@@ -370,27 +394,24 @@ class Intake:
         self.sections, self.named = {}, {}        # {(page, block): state}, and the tasks its line names
         self.waits_for = {}                       # {(page, block): [the tasks each pending callout of it names]}
         self.changers = {}                        # {a requirement: the tasks named by the callout that gives it its words}
-        for path in sorted(set(older.pages) | set(older.by_hand)):
+        self.unfolded = {}                        # {(page, block): the same of the page's last commit}, where that waited for a change and the page on the disk says built
+        for path in sorted(set(older.pages) | set(older.by_hand), key=lambda p: (p not in older.by_hand, p)):          # what stands on two is as the hand left it
             if path.startswith("Specs/") and path.endswith(".md"):
                 page, text = os.path.basename(path)[:-3], older.text(path)
                 for rid, s in specreqs.of_page(text, page, path).items():
                     self.spec.setdefault(rid, s)
-                at = callout = None
-                for line in text.split("\n"):
-                    m = STATE_RE.match(line.strip())
-                    if line.startswith("## "):
-                        at = None
-                    if specreqs.CALLOUT_RE.match(line) or not line.startswith(">"):
-                        callout = re.findall(r"\[\[([^\]|#]+)", line) if line.startswith(">") else None
-                    if at and callout is not None and specreqs.CALLOUT_RE.match(line):
-                        self.waits_for.setdefault(at, []).append(callout)
-                    says = specreqs.SAYS_RE.match(re.sub(r"^> ?", "", line)) if callout else None
-                    if says and (says.group("a") or says.group("c")):
-                        self.changers[says.group("a") or says.group("c")] = callout           # the last one's words are kept (specreqs.of_page)
-                    if m:
-                        at = page, m.group(2)
-                        self.sections[page, m.group(2)] = m.group(1)
-                        self.named[page, m.group(2)] = re.findall(r"\[\[([^\]|#]+)", line)
+                sections, named, waits_for, changers = sections_of(text, page)
+                self.sections.update(sections)
+                self.named.update(named)
+                self.waits_for.update(waits_for)
+                self.changers.update(changers)
+        for path in sorted(older.pages) if older.by_hand else ():
+            if path.startswith("Specs/") and path.endswith(".md") and (path in older.by_hand or path in older.gone):
+                sections, _, waits_for, _ = sections_of(older.pages[path].decode("utf-8", "replace"), os.path.basename(path)[:-3])
+                for (page, block), state in sections.items():
+                    for at in self.sections if state == "pending" else ():
+                        if at[1] == block and self.sections[at] == "built":
+                            self.unfolded[at] = waits_for.get((page, block), [])
         self.reworded = set()                     # what a hand changed since the older factory proved it
         by_hand, was = {r: x for r, x in self.spec.items() if x.path in older.by_hand}, {}
         for path in sorted(older.pages) if by_hand else ():
@@ -530,6 +551,9 @@ class Intake:
             if self.sections.get(at) == "pending" and all(each) and all(t in rec["tasks"] and self.over(t) for ts in each for t in ts):
                 self.folded[at] = sorted({t for ts in each for t in ts}, key=naming_key)
                 self.sections[at] = "built"
+        for at, each in self.unfolded.items():    # a hand folded its change in, in no commit: that builds nothing
+            if not (each and all(each) and all(t in rec["tasks"] and self.over(t) for ts in each for t in ts)):
+                self.sections[at] = "pending"
         proved = {(rid, tid) for tid, rows in self.rows.items() for old, row in rows.items() if row["result"] == "passing" and old in own for rid in spec_ids(own[old])}
         built = {rid for rid, _ in proved}
         for tid in sorted(rec["tasks"], key=naming_key):
@@ -699,14 +723,20 @@ class Intake:
                     self.vault.append({"id": rid, "text": "", "task": nid, "title": "", "test": row.get("test"),
                                        "why": "Conformance/ has a result of it (%s), and the older board has no such requirement" % row.get("result")})
         over = {self.goal_ids[r["id"]] for g in rec["goals"].values() if (g.get("front") or {}).get("state") == "accomplished" for r in requirements_of(g)}
-        self.requirements, self.paged = {}, {}
+        self.requirements, self.paged, replaced = {}, {}, {}          # replaced: {a requirement: the finished tasks that replaced it}
+        for t, x in rec["tasks"].items():
+            for y in (x.get("front") or {}).get("replaces") or [] if self.over(t) else ():
+                replaced.setdefault(str(y).strip("\"' "), []).append(t)
         for rid in list(self.spec) + sorted(goal_ids.values(), key=naming_key):
             got = provers.get(rid, [])
             if rid in folded:                     # its words are the change's: what was said of the words before says nothing of them
                 got = [(o, n, row if self.of_new_words(rid, n, folded[rid], row.get("result") == "passing") else {}, over) for o, n, row, over in got]
+            proof = {n for _, n, row, over in got if row.get("result") == "passing" and over}
+            got = [(o, n, dict(row, result="replaced since") if row.get("result") == "passing" and any(
+                t != n and t not in proof and not self.after(n, self.ended(t)) for t in replaced.get(o, []) + replaced.get(rid, [])) else row, over) for o, n, row, over in got]
             good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
             spent = lambda n: n in rec["tasks"] and any(x[1] != n and self.dropped(n) or self.after(x[1], self.ended(n)) for x in good)          # noqa: E731, B023   another proved it since, or nobody is to mend it
-            got = [(o, n, {} if row.get("result") not in (None, "passing") and spent(n) else row, over) for o, n, row, over in got]
+            got = [(o, n, {} if row.get("result") not in (None, "passing", "replaced since") and spent(n) else row, over) for o, n, row, over in got]
             bad = ["%s was %s" % (o, OWED.get(row["result"], row["result"])) for o, _, row, _ in got
                    if row.get("result") not in (None, "passing")]
             unproven = rid in folded and self.spec[rid].how != "removed" and not good           # built, and no result of its new words: the older tests are of the old
@@ -727,6 +757,8 @@ class Intake:
                 entry["open"] = []
             elif all(o in checked for o, _, _ in good):
                 entry["check"] = True                                  # by the vault's own check: no test carries its tag
+            if rid in folded and self.spec[rid].how == "removed":
+                entry["out"] = True                                    # whatever a test of it says (judge)
             item = entry["why"] if not proven and any(row.get("result") in OWED and over for _, _, row, over in got) else None
             if rid in self.touched:
                 beside(entry, self.touched[rid], waiting, item)
@@ -1341,6 +1373,14 @@ def judge(config, done):
         # the spaces with a test of it that was not run: past the end of a run that broke off, left out by the command, or in a run never begun
         there = [n for n, got in sorted(done["suites"].items()) if any(rid in old.get(t, (t,)) for tags in (got.get("left") or {}).values() for t in tags) or any(
             _plain(x) not in seen[n] for t, where in (got.get("tagged") or {}).items() if rid in old.get(t, (t,)) for x in where)]
+        if r.get("out"):                          # no test proves what the spec has no more
+            if said:
+                why = "%s, and %s" % (f["why"], "its tests are still here: %s" % ", ".join(sorted({"%s: %s" % (n, t) for n, t, _ in tests.get(rid, [])})[:3]) if rid in tests else "a test of it is still here")
+                if f is r:
+                    pile.append(requirement_item(rid, why))
+                else:
+                    f["item"] = why
+            continue
         halfway = said and there
         if "passed" in said and not halfway and not said & {"failed", "pending", "skipped"}:
             r["here"] = sorted({"%s: %s" % (n, t) for n, t, _ in tests[rid]})

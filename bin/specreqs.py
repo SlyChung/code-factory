@@ -124,7 +124,17 @@ class Pages(dict):
                 rows.append((at, sha))
         if not rows:
             return None
-        was = of_page(self._git("show", "%s:./%s" % (min(rows)[1], self[rid].path)), self[rid].page).get(rid)
+        import takein
+        sha, taken = min(rows)[1], ((takein.read(self.vault) or {}).get("requirements") or {}).get(rid) or {}
+        waits = taken.get("waits") or (taken.get("free") or {}).get("changed")          # a callout's words, which those tests are not of
+
+        def on(path):
+            text = self._git("show", "%s:./%s" % (sha, path))
+            return of_page("\n".join(l for l in text.split("\n") if not (waits and l.startswith(">"))), os.path.basename(path)[:-3], path).get(rid)
+        was = on(self[rid].path)
+        if was is None:                           # a hand moved it to another page
+            pages = [p for p in self._git("ls-tree", "-r", "-z", "--name-only", sha, "--", "Specs").split("\0") if p.endswith(".md")]
+            was = next((x for x in map(on, pages) if x is not None), None)
         return digest(was) or None
 
 
