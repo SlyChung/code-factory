@@ -1041,7 +1041,8 @@ class WhatIsSorted(Base):
         for state, log, done in (("open", ["- 07-01 open: reopened"], False), ("open", ["- 06-01 open", "- 06-02 claimed", "- 07-01 open"], False), ("open", ["- 07-01 done not accepted: [[x]]"], False),
                                  ("open", ["- 06-01 open"], True), ("claimed", ["- 06-01 open", "- 06-02 claimed"], True),
                                  ("claimed", ["- 07-01 open: reopened", "- 07-02 claimed; handed to the orchestrator"], False), ("held", ["- 07-01 open: reopened", "- 07-02 claimed", "- 07-03 held on q-1"], False),
-                                 ("claimed", ["- 06-01 open: first", "- 06-09 done", "- 07-02 claimed"], True), ("open", ["- 07-01 open: reopened", "- 07-02 done"], True), ("done", ["- 07-01 open: reopened"], True)):
+                                 ("claimed", ["- 06-01 open", "- 06-09 done", "- 07-02 claimed"], False), ("open", ["- 06-01 open", "- 06-02 claimed", "- 06-09 done (x)"], False),
+                                 ("proposed done", ["- 06-02 claimed", "- 07-01 open: overturned", "- 07-02 claimed", "- 07-03 proposed done: x"], False), ("proposed done", ["- 06-01 open", "- 06-02 claimed", "- 06-03 proposed done"], True), ("done", ["- 07-01 open: reopened"], True)):
             with self.subTest(state=state, log=log):
                 got, pile = self.pile(tasks=[dict(task("clock-t2", "clock-g1", state, [("It commits.", ["clock-store-r1"])]), log=log)], more=self.BUILT["more"], orders=[worked("clock-t2", 1, 2)])
                 self.assertEqual("clock-t2" not in pile, done)

@@ -302,6 +302,15 @@ class WhatBecomesOfTheTask(Sorted):
             self.assertEqual(specreqs.stands_now(rec, self.vault, rid, spec)["state"], "not proven: clock-t4, of the older factory, is still to be done")
             done.add(two)
             self.assertEqual(specreqs.stands_now(rec, self.vault, rid, spec)["state"], "proven")
+            kept = takein.read(self.vault)
+            kept["pile"].append({"id": "clock-store", "kind": "change", "title": "A change", "goal": None, "space": None, "why": "x", "requirements": [rid]})
+            put(self.vault, takein.BEFORE, kept)
+            git(self.vault, "commit", "-qam", "x")
+            self.assertEqual(specreqs.stands_now(rec, self.vault, rid, spec)["state"], "not proven: clock-store, of the older factory, is still to be done")
+            self.run_("sort", "clock-store", "--into", self.a_task("Three"))
+            self.assertIn("clock-store, of", specreqs.stands_now(board.load(self.vault), self.vault, rid, spec)["state"])
+            done.add(sorting.read(self.vault)["items"]["change clock-store"]["to"][0])
+            self.assertEqual(specreqs.stands_now(board.load(self.vault), self.vault, rid, spec)["state"], "proven")
 
     def test_a_goal_signed_off_there_stays_so_once_what_spoke_of_it_is_worked(self):
         import specreqs

@@ -227,6 +227,19 @@ def worked(vault, rec, tasks):
     return all(k and all(st.done(n) for n in where(rec, got[k])[0]) for k in keys)
 
 
+def still(vault, rec, rid):
+    """What the older factory left of a requirement that is still to be done: the older tasks that hold it, and a change of its section, each until what took
+    it up is done."""
+    done = before(vault)
+    if not done:
+        return []
+    import closing
+    r, got, st = done["requirements"].get(rid) or {}, read(vault), closing.of(rec)
+    changes = [(x["id"], _settled(x, got)) for x in done["pile"] if x["kind"] == "change" and rid in x["requirements"]]
+    return [t for t in r.get("open") or [] if "held" not in r and not worked(vault, rec, [t])] + [
+        i for i, s in changes if s is None or not all(st.done(n) for n in where(rec, s)[0])]
+
+
 def closed_keys(rec, got):
     """The names of the items nobody works: what an older task, or a change, said of a requirement holds it no more (takein.set_aside)."""
     return {k for k, s in got["items"].items() if not where(rec, s)[0]}
