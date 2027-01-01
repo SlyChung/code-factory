@@ -509,3 +509,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   a reworded one does; a built change is proven by a task its callout does not name only where every other builder had ended first.
 - 2027-01-01 part 6, K3, joint review 25: 5 findings, all fixed, tests failing on the code before. A requirement on two pages is read as the hand left it; a change folded in by hand waits still, one in prose too; what a built change took out is
   proven by no test, and its tests left behind are the planner's; a proof that a finished task replaced counts for nothing; and the older words of a moved or folded requirement are found, so a tests order may change its older test.
+- 2027-01-01 part 6, K3, joint review 26: 5 findings, all fixed, tests failing on the code before. A test of words that were changed or replaced since proves nothing here either (`stale`); an older task's `builds` finds a section that a hand took to
+  another page; a change in prose holds its section beside one of a requirement; a test left behind of what a change took out is named though it did not run.
