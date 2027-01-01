@@ -506,6 +506,18 @@ class ThePick(Seats):
                 self.places._ranked(self.config(), st, rec, 9, NOW + items)
                 self.assertEqual(st["kept"], {"inspector": want})
 
+    def test_the_places_are_worked_out_once_what_ended_is_freed(self):
+        """The twenty-fifth review: a turn opened places for subagents that no longer ran."""
+        import closing
+        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[places]\nmost = 24\n")
+        seen, demand = [], closing.demand
+        for n in range(3):
+            self.run_("smiths", self.wo, "s%d" % n)
+        with mock.patch.object(self.count, "sweep", lambda config, state, now: [self.count._end(state, r, "silent", now) for r in list(state["running"])]), \
+                mock.patch.object(closing, "demand", lambda config, rec: seen.append(len(self.seats.running(config))) or demand(config, rec)):
+            self.shipped(self.config(), NOW)
+        self.assertEqual(seen, [0])
+
     def test_a_merge_in_the_inspector_s_hands_hides_no_report(self):
         """The twenty-fourth review: its own place was lent while the report waited."""
         rec = self.board.load(self.vault)

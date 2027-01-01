@@ -81,3 +81,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the twenty-fourth review of K3 and K4: one finding, fixed, its test failing first: a merge in the inspector's hands hid a waiting
   report, and its place was lent. Places 45. A full run on c881ec52: 12,310 of 12,316 passed, 5 skipped, 1 failed: test_v21_1_restarts, where tmux
   refused a new session in the moment its server went with the last one; 4 of 4 alone since, and nothing of this part's is near it.
+- 2027-01-01, the twenty-fifth review of K3 and K4: two findings, fixed, the tests failing first: the same start tried again is one in line (its
+  type and description are kept on the claim); the watcher frees what ended before it works out the places. Count 77, places 46.

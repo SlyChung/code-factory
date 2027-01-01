@@ -333,22 +333,23 @@ def target(config, land):
     return min(mx, base + max(0, int(((land["ceiling"] or 0) - land["landing"]) // step)))
 
 
+def _read(config, rec):
+    import board
+    return board.load(config.vault_dir) if rec is None and board.exists(config.vault_dir) else rec
+
+
 def _demand(config, rec):
     """v22.3 (K2): -> (the record read, the places goal work could fill now, or None: no phase has lists)."""
-    import board
     import closing
-    if rec is None and board.exists(config.vault_dir):
-        rec = board.load(config.vault_dir)
+    rec = _read(config, rec)
     more = None if rec is None else closing.demand(config, rec)
     return rec, None if more is None else baselines(config) + more
 
 
 def _ranked(config, st, rec, places, now):
     """What the hook goes by: how the orders rank; and the reports the inspector may rule at once. -> the record read."""
-    import board
     import seats
-    if rec is None and board.exists(config.vault_dir):
-        rec = board.load(config.vault_dir)
+    rec = _read(config, rec)
     st["ranks"] = seats.ranks(config, rec) if rec is not None else {}
     reports, _, free = inspection_rules(config, rec, now, places, st.get("uncounted")) if rec is not None else (None, 0, 0)
     st["rulings"] = None if reports is None else reports + free
@@ -395,7 +396,13 @@ def step(config, now=None, rec=None):
             new = was + 1                                         # up by one a turn, once the shortfall has held
     else:
         st["short_since"] = None
+    import seats
+    st["uncounted"] = None
     if mx:                                                        # v22.3 (K2): and no more than goal work could fill now
+        rec = _read(config, rec)
+        st["uncounted"] = seats.turn(config, now, rec)            # v2.0.0 (part 4, K3): why the count cannot be read; what ended is freed first
+        if rec is not None:
+            rec._seats = None
         rec, cap = _demand(config, rec)
     st.pop("paced", None)
     st.pop("faulted", None)
@@ -413,8 +420,6 @@ def step(config, now=None, rec=None):
     st["spaces"] = config.spaces                                  # v2.0.0 (part 2, K1): an order's space, by them too
     import fleetwatch
     st["holding"] = bool(fleetwatch.pace_holds(config, now))      # ... and the pace it goes by
-    import seats
-    st["uncounted"] = seats.turn(config, now, rec) if mx else None     # v2.0.0 (part 4, K3): why the count cannot be read
     if rec is not None or mx:
         rec = _ranked(config, st, rec, new, now)
     rec = _fillable(config, st, new, now, rec)                    # v21.5 (K3)

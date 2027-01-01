@@ -641,10 +641,13 @@ def ask(config, stem, payload, now):
                 new["id"], new["again"] = "again-%s-%f" % (again, now), again
             why, waits = may_start(config, state, stem, new, st) or (None, False)
             same = [c for c in state["waiting"] if c["stem"] == stem and c.get("order") == new["order"]]
+            piece = [new["type"], str(again or (payload.get("tool_input") or {}).get("description") or "")]      # the same start tried again is one start
             if why is None:                       # it was told of a place, or waited for this one; a helper answers no claim
                 claim, told = claim_of(state, stem, new)
                 if claim and adds(state["running"], stem, new) > 0:
                     claim["n"] = (claim.get("n") or 1) - 1
+                    asked = claim.get("asked") or [piece]
+                    asked.remove(piece if piece in asked else asked[0])
                     # the place it was told of is taken: one more that was refused, of this order or another, is told of the next
                     (claim if claim.get("told") else next((c for c in state["waiting"] if told and c["stem"] == stem and c.get("told")), claim)).pop("told", None)
                 state["waiting"] = [c for c in state["waiting"] if c.get("n") != 0]
@@ -653,17 +656,17 @@ def ask(config, stem, payload, now):
                 return None
             if waits and not new["helper"] and not same:
                 state["waiting"].append({"stem": stem, "order": new["order"], "since": now, "n": 1, "session": new["session"],
-                                         "process": new["process"]})
+                                         "process": new["process"], "asked": [piece]})
             told = [c for c in state["waiting"] if c["stem"] == stem and c.get("told") and c not in same]
             for c in told if waits and not new["helper"] else ():
                 c.pop("told")                     # the place it was told of for another order is gone too: it is told again
             for c in same if waits and not new["helper"] else ():
                 told = c.pop("told", None)
                 if c.pop("tidy", None):           # its housekeeping's claim is this subagent's now
-                    c.update(session=new["session"], process=new["process"])
-                elif told is None:
+                    c.update(session=new["session"], process=new["process"], asked=[piece])
+                elif told is None and piece not in c.get("asked", []):
                     # another has the place it was told of: it is told again; else one start more
-                    c["n"] = min((c.get("n") or 1) + 1, CLAIM_MOST)
+                    c["n"], c["asked"] = min((c.get("n") or 1) + 1, CLAIM_MOST), (c.get("asked", []) + [piece])[:CLAIM_MOST]
             write(config, state, events + [{"event": "refused", "stem": stem, "order": new["order"], "type": new["type"], "why": why}], now)
             return refusal(stem, new, why, waits)
     except (Unreadable, OSError) as problem:

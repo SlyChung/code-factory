@@ -52,12 +52,12 @@ class Factory(unittest.TestCase):
         self.assertIn(r.returncode, (0, 2), r.stderr)
         return r.stderr.strip() if r.returncode == 2 else None
 
-    def ask(self, stem, order="wo1", parent=None, tool="toolu"):
+    def ask(self, stem, order="wo1", parent=None, tool="toolu", piece="a piece"):
         """PreToolUse on Agent. -> None, or the refusal."""
         self.n += 1
         more = {"agent_id": parent, "agent_type": "general-purpose"} if parent else {}
         return self.hook(stem, "PreToolUse", tool_name="Agent", tool_use_id="%s_%d_%s" % (tool, self.n, stem),
-                         tool_input={"description": "%s: a piece" % order, "prompt": "go", "subagent_type": "general-purpose"}, **more)
+                         tool_input={"description": "%s: %s" % (order, piece), "prompt": "go", "subagent_type": "general-purpose"}, **more)
 
     def start(self, stem, agent, order="wo1", parent=None):
         """A subagent that started: asked, and allowed."""
@@ -146,7 +146,7 @@ class TheLine(Factory):
         self.watcher(1)
         self.start("weavers", "b1", "wo9")
         self.ask("builders", "wo1")
-        self.ask("builders", "wo1")
+        self.ask("builders", "wo1", piece="its tests")
         self.assertEqual([c["n"] for c in count.read(self.config)["waiting"]], [2])
         self.watcher(3)
         self.tell("builders", "wo1")
@@ -156,9 +156,19 @@ class TheLine(Factory):
         self.start("builders", "a2", "wo1")
         self.assertEqual(self.waits(), [])
         self.watcher(1)
-        for _ in range(9):
-            self.ask("builders", "wo1")
+        for n in range(9):
+            self.ask("builders", "wo1", piece="piece %d" % n)
         self.assertEqual(count.read(self.config)["waiting"][0]["n"], count.CLAIM_MOST)
+
+    def test_the_same_start_tried_again_is_one_in_line(self):
+        """The twenty-fifth review: the one left over was told of a place for a subagent nobody needs."""
+        self.watcher(1)
+        self.start("weavers", "b1", "wo9")
+        self.ask("builders", "wo1")
+        self.ask("builders", "wo1")
+        self.stop("weavers", "b1")
+        self.assertIsNone(self.ask("builders", "wo1"))
+        self.assertEqual(self.waits(), [])
 
     def test_a_place_told_of_is_kept_from_a_newcomer_with_a_higher_score_and_not_from_an_owner(self):
         self.watcher(2, ranks={"wo2": [0, -90], "wo5": [0, -5]})
@@ -216,7 +226,7 @@ class TheLine(Factory):
         for n in range(3):
             self.start("weavers", "b%d" % n, "wo7")
         self.ask("builders", "wo1")
-        self.ask("builders", "wo1")
+        self.ask("builders", "wo1", piece="its tests")
         self.stop("weavers", "b0")
         self.stop("weavers", "b1")
         self.assertIn("kept for wo1", self.ask("weavers", "wo8"))
