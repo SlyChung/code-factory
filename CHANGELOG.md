@@ -243,7 +243,7 @@ A place used to be an order in work, so an order with one subagent and one with 
   so the agents that hold no place are paid for too.
 - **The number moves by one, at most every `places.move_minutes`,** and only when the answer is more than one away. The old rule read a
   meter of whole points and jumped. Over the same invented week (`bin/tests/test_v2_0_0_supply.py --replay`): 121 moves, up to 4 at once,
-  against 35 of one each, and 87 orders left undone against 402.
+  against 36 of one each, and 87 orders left undone against 402.
 - **A factory without a week of its own figures estimates, and says so:** its baselines, and one place more at a time while the week runs behind its
   pace line, one less while it does not. It adds none while those it has are not all in use.
 - **While the ledger or the week's meter says nothing for an hour,** the number stays as it is. A ledger with nothing new for a day is none: the factory
