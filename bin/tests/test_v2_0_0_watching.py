@@ -887,10 +887,12 @@ class WhoWatchesIt(R.Base):
 
     def test_silence_is_no_reason_while_nobody_can_say_what_it_does_or_it_works(self):
         import restarts
+        import seats
         c, now = self.config(), time.time()
+        os.makedirs(seats.count.folder(c), exist_ok=True)
         for lanes, state, down in (({}, None, None), ({"builders": {}}, "working", None), ({"builders": {}}, "over", "it does not answer"),
                                    ({"builders": {}}, None, "it does not answer")):
-            with self.subTest(lanes=lanes, state=state), World(self, ("builders",)), \
+            with self.subTest(lanes=lanes, state=state), World(self, ("builders",)), mock.patch("agentup.commands", lambda s: False), \
                     mock.patch("fleetwatch.silent_agents", lambda config, now: {"builders": 1.0}), \
                     mock.patch("fleetfresh.read_lanes", lambda config, now=None: lanes), \
                     mock.patch("typist.turn_state", lambda *a, **k: state):
@@ -898,9 +900,12 @@ class WhoWatchesIt(R.Base):
 
     def test_a_room_the_watcher_could_not_bring_back_is_down_whatever_its_lane_says(self):
         import restarts
+        import seats
         import roomwatch
         c, now = self.config(), time.time()
-        with World(self, ("builders",)), mock.patch("fleetfresh.read_lanes", lambda config, now=None: {"builders": {}}), mock.patch("typist.turn_state", lambda *a, **k: "working"):
+        os.makedirs(seats.count.folder(c), exist_ok=True)
+        with World(self, ("builders",)), mock.patch("fleetfresh.read_lanes", lambda config, now=None: {"builders": {}}), \
+                mock.patch("typist.turn_state", lambda *a, **k: "working"), mock.patch("agentup.commands", lambda s: False):
             self.assertEqual(restarts.agent_down(c, "builders", now), (None, False))
             roomwatch._write(c, {"builders": {"up": now - 900, "failing": now - 60, "tries": [now - 900]}})
             self.assertEqual(restarts.agent_down(c, "builders", now), ("the watcher started it again, and that did not take", False))
@@ -1017,7 +1022,7 @@ class WhoWatchesIt(R.Base):
         c, now = self.config(), time.time()
         with World(self) as w:
             w.up.add(c.session("keeper"))
-            roomwatch._write(c, {"builders": {"up": now}, "readers": {"up": now, "waits": "its environment is being built"}})
+            roomwatch._write(c, {roomwatch.PASS: {"t": now + 660}, "builders": {"up": now}, "readers": {"up": now, "waits": "its environment is being built"}})
             self.ran(w)
             for stem in ("keeper", "builders", "readers"):
                 w.up.discard(c.session(stem))

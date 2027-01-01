@@ -324,8 +324,10 @@ def agent_down(config, stem, now):
         return "no claude answers in its session", True
     if config.agents[stem]["type"] == "room":     # whatever its lane says: a turn that hangs reads as one that works
         import roomwatch
+        if roomwatch.goes_on(config, stem, now):
+            return None, False
         if roomwatch.given_up(config, stem):
-            return "the watcher started it again, and that did not take", False
+            return "the watcher started it again, and that did not take", roomwatch.looked_at(session)
     if not lanes_now(config, now):                # no monitor to say what it does, and all look silent
         return None, False
     import fleetwatch
@@ -755,6 +757,20 @@ def with_desk(config, lanes, now):
     return out
 
 
+def subagents_of(config, now):
+    """The agents that are up with a subagent at work by the kit's own count, or one that has just ended: the monitor forgets one it hears nothing
+    of for five minutes, as while a suite runs."""
+    import places
+    import roomwatch
+    import seats
+    runs, _, unread = seats.counted(config) if places.enabled(config) else ([], [], True)
+    if unread:
+        return []
+    up, has = up_now(), {r["stem"] for r in runs}
+    return [s for s in places.rooms(config) + places.inspectors(config) if config.session(s) in up and (
+        s in has or roomwatch.freed(config, s, now) or roomwatch.just_ended(config, s, now))]
+
+
 def working_now(config):
     """-> (the agents in a turn, whether that could be read). With no monitor beating nobody can say whose turn is over: every
     agent that is up counts as in one."""
@@ -765,8 +781,8 @@ def working_now(config):
         if lanes:                                 # one the monitor has no word of may be in its first turn: it counts as in one
             lanes = with_desk(config, fleetwatch.with_millwright_lanes(config, lanes, None, now), now)
             found = halt.sessions(config, now, lanes)
-            return sorted(found["working"] + [s for s in found["idle"] if not fleetwatch.has_lane(lanes.get(s))
-                                              and (lanes.get(s) or {}).get("state") is None]), True
+            return sorted({*found["working"], *subagents_of(config, now), *(s for s in found["idle"] if not fleetwatch.has_lane(lanes.get(s))
+                                                                            and (lanes.get(s) or {}).get("state") is None)}), True
     except Exception as problem:                  # what reads a turn (a repair may touch it) does not load
         print("whose turn is over cannot be read: %s: %s" % (type(problem).__name__, problem), file=sys.stderr)
     up = up_now()
@@ -1309,7 +1325,7 @@ def tell_down(config, now, want, sessions):
     path = at(config, "down.json")
     st = repair.read_json(path, None) or {}
     down = {s for s in want if s != repair.millwright(config) and config.session(s) not in sessions and not (
-        (config.agents.get(s) or {}).get("type") == "room" and roomwatch.has_it(config, s))}
+        (config.agents.get(s) or {}).get("type") == "room" and roomwatch.has_it(config, s, now))}
     stop = (monitorwatch.read_state(config).get("stop") or {}) if config.monitor.get("enabled") else {}
     if stop.get("refused"):
         down.add("monitor")

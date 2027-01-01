@@ -25,7 +25,7 @@ class Rooms(V.Several):
         import fleetfresh
         import floor
         import roomwatch
-        self.rw, self.floor = roomwatch, floor
+        self.rw, self.floor, self.fleetagent = roomwatch, floor, fleetagent
         old = (agentup.commands, fleetagent.tmux_created, floor.session_start, floor.session_stop, roomwatch.looked_at, fleetfresh.no_environment)
         self.addCleanup(lambda: [setattr(m, n, v) for (m, n), v in zip((
             (agentup, "commands"), (fleetagent, "tmux_created"), (floor, "session_start"), (floor, "session_stop"), (roomwatch, "looked_at"),
@@ -88,15 +88,62 @@ class Dead(Rooms):
         self.assertIn(os.path.join("alpha", self.wo), self.rw.line(self.config(), rec, "builders", "x"))
 
     def test_one_it_cannot_start_is_the_millwright_s_to_hear_of(self):
-        self.assertFalse(self.rw.has_it(self.config(), "builders"), "never seen up")
+        self.assertFalse(self.rw.has_it(self.config(), "builders", self.now), "never seen up")
         self.minutes(0, 1)
         self.goes()
         self.no_env = "its environment is being built"
         self.minutes(2, 5)
-        self.assertEqual((self.restarts(), self.rw.has_it(self.config(), "builders")), ([], False))
+        self.assertEqual((self.restarts(), self.rw.has_it(self.config(), "builders", self.now)), ([], False))
         self.no_env = None
         self.minutes(6, 7)
-        self.assertEqual((len(self.restarts()), self.rw.has_it(self.config(), "builders")), (1, True))
+        has = lambda after=0: self.rw.has_it(self.config(), "builders", self.now + after)          # noqa: E731
+        self.assertEqual((len(self.restarts()), has(), has(HOUR)), (1, True, False), "and not while it takes no look")
+        self.rw.shut(self.config(), self.now + HOUR)
+        self.assertTrue(has(HOUR + MIN), "a shut gate: it has it once that opens")
+        import fleetfresh
+
+        def breaks(*a, **k):
+            raise ValueError("no record")
+        fleetfresh.no_environment = breaks
+        self.goes()
+        self.minutes(8, 10)
+        self.assertFalse(has(), "its look fails")
+
+    def test_one_given_up_on_that_works_is_not_down_to_the_millwright(self):
+        import agentup
+        import restarts
+        import theloop
+        c = self.config()
+        session = c.session("builders")
+        for m, n, v in ((agentup, "states", lambda: {session: agentup.CLAUDE}), (self.fleetagent, "tmux_sessions", lambda: {session}), (theloop, "turn_worked", lambda c, s: self.worked)):
+            self.addCleanup(setattr, m, n, getattr(m, n))
+            setattr(m, n, v)
+        self.worked = NOW - HOUR
+        self.rw._write(c, {"builders": {"up": NOW - HOUR, "failing": NOW - 10 * MIN}})
+        down = ("the watcher started it again, and that did not take", False)
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), down)
+        self.worked = NOW - MIN
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), (None, False))
+        self.worked = NOW - HOUR
+        self.watched_by = True
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), (down[0], True), "its owner reads it")
+        self.watched_by, self.command = False, True
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), (None, False))
+
+    def test_a_whole_restart_waits_for_a_subagent_the_monitor_forgot(self):
+        import restarts
+        import seats
+        self.lane("builders", state="idle", ctx=20000)
+        for m, n, v in ((restarts, "lanes_now", lambda c, now: {s: {"state": "idle", "session": "x", "t": now} for s in c.agents}), (restarts, "up_now", lambda: {self.config().session("builders")}),
+                        (self.rw, "just_ended", lambda *a: False)):
+            self.addCleanup(setattr, m, n, getattr(m, n))
+            setattr(m, n, v)
+        runs = []
+        self.addCleanup(setattr, seats, "counted", seats.counted)
+        seats.counted = lambda config: (runs, [], None)
+        self.assertNotIn("builders", restarts.working_now(self.config())[0])
+        runs.append({"stem": "builders", "agent": "a1"})
+        self.assertIn("builders", restarts.working_now(self.config())[0])
 
     def test_a_restart_by_the_kit_says_where_each_order_s_work_is(self):
         import board

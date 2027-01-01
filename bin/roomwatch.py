@@ -94,10 +94,23 @@ def given_up(config, stem):
     return bool((read(config).get(stem) or {}).get("failing"))
 
 
-def has_it(config, stem):
-    """Whether this starts a room that is down again, or tells of it: not one it never saw up, nor one it cannot start for now (room_pass)."""
-    e = read(config).get(stem)
-    return e is not None and not e.get("waits")
+def has_it(config, stem, now):
+    """Whether this starts a room that is down again, or tells of it: not one it never saw up, nor one it cannot start for now, nor while it does
+    not look at the rooms at all (room_pass), as where a pass before it fails."""
+    state = read(config)
+    e, last = state.get(stem), state.get(PASS) or {}
+    looked = max(last.get("t") or 0, last.get("shut") or 0)
+    return e is not None and not e.get("waits") and halt.elapsed(config, looked, now) <= max(STEADY, 2 * (last.get("pace") or 0))
+
+
+def goes_on(config, stem, now):
+    """Whether a room the kit could not bring back, or that stopped, works after all: by the count of its subagents, a command of its, or a tool it
+    used since and lately."""
+    import places
+    import theloop
+    worked = theloop.turn_worked(config, stem) or 0
+    return places.enabled(config) and at_work(config, stem, None, now) or worked > ((read(config).get(stem) or {}).get("failing") or 0) and (
+        now - worked < config.watch["room_silent_minutes"] * 60)
 
 
 def owner_took_it_down(config, stem, began):
@@ -435,6 +448,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
         except Exception as problem:                   # one room's: the others are looked at, and what is known is kept
             failed_at.append(problem)
             out.append((stem, "not: the look at it failed: %s" % type(problem).__name__))
+            if stem in state:
+                state[stem] = dict(state[stem], waits="the look at it failed")
     if json.dumps(state, sort_keys=True) != was:
         _write(config, state)
     return out
