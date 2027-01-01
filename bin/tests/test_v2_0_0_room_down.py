@@ -206,7 +206,7 @@ class Stuck(Rooms):
                 self.assertEqual(self.restarts(), [])
 
     def test_a_turn_that_stands_still(self):
-        self.lane("builders", state="working", ctx=20000, last_call=NOW, session="s1", session_t0=NOW - HOUR)
+        self.lane("builders", state="stale", ctx=20000, last_call=NOW, session="s1", session_t0=NOW - HOUR)
         self.minutes(0, 14)
         self.assertEqual(self.restarts(), [])
         self.command = True

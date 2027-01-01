@@ -273,12 +273,12 @@ class TheThirdReview(D.Rooms):
 
     def test_one_not_looked_at_has_not_come_back(self):
         self.minutes(0, 0)
-        self.stopped(state="working")
+        self.stopped(state="stale")
         self.comes_up = True
         self.minutes(1, 18)
         self.assertEqual(len(self.restarts()), 1)
         self.began = NOW + 18 * MIN
-        self.lane("builders", state="working", ctx=1000, last_call=NOW + 18 * MIN)
+        self.lane("builders", state="stale", ctx=1000, last_call=NOW + 18 * MIN)
         self.minutes(19, 40)
         self.assertEqual((len(self.letters("issues")), len(self.found("room down"))), (1, 1))
         self.gate = True
@@ -330,6 +330,95 @@ class TheThirdReview(D.Rooms):
         self.assertEqual(self.told(), [])
         self.minutes(10, 14, 2)
         self.assertEqual(len(self.told()), 1, "after board.stopped_minutes, as ever")
+
+
+class TheFourthReview(D.Rooms):
+    stopped, told, found = TheFirstReview.stopped, TheFirstReview.told, TheFirstReview.found
+
+    def test_a_room_its_owner_put_in_the_background(self):
+        import agentup
+        self.addCleanup(setattr, self.floor, "session_holds", self.floor.session_holds)
+        self.minutes(0, 0)
+        for self.holds in (agentup.STOPPED, agentup.OTHER):
+            self.floor.session_holds = lambda config, stem: self.holds
+            self.stopped(state="stale")
+            self.minutes(2, 40, 2)
+            self.assertEqual((self.restarts(), "builders" in self.ended), ([], False))
+
+    def test_its_places_are_its_own_once_it_is_started(self):
+        import theloop
+        self.minutes(0, 1)
+        self.goes()
+        self.minutes(2, 2)
+        self.assertIn("builders", theloop.read_state(self.config()).get("down") or {})
+        self.minutes(3, 3)
+        self.assertEqual(len(self.restarts()), 1)
+        loop = theloop.read_state(self.config())
+        self.assertNotIn("builders", loop.get("down") or {})
+        self.assertNotIn("builders", loop.get("aside") or [])
+
+    def test_one_in_line_for_a_place_keeps_its_session(self):
+        import theloop
+        other = self.order("alpha", "builders")
+        self.board.pick(self.vault, other, "builders", NOW)
+        self.addCleanup(setattr, theloop, "in_line", theloop.in_line)
+        theloop.in_line = lambda config: {"builders": {other}}
+        self.addCleanup(setattr, theloop, "not_in_line", theloop.not_in_line)
+        theloop.not_in_line = lambda config, picked, stem, line: [o for o in picked if o != other]
+        self.minutes(0, 0)
+        self.stopped()
+        self.minutes(2, 8, 2)
+        self.assertEqual((self.told(), self.restarts()), ([], []))
+
+    def test_a_long_call_that_is_no_command(self):
+        """The monitor calls a turn with a call under way "working", and one it hears nothing of "stale"."""
+        self.lane("builders", state="working", ctx=20000, last_call=NOW, session="s1", session_t0=NOW - HOUR)
+        self.minutes(0, 58, 2)
+        self.assertEqual(self.restarts(), [])
+        self.minutes(60, 62, 2)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_a_shell_that_came_up_with_claude_is_no_command(self):
+        import importlib
+        import tempfile
+        import agentup
+        commands = importlib.util.spec_from_file_location("agentup_as_built", agentup.__file__)
+        built = importlib.util.module_from_spec(commands)
+        commands.loader.exec_module(built)
+        tick = os.sysconf("SC_CLK_TCK")
+        built.panes = lambda tmux="tmux": {"s": [10]}
+        built._claude = lambda pid, name, proc: name == "claude"
+        for began, said in ((3, False), (60, True)):
+            with tempfile.TemporaryDirectory() as proc:
+                for pid, parent, name, at in ((10, 1, "bash", 0), (11, 10, "claude", 100), (12, 11, "bash", 100 + began)):
+                    os.makedirs(os.path.join(proc, str(pid)))
+                    with open(os.path.join(proc, str(pid), "stat"), "w") as h:
+                        h.write("%d (%s) S %d %s %d 0" % (pid, name, parent, " ".join("0" * 17), at * tick))
+                self.assertIs(built.commands("s", proc=proc), said)
+
+    def test_a_gate_shut_for_a_turn_or_two(self):
+        self.minutes(0, 0)
+        self.stopped()
+        self.minutes(2, 2)
+        self.assertEqual(len(self.told()), 1)
+        self.gate = True
+        self.minutes(4, 4)
+        self.gate = False
+        self.minutes(6, 6)
+        self.assertEqual(self.restarts(), [])
+        self.minutes(8, 8)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_a_turn_that_stands_still_while_the_gate_was_shut_a_moment(self):
+        self.lane("builders", state="stale", ctx=20000, last_call=NOW, session="s1", session_t0=NOW - HOUR)
+        self.minutes(0, 12, 2)
+        self.gate = True
+        self.minutes(14, 14)
+        self.gate = False
+        self.minutes(16, 30, 2)
+        self.assertEqual(self.restarts(), [])
+        self.minutes(32, 32)
+        self.assertEqual(len(self.restarts()), 1)
 
 
 if __name__ == "__main__":

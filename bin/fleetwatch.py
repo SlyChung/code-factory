@@ -1489,6 +1489,11 @@ def turn(config, now):
     if gate_is_shut(config, now):
         shut_letter(config, now)          # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
         offers_back(config, now)
+        try:
+            import roomwatch
+            roomwatch.shut(config, now)
+        except Exception as problem:
+            print("watch: the rooms at a shut gate: %s" % type(problem).__name__, file=sys.stderr, flush=True)
         return
     try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
         got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)

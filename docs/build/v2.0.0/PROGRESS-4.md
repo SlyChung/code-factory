@@ -157,3 +157,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the third review of K6 and K7: six findings, all fixed, their tests failing first: whether a room's subagent runs is asked of the kit's own
   count; one its owner reads is not typed into; a given-up room has come back only once it works again; the others are looked at anew after a start; a
   gate that shuts during the turn holds the starts; the clocks go by the watcher's own pace. Room down 16, left alone 26.
+- 2027-01-01, the fourth review of K6 and K7: six findings, all fixed, their seven tests failing first: a room put in the background, or with its owner's
+  own program in it, is not closed; its places are its own from the moment it is started; one with a subagent in line keeps its session; a long call that
+  is no command has an hour; an MCP server's shell is no command; a turn with the gate shut starts the clocks again, however short. Room down 16, left
+  alone 33. The release notes, the settings page and OPEN Q47 say so.

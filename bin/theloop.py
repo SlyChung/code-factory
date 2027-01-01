@@ -1446,7 +1446,8 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
     nudged = state.setdefault("nudged", {})
     looked_at, state["stopped_looked"] = state.get("stopped_looked"), now
     import places
-    missed = places.missed(looked_at, now)
+    import roomwatch
+    missed = places.missed(looked_at, now) or roomwatch.shut_since(config, looked_at)
     line = in_line(config)
     found = {}
     out = []
@@ -1486,9 +1487,9 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
                 since = ended                     # v20.4 (K5): from its turn's end, not the watcher's start
             s = stopped[stem] = {"since": since, "session": lane.get("session")}
         soon = again = bound
-        quick = bool(picked) and a["type"] == "room" and not lane.get("pane")      # a pane's lane does not say whether subagents run
+        quick = bool(picked) and a["type"] == "room" and not lane.get("pane") and stem not in line
+        # a pane's lane does not say whether subagents run; one in line for a place would lose it with its session
         if quick:                                 # v2.0.0 (part 4, K6): one session answers for many repositories
-            import roomwatch
             if roomwatch.at_work(config, stem) or roomwatch.looked_at(config.session(stem)):       # it waits for what runs, or its owner reads it
                 quick = False
                 if halt.elapsed(config, s["since"], now) < bound:

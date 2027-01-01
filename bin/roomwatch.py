@@ -27,6 +27,8 @@ GONE = 45                     # seconds a session is gone before it is taken as 
 PASS = "*"                    # when the pass last ran, beside the rooms
 AGAIN = 3600.0                # down or stuck again this soon after a restart: it did not take
 SELDOM = 7200.0               # ... and then a try this often
+IN_A_CALL = 4                 # times watch.room_silent_minutes, while the monitor still says "working": a call that is no command is under way, or
+#                               the model writes
 STEADY = 600.0                # up this long, it has come back: what was told of it is done with
 GO_ON = ("Your session was started again by the kit: %s. %sfactory board jobs %s")
 PICKED = ("You have in work: %s. The subagents you had are gone, and what they wrote is in each order's copy. For each, read `factory board show "
@@ -53,6 +55,19 @@ def _write(config, state):
     with open(tmp, "w", encoding="utf-8") as h:
         json.dump(state, h, indent=1, sort_keys=True)
     os.replace(tmp, path(config))
+
+
+def shut(config, now):
+    """A turn with the usage gate shut: no room could go on, so what stood still meanwhile counts for nothing, however short the shut."""
+    import places
+    if places.rooms(config):
+        state = read(config)
+        state[PASS] = dict(state.get(PASS) or {}, shut=now)
+        _write(config, state)
+
+
+def shut_since(config, then):
+    return ((read(config).get(PASS) or {}).get("shut") or 0) > (then or 0)
 
 
 def given_up(config, stem):
@@ -109,14 +124,16 @@ def line(config, rec, stem, why):
 def silent(config, e, lane, now, tool, worked=None):
     """Whether its own turn has run for watch.room_silent_minutes with no tool call, no command and no subagent, as this has seen it turn after turn
     (e["still"]). The last call's own time says less: it is when a tool started, before a wait for a subagent or in a turn before this one. worked: when its hooks last saw a tool.
-    The monitor calls a turn it hears nothing of "stale", then "offline": its session is up, so it is a turn that stands still."""
+    The monitor calls a turn it hears nothing of "stale", then "offline": its session is up, so it is a turn that stands still. One it still calls
+    "working" has a call under way, to an MCP server say, and has longer."""
     if lane.get("state") not in ("working", "stale", "offline") or lane.get("subs_running") or tool():
         e.pop("still", None)
         return False
     seen, sig = e.get("still") or {}, [lane.get("session"), lane.get("last_call"), worked]
     if seen.get("sig") != sig:
         seen = e["still"] = {"sig": sig, "since": now}
-    return halt.elapsed(config, seen["since"], now) >= config.watch["room_silent_minutes"] * 60
+    return halt.elapsed(config, seen["since"], now) >= config.watch["room_silent_minutes"] * 60 * (
+        IN_A_CALL if lane["state"] == "working" else 1)
 
 
 def room_pass(config, now, lanes=None, running=None, start=None, stop=None, began=None, holding=None, looked=None, tool=None, tell=None,
@@ -148,10 +165,10 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
     rec = board.load(config.vault_dir) if board.exists(config.vault_dir) else None
     state, out, broke = read(config), [], False
     was = json.dumps(state, sort_keys=True)
-    looked_for = (state.pop(PASS, None) or {}).get("t")
+    last = state.pop(PASS, None) or {}
     for stem in [s for s in state if s not in places.rooms(config)]:
         state.pop(stem)
-    if places.missed(looked_for, now):                 # what stood still was not looked at meanwhile
+    if places.missed(last.get("t"), now) or last.get("shut"):     # what stood still was not looked at meanwhile
         for e in state.values():
             e.pop("still", None)
     state[PASS] = {"t": now}
@@ -176,7 +193,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             if held and worked <= held.get("at", now) and lane and held.get("session") == lane.get("session") and fleetwatch.turn_over(lane) and busy:
                 why = "its turn was over with %s picked, and it did not go on when it was told" % held["order"]
             elif busy and still:
-                why = "its turn stood still for %d minutes" % config.watch["room_silent_minutes"]
+                why = "its turn stood still for %d minutes" % (halt.elapsed(config, e["still"]["since"], now) // 60)
             else:
                 why = None
             if why is not None and owner_took_it_down(config, stem, e["up"]):
@@ -185,7 +202,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             nothing = why and fleetfresh.no_environment(config, stem)
             if nothing:                                # closed, it could not start: it keeps what it knows
                 out.append((stem, "not: %s; not started again: %s" % (why, nothing)))
-            if why is None or nothing or looked(stem) or at_work(config, stem, tool):
+            theirs = why and floor.session_holds(config, stem) in (agentup.STOPPED, agentup.OTHER)     # put in the background, for a program of theirs
+            if why is None or nothing or theirs or looked(stem) or at_work(config, stem, tool):
                 if why is None and e.get("failing") and now - e["up"] >= STEADY and (
                         worked >= max(e["up"] + STEADY, e["failing"]) or rec is not None and not busy):
                     # it has worked, or has nothing to: it came back, and what is next is a fault of its own. One not looked at has not
@@ -248,6 +266,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                 out.append((stem, "started again: %s" % why))
                 e.pop("down", None)
                 e["up"] = now
+                _up_again(config, stem)
         if failed and not e.get("told"):
             same = unstarted and any(o.get("broke") and now - o["broke"] < AGAIN for s, o in state.items() if s != stem)
             e.update(told=now, failing=now, **({"broke": now} if unstarted else {}))
@@ -260,6 +279,20 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
     if json.dumps(state, sort_keys=True) != was:
         _write(config, state)
     return out
+
+
+def _up_again(config, stem):
+    """Its places are its own from now, not from the loop's next look (places._wants, places.set_aside)."""
+    import theloop
+    loop = theloop.read_state(config)
+    had = json.dumps(loop, sort_keys=True)
+    for key in ("down", "stuck", "stopped"):
+        if isinstance(loop.get(key), dict):
+            loop[key].pop(stem, None)
+    if isinstance(loop.get("aside"), list):
+        loop["aside"] = [s for s in loop["aside"] if s != stem]
+    if json.dumps(loop, sort_keys=True) != had:
+        theloop.write_state(config, loop)
 
 
 def _tell(config, stem, failed, now, letters=True):

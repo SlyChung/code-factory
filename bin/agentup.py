@@ -209,14 +209,27 @@ def sighted(session):
 
 
 def commands(session, proc="/proc", ps="ps"):
-    """v2.0.0 (part 4, K6): whether a command runs that this session's claude started itself: each is a shell right under it. None: not read."""
+    """v2.0.0 (part 4, K6): whether a command runs that this session's claude started itself: each is a shell right under it, but for
+    those that came up with it, which hold its MCP servers. None: not read."""
     found = panes()
     table = found and session in found and (_from_proc(proc) or _from_ps(ps))
     if not table:
         return None
     under = _children(table)
     here = _below(found[session], table, under) | set(found[session])
-    return any(_shell(table[c][1]) for p in here if p in table and _claude(p, table[p][1], proc) for c in under.get(p, ()))
+    return any(_shell(table[c][1]) and not _with(p, c, proc) for p in here if p in table and _claude(p, table[p][1], proc) for c in under.get(p, ()))
+
+
+def _with(pid, child, proc, seconds=10):
+    """Whether a child began within so many seconds of its parent. Not told (no /proc): no."""
+    def began(p):
+        with open(os.path.join(proc, str(p), "stat"), encoding="utf-8", errors="replace") as h:
+            text = h.read()
+        return int(text[text.rindex(")") + 2:].split()[19])
+    try:
+        return began(child) - began(pid) < seconds * os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError):
+        return False
 
 
 def without(sessions, stopped=False, **how):

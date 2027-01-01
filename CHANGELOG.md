@@ -258,13 +258,14 @@ A place used to be an order in work, so an order with one subagent and one with 
 
 One session now answers for many repositories, so one that is gone or stands still stops them all.
 
-- **A dead one is started again at the watcher's next turn,** and never one the owner took down. **A stuck one** (its turn over with an order picked
+- **A dead one is started again within 5 minutes,** and never one the owner took down. **A stuck one** (its turn over with an order picked
   and nothing running, or its turn standing still for 15 minutes) is told to go on within 2 minutes, and started again within 5.
 - **It begins with its orders:** the line names each one in work, where it stands and the copy that holds what was done.
 - **Its places are lent meanwhile.**
 - **One restart that does not take goes to the millwright, and the owner is told, once.** The kit then tries every two hours.
-- **It leaves alone** a session somebody has open, one with a command of its own running, one in line for a place, and everything in a halt, under
-  a shut gate and in an update's window.
+- **It leaves alone** a session somebody has open, one put in the background or with a program of its owner's in it, one with a command of its
+  own running, one with a subagent in line for a place, and everything in a halt, under a shut gate and in an update's window.
+- **A long call that is no command** (to an MCP server) has four times the 15 minutes: the monitor still says "working" then.
 - **How long a room near its context's cap takes no new order is on record** (`<tools_dir>/watch/near-cap.jsonl`): much of it is the sign that a
   room needs a second session, which is not built.
 
