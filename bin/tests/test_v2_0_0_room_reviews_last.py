@@ -418,5 +418,34 @@ class TheEighteenthReview(D.Rooms):
         self.assertFalse(self.rw.being_restarted(self.config(), "builders", NOW))
 
 
+class TheNineteenthReview(D.Rooms):
+    stopped, told = A.TheFirstReview.stopped, A.TheFirstReview.told
+
+    def test_one_its_owner_took_down_and_started_again_dies(self):
+        at = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        os.makedirs(at, exist_ok=True)
+        self.minutes(0, 0)
+        for kind in ("owner", "undone"):
+            with open(os.path.join(at, "builders." + kind), "w") as h:
+                h.write("%d-12-34\n" % (NOW + 30))
+        self.goes()
+        self.minutes(2, 4, 2)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_one_given_up_that_its_owner_started(self):
+        self.rw._write(self.config(), {"*": {"t": NOW}, "builders": {"up": NOW - HOUR, "tries": [NOW - 30 * MIN], "failing": NOW - 30 * MIN,
+                                                                    "told": NOW - 30 * MIN, "stood": NOW - 30 * MIN}})
+        self.assertEqual(self.rw.lent(self.config(), NOW), {"builders"})
+        self.began = NOW - 30
+        self.minutes(0, 0)
+        self.assertEqual((self.rw.lent(self.config(), NOW), self.rw.given_up(self.config(), "builders")), (set(), False))
+
+    def test_one_order_s_line_says_to_go_on(self):
+        self.minutes(0, 0)
+        self.stopped()
+        self.minutes(2, 2)
+        self.assertRegex(self.told()[0], "Dispatch each again to its subagents, or end it")
+
+
 if __name__ == "__main__":
     unittest.main()

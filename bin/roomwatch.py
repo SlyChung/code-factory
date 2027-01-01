@@ -94,13 +94,19 @@ def given_up(config, stem):
 
 
 def owner_took_it_down(config, stem, began):
-    """Whether the owner's `factory down` came after this session began (factory-up's mark: <seconds>-<pid>-<a number>)."""
+    """Whether the owner's `factory down` came after this session began (factory-up's mark: <seconds>-<pid>-<a number>), and no start they asked for
+    after it has undone it (<agent>.undone holds the mark then)."""
+    def mark(kind):
+        try:
+            with open(config.at_root(os.path.join(config.layout["tools_dir"], "launch", "%s.%s" % (stem, kind))), encoding="utf-8") as h:
+                return h.read().strip()
+        except (OSError, ValueError):
+            return ""
+    said = mark("owner")
     try:
-        with open(config.at_root(os.path.join(config.layout["tools_dir"], "launch", stem + ".owner")), encoding="utf-8") as h:
-            at = float(h.read().split("-")[0])
-    except (OSError, ValueError):
+        return said != mark("undone") and float(said.split("-")[0]) > (began or 0)
+    except ValueError:
         return False
-    return at > (began or 0)
 
 
 def being_restarted(config, stem, now):
@@ -265,6 +271,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
         if up:
             e = dict(e, up=began(stem) or e.get("up") or now)
             e.pop("down", None)
+            if tries and e["up"] > tries[-1] + 5:      # not the session the kit started: what befalls this one is its own
+                e, tries = {k: v for k, v in e.items() if k not in ("failing", "told", "begun") + KINDS}, []
             lane = lanes.get(stem) or {}
             if lane.get("pane"):                       # no monitor: nothing says whether its subagents run
                 lane = {}

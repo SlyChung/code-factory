@@ -119,16 +119,14 @@ class Dead(Rooms):
         said = [f["what"] for f in self.floor.findings(self.config()) if self.floor.finding_kind(f) == "room down"]
         self.assertEqual(len(said), 1)
         self.assertIn("builders does not come back", said[0])
-        for n in range(20, 200, 25):
+        for n in range(20, 121, 25):
             self.minutes(n, n)
+        self.comes_up, self.began = True, NOW + 145 * MIN
+        self.minutes(145, 146)
         self.assertEqual((len(self.restarts()), len(self.letters("issues"))), (2, 1), "tried again after two hours, told once")
-        self.up = list(self.up) + ["builders"]
-        self.lane("builders", state="working", ctx=1000, last_call=NOW + 200 * MIN)
-        self.began = NOW + 200 * MIN
-        self.minutes(200, 201)
         self.assertTrue(self.rw.given_up(self.config(), "builders"), "up for a minute is not back yet")
-        self.lane("builders", state="working", ctx=1000, last_call=NOW + 211 * MIN)
-        self.minutes(210, 211)
+        self.lane("builders", state="working", ctx=1000, last_call=NOW + 156 * MIN)
+        self.minutes(155, 156)
         self.assertFalse(self.rw.given_up(self.config(), "builders"))
 
     def test_a_start_that_fails_is_told_at_once(self):

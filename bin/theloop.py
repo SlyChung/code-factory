@@ -1443,7 +1443,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
       - with no order picked or awaiting its verdict, it listens as an agent registered idle does (2b: added to
         `listening`, told once of the work on its list); told, then stopped the same time again with that work still
         on its list, it is one finding on Health, kept while that holds (the fifth review of #44, S4);
-      - with an order picked, it is typed STOPPED_LINE, once for that order in that session; still picked and stopped
+      - with an order picked, it is typed STOPPED_LINE (a room with nothing running NOBODY_LINE, to go on), once for that order in that session; still picked and stopped
         the same time again, it is one finding on Health, kept while that holds (2a).
     A session not up with an order picked is a finding after the same time. Nothing is typed while the gate is shut.
     v20.4 (K5): an idle lane first seen is counted from its turn's end (the Stop hook's stamp, in this session), where
@@ -1561,7 +1561,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             check = next((i for i in picked if (rec.orders.get(i) or {}).get("kind") == "phase"), None)     # v22.3 (K6): it has
             rest = [i for i in picked if i != check]                                                      # its own ending
             said = [CHECK_LINE % (check, check, check)] if check else []
-            said += [NOBODY_LINE % (stem, ", ".join(rest), "any of them") if len(rest) > 1 else STOPPED_LINE % ((rest[0],) * 3)] if rest else []
+            said += [NOBODY_LINE % (stem, ", ".join(rest), "any of them" if len(rest) > 1 else "it") if len(rest) > 1 or quick else STOPPED_LINE % ((rest[0],) * 3)] if rest else []
             got = send(stem, " ".join(said))
             if not went_in(got):                  # v20.3 (K1): told only when it went in
                 out.append((stem, "stopped with %s picked: its line did not go in (%s)" % (oid, not_in(got))))
