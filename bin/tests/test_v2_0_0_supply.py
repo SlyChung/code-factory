@@ -345,9 +345,9 @@ class Measured(S.Seats):
         """Each night's hole started the readings anew, with an old session's figure first."""
         day = [(n * 600.0, 40.0 + n, 9e5) for n in range(7)]
         night = 3600.0 + 8 * HOUR
-        samples = day + [(night, 30.0, 9e5), (night + 60, 30.0, 9e5), (night + 120, 46.0, 9e5), (night + 3600, 48.0, 9e5)]
+        samples = day + [(night, 30.0, 9e5), (night + 60, 30.0, 9e5), (night + 900, 46.0, 9e5), (night + 3600, 48.0, 9e5)]
         tokens = [(n * 60.0, 1.0) for n in range(60)] + [(night + n * 60.0, 1.0) for n in range(60)]
-        self.assertEqual(self.supply.worth(samples, tokens, self.supply.unread(tokens, [], night + 3600)), (8.0, 118.0))
+        self.assertEqual(self.supply.worth(samples, tokens, self.supply.unread(tokens, [], night + 3600)), (8.0, 60.0 + 45.0))
 
     def test_a_watcher_s_pass_that_failed_once_keeps_the_number(self):
         self.record()
@@ -472,6 +472,15 @@ class Measured(S.Seats):
         store.flush()
         store.db.close()
         self.assertEqual(self.supply._ledger(self.config(), NOW - HOUR)[0], [(int(NOW // 60) * 60.0 - 300, 700)])
+
+    # ---- the ninth review
+
+    def test_what_was_used_in_a_silence_comes_all_at_once_after_it(self):
+        self.record(running=10)
+        back = int((NOW - 2 * HOUR) // 60)
+        self.sql("DELETE FROM usage WHERE minute >= ? AND minute < ?", (back - 180, back))
+        self.sql("UPDATE usage SET w = w * 181 WHERE minute = ?", (back,))
+        self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 10, delta=0.002)
 
     def test_an_order_refused_its_subagent_is_counted_once(self):
         self.working(0)

@@ -133,3 +133,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the eighth review of K5: three findings, fixed, their tests failing first: a week's meter silent for a day takes the places down to the
   baselines; a figure that stood while subagents worked and then caught up counts; the tokens are read from the table that has them as they arrive
   (`usage`), not when a turn is over. Supply 39.
+- 2027-01-01, the ninth review of K5: one finding, fixed, its test failing first: after a silence each session's whole use of it falls on one minute, so a
+  hole ends ten minutes after the tokens come again. Supply 40.

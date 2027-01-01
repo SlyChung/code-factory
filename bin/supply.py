@@ -98,7 +98,7 @@ def figures(config, now):
 def unread(tokens, marked, now, ran=()):
     """The spans the ledger says nothing true of, in time order: before its oldest row and after its newest, where it has no row for SILENT, or for less
     while the places ran an hour between them, and the minutes whose rows are marked as wrong. No cost is read over them: a collector that was down
-    measured nothing. ran: the spans the capacity record says [(line, from, to)]."""
+    measured nothing, and what a session used meanwhile is put on the minute it is heard of again, so a silence ends PAUSE after that. ran: the spans the capacity record says [(line, from, to)]."""
     starts = [a for _, a, _ in ran]
 
     def silent(a, b):
@@ -109,7 +109,7 @@ def unread(tokens, marked, now, ran=()):
     times = sorted({t for t, _ in tokens})
     if not times:
         return [(0.0, now)]
-    got = [(0.0, times[0])] + [(a + 60, b) for a, b in zip(times, times[1:]) if silent(a + 60, b)] + [(times[-1] + 60, now)]
+    got = [(0.0, times[0])] + [(a + 60, b + PAUSE) for a, b in zip(times, times[1:]) if silent(a + 60, b)] + [(times[-1] + 60, now)]
     out = []
     for a, b in sorted(got + [(m, m + 60) for m in marked]):
         if out and a <= out[-1][1]:
