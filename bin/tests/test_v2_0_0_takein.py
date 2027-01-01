@@ -388,13 +388,13 @@ class WhatComesIn(Base):
         path = os.path.join(self.old, "Board/record/goals/ledger-g1.json")
         with open(path) as h:
             item = json.load(h)
-        item["body"][1]["requirements"][0]["lines"] = ["  check:: vault", "  spec:: ^clock-ledger-r1", "  example:: when x, then as [[Rules#^r-one]] says", "  met:: there"]
+        item["body"][1]["requirements"][0]["lines"] = ["  check:: vault", "  spec:: ^clock-ledger-r1, [[The Clock#^clock-store-r1]]", "  example:: when x, then as [[Rules#^r-one]] says", "  met:: there"]
         put(self.old, "Board/record/goals/ledger-g1.json", item)
         git(self.old, "commit", "-qam", "x")
         config = self.config("[spaces.store]\nroom = \"shop\"\ntest = \"x\"\n")
         takein.take(config, self.old)
         rec = board.load(config.vault_dir)
-        self.assertEqual(board.requirements(rec.goals["p2-ledger"])[0]["lines"], ["  check:: vault", "  spec:: clock-ledger-r1", "  example:: when x, then as [[Rules#^r-one]] says"])
+        self.assertEqual(board.requirements(rec.goals["p2-ledger"])[0]["lines"], ["  check:: vault", "  spec:: clock-ledger-r1, [[The Clock#^clock-store-r1]]", "  example:: when x, then as [[Rules#^r-one]] says"])
         put(config.vault_dir, "Rules.md", "# Rules\n")
         import fleetcheck
         self.assertEqual([f for f in fleetcheck.check_vault(config) if "p2-ledger.md" in f["path"] + f["found"] and f["rule"] != "board.setup"], [])
@@ -1327,6 +1327,24 @@ class WhatIsSorted(Base):
         got, pile = self.pile(tasks=[task("ledger-t1", "ledger-g1", reqs=[("It posts.", ["clock-ledger-r1"])], builds=plan), task("ledger-t2", "ledger-g1", "planned", [("It posts twice: mend it.", [])], plan)],
                               more=[("Conformance/ledger-t1.md", conformance("ledger-t1", [("ledger-t1-r1", "t.py::x", "passing", "abc1234")]))])
         self.assertEqual((list(pile), pile["ledger-t2"]["requirements"] if pile else None, got.requirements["clock-ledger-r1"]["state"]), (["ledger-t2"], ["clock-ledger-r1"], "not proven"))
+
+    def test_an_unfinished_task_that_names_something_else_too(self):
+        plan = ["[[The Clock#^clock-ledger]]"]
+        for reqs, builds in (([("It.", ["clock-gone-r1"])], plan), ([("Mend it.", [])], [])):
+            with self.subTest(builds=builds):
+                self.setUp()
+                put(self.old, "Specs/The Clock.md", SPEC.replace("tasks:: [[ledger-t1]] ^clock-ledger", "tasks:: [[ledger-t1]], [[ledger-t2]] ^clock-ledger"))
+                got, pile = self.pile(tasks=[task("ledger-t1", "ledger-g1", reqs=[("It posts.", ["clock-ledger-r1"])], builds=plan), task("ledger-t2", "ledger-g1", "planned", reqs, builds)],
+                                      more=[("Conformance/ledger-t1.md", conformance("ledger-t1", [("ledger-t1-r1", "t.py::x", "passing", "abc1234")]))])
+                self.assertEqual((pile["ledger-t2"]["requirements"] if pile else None, got.requirements["clock-ledger-r1"]["state"]), (["clock-ledger-r1"], "not proven"))
+
+    def test_an_unfinished_task_that_replaces_a_goal_s_own(self):
+        was = goal("clock-g1", "1", reqs=["It says so."], accomplished="2026-02-01")
+        was["body"][1]["requirements"][0]["lines"] = ["  spec:: ^clock-store-r3"]
+        got, pile = self.pile(goals=[was, goal("ledger-g1", "2", "working")], tasks=self.BUILT["tasks"] + [task("ledger-t5", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], ["[[The Clock#^clock-ledger]]"], replaces=["clock-g1-r1"])],
+                              more=self.BUILT["more"] + [("Conformance/clock-g1.md", conformance("clock-g1", [("clock-g1-r1", "t.py::x", "passing", "abc1234")]))])
+        self.assertEqual(pile["ledger-t5"]["requirements"], ["clock-ledger-r1", "clock-store-r3", "p1-clock-r1"])
+        self.assertEqual([got.requirements[i]["state"] for i in ("clock-store-r3", "p1-clock-r1")], ["not proven"] * 2)
 
     def test_a_finished_task_with_no_result(self):
         got, pile = self.pile(tasks=self.BUILT["tasks"])

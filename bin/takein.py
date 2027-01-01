@@ -634,6 +634,7 @@ class Intake:
             for r in requirements_of(t):
                 own[r["id"]] = r
         of_goals = {r["id"]: r for g in rec["goals"].values() for r in requirements_of(g)}
+        own_name = {r["id"]: naming.requirement(self.goals[gid], n) for gid, g in rec["goals"].items() for n, r in enumerate(requirements_of(g), 1)}
         owner = {r["id"]: nid for kind in ("tasks", "goals") for nid, x in rec[kind].items() for r in requirements_of(x)}
         self.into = {}
         for tid, t in rec["tasks"].items():
@@ -698,15 +699,16 @@ class Intake:
             ids, states, old, about, sections, half = [], [], [], [], [], []
             for x in brought:                         # each says what it is about by itself: by the spec's names, else by the sections it builds
                 mine = [i for r in requirements_of(x) for i in spec_ids(r)]
-                builds = [at for b in (x.get("front") or {}).get("builds") or [] for at in self.ats(b)]
+                builds = list(dict.fromkeys([at for b in (x.get("front") or {}).get("builds") or [] for at in self.ats(b)] + [
+                    at for at, ts in self.named.items() if x["id"] in ts]))          # and where the section's own line names it
                 was = [str(y).strip("\"' ") for y in (x.get("front") or {}).get("replaces") or []]
-                gone = [i for y in was for i in ([y] if y in self.spec else spec_ids(own[y]) if y in own else [])]
-                about += [i for i in mine + gone if i in self.spec]
+                gone = [i for y in was for i in ([y] if y in self.spec else spec_ids(own.get(y) or of_goals.get(y) or {}) + ([own_name[y]] if y in own_name else []))]
+                about += [i for i in mine + gone if i in self.spec or i in own_name.values()]
                 for page, block in builds:            # each built section it names no requirement of
                     of = self.of((page, block))
                     if self.sections.get((page, block)) in ("built", "pending") and not set(of) & set(mine + gone):
                         about += of
-                    elif self.sections.get((page, block)) == "planned" and not mine + gone:          # which of it, it does not say
+                    elif self.sections.get((page, block)) == "planned" and not set(of) & set(mine + gone):          # which of it, it does not say
                         half += [i for i in of if i in built]
                 ids, states, old = ids + mine, states + [self.sections.get(b) for b in builds], old + was
                 sections += [at for b in (x.get("front") or {}).get("builds") or [] for at in [self.at(b)] if at in self.sections]          # of several it is about none for sure
@@ -1011,7 +1013,7 @@ class Intake:
             front.update({k: was[k] for k in ("target",) + (("started", "accomplished") if over else ()) if was.get(k)})
             front["tags"] = ["goal"]
             item = board._note_item("goals", name, front, title_of(g))
-            entries = [{"id": self.goal_ids[r["id"]], "text": r["text"], "lines": [l if not l.strip().startswith("spec::") else l.replace("^", "") for l in r.get("lines") or [] if l.strip().startswith(("run::", "check::")) or not over and not l.strip().startswith("met::")] + (
+            entries = [{"id": self.goal_ids[r["id"]], "text": r["text"], "lines": [l if not l.strip().startswith("spec::") else re.sub(r"(?<![#\w])\^", "", l) for l in r.get("lines") or [] if l.strip().startswith(("run::", "check::")) or not over and not l.strip().startswith("met::")] + (
                 ["  met:: signed off in the older factory"] if over else [])}
                        for r in requirements_of(g)]
             prose = [] if over else prose_of(g)

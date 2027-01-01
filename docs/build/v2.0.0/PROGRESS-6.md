@@ -539,3 +539,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K3, joint review 37: 7 findings, all fixed, tests failing on the code before. What a goal's own test proved counts as proven for the tasks about it; a result in another task's note counts for its requirement, the worst one; a finished task
   with no result that was replaced since is asked about; a task that names no requirement of a planned section holds what is proven of it; a change of a section with no requirement is always on the list; a goal's kept lines break no link and
   name no block twice.
+- 2027-01-01 part 6, K3, joint review 38: 4 findings, all fixed, tests failing on the code before. An unfinished task holds what is proven of each section that it builds or whose line names it, unless it names a requirement there; one that replaces a goal's own
+  requirement holds that and the spec's; a goal's `spec::` line keeps its links whole.
