@@ -481,7 +481,8 @@ class Intake:
                 continue
             if merged or self.finished(tid) or t.get("left"):
                 owed = [] if self.dropped(tid) else [r for r in requirements_of(t) if any(q is None or q.rsplit("-", 1)[-1] == r["id"].rsplit("-", 1)[-1] for _, q in self.carried.get(tid, []))
-                        and (self.rows.get(tid, {}).get(r["id"]) or {}).get("result") not in ("passing", "replaced")]
+                        and (self.rows.get(tid, {}).get(r["id"]) or {}).get("result") not in ("passing", "replaced")
+                        and not (spec_ids(r) and set(spec_ids(r)) <= built)]          # proven by another: what it is owed is done
                 self.fate["tasks", tid] = "to the planner" if owed else "stays"
                 if owed:                              # done, but for what was sent on from it
                     about = [i for i in dict.fromkeys(i for r in owed for i in spec_ids(r)) if i in self.spec]
@@ -633,9 +634,11 @@ class Intake:
         self.requirements, self.paged = {}, {}
         for rid in list(self.spec) + sorted(goal_ids.values(), key=naming_key):
             got = provers.get(rid, [])
+            if rid in folded:                     # its words are the change's: what was said of the words before says nothing of them
+                end = lambda n: self._merged_to(n) or n          # noqa: E731
+                by = set() if self.spec[rid].how == "removed" else {end(t) for t in folded[rid]}
+                got = [(o, n, row if end(n) in by else {}, over) for o, n, row, over in got]
             good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
-            if rid in folded:                     # its words are the change's: what proved the words before says nothing of them
-                good = [x for x in good if self.spec[rid].how != "removed" and any((self._merged_to(x[1]) or x[1]) == (self._merged_to(t) or t) for t in folded[rid])]
             against = lambda n: n not in rec["tasks"] or not self.dropped(n) or all(x[1] == n for x in good)          # noqa: E731, B023   a dropped task's failure: where no other proved it
             got = [(o, n, row if row.get("result") == "passing" or against(n) else {}, over) for o, n, row, over in got]
             bad = ["%s was %s" % (o, OWED.get(row["result"], row["result"])) for o, _, row, _ in got
@@ -667,6 +670,7 @@ class Intake:
             elif item:
                 self.pile.append(requirement_item(rid, item))
             self.requirements[rid] = entry
+        both = set()
         for (page, block), state in self.sections.items():       # one whose change is prose: it says of no requirement what it does to it
             mine = [i for i, x in self.spec.items() if x.page == page and re.sub(r"-r[0-9]+$", "", i) == block]
             if state != "pending" or any(self.spec[i].how for i in mine):
@@ -679,15 +683,19 @@ class Intake:
                     self.requirements[i]["free"].update(state="not proven", why=UNBUILT, changed=UNBUILT, item=UNBUILT)
                     self.requirements[i]["free"].pop("check", None)
             alone = [i for i in mine if i not in self.touched]
-            if block not in waits and (page, block) not in self.about and (alone or not mine):
-                waits[block] = alone
-                for i in alone:
+            if (page, block) not in self.about and (alone or not mine):
+                new = [i for i in alone if i not in waits.get(block, ())]
+                if block in waits:                # one of its requirements was reworded by hand too
+                    both.add(block)
+                waits[block] = waits.get(block, []) + new
+                for i in new:
                     self.requirements[i].update(state="not proven", why=UNBUILT, waits=True)
                     self.requirements[i].pop("check", None)
                 self.paged[block] = page
         for block, rids in waits.items():
+            why = self.requirements[rids[0]]["why"] if rids else UNBUILT
             self.pile.append({"id": block, "kind": "change", "title": "A change of %s" % (self.spec[rids[0]].page if rids else self.paged[block]), "goal": None, "space": None,
-                              "why": "%s, and no unfinished task is about it%s" % (self.requirements[rids[0]]["why"] if rids else UNBUILT, self._maybe(block)), "requirements": rids})
+                              "why": "%s, and no unfinished task is about it%s" % ("%s; %s" % (why, UNBUILT) if block in both else why, self._maybe(block)), "requirements": rids})
 
     def _rest(self, rec):
         for kind in ("orders", "questions", "runs", "gaps"):

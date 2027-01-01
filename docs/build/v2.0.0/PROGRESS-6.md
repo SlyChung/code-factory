@@ -490,3 +490,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K3, joint review 15: 2 findings, both fixed, a test failing on the code before: a dropped older task's failure, and what a goal carried on from it, say nothing against what another task proved, and put nothing on the planner's list.
 - 2026-12-31 part 6, K3, joint review 16: 3 findings, all fixed, tests failing on the code before. What a goal carried on from a task merged into a finished one goes to the planner; a built change is proven by the note of a task merged into the one
   that built it; a dropped task's failure is silent only where another task proved the requirement (the round before silenced it everywhere).
+- 2027-01-01 part 6, K3, joint review 17: 3 findings, all fixed, tests failing on the code before. What was carried from a task and proven by another asks for nothing; an old failure of words that a built change replaced, or took out, is no reason
+  any more; a change in prose waits for its whole section where one of its requirements was reworded by hand too.

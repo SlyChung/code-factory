@@ -801,6 +801,35 @@ class WhatIsSorted(Base):
                               more=self.BUILT["more"] + [("Conformance/clock-t4.md", conformance("clock-t4", [("clock-t4-r1", "t.py::two", "passing", "abc1234")]))])
         self.assertEqual((got.requirements["clock-store-r1"]["state"], list(pile)), ("proven", []))
 
+    def test_what_was_carried_from_one_and_proven_by_another(self):
+        line = "carried forward:: [[clock-t4]] - `r1` the owner runs it · to [[ledger-g1]]"
+        for more in (["02-05 merged into [[ledger-t5]]"], []):
+            with self.subTest(more=more):
+                got, pile = self.pile(goals=[goal("clock-g1", "1", more=[line]), goal("ledger-g1", "2", "working")], tasks=self.BUILT["tasks"] + [
+                    task("clock-t4", "clock-g1", reqs=[("It says so.", ["clock-store-r3"])], log=more), task("ledger-t5", "ledger-g1", reqs=[("It says so.", ["clock-store-r3"])])],
+                    more=self.BUILT["more"] + [("Conformance/ledger-t5.md", conformance("ledger-t5", [("ledger-t5-r1", "t.py::x", "passing", "abc1234")]))])
+                self.assertEqual((got.requirements["clock-store-r3"]["state"], list(pile)), ("proven", []))
+
+    def test_an_old_failure_of_words_that_a_built_change_replaced(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
+            "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n> - When a tick has observations, the store shall make two commits.\n"
+            "> Removed: clock-store-r2"))
+        old = task("clock-t2", "clock-g1", reqs=[("One.", ["clock-store-r1"]), ("Keeps.", ["clock-store-r2"])])
+        got, pile = self.pile(tasks=[old, task("clock-t3", "clock-g1", reqs=[("Two.", ["clock-store-r1"])])], more=[
+            ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "", "owner run", ""), ("clock-t2-r2", "t.py::y", "failing", "")])),
+            ("Conformance/clock-t3.md", conformance("clock-t3", [("clock-t3-r1", "t.py::two", "passing", "abc1234")]))])
+        self.assertEqual((got.requirements["clock-store-r1"]["state"], got.requirements["clock-store-r2"]["why"], list(pile)), ("proven", "a change that is built took it out", []))
+
+    def test_a_change_in_prose_of_a_section_reworded_by_hand_too(self):
+        text = SPEC.replace("state:: built", "state:: pending").replace("The store commits once.", "The store commits once.\n\n> [!pending] change order two-a-day\n> The store posts a checkpoint too.")
+        put(self.old, "Specs/The Clock.md", text)
+        self.older(**self.BUILT)
+        put(self.old, "Specs/The Clock.md", text.replace("keep the day's file", "keep the day's two files"))
+        got = self.intake()
+        self.assertEqual(got.wrong, [])
+        self.assertEqual({i: got.requirements[i]["why"] for i in ("clock-store-r1", "clock-store-r2")}, {"clock-store-r1": takein.UNBUILT, "clock-store-r2": "its words were changed by hand, in no commit"})
+        self.assertEqual([(set(p["requirements"]), takein.UNBUILT in p["why"], "by hand" in p["why"]) for p in got.pile], [({"clock-store-r1", "clock-store-r2", "clock-store-r3"}, True, True)])
+
     def test_what_a_dropped_task_had_proven_is_kept_whenever_its_note_was_written(self):
         self.older(tasks=[dict(t, left={"how": "dropped", "why": "x"}) for t in self.BUILT["tasks"]], more=self.BUILT["more"])
         first = takein.head(self.old)
