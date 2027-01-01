@@ -1,4 +1,5 @@
 """v2.0.0 (part 6, K4): what an older factory left unfinished, sorted (bin/sorting.py), and `factory check start` (bin/startcheck.py)."""
+import copy
 import io
 import json
 import os
@@ -335,6 +336,22 @@ class ThePlannersJob(Sorted):
         self.run_("sort", "clock-t4,clock-t5", "--close", "built")
         self.assertEqual(self.jobs(), [("phase", "phase@2")])
         self.assertIn("sorting", floor.PLANNER_PROMPTS)
+
+    def test_the_phases_of_a_project_taken_in_are_planned_one_at_a_time(self):
+        rec = board.load(self.vault)
+        phases = lambda: [j["phase"] for j in floor.sorting_jobs(self.cfg, rec, floor.phase_jobs(rec, ["11"]))[1] if j["kind"] == "phase"]        # noqa: E731
+        two = next(g for g in rec.goals.values() if str(g["front"]["phase"]) == "2")
+        for n in ("2b", "10", "11"):
+            rec.phases[board.phase_id(n)] = {"id": board.phase_id(n), "number": n, "opened": None, "closed": None}
+            if n != "11":
+                rec.goals["p%s-x" % n] = dict(copy.deepcopy(two), id="p%s-x" % n, front=dict(two["front"], id="p%s-x" % n, phase=n, state="planned"))
+        with mock.patch.object(sorting, "job", return_value=None):
+            self.assertEqual(phases(), ["11", "2"], "the install's own word, and the first")
+            rec.phases[board.phase_id("2")]["opened"] = "2026-02-04"
+            self.assertIn("2b", phases())
+            self.assertNotIn("10", phases())
+            with mock.patch.object(sorting, "before", return_value=None):
+                self.assertIn("10", phases())
 
     def test_a_session_that_leaves_as_many_as_it_took_off_gives_the_job_another_name(self):
         done, rid = takein.read(self.vault), "clock-store-r1"

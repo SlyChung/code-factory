@@ -563,3 +563,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   git's reading of a space's folder has a limit of 10 minutes, and a halt or the owner's down ends it. The tests of a space's folder are a file of their own (bin/tests/test_v2_0_0_takein_folders.py).
 - 2027-01-01 part 6, K3, joint review 49: 5 findings in one spot, replaced by one rule (`meant`, OPEN Q45): a name in an unfinished task's words, or in its `replaces`, stands for a requirement, a section, or an older requirement, task or goal with all its tasks built, and
   where an older requirement names nothing of the spec's, for the sections its task built. Tests failing on the code before.
+- 2027-01-01 part 6, K3 and K4, joint review 50: 7 findings, all fixed, tests failing on the code before. What a name stands for takes in what was merged with a task and what was carried into a goal; an unfinished task's words are also its orders' text and the tables it
+  names, and an order of work names tasks and goals alone. Of a project taken in, the planner has one phase to plan at a time, the next once the one before it is signed open (bin/floor.py, `one_phase`).

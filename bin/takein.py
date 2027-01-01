@@ -46,7 +46,7 @@ MERGED_RE = re.compile(r"^\s*(?:-\s+)?(?:[0-9][0-9:T.-]*\s+)*(?:·\s*)?merged in
 CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-?\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`)?")
 BLOCK_RE = re.compile(r"\[\[([^\[\]|#\n]+#\^[A-Za-z0-9-]+)")
 BLOCK_ID_RE = re.compile(r"(?m)\s\^([A-Za-z0-9-]+)[ \t\r]*$")
-ID_RE = re.compile(r"(?<![\w-])(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+|(?<=\^)[A-Za-z0-9]+)(?![\w-])")
+ID_RE = re.compile(r"(?<![A-Za-z0-9-])(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+|(?<=\^)[A-Za-z0-9]+)(?![A-Za-z0-9-])")
 LOOSE_RE = re.compile(r"^\s*[-*]\s+(.*?)\s*\^([a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)\s*$")
 STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
 NOT_PICKED = ("new", "open", "held")                     # an order nobody has, and nobody had unless it says so (Intake.begun)
@@ -55,8 +55,8 @@ GIT_SECONDS = 600                                       # git's reading of one f
 LOOK = 5                                                # seconds between two looks at whether the owner stopped the factory
 MADE = ("node_modules", "site-packages", "build", "dist", "__pycache__")          # what no commit holds, and nobody wrote
 MARKED = ("htmlcov", ".hypothesis", ".pytest_cache", ".ruff_cache", ".mypy_cache")          # a tool's own, with a .gitignore it writes there
-ORDER_RE = re.compile(r"(?i)^[\s*-]*(?:it |this )?(?:is |can |must |may )?(?:comes? |starts? |waits? |begins? |goes )?(?:after|for|once|needs|follows|depends on|blocked by|builds on)\b:*"
-                      r"(?:[\s,]+(?:and|\[\[[^\[\]]*\]\]|[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+))+(?:\s+(?:is|are)\s+(?:done|finished|built|merged))?[\s.]*$")          # a line that gives an order of work, and nothing else
+ORDER_RE = re.compile(r"(?i)^[\s*-]*(?:it |this )?(?:is |can |must |may )?(?:comes? |starts? |begins? |goes )?(?:after|waits? for|once|needs|follows|depends on|blocked by|builds on)\b:*"
+                      r"(?:[\s,]+(?:and|\[\[[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+(?:\|[^\[\]]*)?\]\]|[a-z0-9]+(?:-[a-z0-9]+)*-[tg][0-9]+))+(?:\s+(?:is|are)\s+(?:done|finished|built|merged))?[\s.]*$")          # a line that gives an order of work, and nothing else
 NO_TEST = "no test of the older factory proves it"
 UNBUILT = "a change of the spec waits to be built"
 LEFT_OUT = "its run did not come to every test that proves something"
@@ -476,6 +476,23 @@ def sections_of(text, page):
     return sections, named, each, changers, stands
 
 
+def blocks_in(text, page):
+    """{a block that is no section: the (page, block) of the section it stands in}, as a marked table's."""
+    import reqform
+    lines, out, at = text.splitlines(), {}, None
+    code = reqform.fenced(lines)
+    for i, line in enumerate(lines):
+        m = None if i in code else STATE_RE.match(line.strip())
+        b = BLOCK_ID_RE.search(" " + line)
+        if line.startswith("## ") and i not in code:
+            at = None
+        if m:
+            at = page, m.group(2)
+        elif b and at:
+            out[b.group(1)] = at
+    return out
+
+
 class Intake:
     """What of an older vault comes in as what. wrong: what stops it. Nothing is written by this."""
 
@@ -489,6 +506,7 @@ class Intake:
         self.spec = {}
         self.sections, self.named = {}, {}        # {(page, block): state}, and the tasks its line names
         self.stands = {}                          # {a requirement: the (page, block) of the section it stands in, whatever its name says; None: in none}
+        self.blocks = {}                          # {a block that is no section, a marked table's: [the sections it stands in]}
         self.waits_for, each = {}, []             # {(page, block): [[the tasks of a pending callout that stands in it, or names a requirement of it; whether it says more]]}
         self.loose = []                           # [(a page, the tasks of a callout there that stands in no section, and says more or names nothing of any)]
         self.prose = []                           # [((page, block), the tasks of a change of it in prose)]
@@ -504,6 +522,8 @@ class Intake:
                 sections, named, callouts, changers, stands = sections_of(text, page)
                 self.stands.update({i: at for i, at in stands.items() if i not in self.stands})
                 self.sections.update(sections)
+                for b, at in blocks_in(text, page).items():
+                    self.blocks.setdefault(b, []).append(at)
                 self.named.update(named)
                 each += [[page] + x for x in callouts]
                 self.changers.update(changers)
@@ -710,17 +730,23 @@ class Intake:
                 for at in [at for b in (t.get("front") or {}).get("builds") or [] for at in self.ats(b)] + [at for at, ts in self.named.items() if tid in ts]:
                     if not all(says) or not set().union(*says) & of_at.get(at, set()):
                         vague.add(at)
-        blocks, tasks_of = {}, {}
+        blocks, tasks_of, group = {b: list(ats) for b, ats in self.blocks.items() if b not in self.spec}, {}, {}
         for at in self.sections:
             blocks.setdefault(at[1], []).append(at)
         for tid, t in rec["tasks"].items():
-            tasks_of.setdefault(linked((t.get("front") or {}).get("goal"))[0], []).append(tid)
+            for gid in dict.fromkeys([linked((t.get("front") or {}).get("goal"))[0]] + [g for g, _ in self.carried.get(tid, [])]):
+                tasks_of.setdefault(gid, []).append(tid)
+            group.setdefault(self._merged_to(tid) or tid, []).append(tid)
 
-        def meant(name):
+        def meant(name, one=False):
             """(the requirements that a name stands for, whether it is of older work done): a requirement of the spec, a section, or an older
-            requirement, task or goal: what that names, or where one of its requirements names nothing, all of the sections its task built."""
+            requirement, task or goal: what that names, or where one of its requirements names nothing, all of the sections its task built. A task
+            stands for those merged with it too, and a goal for its tasks and those carried into it."""
             got = [name] * (name in self.spec) + [i for at in blocks.get(name, []) for i in self.of(at)]
             nid = owner.get(name, name)
+            if name in rec["tasks"] and not one:
+                each = [meant(x, one=True) for x in group.get(self._merged_to(name) or name, [name])]
+                return got + [i for ids, _ in each for i in ids], any(done for _, done in each)
             if nid in rec["tasks"]:
                 t = rec["tasks"][nid]
                 each = [spec_ids(r) for r in requirements_of(t) if name in (nid, r["id"])]
@@ -779,7 +805,8 @@ class Intake:
                 sections += [at for b in (x.get("front") or {}).get("builds") or [] for at in [self.at(b)] if at in self.sections]          # of several it is about none for sure
             told, past, hold = [], [], []             # what its words name, past the lines that are for it: what it says of a built part is not lost
             for x in brought:
-                text = "\n".join(l for l in lines_of(x) + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])] if not ORDER_RE.match(l))
+                text = "\n".join(l for l in lines_of(x) + [l for o in self.orders_of.get(x["id"], []) if o.get("status") != "withdrawn" for l in str(o.get("text") or "").splitlines()] + [
+                    str(y) for y in (x.get("front") or {}).get("tables") or []] + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])] if not ORDER_RE.match(l))
                 for i in dict.fromkeys(ID_RE.findall(text)):
                     if owner.get(i, i) not in {y["id"] for y in brought}:
                         got, done = meant(i)

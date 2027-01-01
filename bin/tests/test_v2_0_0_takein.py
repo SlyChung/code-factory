@@ -956,6 +956,8 @@ class WhatIsSorted(Base):
                 (["clock-store-r1", "clock-store-r2"], {"more": ["What clock-t2-r1 does is slow."]}),
                 (["clock-store-r1", "clock-store-r2", "clock-store-r3"], {"more": ["Mend [[The Clock#^clock-store]] on the way."]}),
                 (["clock-store-r1", "clock-store-r2", "clock-store-r3"], {"more": ["Mend what [[clock-t2]] left: it loses a tick."]}),
+                (["clock-store-r1"], {"more": ["For [[The Clock#^clock-store-r1]]."]}),
+                (["clock-store-r1"], {"more": ["_clock-store-r1_ is slow."]}),
                 (["p1-clock-r1"], {"more": ["clock-g1-r1 drops a tick when the disk is slow."]}),
                 ([], {"more": ["clock-t3-r1 is slow."]}),
                 (["clock-store-r1", "clock-store-r2", "clock-store-r3"], {"more": ["clock-t4 loses a tick."]}),
@@ -971,6 +973,23 @@ class WhatIsSorted(Base):
                     self.assertEqual(sorted(pile["ledger-t1"]["requirements"]), ["clock-ledger-r1"] + named)
                     for rid in named:
                         self.assertEqual(got.requirements[rid]["open"], ["ledger-t1"])
+
+    def test_a_plan_that_speaks_of_what_was_carried_or_merged_or_in_an_order_or_a_table(self):
+        led, all_of = ["[[The Clock#^clock-ledger]]"], ["clock-store-r1", "clock-store-r2", "clock-store-r3"]
+        goals = [goal("clock-g1", "1", started="2026-01-02", accomplished="2026-02-01"), goal("ledger-g1", "2", "working"),
+                 goal("tail-g1", "2", "working", more=["- carried forward:: [[clock-t6]]"])]
+        done = [task("clock-t2", "clock-g1", "done", [("It commits.", ["clock-store-r1"])]), task("clock-t6", "clock-g1", "done", [("It says.", ["clock-store-r3"])]),
+                task("clock-t5", "clock-g1", "planned", [("It keeps.", ["clock-store-r2"])], log=["02-05 merged into [[clock-t2]]"])]
+        table = SPEC.replace("The store commits once.", "| a | b |\n| - | - |\n| 1 | 2 |\n\ngenerates:: codes.json ^clock-codes")
+        for words, orders, front, named in (
+                (["Mend what tail-g1 left."], (), {}, all_of[2:]),
+                (["clock-t2 loses a tick."], (), {}, all_of[:2]), (["Mend what clock-t5 left."], (), {}, all_of[:2]),
+                ((), [{"id": ORDER, "task": "ledger-t1", "status": "new", "text": "Mend clock-store-r1 too."}], {}, all_of[:1]),
+                ((), (), {"tables": ["[[The Clock#^clock-codes]]"]}, all_of)):
+            with self.subTest(words=words, front=front):
+                got, pile = self.pile(goals=goals, tasks=done + [task("ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], led, more=words, **front)],
+                                      orders=orders, more=[("Specs/The Clock.md", table)])
+                self.assertEqual(sorted(pile["ledger-t1"]["requirements"]), ["clock-ledger-r1"] + named)
 
     def test_a_plan_whose_words_name_a_section_built_in_part_or_a_goal_under_way(self):
         led = ["[[The Clock#^clock-ledger]]"]
