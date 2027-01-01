@@ -603,7 +603,7 @@ def _wants(config, rec, now, aside):
         wants[t] = n if n >= base or t in aside else max(n, n + picks(config, rec, t, base - n, now))
     for s in inspectors(config):
         loads[s] = n = load(config, rec, s)
-        wants[s] = max(n, min(config.baseline(s), len(waiting) + closing.open_items(rec)))
+        wants[s] = max(n, min(config.baseline(s), n + closing.unbegun(rec, [r for r in _runs(config, rec) if r["stem"] == s])))
     for s in loads if line else ():               # a place is kept for a subagent in line: it is no order's to pick on
         wants[s] = max(wants[s], loads[s] + seats.refused(config, rec, s, _runs(config, rec), line))      # set aside too: it finishes what it has
     return waiting, loads, wants

@@ -78,3 +78,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   all that runs, helpers counted; a housekeeping claim its subagent took over goes on with its session.
   A full run on c26d1458: 12,306 of 12,313 passed, 5 skipped, 2 failed, both tests' own: one expected no lent places, one held the year 2026.
 - 2027-01-01, the twenty-third review of K3 and K4: one finding, fixed, its test failing first: a retired room's claim goes. Places 44.
+- 2027-01-01, the twenty-fourth review of K3 and K4: one finding, fixed, its test failing first: a merge in the inspector's hands hid a waiting
+  report, and its place was lent. Places 45. A full run on c881ec52: 12,310 of 12,316 passed, 5 skipped, 1 failed: test_v21_1_restarts, where tmux
+  refused a new session in the moment its server went with the last one; 4 of 4 alone since, and nothing of this part's is near it.

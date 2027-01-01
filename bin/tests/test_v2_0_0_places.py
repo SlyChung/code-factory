@@ -506,6 +506,20 @@ class ThePick(Seats):
                 self.places._ranked(self.config(), st, rec, 9, NOW + items)
                 self.assertEqual(st["kept"], {"inspector": want})
 
+    def test_a_merge_in_the_inspector_s_hands_hides_no_report(self):
+        """The twenty-fourth review: its own place was lent while the report waited."""
+        rec = self.board.load(self.vault)
+        rec.orders[self.wo].update(status="reported")
+        self.run_("inspector", "wo77", "m1")
+        wants = lambda: self.places._wants(self.config(), rec, NOW, ())[2]["inspector"]                                    # noqa: E731
+        self.assertEqual(wants(), 2)
+        self.run_("inspector", self.wo, "r1")
+        rec._seats = None
+        self.assertEqual(wants(), 2)
+        self.end("m1")
+        rec._seats = None
+        self.assertEqual(wants(), 1, "the one report is being ruled")
+
     def test_a_phase_check_holds_no_place_of_its_own(self):
         """The eighteenth review: its checkers named no order, and it counted for one more."""
         rec = self.board.load(self.vault)
