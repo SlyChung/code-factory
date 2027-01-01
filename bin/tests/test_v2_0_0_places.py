@@ -545,11 +545,21 @@ class ThePick(Seats):
             on=["1"], phases={"1": {}}, left_over=lambda t: False))
         with live, mock.patch.object(self.places, "pickable", return_value=[]):
             before = closing.demand(self.config(), rec)
-            with mock.patch.object(self.places, "to_rule", return_value=[{"tier": 0}] * 4 + [{"tier": 1}] * 3):
+            due = lambda n, more=(): mock.patch.object(self.places, "to_rule", return_value=[                                  # noqa: E731
+                {"id": "wo%d" % (90 + i), "tier": 0} for i in range(n)] + list(more))
+            with due(4, [{"id": "wo80", "tier": 1}] * 3):
                 self.assertEqual(closing.demand(self.config(), rec), before + 2, "four, on the inspection's two")
+            for n in (90, 91):                    # the twenty-second review: two at work with three helpers each, and reports nothing is at yet
+                self.run_("inspector", "wo%d" % n, "i%d" % n)
+                for h in "xyz":
+                    self.run_("inspector", "wo%d" % n, "%s%d" % (h, n), parent="i%d" % n)
+            for n in (2, 5):
+                with due(n):
+                    self.assertEqual(closing.demand(self.config(), rec), before + 4 + n - 2)
+            self.change(lambda s: s.update(running=[]))
         check = mock.Mock(on=["1"], phases={"1": {"check": {"state": "open"}}}, left_over=lambda t: False)
         with live, mock.patch.object(self.places, "pickable", return_value=[]), mock.patch.object(closing, "of", lambda rec: check), \
-                mock.patch.object(closing, "next_items", return_value=["a"] * 6), mock.patch.object(self.places, "to_rule", return_value=[{"tier": 0}] * 4):
+                mock.patch.object(closing, "next_items", return_value=["a"] * 6), mock.patch.object(self.places, "to_rule", return_value=[{"id": "wo%d" % (90 + i), "tier": 0} for i in range(4)]):
             self.assertEqual(closing.demand(self.config(), rec), before + 8, "a phase check's six items beside them")
 
     def test_a_step_that_fails_forgets_a_hold_that_lifted(self):

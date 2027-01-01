@@ -463,8 +463,11 @@ def demand(config, rec):
     items = open_items(rec)
     if not counted:
         return total + max(0, items - 1)
-    reports = sum(1 for o in places.to_rule(rec) if not tier(rec, o))          # beside the check's items: a subagent each
-    need, own = max(items + reports, sum(seats.count.load(runs, s) + refused(s) for s in eyes)), sum(config.baseline(s) for s in eyes)
+    # beside all that runs, helpers too: a subagent for each report and item nothing is at yet, those refused among them
+    mine, checks = [r for r in runs if r["stem"] in eyes], {naming.short(i) for i, o in rec.orders.items() if o.get("kind") == "phase"}
+    at, looked = {r.get("order") for r in mine}, sum(1 for r in mine if r.get("type") == "phase-checker" or r.get("order") in checks)
+    left = sum(1 for o in places.to_rule(rec) if not tier(rec, o) and naming.short(o["id"]) not in at) + max(0, items - looked)
+    need, own = sum(seats.count.load(runs, s) for s in eyes) + max(left, sum(map(refused, eyes))), sum(config.baseline(s) for s in eyes)
     return max(0, total + max(0, need - own) - idle - lent(own, need, sum(wants[s] for s in eyes)))
 
 

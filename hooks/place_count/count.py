@@ -659,7 +659,9 @@ def ask(config, stem, payload, now):
                 c.pop("told")                     # the place it was told of for another order is gone too: it is told again
             for c in same if waits and not new["helper"] else ():
                 told = c.pop("told", None)
-                if c.pop("tidy", None) is None and told is None:       # its housekeeping's claim is this subagent's now
+                if c.pop("tidy", None):           # its housekeeping's claim is this subagent's now
+                    c.update(session=new["session"], process=new["process"])
+                elif told is None:
                     # another has the place it was told of: it is told again; else one start more
                     c["n"] = min((c.get("n") or 1) + 1, CLAIM_MOST)
             write(config, state, events + [{"event": "refused", "stem": stem, "order": new["order"], "type": new["type"], "why": why}], now)

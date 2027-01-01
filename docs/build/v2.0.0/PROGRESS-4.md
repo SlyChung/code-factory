@@ -74,3 +74,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   it outlives a `/clear`, is told again when another took the place, and goes once the room has an order. Count 75, places 43.
 - 2027-01-01, the twenty-first review of K3 and K4: one finding, fixed, its test failing first: an owner's start for no order the watcher ranks (its
   housekeeping) waits behind no borrower. Count 76.
+- 2027-01-01, the twenty-second review of K3 and K4: two findings, fixed, the tests failing first: reports nothing is at yet ask for a place beside
+  all that runs, helpers counted; a housekeeping claim its subagent took over goes on with its session.
+  A full run on c26d1458: 12,306 of 12,313 passed, 5 skipped, 2 failed, both tests' own: one expected no lent places, one held the year 2026.
