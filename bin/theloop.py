@@ -1561,7 +1561,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             got = send(stem, " ".join(said))
             if not went_in(got):                  # v20.3 (K1): told only when it went in
                 out.append((stem, "stopped with %s picked: its line did not go in (%s)" % (oid, not_in(got))))
-                if quick and got[0] in (typist.HELD, typist.BUSY, typist.UNREAD, typist.UNSEEN):      # it takes no line: nothing else would say so
+                if quick and got[0] in (typist.HELD, typist.BUSY, typist.UNREAD, typist.UNSEEN, typist.DISPUTED):      # it takes no line: nothing else would say so
                     tried = s["tried"] = now if missed or held > s.get("tried", now) else s.get("tried", now)
                     if halt.elapsed(config, tried, now) >= again:
                         stuck[stem] = {"order": oid, "session": lane.get("session"), "since": s["since"], "at": tried}

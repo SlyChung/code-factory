@@ -77,7 +77,9 @@ def spoken_to(config, stem, now):
     led, box = typist.read_ledger(config, stem), typist.box(typist.capture("tmux", config.session(stem) + ":"))
     left = led.get("unsent") or {}
     kits = box and (typist.own(box) or typist.digest(box) == left.get("hash") or left.get("pasted") and typist.pasted(box))      # a line of the kit's that did not go in
-    return abs(now - (led.get("typed") or 0)) < versions.TYPED_SECONDS or bool(box) and not kits
+    # one that may have gone in, and no turn came of it (typist.DISPUTED), is typed again at each pass
+    just = left.get("outcome") != typist.DISPUTED and abs(now - (led.get("typed") or 0)) < versions.TYPED_SECONDS
+    return just or bool(box) and not kits
 
 
 def lent(config, now):
@@ -150,14 +152,38 @@ def line(config, rec, stem, why):
     return GO_ON % (why, (PICKED % picked if picked else "") + (REPORTED % reported if reported else ""), stem)
 
 
-def silent(config, e, lane, now, tool, worked=None):
+def turn_is_over(config, e, stem, lane, worked):
+    """Whether its Stop hook ended its last turn, whatever the monitor says, which may have missed it: nothing worked, went in or read idle since."""
+    import theloop
+    import typist
+    ended = theloop.turn_ended(config, stem)
+    return ended is not None and ended >= max(worked or 0, lane.get("last_call") or 0, typist.read_ledger(config, stem).get("typed") or 0,
+                                              e.get("up") or 0, e.get("rested") or 0)
+
+
+def not_begun(config, e, stem, lane, now, worked):
+    """Whether a session the kit started (e["begun"]: when, and the session before it) shows no sign of a turn within watch.room_restart_minutes: it may
+    stand at a login."""
+    import theloop
+    if not e.get("begun"):
+        return False
+    at, before = e["begun"]
+    if max(worked or 0, lane.get("last_call") or 0, theloop.turn_ended(config, stem) or 0) >= at or lane.get("session") not in (None, before):
+        e.pop("begun")
+        return False
+    return halt.elapsed(config, at, now) >= config.watch["room_restart_minutes"] * 60
+
+
+def silent(config, e, lane, now, tool, worked=None, over=lambda: False):
     """Whether its own turn has run for watch.room_silent_minutes with no tool call, no command and no subagent, as this has seen it turn after turn
     (e["still"]). The last call's own time says less: it is when a tool started, before a wait for a subagent or in a turn before this one. worked: when its hooks last saw a tool.
     The monitor calls a turn it hears nothing of "stale", then "offline": its session is up, so it is a turn that stands still, if it was under way when it was last heard. One with a
     call under way, to an MCP server say, has longer."""
     if (lane.get("state") not in ("working", "stale", "offline") or lane.get("subs_running")
-            or lane["state"] == "offline" and not e.get("still") or tool()):      # one at its prompt goes "offline" too, when it is not heard of
+            or lane["state"] == "offline" and not e.get("still") or over() or tool()):      # one at its prompt goes "offline" too, when it is not heard of
         e.pop("still", None)
+        if lane.get("state") == "idle":
+            e["rested"] = now
         return False
     # the monitor forgets a session it hears nothing of for half an hour, and the call under way in it
     seen, sig = e.get("still") or {}, [lane.get("session"), lane.get("last_call"), worked]
@@ -225,12 +251,16 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             held = (loop.get("stuck") or {}).get(stem)
             busy = rec is not None and any(o["status"] == "picked" for o in places.busy(rec, stem))
             worked = theloop.turn_worked(config, stem)
-            still = silent(config, e, lane, now, lambda: at_work(config, stem, tool), worked)
+            still = silent(config, e, lane, now, lambda: at_work(config, stem, tool), worked,
+                           lambda: turn_is_over(config, e, stem, lane, worked))
+            unbegun = not_begun(config, e, stem, lane, now, worked)
             worked = max(worked or 0, lane.get("last_call") or 0)
             if held and worked <= held.get("at", now) and lane and held.get("session") == lane.get("session") and fleetwatch.turn_over(lane) and busy:
                 why = "its turn was over with %s picked, and it did not go on when it was told" % held["order"]
             elif still:
                 why = "its turn stood still for %d minutes" % (halt.elapsed(config, e["still"]["since"], now) // 60)
+            elif unbegun:
+                why = "it came up, and its first turn did not begin"
             else:
                 why = None
             if why is not None and owner_took_it_down(config, stem, e["up"]):
@@ -312,12 +342,12 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             else:
                 out.append((stem, "started again: %s" % why))
                 e.pop("down", None)
-                e["up"] = now
+                e["up"], e["begun"] = now, [now, (lanes.get(stem) or {}).get("session")]
                 _up_again(config, stem)
         if failed and not e.get("told"):
             kind = "broke" if unstarted else None if got else "stood" if up else "died"
             same = kind and any(o.get(kind) and now - o[kind] < AGAIN for s, o in state.items() if s != stem)
-            e.update(told=now, failing=now, **({kind: now} if kind else {}))
+            e.update(told=now, failing=now, **({kind: now} if kind and not same else {}))     # when a letter went, for the others
         state[stem] = e
         _write(config, state)                          # a start takes minutes at worst: what was done is on record, before it is told
         if failed and e["told"] == now:
@@ -350,11 +380,11 @@ def _tell(config, stem, failed, now, letters=True):
     import fleetwatch
     import floor
     subject = "%s does not come back" % stem
-    floor.find(config, stem, "%s does not come back: %s. Its orders wait; factory attach %s shows what is there" % (stem, failed, stem), now,
-               cause={"kind": "room down", "agent": stem})
-    if not letters:
-        return ""
     more = " Other rooms that fail the same way within the hour are on Health alone."
+
+    def health():
+        floor.find(config, stem, "%s does not come back: %s. Its orders wait; factory attach %s shows what is there" % (stem, failed, stem), now,
+                   cause={"kind": "room down", "agent": stem})
 
     def millwright():
         for s, a in sorted(config.agents.items()):
@@ -375,7 +405,7 @@ def _tell(config, stem, failed, now, letters=True):
             fleetwatch.record(config, {"kind": "alarm_cmd", "t": now, "ok": problem is None, "error": problem})     # Health shows one that failed
             return problem
     lost = []
-    for what in (millwright, owner, alarm):
+    for what in (health, millwright, owner, alarm) if letters else (health,):
         try:
             problem = what()
             if what is alarm and problem:

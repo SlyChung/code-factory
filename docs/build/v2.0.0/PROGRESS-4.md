@@ -184,3 +184,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the eleventh review of K6 and K7: three findings: a time near the cap that a failing pass wrote twice counts once; no agent reads the two new
   records; an MCP server connected again later is taken for a command, a limit now in OPEN Q47. The day's tests, red on the commit before by a form of
   `tmux list-clients` the stand-in is not compared on, pass again (27). Room down 16, left alone 26, at work 33.
+- 2027-01-01, the twelfth review of K6 and K7: five findings, all fixed, their tests failing first: a turn the Stop hook ended is over, whatever the
+  monitor missed; a session the kit started whose first turn does not begin within 5 minutes did not take; the hour in which others are on Health alone runs
+  from the last letter; a line that is disputed each time is one that does not go in; Health that cannot be written keeps no letter back. The tests of the
+  last reviews are `test_v2_0_0_room_reviews_last.py`. Room down 16, left alone 26, at work 25, the last 14.
