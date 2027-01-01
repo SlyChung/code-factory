@@ -100,3 +100,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   and used for another leaves the first in line. A full run on 30c40939: 12,320 of 12,325 passed, 5 skipped.
 - 2027-01-01, the thirty-second review of K3 and K4: one finding, fixed, its test failing first: where there is no /proc (a Mac) a session's process
   is found with `ps`, so a second session in a room's folder ends nothing of the first. Count 82.
+- 2027-01-01, the thirty-third review of K3 and K4: three findings, fixed, the tests failing first: a place found for housekeeping is kept for that room;
+  a start that failed or was denied gives its place back at once (two more of Claude Code's events, PostToolUseFailure and PermissionDenied, in the
+  room's and the inspector's settings); a report worded anew is one in line. Count 83, places 50.

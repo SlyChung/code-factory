@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """count.py -- v2.0.0 (part 4, K3 and K4): a place is one running subagent, and a hook refuses one past the limit. Standard library only.
 
-A room's and the inspector's settings run `count.py --config <factory.toml> <stem>` on five of Claude Code's hook events
+A room's and the inspector's settings run `count.py --config <factory.toml> <stem>` on seven of Claude Code's hook events
 (code.claude.com/docs/en/hooks; what each says was read off Claude Code 2.1.358 on 2026-12-31):
 
   PreToolUse     Agent (Task, by its older name): may this subagent start? No: one line, and the start is refused. Yes: its place is taken
                  here, before it runs, so two rooms that ask for the last one at once cannot both have it. SendMessage to a subagent that
                  has ended starts it again, and asks the same way
+  PostToolUseFailure, PermissionDenied   the call was let through and started nothing: its place is free, so it may be made again at once
   SubagentStart  the subagent runs: its id joins the place taken for it
   SubagentStop   it ended: its place is free
   SessionStart, SessionEnd   what an earlier session of this agent held is free
@@ -664,12 +665,12 @@ def ask(config, stem, payload, now):
             again = before["agent"] if before else None
             new = entry(payload, stem, now, state["running"], before)
             if again is not None:
-                new["id"], new["again"] = "again-%s-%f" % (again, now), again
+                new["call"], new["id"], new["again"] = new["id"], "again-%s-%f" % (again, now), again
             why, waits = may_start(config, state, stem, new, st) or (None, False)
             same = [c for c in state["waiting"] if c["stem"] == stem and c.get("order") == new["order"]]
-            # the same start tried again is one start, however a room words it: by its type; the inspector's checkers of one phase, by their item
+            # the same start tried again is one start, however it is worded: by its type; the checkers of one phase, by their item
             what = str(again or (payload.get("tool_input") or {}).get("description") or "")
-            piece = [new["type"]] + ([what] if (config.agents.get(stem) or {}).get("type") == "inspector" else [])
+            piece = [new["type"]] + ([what] if new["type"] == "phase-checker" else [])
             if why is None:                       # it was told of a place, or waited for this one; a helper answers no claim
                 claim, told = claim_of(state, stem, new)
                 if claim and adds(state["running"], stem, new) > 0:
@@ -792,6 +793,9 @@ def follow(config, stem, payload, now):
             taken["agent"], taken["since"] = agent, now
             rejoin(state["running"], agent)
             events.append({"event": "started", "id": taken["id"], "agent": agent, "stem": stem, "order": taken["order"]})
+        elif event in ("PostToolUseFailure", "PermissionDenied"):
+            call = payload.get("tool_use_id")
+            events += [_end(state, r, "it did not start", now) for r in state["running"] if call and not r.get("agent") and call in (r.get("id"), r.get("call"))]
         elif event == "SubagentStop" and agent:
             for x in state["ended"]:              # one freed as silent has ended now
                 if x.get("agent") == agent and x.pop("entry", None):

@@ -106,8 +106,8 @@ def refused(config, rec, stem, runs, line, goal_only=False):
 
 
 def no_place(config, stem, now):
-    """Why a room's housekeeper would be refused now, or None; the room then stands in line for it, and is told. A count that cannot be read
-    leaves it to the hook."""
+    """Why a room's housekeeper would be refused now, and the room stands in line for it, and is told; or None: the place is kept for it from
+    now, as one it was told of. A count that cannot be read leaves it to the hook."""
     new = {"stem": stem, "agent": None, "parent": None, "helper": False, "order": None, "since": now}
     try:
         with count.locked(config):
@@ -119,7 +119,13 @@ def no_place(config, stem, now):
                     c.pop("told", None)           # another has the place it was told of: it is told again
                 if not any(c.get("order") is None for c in mine):
                     state["waiting"].append({"stem": stem, "order": None, "since": now, "n": 1, "tidy": True})
-                count.write(config, state, [], now)
+            elif why is None:
+                claim = next((c for c in state["waiting"] if c["stem"] == stem and c.get("order") is None), None)
+                if claim is None:
+                    claim = {"stem": stem, "order": None, "since": now, "n": 1, "tidy": True}
+                    state["waiting"].append(claim)
+                claim["told"] = now
+            count.write(config, state, [], now)
     except (count.Unreadable, OSError):
         return None
     return why and why[0]

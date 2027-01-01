@@ -209,6 +209,13 @@ class TheTell(Seats):
         self.assertEqual(self.seats.reachable(self.config(), NOW, may), {"smiths": "busy"})
         self.assertEqual(self.waits()[0]["busy"], NOW)
 
+    def test_a_place_found_for_housekeeping_is_kept_for_it(self):
+        """The thirty-third review: two rooms were told that one place was theirs, and both runs' clocks began."""
+        self.places_now(1)
+        self.assertIsNone(self.seats.no_place(self.config(), "masons", NOW))
+        self.assertIn("kept for masons", self.seats.no_place(self.config(), "smiths", NOW))
+        self.assertEqual([(c["stem"], bool(c.get("told"))) for c in self.waits()], [("masons", True), ("smiths", False)])
+
     def test_a_retired_agent_s_claim_goes(self):
         """The twenty-third review: a free place was kept for it for good."""
         self.places_now(5)

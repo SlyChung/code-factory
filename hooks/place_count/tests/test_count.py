@@ -171,11 +171,13 @@ class TheLine(Factory):
         self.ask("builders", "wo1")
         self.ask("builders", "wo1", piece="a piece, in other words")
         for n in range(2):
-            self.ask("inspector", "wo3", piece="item %d" % n)
-        self.assertEqual([(c["stem"], c["n"]) for c in count.read(self.config)["waiting"]], [("builders", 1), ("inspector", 2)], "its items are each their own")
+            self.ask("inspector", "wo3", piece="item %d" % n, kind="phase-checker")
+            self.ask("inspector", "wo1", piece="wording %d" % n, kind="order-inspector")
+        self.assertEqual([(c["stem"], c["n"]) for c in count.read(self.config)["waiting"]], [("builders", 1), ("inspector", 2), ("inspector", 1)],
+                         "a phase's items are each their own, a report worded anew is not")
         with count.locked(self.config):
             state = count.read(self.config)
-            state["waiting"].pop()
+            del state["waiting"][1:]
             count.write(self.config, state, [], time.time())
         self.stop("weavers", "b1")
         self.assertIsNone(self.ask("builders", "wo1"))
@@ -859,6 +861,22 @@ class NoneIsLost(Factory):
         p.kill()
         p.wait()
         self.assertIsNone(self.ask("weavers"))
+
+    def test_a_start_that_failed_or_was_denied_gives_its_place_back_at_once(self):
+        """The thirty-third review: the same call made right was refused for a minute."""
+        self.watcher(1)
+        self.start("builders", "a1")
+        self.stop("builders", "a1")
+        for event in ("PostToolUseFailure", "PermissionDenied"):
+            for tool, given in (("Agent", {"description": "wo1", "subagent_type": "no-such"}), ("SendMessage", {"to": "a1", "message": "go on"})):
+                self.assertIsNone(self.hook("builders", "PreToolUse", tool_name=tool, tool_use_id="c1", tool_input=given))
+                self.hook("builders", event, tool_name=tool, tool_use_id="another")
+                self.assertEqual(self.running(), 1)
+                self.hook("builders", event, tool_name=tool, tool_use_id="c1")
+                self.assertEqual(self.running(), 0, event + tool)
+        self.start("builders", "a2")
+        self.hook("builders", "PostToolUseFailure", tool_name="Agent", tool_use_id="toolu_%d_builders" % self.n)
+        self.assertEqual(self.running(), 1, "one that started ends by its own word")
 
     def test_a_process_is_found_without_proc(self):
         """The thirty-second review: on a Mac every session looked the same, and a second one in a room's folder ended the first one's subagents."""
