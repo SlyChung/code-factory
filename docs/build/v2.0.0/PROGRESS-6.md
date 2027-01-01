@@ -534,3 +534,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K3, joint review 35: 7 findings, all fixed, tests failing on the code before. Each older test that proved a requirement is asked for here; what fails there is settled by no later proof, as when it began to fail nobody wrote down; an order written
   after its task was done keeps the task unfinished; a finished task with no result of a requirement is asked about; a requirement in no section is held back by a change in none, and a built one of those is the vault's to fold in; a link in no
   commit stops the plan.
+- 2027-01-01 part 6, K3, joint review 36: 6 findings, all fixed, tests failing on the code before. A later finished task with no result of a requirement is asked about beside an older proof too; a change holds back what stands beside it, whatever its name; a task
+  with an order that goes on is not merged yet; a link on the disk in the place of a committed page, or of the glossary, stops the plan; a goal not signed off keeps every line under its requirements but `met::`; an item's name has single spaces.

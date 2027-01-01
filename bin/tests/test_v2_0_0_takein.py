@@ -388,13 +388,13 @@ class WhatComesIn(Base):
         path = os.path.join(self.old, "Board/record/goals/ledger-g1.json")
         with open(path) as h:
             item = json.load(h)
-        item["body"][1]["requirements"][0]["lines"] = ["  check:: vault"]
+        item["body"][1]["requirements"][0]["lines"] = ["  check:: vault", "  spec:: ^clock-ledger-r1", "  example:: when x, then y", "  met:: there"]
         put(self.old, "Board/record/goals/ledger-g1.json", item)
         git(self.old, "commit", "-qam", "x")
         config = self.config("[spaces.store]\nroom = \"shop\"\ntest = \"x\"\n")
         takein.take(config, self.old)
         rec = board.load(config.vault_dir)
-        self.assertEqual(board.requirements(rec.goals["p2-ledger"])[0]["lines"], ["  check:: vault"])
+        self.assertEqual(board.requirements(rec.goals["p2-ledger"])[0]["lines"], ["  check:: vault", "  spec:: ^clock-ledger-r1", "  example:: when x, then y"])
         self.assertEqual(closing.of(rec).uncovered("1"), [])
         with open(os.path.join(config.vault_dir, "Board/Goals/p2-ledger.md")) as h:
             text = h.read()
@@ -543,6 +543,19 @@ class WhatComesIn(Base):
                 self.assertEqual([p["requirements"] for p in got.pile if p["id"] == "page The Clock"], [["clock-hum-r1"]] if state == "not proven" else [])
                 self.assertEqual([v["id"] for v in got.vault if "callout of no section" in v["why"]], [] if state == "not proven" else ["The Clock"])
 
+    def test_a_requirement_that_stands_beside_a_change_under_another_name(self):
+        rows = [("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "t.py::x", "passing", "a")]))]
+        change = "> [!pending] change order z\n> Prose, to read:\n> Loudly.\n"
+        for page, rid, item in (("# The  Bell, Too\n\n- It shall ring. ^clock-store-r9\n\n" + change, "clock-store-r9", "page The Bell Too"),
+                                ("# The  Bell, Too\n\n## Loose\nstate:: pending ^clock-loose\n\n- It shall hum. ^clock-hum-r1\n\n" + change, "clock-hum-r1", "clock-loose")):
+            with self.subTest(rid=rid):
+                self.setUp()
+                put(self.old, "Specs/The  Bell, Too.md", "---\ntype: spec\ntags: [spec]\n---\n\n" + page)
+                self.older(tasks=[task("clock-t2", "clock-g1", reqs=[("It.", [rid])])], more=rows)
+                got = self.intake()
+                self.assertEqual(got.requirements[rid]["state"], "not proven")
+                self.assertEqual([p["requirements"] for p in got.pile if p["id"] == item], [[rid]])
+
     def test_each_older_proof_is_asked_for_here(self):
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
         self.older(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1", reqs=[("Web.", ["clock-store-r1"])])], more=self.BUILT["more"] + [
@@ -560,8 +573,12 @@ class WhatComesIn(Base):
         put(self.old, "Real/Bell.md", SPEC.replace("clock-", "bell-"))
         os.symlink("../Real/Bell.md", os.path.join(self.old, "Specs/Bell.md"))
         os.symlink("../Real", os.path.join(self.old, "Decisions/Shared"))
+        for p in "Decisions/D-0001 Ticks Are UTC.md", "Glossary.md":
+            if os.path.exists(os.path.join(self.old, p)):
+                os.unlink(os.path.join(self.old, p))
+            os.symlink("/tmp", os.path.join(self.old, p))
         said = " ".join(self.intake().wrong)
-        for p in "Specs/Bell.md", "Decisions/Shared":
+        for p in "Specs/Bell.md", "Decisions/Shared", "Decisions/D-0001 Ticks Are UTC.md", "Glossary.md":
             self.assertIn(p + " is a link, in no commit", said)
 
     def test_the_item_of_a_task_that_builds_a_change_names_all_it_holds(self):
@@ -1264,6 +1281,20 @@ class WhatIsSorted(Base):
         got, pile = self.pile(orders=[worked("clock-t2", 1, 2), dict(worked("clock-t2", 5, 9), id="o-2", status="open", picked_at=None)], **self.BUILT)
         self.assertEqual((list(pile), got.requirements["clock-store-r1"]["state"]), (["clock-t2"], "not proven"))
 
+    def test_an_unfinished_order_of_a_task_merged_into_a_finished_one(self):
+        got, pile = self.pile(orders=[dict(worked("clock-t4", 1, 2), status="picked")], tasks=self.BUILT["tasks"] + [
+            task("clock-t4", "clock-g1", reqs=[("So.", ["clock-store-r1"])], log=["02-05 merged into [[clock-t2]]"])], more=self.BUILT["more"])
+        self.assertEqual((list(pile), got.requirements["clock-store-r1"]["state"]), (["clock-t4"], "not proven"))
+
+    def test_a_later_task_with_no_result_beside_an_older_proof(self):
+        tasks = self.BUILT["tasks"] + [task("clock-t5", "clock-g1", reqs=[("So.", ["clock-store-r1"])])]
+        for n, want in (5, ("not proven", ["clock-store-r1"], ["clock-t5-r1"])), (1, ("proven", [], None)):
+            with self.subTest(n=n):
+                self.setUp()
+                got, pile = self.pile(tasks=tasks, orders=[worked("clock-t2", 3, 4), worked("clock-t5", n, n + 1)], more=self.BUILT["more"])
+                r = got.requirements["clock-store-r1"]
+                self.assertEqual((r["state"], list(pile), r.get("owed")), want)
+
     def test_a_finished_task_with_no_result(self):
         got, pile = self.pile(tasks=self.BUILT["tasks"])
         self.assertEqual(sorted(pile), ["clock-store-r1", "clock-store-r2"])
@@ -1272,7 +1303,7 @@ class WhatIsSorted(Base):
     def test_an_older_proof_settles_no_later_failure_of_a_task_merged_into_it(self):
         for orders, want in (([worked("clock-t5", 1, 2), worked("clock-t4", 3, 4)], ("not proven", ["clock-store-r3"])), ([worked("clock-t5", 1, 9), worked("clock-t4", 3, 4)], ("not proven", ["clock-store-r3"])), ([worked("clock-t5", 5, 6), worked("clock-t4", 3, 4)], ("proven", [])), ([], ("not proven", ["clock-store-r3"])),
                              ([worked("clock-t5", 1, 2), worked("clock-t4", 3, 4), dict(worked("clock-t5", 7, 9), status="withdrawn", picked_at=None)], ("not proven", ["clock-store-r3"])),
-                             ([worked("clock-t5", 1, 2), worked("clock-t4", 3, 4), dict(worked("clock-t4", 7, 9), status="open", picked_at=None)], ("not proven", ["clock-store-r3"])),
+                             ([worked("clock-t5", 1, 2), worked("clock-t4", 3, 4), dict(worked("clock-t4", 7, 9), status="open", picked_at=None)], ("not proven", ["clock-t4"])),
                              ([worked("clock-t5", 5, 6), worked("clock-t4", 3, 4), dict(worked("clock-t4", 7, 10), kind="built")], ("proven", [])),
                              ([worked("clock-t5", 5, 6), worked("clock-t4", 3, 4), dict(worked("clock-t4", 7, 10), kind="built", status="open")], ("proven", []))):
             for log in (["02-05 merged into [[clock-t5]]"],) + (((),) if orders and "kind" in orders[-1] else ()):
@@ -1353,7 +1384,7 @@ class WhatIsSorted(Base):
             with self.subTest(fifth=fifth):
                 shutil.rmtree(os.path.join(self.old, "Conformance"))
                 put(self.old, "Home.md", "# Home, %s\n" % fifth)
-                got, pile = self.pile(tasks=tasks, more=self.BUILT["more"] + [("Conformance/%s.md" % t, conformance(t, [(t + "-r1", "t.py::x", r, "abc1234")])) for t, r in (
+                got, pile = self.pile(tasks=tasks, orders=[worked("clock-t3", 1, 2), worked("clock-t5", 3, 4)], more=self.BUILT["more"] + [("Conformance/%s.md" % t, conformance(t, [(t + "-r1", "t.py::x", r, "abc1234")])) for t, r in (
                     ("clock-t3", third), ("clock-t5", fifth)) if r])
                 self.assertEqual((got.requirements["clock-store-r4"]["state"], list(pile)), want)
 
