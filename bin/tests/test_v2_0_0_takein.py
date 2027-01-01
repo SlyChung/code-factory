@@ -783,6 +783,24 @@ class WhatIsSorted(Base):
                                       more=self.BUILT["more"] + [("Conformance/clock-t9.md", conformance("clock-t9", [row]))])
                 self.assertEqual((got.requirements["clock-store-r1"]["state"], list(pile)), ("proven", []))
 
+    def test_a_dropped_task_s_failure_is_known_where_nothing_else_proved_it(self):
+        got, pile = self.pile(tasks=[dict(task("clock-t9", "clock-g1", reqs=[("It commits.", ["clock-store-r1"])]), left={"how": "dropped", "why": "x"})],
+                              more=[("Conformance/clock-t9.md", conformance("clock-t9", [("clock-t9-r1", "t.py::x", "failing", "")]))])
+        self.assertEqual((got.requirements["clock-store-r1"]["why"], list(pile)), ("clock-t9-r1 was failing", ["clock-store-r1"]))
+
+    def test_what_was_carried_from_a_task_merged_into_a_finished_one(self):
+        line = "carried forward:: [[clock-t4]] - `r1` the owner runs it · to [[ledger-g1]]"
+        got, pile = self.pile(goals=[goal("clock-g1", "1", more=[line]), goal("ledger-g1", "2", "working")], more=self.BUILT["more"], tasks=self.BUILT["tasks"] + [
+            task("clock-t4", "clock-g1", reqs=[("It says so.", ["clock-store-r3"])], log=["02-05 merged into [[clock-t2]]"])])
+        self.assertEqual((list(pile), pile["clock-t4"]["requirements"], got.fate["tasks", "clock-t4"]), (["clock-t4"], ["clock-store-r3"], "to the planner"))
+
+    def test_a_change_proven_in_the_note_of_a_task_merged_into_the_one_that_built_it(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built · tasks:: [[clock-t2]]", "state:: pending · tasks:: [[clock-t2]], [[clock-t3]]").replace(
+            "The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t3]]\n> Changed, clock-store-r1, to read:\n> - When a tick has observations, the store shall make two commits."))
+        got, pile = self.pile(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1"), task("clock-t4", "clock-g1", reqs=[("Two.", ["clock-store-r1"])], log=["02-05 merged into [[clock-t3]]"])],
+                              more=self.BUILT["more"] + [("Conformance/clock-t4.md", conformance("clock-t4", [("clock-t4-r1", "t.py::two", "passing", "abc1234")]))])
+        self.assertEqual((got.requirements["clock-store-r1"]["state"], list(pile)), ("proven", []))
+
     def test_what_a_dropped_task_had_proven_is_kept_whenever_its_note_was_written(self):
         self.older(tasks=[dict(t, left={"how": "dropped", "why": "x"}) for t in self.BUILT["tasks"]], more=self.BUILT["more"])
         first = takein.head(self.old)

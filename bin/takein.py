@@ -476,10 +476,10 @@ class Intake:
             t = rec["tasks"][tid]
             front = t.get("front") or {}
             merged = self._merged_to(tid)
-            if merged:
+            if merged and not self.over(tid):         # what it asks goes with the one it went into
                 self.fate["tasks", tid] = "stays"
                 continue
-            if self.finished(tid) or t.get("left"):
+            if merged or self.finished(tid) or t.get("left"):
                 owed = [] if self.dropped(tid) else [r for r in requirements_of(t) if any(q is None or q.rsplit("-", 1)[-1] == r["id"].rsplit("-", 1)[-1] for _, q in self.carried.get(tid, []))
                         and (self.rows.get(tid, {}).get(r["id"]) or {}).get("result") not in ("passing", "replaced")]
                 self.fate["tasks", tid] = "to the planner" if owed else "stays"
@@ -620,8 +620,6 @@ class Intake:
                         self.tags += [(rid, i) for i in proves]
                     elif rid not in known:
                         self.proves[rid] = proves
-                    if kind == "tasks" and self.dropped(nid) and row.get("result") != "passing":
-                        row = {}                          # nobody is to mend it: it says nothing against what another proved
                     for i in proves:
                         provers.setdefault(i, []).append((rid, nid, row, kind == "goals" or self.finished(self._merged_to(nid) or nid)))
                     if any(l.strip().startswith("check::") for l in r.get("lines") or []):
@@ -636,10 +634,12 @@ class Intake:
         for rid in list(self.spec) + sorted(goal_ids.values(), key=naming_key):
             got = provers.get(rid, [])
             good = [(o, n, row) for o, n, row, over in got if row.get("result") == "passing" and over]
+            if rid in folded:                     # its words are the change's: what proved the words before says nothing of them
+                good = [x for x in good if self.spec[rid].how != "removed" and any((self._merged_to(x[1]) or x[1]) == (self._merged_to(t) or t) for t in folded[rid])]
+            against = lambda n: n not in rec["tasks"] or not self.dropped(n) or all(x[1] == n for x in good)          # noqa: E731, B023   a dropped task's failure: where no other proved it
+            got = [(o, n, row if row.get("result") == "passing" or against(n) else {}, over) for o, n, row, over in got]
             bad = ["%s was %s" % (o, OWED.get(row["result"], row["result"])) for o, _, row, _ in got
                    if row.get("result") not in (None, "passing")]
-            if rid in folded:                     # its words are the change's: what proved the words before says nothing of them
-                good = [x for x in good if self.spec[rid].how != "removed" and any(x[1] in (t, self._merged_to(t)) for t in folded[rid])]
             unproven = rid in folded and self.spec[rid].how != "removed" and not good           # built, and no result of its new words: the older tests are of the old
             change = rid in self.reworded or unproven or rid in self.spec and self.spec[rid].how and rid not in folded           # a pending callout's: the page reads as it is to be, and nothing has built that
             proven = bool(good) and not bad and not change

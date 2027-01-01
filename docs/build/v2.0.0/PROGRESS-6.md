@@ -488,3 +488,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K3, joint review 14: 3 findings, all fixed, tests failing on the code before. All of the last round's `dropped`: a section waits for the task one on its line was merged into; a dropped task's own requirements ask nothing of the
   vault or the planner; what it had proven is kept when an intake goes on after a later commit.
 - 2026-12-31 part 6, K3, joint review 15: 2 findings, both fixed, a test failing on the code before: a dropped older task's failure, and what a goal carried on from it, say nothing against what another task proved, and put nothing on the planner's list.
+- 2026-12-31 part 6, K3, joint review 16: 3 findings, all fixed, tests failing on the code before. What a goal carried on from a task merged into a finished one goes to the planner; a built change is proven by the note of a task merged into the one
+  that built it; a dropped task's failure is silent only where another task proved the requirement (the round before silenced it everywhere).
