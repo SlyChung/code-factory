@@ -108,3 +108,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   gives its place up. Places 53. A full run on 6869be0d: 12,322 of 12,327 passed, 5 skipped.
 - 2027-01-01, the thirty-fifth review of K3 and K4: one finding, fixed, its test failing first: PermissionDenied stood in the two settings twice, and
   JSON keeps the last, so the record of what is denied had gone. Count 84.
+- 2027-01-01, the thirty-sixth review of K3 and K4: nothing found. K3 and K4 are ready; the full run on this commit is in the pull request.
