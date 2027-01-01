@@ -245,6 +245,18 @@ def _write(vault, rec, done, got, writes, who, now, what, fields, again=False):
     board.write_files(vault, files, "board: %s %s (%s)" % (what, ", ".join(fields["items"][:6]), who))
 
 
+def unplanned(vault, rec, goal):
+    """Whether a task added to a goal now is there for what is sorted, as far as can be told: something is left to sort, and no job has planned the
+    goal's phase, which is not open."""
+    if (rec.phases.get(board.phase_id(board._phase_of_goal(rec, goal))) or {}).get("opened"):
+        return False
+    done = before(vault)
+    if not done:
+        return False
+    got = read(vault)
+    return goal not in (got.get("planned") or []) and bool(left(vault, done, got))
+
+
 def planned(vault, phase, now):
     """A job has planned this phase: what was sorted into its goals is part of that plan now, and so is what will be. phase None: another
     job ended; the goals with a plan of their own (a spec job's, or of a session cut short) are remembered as planned, no more, and not while

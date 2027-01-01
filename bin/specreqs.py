@@ -573,6 +573,13 @@ def stands_now(rec, vault, rid, spec, conf=None, before=()):
     if got is None or left_all(rec, got):
         came = taken_in(vault, rid, spec.get(rid), rec)
         return got if came is None else dict(came, tasks=got["tasks"]) if got else came
+    if vault and got["state"] == "proven":
+        import sorting
+        import takein
+        r = ((takein.read(vault) or {}).get("requirements") or {}).get(rid) or {}
+        still = [t for t in r.get("open") or [] if "held" not in r and not sorting.worked(vault, rec, [t])]
+        if still:                                 # one new task did its part, and what others of the older factory ask of it is to be done yet
+            return dict(got, state="not proven: %s, of the older factory, %s still to be done" % (", ".join(still), "is" if len(still) == 1 else "are"))
     return got
 
 

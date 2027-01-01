@@ -2482,6 +2482,9 @@ def add_task(vault, tid, goal, title, who, now, component=None, rank=None, kind=
             except ValueError as e:
                 raise Refused("add task: %s: one task has one agent" % e)
         item = _note_item("tasks", tid, front, title)
+        import sorting
+        if sorting.unplanned(vault, rec, goal):          # v2.0.0 (part 6, K4): no plan of its goal by itself (closing.planned_goals)
+            item["sorted"] = True
         phase = str((rec.goals[goal].get("front") or {}).get("phase") or "")
         if needed or because or phase in closing.of(rec).on:
             item["list"] = closing.entry(rec, goal, closing.MUST if needed or because else closing.PUNCH, list(needed),

@@ -1018,14 +1018,34 @@ class WhatIsSorted(Base):
             ("Board/record/questions/q-1.json", {"id": "q-1", "asked": "Is clock-store-r2 right?", "answer": None, "orders": []}),
             ("Decisions/D-0003 Bells, Two.md", decided % ("true", "D-0003 Bells, Two")), ("Questions/Later/How.md", asked % ("How", "D-0003 Bells, Two")),
             ("Decisions/clock-g1/D-0005 Full.md", decided % ("true", "D-0005 Full")), ("Questions/Later/Full.md", (asked % ("Full", "D-0005 Full")).replace("parked:: [[clock-t2]]\n", "")),
+            ("Decisions/D-0006 Gone.md", decided % ("overturned", "D-0006 Gone")), ("Questions/Later/Gone.md", asked % ("Gone", "D-0006 Gone")),
             ("Decisions/D-0004 Sure.md", decided % ("confirmed", "D-0004 Sure")), ("Questions/Later/Why.md", asked % ("Why", "D-0004 Sure"))])
         self.assertEqual({(x["kind"], i): x["requirements"] for i, x in pile.items() if x["kind"] != "requirement"}, {("gap", "gap-1"): ["clock-store-r1"], ("question", "q-1"): ["clock-store-r2"],
-                                                                                       ("decision", "D-0003 Bells Two"): ["clock-store-r1"], ("decision", "D-0005 Full"): ["clock-store-r1", "p1-clock-r1"]})
-        self.assertEqual(got.requirements["clock-store-r1"]["open"], ["gap-1", "D-0003 Bells Two", "D-0005 Full"])
+                                                                                       ("decision", "D-0003 Bells Two"): ["clock-store-r1"], ("decision", "D-0005 Full"): ["clock-store-r1", "p1-clock-r1"], ("decision", "D-0006 Gone"): ["clock-store-r1"]})
+        self.assertEqual([(x["id"], x["why"].split(",")[0]) for x in got.pile if x.get("overturned")], [("D-0006 Gone", "it was overturned")])
+        self.assertEqual(got.requirements["clock-store-r1"]["open"], ["gap-1", "D-0003 Bells Two", "D-0005 Full", "D-0006 Gone"])
         self.assertEqual([got.fate["gaps", "gap-%d" % n] for n in (1, 2, 4)], ["to the planner", "stays", "stays"])
         done = got.told()
-        takein.set_aside(done, {"gap gap-1", "decision D-0003 Bells Two", "decision D-0005 Full"})
+        takein.set_aside(done, {"gap gap-1", "decision D-0003 Bells Two", "decision D-0005 Full", "decision D-0006 Gone"})
         self.assertNotIn("otherwise", done["requirements"]["clock-store-r1"]["why"] or "")
+
+    def test_one_opened_again_after_its_orders_ended_is_not_done(self):
+        for state, log, done in (("open", ["- 07-01 open: reopened"], False), ("open", ["- 06-01 open", "- 06-02 claimed", "- 07-01 open"], False), ("open", ["- 07-01 done not accepted: [[x]]"], False),
+                                 ("open", ["- 06-01 open"], True), ("open", ["- 07-01 open: reopened", "- 07-02 done"], True), ("done", ["- 07-01 open: reopened"], True)):
+            with self.subTest(state=state, log=log):
+                got, pile = self.pile(tasks=[dict(task("clock-t2", "clock-g1", state, [("It commits.", ["clock-store-r1"])]), log=log)], more=self.BUILT["more"], orders=[worked("clock-t2", 1, 2)])
+                self.assertEqual("clock-t2" not in pile, done)
+                self.assertEqual(got.requirements["clock-store-r1"].get("open") or [], [] if done else ["clock-t2"])
+
+    def test_the_goal_that_took_a_carried_task_stands_for_it_too(self):
+        for line, after in ((" · to [[ledger-g1]]", None), ("", ["[[clock-g1]]"])):
+            giver = goal("clock-g1", "1", started="2026-01-02", accomplished="2026-02-01", more=["- carried forward:: [[clock-t2]] - `r1` late" + line])
+            taker = goal("ledger-g1", "2", started="2026-02-02", accomplished="2026-03-01")
+            taker["front"].update({"after": after} if after else {})
+            with self.subTest(line=line):
+                got, pile = self.pile(goals=[giver, taker, goal("bell-g1", "3", "working")], tasks=self.BUILT["tasks"] + [task("bell-t1", "bell-g1", "planned", [("Mend what ledger-g1 has.", [])], ())], more=self.BUILT["more"])
+                self.assertIn("clock-store-r1", pile["bell-t1"]["requirements"])
+                self.assertEqual(got.requirements["clock-store-r1"]["state"], "not proven")
 
     def test_a_gap_that_holds_what_is_built_by_its_id(self):
         tasks = [task("clock-t2", "clock-g1", "done", [("It commits.", ["clock-store-r1"])]), task("ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], ["[[The Clock#^clock-ledger]]"])]

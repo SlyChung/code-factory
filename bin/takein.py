@@ -44,6 +44,8 @@ SPEC_LINE_RE = re.compile(r"^\s*spec::\s*(.*)$")
 SPEC_ID_RE = re.compile(r"(?<![a-z0-9-])\^?([a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)(?![a-z0-9-])")
 MERGED_RE = re.compile(r"^\s*(?:-\s+)?(?:[0-9][0-9:T.-]*\s+)*(?:·\s*)?merged into (?:\[\[)?([a-z0-9]+(?:-[a-z0-9]+)*-t[0-9]+)", re.I)     # a line that says so of its own task
 CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-?\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`)?")
+SAID_RE = re.compile(r"^\s*(?:-\s+)?[0-9][0-9-]*\s+(open|claimed|picked|done not accepted|proposed done|done|accepted)\b(:?)")          # a line of an older task's log
+TO_RE = re.compile(r"·\s*to\s+\[\[([^\]|#]+)")
 BLOCK_RE = re.compile(r"\[\[([^\[\]|#\n]+#\^[A-Za-z0-9-]+)")
 BLOCK_ID_RE = re.compile(r"(?m)\s\^([A-Za-z0-9-]+)[ \t\r]*$")
 ID_RE = re.compile(r"(?<![A-Za-z0-9])(?:[A-Za-z0-9]+(?:-+[A-Za-z0-9]+)+|(?<=\^)[A-Za-z0-9]+)(?![A-Za-z0-9])")
@@ -249,7 +251,8 @@ class Older:
         got = provisional.from_texts([(p, t.decode("utf-8", "replace")) for p, t in sorted(texts.items())] + [
             (p, self.text(p)) for p in set(self.pages) | set(self.by_hand) if p.startswith("Decisions/") and p.endswith(".md")])
         told = {os.path.basename(p)[:-3]: [t.decode("utf-8", "replace"), *p.split("/")[1:-1]] for p, t in texts.items()}          # the folder is its goal's
-        self.provisional = [(d["title"], [t for q in d["questions"] for t in told.get(q, [])] + [self.text(d["rel"]), *d["rel"].split("/")[1:-1]]) for _, d in sorted(got["decisions"].items()) if d["provisional"] == "true"]
+        self.provisional = [(d["title"], [t for q in d["questions"] for t in told.get(q, [])] + [self.text(d["rel"]), *d["rel"].split("/")[1:-1]]) for _, d in sorted(got["decisions"].items()) if d["provisional"] in ("true", "overturned")]
+        self.overturned = {d["title"] for d in got["decisions"].values() if d["provisional"] == "overturned"}          # its page is all that tells: the older kit had the task done again by its old orders
         named = {q for d in got["decisions"].values() for q in d["questions"]}
         return {p: by_hand.get(p) for p in sorted(texts) if os.path.basename(p)[:-3] in named}
 
@@ -612,7 +615,7 @@ class Intake:
             return False
         if (t.get("front") or {}).get("state") == "done":
             return True
-        if t.get("aside") or t.get("gained"):                  # its orders are over, and it is not: one ended for nothing, or it was given more
+        if t.get("aside") or t.get("gained") or reopened(t):                  # its orders are over, and it is not: one ended for nothing, or it was given more
             return False
         got = [o for o in self.orders_of.get(tid, []) if o.get("status") != "withdrawn"]
         return bool(got) and all(o.get("status") == "done" for o in got)
@@ -680,12 +683,17 @@ class Intake:
         for o in (o for o in rec["orders"].values() if o.get("kind") != "built"):          # the vault's mark, made after the task was done (board.task_orders)
             self.orders_of.setdefault(o.get("task"), []).append(o)
         self.unsaid = any(o.get("status") == "done" for o in rec["orders"].values()) and not any(o.get("picked_at") for o in rec["orders"].values())
-        self.carried, own = {}, {}
+        self.carried, own, received = {}, {}, {}          # received: {a task carried on: the goals that took it}
+        after = {}
+        for gid, g in rec["goals"].items():
+            for x in (g.get("front") or {}).get("after") or []:
+                after.setdefault(linked(x)[0], []).append(gid)
         for gid, g in rec["goals"].items():
             for l in lines_of(g):
                 m = CARRIED_RE.match(l)
                 if m:
                     self.carried.setdefault(m.group(1).strip(), []).append((gid, m.group(2)))
+                    received.setdefault(m.group(1).strip(), []).extend([x.strip() for x in TO_RE.findall(l)] or after.get(gid, []))
         for tid, t in rec["tasks"].items():
             for r in requirements_of(t):
                 own[r["id"]] = r
@@ -752,7 +760,7 @@ class Intake:
                 same[y.get("id")] = [t for k in ("holds", "orders") for i in y.get(k) or [] for t in same.get(i, [str(i)])] + [
                     o.get("task") for o in rec["orders"].values() if any(l.get("id") == y.get("id") for l in o.get("links") or [])]
         for tid, t in rec["tasks"].items():
-            for gid in dict.fromkeys([linked((t.get("front") or {}).get("goal"))[0]] + [g for g, _ in self.carried.get(tid, [])]):
+            for gid in dict.fromkeys([linked((t.get("front") or {}).get("goal"))[0]] + [g for g, _ in self.carried.get(tid, [])] + received.get(tid, [])):
                 tasks_of.setdefault(gid, []).append(tid)
             group.setdefault(self._merged_to(tid) or tid, []).append(tid)
 
@@ -912,7 +920,9 @@ class Intake:
                 self.fate["orders", name] = "to the planner"
         import provisional
         for d, texts in self.older.provisional:
-            left_open(provisional.plain(d), "decision", d, "it is provisional, and %s was built on it", texts)
+            over = d in self.older.overturned
+            if left_open(provisional.plain(d), "decision", d, "it %s, and %%s was built on it" % ("was overturned" if over else "is provisional"), texts) and over:
+                self.pile[-1]["overturned"] = True          # sorted once: the kit does not put it back (sorting.overturned)
         for gid, g in rec["goals"].items():
             state, n = (g.get("front") or {}).get("state"), self._phase(g, gid)
             if state == "accomplished":
@@ -1292,6 +1302,13 @@ def requirement_item(rid, why):
 def naming_key(name):
     """What sorts names of any shape by the numbers in them: clock-t2 before clock-t10."""
     return [(1, int(p), "") if p.isdigit() else (0, 0, p) for p in re.split(r"([0-9]+)", name) if p]
+
+
+def reopened(task):
+    """Whether an older task says that it was opened again: for a decision overturned, or a finish not accepted. Its orders are as they ended."""
+    said = [m.groups() for l in lines_of(task) for m in [SAID_RE.match(l)] if m]
+    return (task.get("front") or {}).get("state") == "open" and bool(said) and (said[-1][0] == "done not accepted" or said[-1][0] == "open" and (
+        bool(said[-1][1]) or any(s != "open" for s, _ in said)))
 
 
 def prose_of(item):

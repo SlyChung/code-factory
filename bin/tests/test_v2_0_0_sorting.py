@@ -289,6 +289,20 @@ class WhatBecomesOfTheTask(Sorted):
         import projectversion
         self.assertEqual([p for _, _, p in projectversion.needs(self.cfg, board.load(self.vault))], [True])
 
+    def test_what_one_task_proved_waits_for_what_the_others_take_up(self):
+        import specreqs
+        one, two = self.t, self.other
+        rid = next(i for i, r in takein.read(self.vault)["requirements"].items() if {"clock-t3", "clock-t4"} <= set(r.get("open") or []))
+        self.run_("sort", "clock-t5", "--into", one)
+        self.run_("sort", "clock-t4", "--into", two)
+        rec, spec = board.load(self.vault), specreqs.read(self.vault)
+        done = {one}
+        with mock.patch.object(specreqs, "record", lambda *a: {"id": rid, "state": "proven", "tests": ["a"], "tasks": [one], "open": [], "orders": [], "commit": "abc"}), \
+                mock.patch.object(closing.Standing, "done", lambda st, t: t in done):
+            self.assertEqual(specreqs.stands_now(rec, self.vault, rid, spec)["state"], "not proven: clock-t4, of the older factory, is still to be done")
+            done.add(two)
+            self.assertEqual(specreqs.stands_now(rec, self.vault, rid, spec)["state"], "proven")
+
     def test_a_goal_signed_off_there_stays_so_once_what_spoke_of_it_is_worked(self):
         import specreqs
         done, rid = takein.read(self.vault), "p1-clock-r1"
@@ -434,9 +448,8 @@ class ThePlannersJob(Sorted):
         self.assertEqual(git(self.vault, "rev-parse", "HEAD"), was, "nothing new, nothing written")
 
     def test_a_goal_another_job_planned_is_planned_still_when_something_is_sorted_into_its_task(self):
-        self.run_("sort", "clock-t4,clock-t5", "--close", "built")
+        self.run_("sort", "clock-t3,clock-t4,clock-t5", "--close", "built")
         t = self.a_task()
-        self.run_("sort", "clock-t3", "--close", "built")
         sorting.planned(self.vault, None, 6000.0)             # a spec job's end, or one of a session cut short
         self.run_("sort", "back", "clock-t3", "--why", "not built", who="owner")
         self.run_("sort", "clock-t3", "--into", t)
@@ -448,6 +461,16 @@ class ThePlannersJob(Sorted):
         sorting.planned(self.vault, None, 6000.0)             # another job's end, before the sorting is taken up again
         self.run_("sort", "clock-t3,clock-t4,clock-t5", "--into", t)
         self.assertEqual(self.jobs(), [("phase", "phase@2")])
+
+    def test_a_task_added_in_the_sorting_that_takes_nothing_up_is_no_plan(self):
+        self.a_task("Another")
+        self.run_("sort", "clock-t3,clock-t4", "--into", self.a_task())
+        self.run_("sort", "clock-t5", "--close", "built")
+        self.assertEqual(self.jobs(), [("phase", "phase@2")])
+        sorting.planned(self.vault, None, 6000.0)
+        self.assertEqual(self.jobs(), [("phase", "phase@2")])
+        sorting.planned(self.vault, "2", 6000.0)
+        self.assertEqual(self.jobs(), [])
 
     def test_a_task_carried_into_the_phase_is_part_of_its_plan(self):
         t = self.a_task()
@@ -491,11 +514,11 @@ class ThePlannersJob(Sorted):
         self.assertEqual(len(self.ids()), 3)
 
     def test_a_task_of_a_phase_that_is_open_keeps_its_goal_planned(self):
-        t = self.a_task()
         path = os.path.join(self.vault, "Board", "record", "phases", "p2.json")
         with open(path, encoding="utf-8") as h:
             put(self.vault, os.path.relpath(path, self.vault), dict(json.load(h), opened="2026-02-04"))
         git(self.vault, "commit", "-qam", "x")
+        t = self.a_task()
         self.run_("sort", "clock-t3", "--into", t)
         self.assertNotIn("sorted", board.load(self.vault).tasks[t])
 
