@@ -76,7 +76,8 @@ class TheSorting(Sorted):
         note = "Decisions/D-0003 Bells, Two.md"
         text = "---\ntype: decision\nby: vault\nby_default: true\nprovisional: %s\nconfirm_by: design\nmade: 2026-01-02T10:00\ntags: [decision]\n---\n\n# D-0003 Bells, Two\n"
         done = takein.read(self.vault)
-        done["pile"] = [{"id": "D-0003 Bells Two", "kind": "decision", "title": "D-0003 Bells, Two", "goal": None, "space": None,
+        done["came"] = {"requirements": done["requirements"], "pile": done["pile"]}
+        done["came"]["pile"] = done["pile"] = [{"id": "D-0003 Bells Two", "kind": "decision", "title": "D-0003 Bells, Two", "goal": None, "space": None,
                          "why": "it is provisional, and clock-t2 was built on it", "requirements": ["clock-store-r1"]}]
         put(self.vault, takein.BEFORE, done)
         put(self.vault, note, text % "true")
@@ -96,6 +97,13 @@ class TheSorting(Sorted):
         self.run_("sort", "D-0003 Bells Two", "--into", self.a_task("Three bells"))
         floor.overturned_pass(self.cfg, 6200.0)
         self.assertEqual(self.ids(), [], "once")
+        done = takein.read(self.vault)
+        done["judged"] = None                     # a suite that was held is run later, and all is judged anew
+        put(self.vault, takein.BEFORE, done)
+        git(self.vault, "commit", "-qam", "x")
+        takein.suites(self.cfg, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "ended": True, "tests": {"t": {"tags": [], "how": "passed"}}})
+        floor.overturned_pass(self.cfg, 6300.0)
+        self.assertNotIn("D-0003 Bells Two", self.ids(), "once, whatever is judged anew")
         self.assertEqual(git(self.vault, "status", "--porcelain"), "")
 
     def test_a_link_in_a_title_or_a_reason_is_words_there(self):

@@ -576,3 +576,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   built on it (`Board/record/sorted.json` says which); a report to the public kit is refused for an older goal's name (`<words>-g<n>`).
 - 2027-01-01 part 6, K3 and K4, joint review 56: 4 findings, all fixed, tests failing on the code before. A requirement that something open only speaks of has an item of its own, and the suites judge it as if nothing spoke of it; a decision overturned after the intake is
   back on the planner's list, whatever became of the task that took it up (`sorting.overturned`, in place of opening that task again).
+- 2027-01-01 part 6, K3 and K4, joint review 57: 2 findings, both fixed, tests failing on the code before. A failure comes on the list once each unfinished task that is for its requirement is closed, whatever still speaks of it; an overturned decision goes back once, also
+  where the suites are judged anew.

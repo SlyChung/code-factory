@@ -1038,6 +1038,22 @@ class WhatIsSorted(Base):
         self.assertEqual({i: x for i, x in after.items() if i != "q-1"}, before)
         self.assertEqual(got.requirements["clock-store-r1"]["open"], ["q-1"])
 
+    def test_a_failure_is_on_the_list_once_no_task_is_for_it_though_a_question_speaks_of_it(self):
+        got, pile = self.pile(tasks=[task("clock-t2", "clock-g1", "done", [("It commits.", ["clock-store-r1"])]), task(
+            "ledger-t2", "ledger-g1", "planned", [("It mends.", ["clock-store-r1"])])], more=[
+            ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r1", "a", "failing", "abc")])),
+            ("Board/record/questions/q-1.json", {"id": "q-1", "asked": "Is clock-store-r1 slow?", "answer": None, "orders": []})])
+        self.assertEqual(sorted(pile), ["ledger-t2", "q-1"])
+        done = json.loads(json.dumps(got.told()))
+        was = json.dumps(done, sort_keys=True)
+        r, on = done["requirements"]["clock-store-r1"], lambda: [x["id"] for x in done["pile"] if x["kind"] == "requirement"]
+        for closed, state, there in (({"question q-1"}, "ledger-t2, q-1 says otherwise", []), ({"task ledger-t2"}, "ledger-t2, q-1 says otherwise", ["clock-store-r1"]),
+                                     ({"task ledger-t2", "question q-1"}, "clock-t2-r1 was failing", ["clock-store-r1"]), ({"task ledger-t2"}, "ledger-t2, q-1 says otherwise", ["clock-store-r1"])):
+            takein.set_aside(done, closed)
+            self.assertEqual((r["why"], on()), (state, there))
+        takein.set_aside(done, ())
+        self.assertEqual(json.dumps(done, sort_keys=True), was)
+
     def test_a_plan_of_a_section_worked_on_by_its_table_alone(self):
         table = SPEC.replace("- The ledger shall", "generates:: codes.json ^ledger-codes\n\n- The ledger shall")
         _, pile = self.pile(tasks=[task("clock-t7", "clock-g1", "done", [("Codes.", [])], (), tables=["[[The Clock#^ledger-codes]]"]), task(

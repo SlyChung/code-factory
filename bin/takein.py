@@ -675,7 +675,7 @@ class Intake:
             l.get("kind") in ("question", "run") for l in o.get("links") or []) or self.unsaid and o.get("status") != "held"
 
     def _tasks(self, rec):
-        self.asked = set()                        # the requirements touched that an unfinished task is for, or changes: the others are spoken of alone
+        self.asked = {}                           # {a requirement touched: the unfinished tasks that are for it, or change it}: the others are spoken of alone
         self.orders_of, self.pile, self.touched, self.about = {}, [], {}, {}          # about: {a section (one): the unfinished tasks that build it}
         for o in (o for o in rec["orders"].values() if o.get("kind") != "built"):          # the vault's mark, made after the task was done (board.task_orders)
             self.orders_of.setdefault(o.get("task"), []).append(o)
@@ -825,7 +825,7 @@ class Intake:
                     about = [i for i in dict.fromkeys(i for r in owed for i in spec_ids(r)) if i in self.spec]
                     for rid in about:
                         self.touched.setdefault(rid, []).append(tid)
-                    self.asked.update(about)
+                    self._asked(about, tid)
                     self.pile.append({"id": tid, "kind": "task", "title": title_of(t), "goal": self.goals.get(linked(front.get("goal"))[0]),
                                       "space": front.get("component") or None, "requirements": about, "why": "%s of it carried from %s, and not proven" % (
                                           ", ".join(r["id"] for r in owed), ", ".join(sorted({g for g, _ in self.carried[tid]})))})
@@ -854,7 +854,7 @@ class Intake:
             told, past, hold = words([l for x in brought for l in lines_of(x) + [s for y in self._beside(rec, x["id"]) for s in texts_of(y)] + [str(y) for y in (x.get("front") or {}).get(
                 "tables") or []] + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])]], {x["id"] for x in brought})
             told = [i for i in told if i not in about + half + ids]
-            self.asked.update(about + half)
+            self._asked(about + half, tid)
             about = list(dict.fromkeys(about + half + told + [i for i in hold if i in self.spec or i in own_name.values()]))
             why = []
             if told or past:
@@ -1082,6 +1082,7 @@ class Intake:
             item = entry["why"] if not proven and any(row.get("result") in OWED and over for _, _, row, over in got) or silent and not entry.get("out") and not proven else None
             if rid in self.touched:
                 beside(entry, self.touched[rid], waiting, item)
+                self._for(rid, entry)
                 if rid not in self.asked:         # judged as if nothing spoke of it, its own item with it (judge). Spoken of, and no task is for it: what it waits for is on the list by itself too
                     entry["spoken"], entry["free"]["item"] = True, None
                     if change:
@@ -1102,7 +1103,7 @@ class Intake:
             mine = [i for i in mine if not self.spec[i].how]
             for i in mine:
                 if i not in self.asked and at in self.about:
-                    self.asked.add(i)
+                    self._asked([i], *self.about[at])
                     spoken = self.touched.get(i, [])
                     self.touched[i] = list(dict.fromkeys(self.about[at] + spoken))              # that builds the change, whatever it says of the requirement
                     for x in self.pile:
@@ -1113,6 +1114,7 @@ class Intake:
                         self.requirements[i].update(open=self.touched[i], why="%s says otherwise" % ", ".join(self.touched[i]))
                     else:
                         beside(self.requirements[i], self.touched[i], UNBUILT, None)
+                    self._for(i, self.requirements[i])
                 if i in self.touched:
                     self._held(i)
             alone = [i for i in mine if i not in self.asked]
@@ -1154,6 +1156,16 @@ class Intake:
                 row = dict(row, result="replaced since", heirs=sorted(seen & {x for x, _, _, _ in got}))
             out.append((o, n, row, over))
         return out
+
+    def _asked(self, rids, *tids):
+        for rid in rids:
+            self.asked[rid] = list(dict.fromkeys(self.asked.get(rid, []) + list(tids)))
+
+    def _for(self, rid, entry):
+        """for: those of `open` that are for the requirement, where others only speak of it (set_aside)."""
+        entry.pop("for", None)
+        if rid in self.asked and set(self.asked[rid]) != set(entry["open"]):
+            entry["for"] = self.asked[rid]
 
     def _held(self, rid):
         """A requirement that a change nobody built may be about, whatever was proven of it."""
@@ -1956,21 +1968,26 @@ def set_aside(done, closed):
         f = r.get("free")
         if not f:
             continue
-        free = {"%s %s" % (kinds.get(t, "task"), t) for t in r["open"]} <= set(closed)
-        if free == ("held" in r):
+        over = lambda names: {"%s %s" % (kinds.get(t, "task"), t) for t in names} <= set(closed)          # noqa: E731
+        free = over(r["open"])
+        if free != ("held" in r):
+            now = f if free else r["held"]
+            was = {k: r.pop(k) for k in STANDING if k in r}
+            r.pop("held", None)
+            r.update({k: now[k] for k in STANDING if k in now}, **({"held": was} if free else {}))
+            changed = True
+        alone = free or bool(r.get("for")) and over(r["for"])          # what only speaks of it goes on, and no task is for it: on the list by itself
+        if alone == ("apart" in r):
             continue
-        now = f if free else r["held"]
-        was = {k: r.pop(k) for k in STANDING if k in r}
-        r.update({k: now[k] for k in STANDING if k in now})
         there = any((x["kind"], x["id"]) == ("requirement", rid) for x in pile)
-        if free:
-            r["held"] = dict(was, added=bool(f.get("item")) and not there)
-            if r["held"]["added"]:
+        if alone:
+            r["apart"] = bool(f.get("item")) and not there
+            if r["apart"]:
                 pile.append(requirement_item(rid, f["item"]))
             for n in f.get("suites") or []:
                 _under(pile, n)["requirements"].append(rid)
         else:
-            if r.pop("held")["added"]:
+            if r.pop("apart"):
                 pile[:] = [x for x in pile if (x["kind"], x["id"]) != ("requirement", rid)]
             for x in [x for x in pile if x["kind"] == "suite" and x["space"] in (f.get("suites") or [])]:
                 x["requirements"].remove(rid)

@@ -202,7 +202,8 @@ def overturned(vault, title, now):
             return False
         got = read(vault)
         was = got["items"].pop(key(x), None)
-        x.update(overturned=True, why=x["why"].replace("it is provisional", "it was overturned", 1))
+        for y in [x] + [y for y in (done.get("came") or {}).get("pile") or [] if key(y) == key(x)]:          # as it came too: each judging begins there (takein.suites)
+            y.update(overturned=True, why=y["why"].replace("it is provisional", "it was overturned", 1))
         if was is not None:
             got["back"].append({"item": key(x), "was": was, "why": "it was overturned", "at": now, "by": "kit"})
         takein.set_aside(done, closed_keys(rec, got))
