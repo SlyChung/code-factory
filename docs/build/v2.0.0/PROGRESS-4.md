@@ -137,3 +137,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   hole ends ten minutes after the tokens come again. Supply 40.
 - 2027-01-01, the tenth review of K5: three findings, fixed, their tests failing first: a rise after a reset is taken from the reset once the meter has
   climbed from it; a jump a minute after another counts; the places go down from the number in force, not from the one behind goal work's cap. Supply 42.
+- 2027-01-01, the eleventh review of K5: one finding, fixed, its test failing first: a step down behind goal work's cap takes nothing from the number in
+  force while that one is not too many. Supply 43.

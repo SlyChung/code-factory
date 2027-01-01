@@ -388,7 +388,8 @@ def step(config, now=None, rec=None):
         if rec is not None:
             rec._seats = None
         new, want, because = supply.turn(config, st, reading(config, now), base, mx, now, rec)
-        if new < st["places"] and not st.get("faulted"):          # down from the number in force, not from the one behind the cap of goal work
+        if new < st["places"] and not st.get("faulted") and (st["estimating"] or st["answer"] < before - 1):
+            # down from the number in force, not from the one behind the cap of goal work, where that one is too many as well
             new = max(base, min(new, before - 1))
         rec, cap = _demand(config, rec, st.get("takes") or 1.0)   # v22.3 (K2): and no more than goal work could fill now
     else:

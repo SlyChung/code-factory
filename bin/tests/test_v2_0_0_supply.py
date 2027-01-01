@@ -498,6 +498,18 @@ class Measured(S.Seats):
             st, said = self.turn_at(20, NOW + 2 * MIN)
             self.assertEqual(st["places"], 7, said)
 
+    def test_one_down_behind_the_cap_leaves_the_number_in_force(self):
+        """The eleventh review: twenty wanted, eight in force, and the move from 24 to 23 took one of the eight."""
+        self.record()
+        with mock.patch.object(self.places, "_demand", side_effect=lambda config, rec, takes=1.0: (rec, 8)), mock.patch.object(
+                self.supply, "wanted", return_value=20.0):
+            st, said = self.turn_at(20, places=8, paced=24, moved=NOW - HOUR)
+            self.assertEqual((st["places"], st["paced"]), (8, 23), said)
+        with mock.patch.object(self.places, "_demand", side_effect=lambda config, rec, takes=1.0: (rec, 8)), mock.patch.object(
+                self.supply, "figures", return_value={"why": "new", "stay": False}):
+            st, said = self.turn_at(70, NOW + HOUR, places=8, paced=24, cost=None)
+            self.assertEqual((st["places"], st["paced"]), (7, 7), said)
+
     def test_an_order_refused_its_subagent_is_counted_once(self):
         self.working(0)
         in_use = lambda: self.supply.in_use(self.config(), self.board.load(self.vault), NOW)        # noqa: E731
