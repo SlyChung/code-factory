@@ -244,8 +244,9 @@ A place used to be an order in work, so an order with one subagent and one with 
   meter of whole points and jumped. Over the same invented week (`bin/tests/test_v2_0_0_supply.py --replay`): 121 moves, up to 4 at once,
   against 35 of one each, and 87 orders left undone against 402.
 - **A factory without a week of its own figures estimates, and says so:** its baselines, and one place more at a time while the week runs behind its
-  pace line, one less while it does not.
-- **While the ledger or the week's meter says nothing for an hour,** the number stays as it is.
+  pace line, one less while it does not. It adds none while those it has are not all in use.
+- **While the ledger or the week's meter says nothing for an hour,** the number stays as it is. A ledger with nothing new for a day is none: the factory
+  estimates again.
 - **Punch-list work's limit is in places too:** the orders goal work could fill, times the subagents an order has really used at once.
 - **The Places screen** says why the number is what it is and what a place costs in an hour.
 - **Gone:** `board.place_step` and `board.shortfall_minutes`; `places.move_minutes` is what is left to set.

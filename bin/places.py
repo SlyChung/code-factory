@@ -214,6 +214,7 @@ def close(config, now=None):
         base = baselines(config)
         st.pop("rulings", None)                   # worked out while places were lent
         st.update(places=base, target=base, fillable={}, t=now, gap=GAP, landing={"why": "the places cannot be worked out"},
+                  why="the baselines: the places cannot be worked out", estimating=False, cost=None,
                   faulted=st.get("faulted") or now, holding=False)
         try:
             import fleetwatch
@@ -383,7 +384,7 @@ def step(config, now=None, rec=None):
         st["uncounted"] = seats.turn(config, now, rec)            # v2.0.0 (part 4, K3): why the count cannot be read; what ended is freed first
         if rec is not None:
             rec._seats = None
-        new, want, because = supply.turn(config, st, reading(config, now), base, mx, now)
+        new, want, because = supply.turn(config, st, reading(config, now), base, mx, now, rec)
         rec, cap = _demand(config, rec, st.get("takes") or 1.0)   # v22.3 (K2): and no more than goal work could fill now
     else:
         new = want = 0

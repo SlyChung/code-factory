@@ -650,7 +650,7 @@ class ThePick(Seats):
         each = mock.patch.object(self.places, "clash", lambda *_: None)
         each.start()
         self.addCleanup(each.stop)
-        live = mock.patch.multiple(closing, is_live=lambda p: True, lent=lambda *_: 0, waits=lambda *_: False, tier=lambda rec, o: o["tier"], of=lambda rec: mock.Mock(
+        live = mock.patch.multiple(closing, is_live=lambda p: True, lent=lambda *_: 0, waits=lambda *_: False, tier=lambda rec, o: o.get("tier", 0), of=lambda rec: mock.Mock(
             on=["1"], phases={"1": {}}, left_over=lambda t: False))
         with live, mock.patch.object(self.places, "pickable", return_value=[]):
             before = closing.demand(self.config(), rec)

@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -37,7 +38,11 @@ class Places(Wd.Watched):
     def setUp(self):
         super().setUp()
         import places
+        import supply
         self.places = places
+        busy = mock.patch.object(supply, "in_use", return_value=99)      # an estimate goes up only while every place is used; the move is the matter here
+        busy.start()
+        self.addCleanup(busy.stop)
         if self.ceiling is not None:
             self.most(self.ceiling)
             self.assertEqual(places.baselines(self.config()), OWN)

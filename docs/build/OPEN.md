@@ -575,8 +575,8 @@ K5, how many places:
 
 - **The replay is of an invented week,** made hour by hour with the shapes a real one has: no real factory's figures belong in this repository.
 - **A place's cost takes seven days of the factory's own record,** five points of the week used in them, and is read over the newest 48 place-hours.
-- **An estimate moves by one each 10 minutes,** up behind the pace line and down when not; with the pace off, an even week is its line.
-- **A silent ledger, or a week's meter an hour old, keeps the number as it is** rather than fall to the baselines.
+- **An estimate moves by one each 10 minutes,** up behind the pace line and down when not; with the pace off, an even week is its line. Up only while all it has are in use.
+- **A silent ledger, or a week's meter an hour old, keeps the number as it is** rather than fall to the baselines; a ledger silent for a day is none.
 
 ## Closed
 

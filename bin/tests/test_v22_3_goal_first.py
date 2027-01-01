@@ -136,6 +136,10 @@ class ExtraPlaces(P.Phases):
         busy = mock.patch.object(closing, "lent", lambda own, need, want: 0)
         busy.start()
         self.addCleanup(busy.stop)
+        import supply
+        used = mock.patch.object(supply, "in_use", return_value=99)      # K5: an estimate goes up only while every place is used
+        used.start()
+        self.addCleanup(used.stop)
         config = self.config()
         for m in range(0, 130, 10):                      # a slow week, read every ten minutes
             t = NOW - (130 - m) * MIN
@@ -187,6 +191,15 @@ class ExtraPlaces(P.Phases):
         self.board.pick(self.vault, self.work(a, "masons"), "masons", NOW)
         self.work("p5-t1001-smiths", "masons")
         self.assertEqual(self.step(NOW)[0], 1)
+
+    def test_a_punch_list_order_in_work_asks_for_no_place_to_come(self):
+        """The first review of v2.0.0's K5: it counted for as many places as an order takes, and lifted the cap with no must-finish work."""
+        import closing
+        a, = self.punch(1)
+        self.board.pick(self.vault, self.work(a, "masons"), "masons", NOW)
+        self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 0)
+        self.work("p5-t1001-smiths", "masons")
+        self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 3, "one held, three to come, one of its own")
 
     def test_a_phase_held_by_its_list_opens_them_for_it(self):
         tasks = self.punch(2) + [self.task("p5-t1040-smiths", "delta")]

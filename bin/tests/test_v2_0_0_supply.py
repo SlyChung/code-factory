@@ -150,6 +150,12 @@ class Measured(S.Seats):
         con.commit()
         con.close()
 
+    def working(self, n, since=NOW):
+        """So many of the builders' subagents at work, and nothing else."""
+        self.change(lambda s: s.update(running=[]))
+        for i in range(n):
+            self.run_("builders", self.wo, "w%d" % i, since=since)
+
     def turn_at(self, used, now=NOW, **st):
         P.write_meter(self.config(), used, now)
         self.places._write_state(self.config(), dict(self.places.read_state(self.config()), **st))
@@ -179,6 +185,7 @@ class Measured(S.Seats):
     def test_a_first_week_estimates_and_says_so(self):
         import placelog
         self.record(days=2)
+        self.working(6)
         st, said = self.turn_at(20, places=6)
         self.assertEqual((st["places"], st["estimating"]), (7, True), said)
         self.assertIn("an estimate, as it has 2 days of its own figures yet", st["why"])
@@ -192,8 +199,94 @@ class Measured(S.Seats):
         self.assertEqual(st["places"], 6, "the baselines at least")
 
     def test_a_new_factory_with_no_record_at_all(self):
+        self.working(6)
         st, said = self.turn_at(20)
         self.assertEqual((st["places"], st["estimating"]), (7, True), said)
+
+    def test_an_empty_list_for_a_day_builds_no_claim(self):
+        """The first review: the estimate went up by one each ten minutes with nothing to do, and stood at the most when work came."""
+        self.working(2)
+        for n in range(8):
+            st, said = self.turn_at(20, NOW + n * 11 * MIN)
+        self.assertEqual(st["places"], 6, said)
+        self.assertIn("there is no work for more places", st["why"])
+        self.working(6, NOW + 98 * MIN)
+        st, said = self.turn_at(20, NOW + 99 * MIN)
+        self.assertEqual(st["places"], 7, "%s %s" % (said, st["why"]))
+
+    def test_an_order_between_two_subagents_uses_its_place(self):
+        self.working(0)
+        rec = self.board.load(self.vault)
+        self.assertEqual(self.supply.in_use(self.config(), rec), sum(1 for o in rec.orders.values() if o["status"] == "picked"))
+        self.assertGreater(self.supply.in_use(self.config(), rec), 0)
+
+    # ---- the first review
+
+    def test_hours_an_older_kit_wrote_cost_nothing(self):
+        """Its capacity lines name orders and no places: the tokens of those hours were charged to the few hours that were measured."""
+        self.record(days=10)
+        path = self.places.capacity_path(self.config())
+        lines = self.places.read_lines(path)
+        new = dict(lines[0], t=NOW - 7.5 * 86400)
+        for x in lines:
+            if x["t"] < NOW - 30 * HOUR and x["t"] >= NOW - 7 * 86400:
+                x["places"] = {"orders": 4}
+        for x in lines:
+            x["gap"] = 600
+        with open(path, "w") as h:
+            h.writelines(json.dumps(x) + "\n" for x in sorted(lines + [new], key=lambda x: x["t"]))
+        self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 4, delta=0.02)
+        with open(path, "w") as h:                                 # upgraded two days ago: no week of its own yet
+            h.writelines(json.dumps(x if x["t"] >= NOW - 2 * 86400 else dict(x, places={"orders": 4})) + "\n" for x in lines)
+        self.assertIn("it has 1 day of its own", self.supply.figures(self.config(), NOW)["why"].replace("2 days", "1 day"))
+
+    def sql(self, *said):
+        con = sqlite3.connect(self.db)
+        con.execute(*said)
+        con.commit()
+        con.close()
+
+    def test_a_ledger_younger_than_the_meter_s_week(self):
+        """The meter's points of the days the ledger has no rows for made a token dear."""
+        self.record()
+        self.sql("DELETE FROM ledger WHERE minute < ?", (int((NOW - 3 * 86400) // 60),))
+        self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 4, delta=0.02)
+
+    def test_minutes_marked_as_wrong(self):
+        self.record()
+        self.sql("UPDATE ledger SET marked = 1 WHERE minute BETWEEN ? AND ?", (int((NOW - 6 * 86400) // 60), int((NOW - 3 * 86400) // 60)))
+        self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 4, delta=0.02)
+
+    def test_two_sessions_figures_in_turn_move_nothing(self):
+        """An old session's figure between two new ones counted as a rise each time."""
+        rises = [(n * 600.0, 30.0 + n // 12 - 2 * (n % 2), 9e5) for n in range(60)]
+        tokens = [(n * 60.0, 1.0) for n in range(600)]
+        self.assertEqual(self.supply.worth(rises, tokens)[0], 34 - 30)
+
+    def test_a_reset_in_the_middle_of_a_week_starts_it_again(self):
+        samples = [(n * 600.0, x, 9e5) for n, x in enumerate((40.0, 44.0, 50.0, 0.0, 3.0, 7.0))]
+        self.assertEqual(self.supply.worth(samples, [(0.0, 1.0)])[0], 10 + 7)
+        later = [(t, x, 9e5 if t < 1500 else 15e5) for t, x, _ in samples]
+        self.assertEqual(self.supply.worth(later, [(0.0, 1.0)])[0], 10 + 7)
+
+    def test_a_ledger_that_nothing_writes_is_estimated_over(self):
+        """With the monitor off the places stood still for good."""
+        self.record(silent=25 * HOUR)
+        self.working(11)
+        st, said = self.turn_at(20, places=11, moved=NOW - HOUR)
+        self.assertEqual((st["places"], st["estimating"]), (12, True), said)
+        self.assertIn("nothing new for a day", st["why"])
+        self.sql("DELETE FROM ledger")
+        got = self.supply.figures(self.config(), NOW)
+        self.assertEqual((got["stay"], "cost" in got), (False, False))
+
+    def test_a_watcher_s_step_that_raised_says_the_baselines(self):
+        self.record()
+        self.turn_at(20, places=9)
+        self.places.close(self.config(), NOW + MIN)
+        st = self.places.read_state(self.config())
+        self.assertEqual((st["places"], st["estimating"], st["cost"]), (6, False, None))
+        self.assertIn("cannot be worked out", st["why"])
 
     def test_the_ledger_silent_for_an_hour(self):
         self.record(silent=61 * MIN)
@@ -227,6 +320,11 @@ class Measured(S.Seats):
         with open(self.count.log_path(self.config()), "w") as h:
             h.writelines(json.dumps(e) + "\n" for e in log)
         self.assertEqual(self.supply.an_order_takes(self.config(), NOW), 2.0, "three on one, one on the other")
+        with open(self.count.log_path(self.config()), "a") as h:    # the first review: the inspector's hours on an order made it look light
+            for what, t in (("taken", 7), ("started", 7), ("ended", 1)):
+                h.write(json.dumps({"t": NOW - t * HOUR, "event": what, "id": "r1", "stem": "inspector", "order": "wo1", "agent": "r",
+                                    "entry": {"id": "r1", "stem": "inspector", "order": "wo1", "agent": None, "parent": None}}) + "\n")
+        self.assertEqual(self.supply.an_order_takes(self.config(), NOW), 2.0, "the rooms' alone")
 
 
 if __name__ == "__main__":

@@ -111,3 +111,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the thirty-sixth review of K3 and K4: nothing found. K3 and K4 are ready; the full run on this commit is in the pull request.
 - 2026-12-31, K5, the supply: `bin/supply.py`, `places.move_minutes`; `board.place_step` and `board.shortfall_minutes` gone. The replay of an invented
   week: the old rule moved 121 times, by up to 4, used 54 points and left 402 orders undone; by the cost 35 moves of one, 67 points, 87 undone.
+- 2027-01-01, the first review of K5: eight findings, all fixed, ten of the tests failing first. A cost is read over the hours the record measured alone,
+  from a ledger and a meter of the same span, no marked minute and no rise counted twice; an estimate goes up only while every place is used; a ledger
+  silent for a day is estimated over; a punch-list order asks for no place to come; an inspector's hours are not an order's. Supply 21, goal first 18.
