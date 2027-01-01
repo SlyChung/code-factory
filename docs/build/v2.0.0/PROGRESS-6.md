@@ -521,3 +521,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K3, joint review 30: 7 findings, all fixed, tests failing on the code before. Five were about a spec arranged anew by hand in no commit, which the last rounds had patched case by case: one rule stands in their place (OPEN Q45).
   New words of a requirement still come in as they read; a section, a requirement or a pending change that a hand moved, added or took away stops the plan, which names the page. A spec page that is a link stops it too. A task about a page
   with another name now holds each section of that name; a line in a block of code begins no section; an older requirement to be sorted has a kind of its own, so it never shares a name with one of the spec's.
+- 2027-01-01 part 6, K3 and K4, joint review 31: 7 findings, all fixed, tests failing on the code before. Whether a hand arranged the spec anew is read as the spec itself is read, headings too; every link among the spec's pages and decisions stops the plan; a
+  task about one of several sections settles the change of none; what was carried on is settled by finished work alone; a requirement on a page without its section is of that section everywhere; a line with a path of this machine stays off the
+  owner's tracker and the rest of the notice goes up.

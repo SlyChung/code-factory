@@ -121,18 +121,25 @@ def one_line(text):
     return text if len(text) <= 300 else text[:299] + "…"
 
 
-def short(got):
-    """The tracker's form: the first line of each part, and all that is the owner's."""
-    return "\n".join(["%s: %s" % (h, one_line(rows[0])) for h, rows in got.items() if h != "Yours to do"] + ["", "Yours to do:"] + [
-        "- " + one_line(r) for r in got["Yours to do"]] + ["", "The whole page: `factory check start`."])
+def short(got, refusal=lambda text: None):
+    """The tracker's form: the first line of each part, and all that is the owner's. refusal: why a text may not leave this machine, as a line
+    with a path of it: that line says where to read it, and the rest goes up."""
+    def line(before, row):
+        said = before + one_line(row)
+        return before + "on the whole page alone" if refusal(said) else said
+    last = "The whole page: `factory check start`."
+    out = "\n".join([line("%s: " % h, rows[0]) for h, rows in got.items() if h != "Yours to do"] + ["", "Yours to do:"] + [
+        line("- ", r) for r in got["Yours to do"]] + ["", last])
+    return last if refusal(out) else out
 
 
 def notice(config, got):
     """The short form on the owner's tracker, where there is one, sent from here: no watcher runs yet to send it."""
     if not (getattr(config, "tracker", None) or {}).get("adapter"):
         return False
+    import outgoing
     import tracker
-    tracker.want_notice(config, NOTICE, "The factory is ready to start", short(got))
+    tracker.want_notice(config, NOTICE, "The factory is ready to start", short(got, lambda text: outgoing.refusal(config, text)))
     tracker.start_pass(config, time.time())
     return True
 

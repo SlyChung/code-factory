@@ -135,8 +135,8 @@ class Older:
             raise Wrong("%s is the vault of a factory of v2.0.0 or later: this takes in one of v19.1 to v21" % self.vault)
         whole = [p for p in self.files if p.startswith(WHOLE[:2]) or p == WHOLE[2]]
         for p in whole:
-            if self.files[p][0] == "120000" and os.path.splitext(p)[1] in ("", ".md"):
-                self.wrong.append("%s is a link, and what it leads to would stay behind: put the page itself there, and commit it" % p)
+            if self.files[p][0] == "120000":
+                self.wrong.append("%s is a link, and what it leads to would stay behind: put the file or the folder itself there, and commit it" % p)
         got = blobs(self.vault, [self.files[p][1] for p in self.files if is_record(p)] + [self.files[p][1] for p in whole if self.is_page(p)])
         self.record = {k: {} for k in KINDS}
         for path in self.files:
@@ -384,17 +384,18 @@ def shape_of(text):
     import specreqs
     lines, out, inside = text.splitlines(), [], False
     code = reqform.fenced(lines)
+    begins = {it["start"]: rid for rid, it in reqform.items(text).items()}
     for i, line in enumerate(lines):
-        line = line.rstrip()
         if i in code:
             inside = False
             continue
         inside = bool(specreqs.CALLOUT_RE.match(line)) or inside and line.startswith(">")
-        m = re.search(r"\^([A-Za-z0-9-]+-r[0-9]+)$", line)
         if inside or STATE_RE.match(line.strip()):
             out.append(line.strip())
-        elif m:
-            out.append(m.group(1))
+        elif line.startswith("## "):
+            out.append("##")                      # it ends the section before it (sections_of)
+        elif i in begins and not line.startswith(">"):
+            out.append(begins[i])                 # as the spec is read (specreqs.of_page)
     return out
 
 
@@ -510,6 +511,11 @@ class Intake:
         """The requirements of a section: also those that stand on a page with no such section."""
         return [i for i, x in self.spec.items() if at[1] and re.fullmatch(re.escape(at[1]) + r"-r[0-9]+", i) and (
             x.page == at[0] or (x.page, at[1]) not in self.sections)]
+
+    def within(self, rid):
+        """The sections that a requirement is of (of)."""
+        at = self.spec[rid].page, re.sub(r"-r[0-9]+$", "", rid)
+        return [at] if at in self.sections else [x for x in self.sections if x[1] == at[1]]
 
     def finished(self, tid):
         """Whether an older task was done: as it was recorded, or by its orders."""
@@ -634,7 +640,7 @@ class Intake:
             if merged or self.finished(tid) or t.get("left"):
                 owed = [] if self.dropped(tid) else [r for r in requirements_of(t) if any(one_of(q, r["id"]) for _, q in self.carried.get(tid, []))
                         and (self.rows.get(tid, {}).get(r["id"]) or {}).get("result") not in ("passing", "replaced")
-                        and not (spec_ids(r) and all(any(i == x and self.after(n, self.sent_on(tid, r["id"])) for x, n in proved) for i in spec_ids(r)))]
+                        and not (spec_ids(r) and all(any(i == x and self.after(n, self.sent_on(tid, r["id"])) for x, n in proved if n not in rec["tasks"] or self.finished(self._merged_to(n) or n)) for i in spec_ids(r)))]
                 self.fate["tasks", tid] = "to the planner" if owed else "stays"
                 if owed:                              # done, but for what was sent on from it
                     about = [i for i in dict.fromkeys(i for r in owed for i in spec_ids(r)) if i in self.spec]
@@ -657,7 +663,7 @@ class Intake:
                     if self.sections.get((page, block)) in ("built", "pending") and not set(of) & set(mine + gone):
                         about += of
                 ids, states, old = ids + mine, states + [self.sections.get(b) for b in builds], old + was
-                sections += builds
+                sections += [at for b in (x.get("front") or {}).get("builds") or [] for at in [self.at(b)] if at in self.sections]          # of several it is about none for sure
             about = list(dict.fromkeys(about))
             why = []
             carried = sorted({g for x in brought for g, _ in self.carried.get(x["id"], [])})
@@ -667,8 +673,7 @@ class Intake:
                 why.append("it changes %s" % ", ".join(old))
             if any(s in ("built", "pending") for s in states):
                 why.append("it is about a section already built")
-            if not any(s in ("built", "pending") for s in states) and any(
-                    self.sections.get((self.spec[i].page, re.sub(r"-r[0-9]+$", "", i))) in ("built", "pending") for i in about):
+            if not any(s in ("built", "pending") for s in states) and any(self.sections[at] in ("built", "pending") for i in about for at in self.within(i)):
                 why.append("it names a requirement of a section already built")
             if any((x.get("list") or {}).get("on") == "punch" for x in brought):
                 why.append("it is on a punch list")

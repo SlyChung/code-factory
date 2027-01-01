@@ -485,10 +485,22 @@ class TheOnePage(Sorted):
         fake = types.SimpleNamespace(want_notice=lambda config, key, title, text: put_up.append((key, text)), start_pass=lambda config, now: sent.append(now))
         with mock.patch.dict(sys.modules, tracker=fake):
             self.assertFalse(startcheck.notice(types.SimpleNamespace(tracker={}), got))
-            self.assertTrue(startcheck.notice(types.SimpleNamespace(tracker={"adapter": "x"}), got))
+            with mock.patch("outgoing.refusal", return_value=None):
+                self.assertTrue(startcheck.notice(types.SimpleNamespace(tracker={"adapter": "x"}), got))
         self.assertEqual((put_up[0][0], len(sent)), ("start", 1), "sent from here: no watcher runs yet")
         self.assertIn("- `factory up`", put_up[0][1])
         self.assertLess(len(put_up[0][1].split("\n")), 25)
+
+    def test_no_path_of_this_machine_goes_up_and_the_rest_does(self):
+        import outgoing
+        got = {"Came in": ["from /" + "home/someone/old/vault, at abc", "x"], "Red": ["store: 1 of its 3 tests failed"], "Yours to do": ["`factory up`"]}
+        put_up = []
+        with mock.patch("tracker.want_notice", lambda config, key, title, text: put_up.append(text)), mock.patch("tracker.start_pass"), mock.patch.object(
+                self.cfg, "tracker", {"adapter": "x"}, create=True):
+            startcheck.notice(self.cfg, got)
+        self.assertIsNone(outgoing.refusal(self.cfg, put_up[0]))
+        self.assertIn("Came in: on the whole page alone\nRed: store: 1 of its 3 tests failed", put_up[0])
+        self.assertIn("- `factory up`", put_up[0])
 
     def test_it_comes_down_once_the_watcher_runs(self):
         import fleetwatch

@@ -433,7 +433,8 @@ class WhatComesIn(Base):
                 ("a requirement taken to another page", SPEC, SPEC.replace(line + "\n", ""), {"The Store": store}), ("a new page with a section", SPEC, SPEC, {"The Store": store}),
                 ("a page gone", SPEC, None, {}), ("a page renamed", SPEC, None, {"The Store": SPEC}), ("a change folded in", pending, SPEC, {}),
                 ("a change given to a task that is done", pending, pending.replace("clock-t9", "clock-t2"), {}), ("a state written", SPEC, SPEC.replace("state:: built", "state:: planned"), {}),
-                ("a requirement written", SPEC, SPEC.replace(line, line + "\n- It shall. ^clock-store-r9"), {})):
+                ("a requirement written", SPEC, SPEC.replace(line, line + "\n- It shall. ^clock-store-r9"), {}), ("a bullet spoiled", SPEC, SPEC.replace(line, line.replace("- ", "-", 1)), {}),
+                ("a requirement quoted", SPEC, SPEC.replace(line, "> " + line), {}), ("a heading before a change", pending, pending.replace("> [!pending]", "## Notes\n\n> [!pending]"), {})):
             with self.subTest(what=what):
                 self.setUp()
                 put(self.old, "Specs/The Clock.md", committed)
@@ -465,6 +466,22 @@ class WhatComesIn(Base):
         self.older(tasks=self.BUILT["tasks"] + [task("clock-t8", "clock-g1", "planned", builds=["[[The Clock#^clock-store]]"])], more=self.BUILT["more"])
         self.assertEqual(self.intake().requirements["clock-store-r1"]["state"], "not proven")
 
+    def test_a_task_of_a_section_so_taken_apart_goes_to_the_planner(self):
+        line = next(l for l in SPEC.split("\n") if l.endswith("^clock-store-r1"))
+        put(self.old, "Specs/The Clock.md", SPEC.replace(line + "\n", ""))
+        self.page("The Bell", "bell-rings", state="planned", says=line + "\n")
+        self.older(tasks=self.BUILT["tasks"] + [task("ledger-t8", "ledger-g1", "planned", [("More.", ["clock-store-r1"])], ["[[The Bell#^bell-rings]]"])], more=[
+            ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r2", "t.py::x", "passing", "abc1234")]))])
+        got = self.intake()
+        self.assertIn("ledger-t8", [p["id"] for p in got.pile])
+        self.assertEqual(got.requirements["clock-store-r1"]["why"], "ledger-t8 says otherwise")
+
+    def test_a_task_about_one_of_two_sections_settles_the_change_of_neither(self):
+        for name in "B", "C":
+            self.page(name, "overview", "pending", "> [!pending] change order x\n> Prose, to read:\n> More.\n", reqs=0)
+        self.older(tasks=self.BUILT["tasks"] + [task("clock-t8", "ledger-g1", "planned", builds=["[[A#^overview]]"])], more=self.BUILT["more"])
+        self.assertIn("A change of B, C", [p["title"] for p in self.intake().pile])
+
     def test_a_change_in_prose_after_a_block_of_code(self):
         for head in "##", "#":
             with self.subTest(head=head):
@@ -479,7 +496,10 @@ class WhatComesIn(Base):
         put(self.old, "Real/Bell.md", SPEC.replace("clock-", "bell-"))
         os.symlink("../Real/Bell.md", os.path.join(self.old, "Specs/Bell.md"))
         self.older(**self.BUILT)
-        self.assertIn("Specs/Bell.md is a link", " ".join(self.intake().wrong))
+        os.symlink("../Real", os.path.join(self.old, "Specs/Area 8.5"))
+        self.commit()
+        for name in "Bell.md", "Area 8.5":
+            self.assertIn("Specs/%s is a link" % name, " ".join(self.intake().wrong))
 
     def test_an_older_requirement_with_the_name_of_one_of_the_spec_s(self):
         self.page("Second", "clock-t2")
@@ -1107,6 +1127,17 @@ class WhatIsSorted(Base):
                     _, pile = self.pile(goals=[goal("clock-g1", "1", more=[line], accomplished="2026-02-01"), goal("ledger-g1", "2", "working")], orders=orders, more=self.BUILT["more"] + [
                         ("Conformance/clock-t4.md", conformance("clock-t4", [("clock-t4-r1", "", r, "")])) for r in row], tasks=[two, task("clock-t4", "clock-g1", reqs=[("Under load too.", ["clock-store-r1"])])])
                     self.assertEqual(list(pile), ["clock-t4"])
+
+    def test_what_was_carried_on_is_settled_by_no_task_that_goes_on(self):
+        line = "carried forward:: [[clock-t4]] - `r1` the bell is late · to [[ledger-g1]]"
+        for done in False, True:
+            with self.subTest(done=done):
+                self.setUp()
+                _, pile = self.pile(goals=[goal("clock-g1", "1", more=[line], accomplished="2026-02-01"), goal("ledger-g1", "2", "working")], orders=[
+                    worked("clock-t4", 3, 4), dict(worked("ledger-t5", 1900000000, 1900000009), **{} if done else {"status": "working"})], more=self.BUILT["more"] + [
+                        ("Conformance/ledger-t5.md", conformance("ledger-t5", [("ledger-t5-r1", "t.py::x", "passing", "abc1234")]))], tasks=self.BUILT["tasks"] + [
+                            task("clock-t4", "clock-g1", reqs=[("Too.", ["clock-store-r1"])]), task("ledger-t5", "ledger-g1", "done" if done else "working", [("It.", ["clock-store-r1"])])])
+                self.assertEqual(sorted(pile), [] if done else ["clock-t4", "ledger-t5"])
 
     def test_an_old_failure_proven_by_the_first_of_two_it_was_merged_into(self):
         got, pile = self.pile(orders=[worked("clock-t4", 1, 2), worked("clock-t5", 3, 4)], tasks=self.BUILT["tasks"] + [task(t, "clock-g1", reqs=[("It says so.", ["clock-store-r3"])], log=["02-05 merged into [[%s]]" % to] if to else ()) for t, to in (
