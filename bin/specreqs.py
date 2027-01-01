@@ -534,13 +534,14 @@ def taken_in(vault, rid, now=None, rec=None):
     now: the spec's own, as it says it today. rec: the board, whose tasks may have done since what older ones were to."""
     import takein
     r = ((takein.read(vault) or {}).get("requirements") or {}).get(rid) if vault else None
-    if r is None or now is None and (not r.get("over") or r.get("why") == takein.NO_TEST):          # a goal's: signed
-        # off there, and its tests say more; else the board says how it stands
+    if r is None:
         return None
     if rec is not None and r.get("free") and "held" not in r:
         import sorting
         if sorting.worked(vault, rec, r["open"]):              # the older tasks say nothing of it any more
             r = dict({k: v for k, v in r.items() if k not in takein.STANDING}, **{k: v for k, v in r["free"].items() if k in takein.STANDING})
+    if now is None and (not r.get("over") or r.get("why") == takein.NO_TEST):          # a goal's: signed off there, and its tests say more; else the board says how it stands
+        return None
     state = r["state"] + (": " + r["why"] if r.get("why") else "")
     if r["state"] == "proven" and "says" in r and r["says"] != digest(now):
         state = SINCE if digest(now) else "dropped by the spec, its tests not retired yet"

@@ -1055,6 +1055,16 @@ class WhatIsSorted(Base):
         takein.set_aside(done, ())
         self.assertEqual(json.dumps(done, sort_keys=True), was)
 
+    def test_an_order_of_no_task_and_a_goal_under_way_about_what_is_built(self):
+        letter = {"task": None, "kind": "mail", "letter": "crew/2026-01-05-inspector-clock-store-r1-loses-a-tick.md"}
+        goals = [goal("clock-g1", "1", started="2026-01-02", accomplished="2026-02-01"), goal("ledger-g1", "2", "working", ["clock-store-r2 loses the last day: it is mended."], ["- carried forward:: [[clock-t2]]"]),
+                 goal("bell-g1", "1", "working", more=["clock-store-r2 rings."]), goal("plain-g1", "2", "working", ["It posts."])]
+        got, pile = self.pile(goals=goals, tasks=self.BUILT["tasks"], more=self.BUILT["more"], orders=[dict(letter, id="wo" + "-%d" % n, status=s) for n, s in ((31, "open"), (32, "done"))])
+        self.assertEqual({(x["kind"], i): x["requirements"] for i, x in pile.items()}, {
+            ("order", "wo" + "-31"): ["clock-store-r1"], ("goal", "ledger-g1"): ["clock-store-r2"], ("goal", "bell-g1"): ["clock-store-r2"]})
+        self.assertIn("its phase was closed and it was not signed off; ", pile["bell-g1"]["why"])
+        self.assertEqual(got.requirements["clock-store-r1"]["state"], "not proven")
+
     def test_a_plan_that_stays_is_no_task_that_is_for_a_requirement_on_the_list(self):
         led = ["[[The Clock#^clock-ledger]]"]
         page = SPEC.replace("^clock-ledger-r1", "^clock-ledger-r1\n- The ledger shall say so. ^clock-ledger-r2")

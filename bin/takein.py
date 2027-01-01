@@ -49,7 +49,7 @@ BLOCK_ID_RE = re.compile(r"(?m)\s\^([A-Za-z0-9-]+)[ \t\r]*$")
 ID_RE = re.compile(r"(?<![A-Za-z0-9])(?:[A-Za-z0-9]+(?:-+[A-Za-z0-9]+)+|(?<=\^)[A-Za-z0-9]+)(?![A-Za-z0-9])")
 LOOSE_RE = re.compile(r"^\s*[-*]\s+(.*?)\s*\^([a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)\s*$")
 STATE_RE = re.compile(r"^state::\s*([a-z ]+?)\s*(?:·.*?)?\s\^([A-Za-z0-9-]+)\s*$")
-BESIDE = ("task", "gap", "question", "run request", "decision")          # the items that hold what they speak of (Intake.touched)
+BESIDE = ("task", "goal", "order", "gap", "question", "run request", "decision")          # the items that hold what they speak of (Intake.touched)
 NOT_PICKED = ("new", "open", "held")                     # an order nobody has, and nobody had unless it says so (Intake.begun)
 SUITE_SECONDS = 3600
 GIT_SECONDS = 600                                       # git's reading of one folder takes longer only where a command of its settings hangs
@@ -764,7 +764,8 @@ class Intake:
             """The names that a word is, or that stand in it between two hyphens (`clock-t2-era`), what an order or a question is of in place of it."""
             got, parts = known.get(word.lower()), word.lower().split("-")
             if got is None:
-                got = [y for n in range(len(parts)) for m in range(n + 2, len(parts) + 1) for y in known.get("-".join(parts[n:m]), [])]
+                at = [(n, m) for n in range(len(parts)) for m in range(n + 2, len(parts) + 1) if "-".join(parts[n:m]) in known]
+                got = [y for n, m in at if not any(a <= n and m <= b and (a, b) != (n, m) for a, b in at) for y in known["-".join(parts[n:m])]]
             return sorted({y for i in got for y in same.get(i, [i]) if y})
 
         worked = lambda at: self.sections.get(at) in ("built", "pending") or at in vague or any(i in built for i in self.of(at))          # noqa: E731
@@ -890,14 +891,14 @@ class Intake:
                 self.touched.setdefault(rid, []).append(tid)
             self.pile.append({"id": tid, "kind": "task", "title": title_of(t), "goal": self.goals.get(linked(front.get("goal"))[0]),
                               "space": front.get("component") or None, "why": "; ".join(why), "requirements": about})
-        def left_open(name, kind, title, why, texts):
+        def left_open(name, kind, title, why, texts, goal=None):
             """What is no task, and speaks of built work: an item of its own, which holds that as an unfinished task's would."""
-            told, past, hold = words(texts)
+            told, past, hold = words(texts, {name})
             if told or past:
                 about = [i for i in dict.fromkeys(told + hold) if i in self.spec or i in own_name.values()]
                 for i in about:
                     self.touched.setdefault(i, []).append(name)
-                self.pile.append({"id": name, "kind": kind, "title": title, "goal": None, "space": None, "requirements": about, "why": why % ", ".join(dict.fromkeys(past or told))})
+                self.pile.append({"id": name, "kind": kind, "title": title, "goal": goal, "space": None, "requirements": about, "why": why % ", ".join(dict.fromkeys(past or told))})
             return bool(told or past)
 
         for kind, one in (("gaps", "gap"), ("questions", "question"), ("runs", "run request")):
@@ -905,12 +906,20 @@ class Intake:
                 if not any(y.get(k) for k in ("closed", "answer", "result")) and left_open(
                         name, one, "An open %s of the older board" % one, "it is open, and about %s, built already", texts_of(y) + same.get(name, [])):
                     self.fate[kind, name] = "to the planner"
+        for name, y in sorted(rec["orders"].items()):                # a letter's, a fault's or a merge's: of no task
+            if not y.get("task") and y.get("status") not in ("done", "withdrawn") and left_open(
+                    name, "order", "An order of no task", "it was not done, and is about %s, built already", texts_of(y)):
+                self.fate["orders", name] = "to the planner"
         import provisional
         for d, texts in self.older.provisional:
             left_open(provisional.plain(d), "decision", d, "it is provisional, and %s was built on it", texts)
         for gid, g in rec["goals"].items():
             state, n = (g.get("front") or {}).get("state"), self._phase(g, gid)
-            if state != "accomplished" and self._closed(rec, n):
+            if state == "accomplished":
+                continue
+            closed = "its phase was closed and it was not signed off; " * self._closed(rec, n)
+            if not left_open(gid, "goal", title_of(g), closed + "it is not signed off, and its words name %s, built already", prose_of(g) + [r.get("text", "") for r in requirements_of(g)] + [
+                    l for l in g.get("log") or [] if not CARRIED_RE.match(l)], self.goals[gid]) and closed:
                 self.pile.append({"id": gid, "kind": "goal", "title": title_of(g), "goal": self.goals[gid], "space": None, "requirements": [],
                                   "why": "its phase was closed and it was not signed off"})
 

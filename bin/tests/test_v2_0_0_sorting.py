@@ -289,6 +289,17 @@ class WhatBecomesOfTheTask(Sorted):
         import projectversion
         self.assertEqual([p for _, _, p in projectversion.needs(self.cfg, board.load(self.vault))], [True])
 
+    def test_a_goal_signed_off_there_stays_so_once_what_spoke_of_it_is_worked(self):
+        import specreqs
+        done, rid = takein.read(self.vault), "p1-clock-r1"
+        bare = {"state": "not proven", "why": takein.NO_TEST, "tests": []}
+        done["requirements"][rid].update(bare, over=True, why="clock-t3 says otherwise", open=["clock-t3"], free=dict(bare, item=None))
+        put(self.vault, takein.BEFORE, done)
+        rec = board.load(self.vault)
+        self.assertIn("says otherwise", specreqs.taken_in(self.vault, rid, rec=rec)["state"])
+        with mock.patch.object(sorting, "worked", return_value=True):
+            self.assertIsNone(specreqs.taken_in(self.vault, rid, rec=rec), "as where nothing spoke of it")
+
     def test_one_whose_task_was_closed_with_no_order_was_done_by_nobody(self):
         self.run_("set", self.t, "state=done", "why=no fault", who="owner")
         self.assertIn("| `clock-t3` | The task clock-t3 | %s was closed with no order: no fault |" % self.t, self.text().split("## Taken up")[0])
