@@ -748,7 +748,18 @@ class TheLimit(Factory):
         self.assertIsNone(self.ask("builders", "wo1", parent="a1"), "without its helper the one that runs could not finish")
         most = self.config.places["most"]
         self.settle("most = 0")
+        told_again = os.path.join(at, "put-off", "weavers.json")
+        if os.path.exists(told_again):
+            os.remove(told_again)
         self.assertIn("starts the whole factory again", self.ask("weavers") or "", "nothing is counted")
+        self.assertTrue(os.path.exists(told_again), "it is told of its work again after the restart")
+        folder = os.path.join(self.sb, "projects", "weavers", "s-weavers", "subagents")
+        os.makedirs(folder, exist_ok=True)
+        for finished in (True, False):
+            with open(os.path.join(folder, "agent-w1.meta.json"), "w") as h:
+                json.dump({"finished": finished}, h)
+            got = self.hook("weavers", "PreToolUse", tool_name="SendMessage", tool_use_id="m1", tool_input={"to": "w1", "message": "go on"})
+            self.assertEqual("starts the whole factory again" in (got or ""), finished, "one that ended is not set to work again")
         self.assertIsNone(self.ask("builders", "wo1", parent="a1"))
         self.settle("most = %d" % most)
         with open(os.path.join(marks, "+all.owner"), "w") as h:

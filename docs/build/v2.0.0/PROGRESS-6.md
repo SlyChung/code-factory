@@ -286,3 +286,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   counted (`places.most = 0`) or the count is not read, a whole restart waits for the rooms with an order picked and for an inspector with a report to rule on. 319 tests of 10 files pass.
 - 2027-01-01 part 6, K1: the seventeenth review of the merge with part 4, 2 findings, both fixed, 2 tests failing on the code before. With `places.most = 0` no subagent starts either while a whole restart waits; where there is no count to go by, a room or an inspector under
   whose session a command runs is not taken for one that stopped. 319 tests of 10 files and the count's 85 pass.
+- 2027-01-01 part 6, K1: the eighteenth review of the merge with part 4, 2 findings, both fixed, 1 test failing on the code before. An agent whose subagent was refused for a whole restart is told of its work again once that is over, as one whose pick was; with
+  `places.most = 0` a subagent that has ended is not set to work again meanwhile either. The count's 85 tests pass.

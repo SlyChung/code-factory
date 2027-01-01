@@ -457,6 +457,14 @@ def settling(config):
     return restarts.settling(config)
 
 
+def put_off(config, stem, line):
+    """The line, and where it refuses for that restart, the agent is told of its work again once it is over, however it ended (bin/theloop.py)."""
+    if line and STARTING_AGAIN in line:
+        import restarts                           # settling has loaded it
+        restarts.put_off(config, stem)
+    return line
+
+
 def worth(claim, st):
     """Goal work first, then an order denied and back in work, then the higher score, then the longest wait: the lowest is the first. An
     order's rank is the watcher's of now (seats.ranks)."""
@@ -845,12 +853,15 @@ def main(argv, text, now=None):
     if (config.agents.get(stem) or {}).get("type") not in ("room", "inspector"):
         return None
     if not config.places["most"]:                 # nothing is counted; a helper is let start, as the one that runs could not finish without it
-        if payload.get("hook_event_name") == "PreToolUse" and payload.get("tool_name") in STARTS and not payload.get("agent_id") and settling(config):
-            return refusal(stem, {"helper": False, "order": None}, STARTING_AGAIN, False)
+        new = entry(payload, stem, now, [])
+        if payload.get("hook_event_name") == "PreToolUse" and not new["helper"] and (
+                payload.get("tool_name") in STARTS or payload.get("tool_name") == "SendMessage" and new["folder"]
+                and ended_in(new["folder"], str((payload.get("tool_input") or {}).get("to") or ""))) and settling(config):
+            return put_off(config, stem, refusal(stem, new, STARTING_AGAIN, False))
         return None
     if payload.get("hook_event_name") == "PreToolUse":
         if payload.get("tool_name") in STARTS + ("SendMessage",):
-            return ask(config, stem, payload, now)
+            return put_off(config, stem, ask(config, stem, payload, now))
         return None
     try:
         follow(config, stem, payload, now)
