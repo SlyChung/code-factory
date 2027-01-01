@@ -591,3 +591,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K3 and K4, joint review 65: 3 findings, all fixed, tests failing on the code before. A task whose log says it was done, and whose state does not, is unfinished (set open by hand, or proposed done again); a change still to be built holds what a new task
   proved of its requirements.
 - 2027-01-01 part 6, K4, joint review 66: 2 findings, both fixed, tests failing on the code before. A requirement's own item (it failed, or waits on a run) holds what a new task proved of it too; an older task back on the list with a new failure is not worked any more.
+- 2027-01-01 part 6, K3 and K4: joint review 67 clear (281 findings in all). How a suite ends moved from test_v2_0_0_takein_suites.py to test_v2_0_0_takein_folders.py, no test changed, both under 30 seconds; times recorded.
