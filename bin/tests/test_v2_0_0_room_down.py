@@ -407,6 +407,16 @@ class Stuck(Rooms):
         self.minutes(4, 4)
         self.assertEqual(([s for s in self.ended if s == "builders"], self.restarts()), ([], []))
 
+    def test_nor_by_how_long_the_old_session_stood_still(self):
+        self.lane("builders", state="working", ctx=20000, session="s1", session_t0=NOW - HOUR, last_call=NOW)
+        self.lanes["builders"]["in_call"] = False
+        self.minutes(0, 14, 2)
+        self.began = NOW + 16 * MIN - 20
+        self.minutes(16, 16)
+        self.assertEqual(([s for s in self.ended if s == "builders"], self.restarts()), ([], []))
+        self.minutes(18, 34, 2)
+        self.assertEqual(len(self.restarts()), 1, "its own standing still")
+
     def test_one_that_goes_on_is_left_alone_and_told_again_when_it_stops_later(self):
         self.minutes(0, 0)
         self.lane("builders", ctx=20000, session="s1", session_t0=NOW - HOUR)

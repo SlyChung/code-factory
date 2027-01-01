@@ -326,7 +326,10 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             lanes, made = theloop.read_lanes(config, now + time.monotonic() - t0), False
             rec = board.load(config.vault_dir) if rec is not None else None
         if up:
-            e = dict(e, up=began(stem) or e.get("up") or now)
+            was, e = e.get("up"), dict(e, up=began(stem) or e.get("up") or now)
+            if was and e["up"] != was:                 # another session: how the one before it stood says nothing of this one
+                e.pop("still", None)
+                e.pop("rested", None)
             e.pop("down", None)
             e.pop("waits", None)
             if "kits" in e and began(stem):
