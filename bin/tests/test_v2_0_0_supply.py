@@ -109,6 +109,7 @@ class TheMove(unittest.TestCase):
         move = lambda have, want, due=True: supply.move(have, want, 6, 24, due)              # noqa: E731
         self.assertEqual([move(10, w) for w in (8, 9, 10, 11, 12, 40, 0)], [9, 10, 10, 10, 11, 11, 9])
         self.assertEqual((move(10, 20, False), move(24, 40), move(6, 0), move(3, 3), move(30, 30)), (10, 24, 6, 6, 24))
+        self.assertEqual((move(7, 5), move(7, 6), move(23, 25), move(23, 24)), (6, 7, 24, 23), "to a bound, by an answer past it")
 
     def test_the_formula(self):
         import supply
@@ -307,6 +308,34 @@ class Measured(S.Seats):
         self.shipped(self.config(), NOW)
         st = self.places.read_state(self.config())
         self.assertEqual((st["places"], st["target"]), (8, 6), st["why"])
+        for n in range(1, 4):
+            self.shipped(self.config(), NOW + n * 11 * MIN)
+        self.assertEqual(self.places.read_state(self.config())["places"], 6, "the second review: it stood at 7 for good")
+
+    # ---- the second review
+
+    def test_the_collector_down_while_subagents_ran(self):
+        """Their hours cost nothing, and the meter's rise meanwhile was the other tokens'."""
+        for first, last in ((50, 40), (20, 6), (90, 42)):
+            self.record()
+            self.sql("DELETE FROM ledger WHERE minute BETWEEN ? AND ?", (int((NOW - first * HOUR) // 60), int((NOW - last * HOUR) // 60)))
+            self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 4, delta=0.01, msg=str((first, last)))
+        self.record()
+        self.sql("UPDATE ledger SET marked = 1 WHERE minute BETWEEN ? AND ?", (int((NOW - 11 * HOUR) // 60), int((NOW - 2 * HOUR) // 60)))
+        self.assertAlmostEqual(self.supply.figures(self.config(), NOW)["cost"], 0.5 / 4, delta=0.01)
+
+    def test_a_reset_of_a_week_that_began_at_nothing(self):
+        for figures, moved in (((0, 20, 40, 0, 10, 20), 60), ((0, 20, 40, 1, 10, 20), 59), ((0, 40, 0, 40, 0, 10), 50), ((3, 4, 3, 4), 1)):
+            self.assertEqual(self.supply.moved([(n * 600.0, float(x), 9e5) for n, x in enumerate(figures)]), moved, figures)
+
+    def test_an_order_refused_its_subagent_is_counted_once(self):
+        self.working(0)
+        rec = self.board.load(self.vault)
+        before = self.supply.in_use(self.config(), rec)
+        self.line("builders", self.wo, NOW)
+        self.assertEqual(self.supply.in_use(self.config(), rec), before, "its place is counted with the order")
+        self.line("builders", None, NOW)
+        self.assertEqual(self.supply.in_use(self.config(), rec), before + 1)
 
     def test_the_places_an_order_takes(self):
         log = []

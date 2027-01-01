@@ -213,7 +213,7 @@ def close(config, now=None):
             st.pop("measured", None)              # ... and the next turn that works writes one
         base = baselines(config)
         st.pop("rulings", None)                   # worked out while places were lent
-        st.update(places=base, target=base, fillable={}, t=now, gap=GAP, landing={"why": "the places cannot be worked out"},
+        st.update(places=base, target=base, answer=base, fillable={}, t=now, gap=GAP, landing={"why": "the places cannot be worked out"},
                   why="the baselines: the places cannot be worked out", estimating=False, cost=None,
                   faulted=st.get("faulted") or now, holding=False)
         try:
@@ -1002,7 +1002,8 @@ def next_step(config, st, now):
         return None
     try:
         want, have = int(st.get("target") or 0), int(st.get("places") or 0)
-        if abs(want - have) <= (0 if st.get("estimating") else 1):
+        answer = st["answer"] if type(st.get("answer")) is int else want      # before its bounds (supply.move)
+        if want == have or not st.get("estimating") and abs(answer - have) <= 1:
             return None
         left = config.places["move_minutes"] * 60 - (now - st["moved"]) if st.get("moved") else 0
     except (TypeError, ValueError):

@@ -531,6 +531,7 @@
  "bin:bin/tests/test_v2_0_0_submodules_kept.py": 10.5,
  "bin:bin/tests/test_v2_0_0_submodules_nested.py": 17.6,
  "bin:bin/tests/test_v2_0_0_submodules_scan.py": 16.9,
+ "bin:bin/tests/test_v2_0_0_supply.py": 12.5,
  "bin:bin/tests/test_v2_0_0_tracker.py": 9.2,
  "bin:bin/tests/test_v2_0_0_tracker_reviews.py": 16.5,
  "bin:bin/tests/test_v2_0_0_two_at_once.py": 7.5,

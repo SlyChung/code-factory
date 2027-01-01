@@ -114,3 +114,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the first review of K5: eight findings, all fixed, ten of the tests failing first. A cost is read over the hours the record measured alone,
   from a ledger and a meter of the same span, no marked minute and no rise counted twice; an estimate goes up only while every place is used; a ledger
   silent for a day is estimated over; a punch-list order asks for no place to come; an inspector's hours are not an order's. Supply 21, goal first 18.
+- 2027-01-01, the second review of K5: six findings. Fixed, their tests failing first: a hole in the ledger (the collector down, rows marked) counts neither as
+  place-hours nor as points; a reset is found by the fall itself; the last step to the baselines and to the most is taken; a refused order is one place in
+  use, not two. Not changed: with no weekly reading the places still go down by one each time, as the brief has every move (OPEN Q47). Supply 24.

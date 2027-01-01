@@ -31,11 +31,12 @@ def wanted(used, ceiling, hours_left, cost):
 
 
 def move(have, want, base, most, since):
-    """The places now: `have`, or one nearer to `want`. since: whether the last move is places.move_minutes ago."""
-    have, want = max(base, min(most, have)), max(base, min(most, want))
+    """The places now: `have`, or one nearer to `want`, the answer before its bounds: one place from a bound, an answer past it is more than one
+    away. since: whether the last move is places.move_minutes ago."""
+    have = max(base, min(most, have))
     if not since or abs(want - have) <= 1:
         return have
-    return have + (1 if want > have else -1)
+    return max(base, min(most, have + (1 if want > have else -1)))
 
 
 def behind(land):
@@ -54,7 +55,6 @@ def figures(config, now):
     import placelog
     import places
     first = now - WEEK
-    hours = [(now - HOUR * (n + 1), now - HOUR * n) for n in range(168)][::-1]
     lines = places.read_lines(places.capacity_path(config), first - WEEK)
     # a week of its own: from the first line that says its places (an older kit's counted orders), within the two weeks read
     since = min((l["t"] for l in lines if "borrowed" in (l.get("places") or {})), default=now)
@@ -62,26 +62,25 @@ def figures(config, now):
     if days < 7:
         return {"why": "it has %s of its own figures yet, and a cost takes a week of them" % (
             "none" if days < 1 else "%d day%s" % (days, "" if int(days) == 1 else "s")), "stay": False}
-    ran = placelog.totals(lines + placelog.stops(placelog.read_events(config, first - WEEK)), hours, now)
     tokens, newest, marked = _ledger(config, first)
     if tokens is None:
         return {"why": "the token ledger cannot be read (%s)" % newest, "stay": False}
     if now - newest >= LONG:
         return {"why": "the token ledger has held nothing new for a day", "stay": False}
+    lines += placelog.stops(placelog.read_events(config, first - WEEK))
+    ran = placelog.totals(lines, [(now - HOUR, now)], now)
     if ran[-1]["own"] + ran[-1]["borrowed"] > 0 and now - newest >= SILENT:
         return {"why": "the token ledger has said nothing for %d min while subagents ran" % ((now - newest) // 60), "stay": True}
-    points, spent = worth(_meter(config, first), tokens, marked)
+    holes = unread(tokens, marked, now)
+    points, spent = worth(_meter(config, first), tokens, holes)
     if points < POINTS_MIN or not spent:
         return {"why": "the week's meter moved %d point%s in seven days, too few to say what a token is worth" % (points, "" if int(points) == 1 else "s"),
                 "stay": False}
-    by_hour = {}
-    for t, w in tokens:
-        n = int((t - first) // HOUR)
-        by_hour[n] = by_hour.get(n, 0.0) + w
     got = used = 0.0
-    for n in range(167, -1, -1):                              # the newest first; an hour counts for as much of it as was measured
-        got += (ran[n]["own"] + ran[n]["borrowed"]) / HOUR
-        used += by_hour.get(n, 0.0) * min(1.0, ran[n]["measured"] / HOUR)
+    tokens_of = _spent(tokens)
+    for c in reversed(placelog.totals(lines, read_hours(holes, first, now), now)):       # the newest first, each for as much of it as was measured
+        got += (c["own"] + c["borrowed"]) / HOUR
+        used += tokens_of(c["from"], c["to"]) * min(1.0, c["measured"] / (c["to"] - c["from"]))
         if got >= RECENT:
             break
     if got < 1:
@@ -91,33 +90,75 @@ def figures(config, now):
     return {"cost": points / spent * used / got, "place_hours": round(got, 1), "points": round(points, 1), "days": 7}
 
 
-def worth(samples, tokens, marked=()):
-    """-> (the points the week's meter moved, the tokens spent meanwhile), over the stretches of readings the ledger covers: from its oldest row on,
-    each in one week, and none over a minute whose rows are marked as wrong. In a stretch the meter moved from its first figure to its highest: two
-    sessions' old figures in turn move nothing; a reset in the middle of the week starts it again."""
+def unread(tokens, marked, now):
+    """The spans the ledger says nothing true of, in time order: before its oldest row and after its newest, where it has no row for SILENT, and the
+    minutes whose rows are marked as wrong. No cost is read over them: a collector that was down spent nothing and measured nothing."""
+    times = sorted({t for t, _ in tokens})
+    if not times:
+        return [(0.0, now)]
+    got = [(0.0, times[0])] + [(a + 60, b) for a, b in zip(times, times[1:]) if b - a >= SILENT] + [(times[-1] + 60, now)]
+    out = []
+    for a, b in sorted(got + [(m, m + 60) for m in marked]):
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(b, out[-1][1]))
+        elif b > a:
+            out.append((a, b))
+    return out
+
+
+def read_hours(holes, since, now):
+    """The hours from `since` to `now` without the holes: [(from, to)], in time order."""
+    out, n = [], 0
+    for h in range(int((now - since) // HOUR)):
+        at, end = since + h * HOUR, since + (h + 1) * HOUR
+        while n < len(holes) and holes[n][1] <= at:
+            n += 1
+        k = n
+        while k < len(holes) and holes[k][0] < end:
+            if holes[k][0] > at:
+                out.append((at, holes[k][0]))
+            at, k = max(at, holes[k][1]), k + 1
+        if at < end:
+            out.append((at, end))
+    return out
+
+
+def moved(part):
+    """The points the week's meter moved in a stretch of readings of one week. It only rises: one that a later one is far under is an old session's,
+    and two sessions' figures in turn move nothing. A fall to about 0 is a reset in the middle of the week (places.last_reset), and it starts again."""
     import places
-    marked, begins, parts = sorted(marked), min((t for t, _ in tokens), default=0.0), []
+    figures, top = [s[1] for s in part], part[0][1]
+    for n, x in enumerate(figures):
+        if x < places.RESET_DROP and top - x >= places.RESET_DROP:
+            low, after = float("inf"), []
+            for y in reversed(figures[n:]):
+                low = min(low, y)
+                after.append(y if y - low < places.RESET_DROP else x)
+            return top - figures[0] + max(after) - x
+        top = max(top, x)
+    return top - figures[0]
+
+
+def worth(samples, tokens, holes=()):
+    """-> (the points the week's meter moved, the tokens spent meanwhile), over the stretches of readings with no hole of the ledger's between two of
+    them, each in one week."""
+    ends, parts = [b for _, b in holes], []
     for s in samples:
-        if s[0] < begins - HOUR:
-            continue
         last = parts[-1][-1] if parts else None
-        n = bisect.bisect_right(marked, last[0] - 60) if last else 0
-        if last is None or abs(last[2] - s[2]) >= HOUR or n < len(marked) and marked[n] < s[0]:
+        n = bisect.bisect_right(ends, last[0]) if last else 0
+        if last is None or abs(last[2] - s[2]) >= HOUR or n < len(holes) and holes[n][0] < s[0]:
             parts.append([])
         parts[-1].append(s)
+    spent = _spent(tokens)
+    return sum(map(moved, parts)), sum(spent(p[0][0], p[-1][0]) for p in parts)
+
+
+def _spent(tokens):
+    """-> f(a, b): the tokens of the minutes from a to b."""
     times, sums = [t for t, _ in tokens], [0.0]
     for _, w in tokens:
         sums.append(sums[-1] + w)
-    points = spent = 0.0
-    for part in parts:
-        at = min(range(len(part)), key=lambda i: part[i][1])
-        before = max((x[1] for x in part[:at]), default=part[at][1])
-        if not at or part[at][1] >= places.RESET_DROP or before - part[at][1] < places.RESET_DROP:
-            points += max(x[1] for x in part) - part[0][1]
-        else:
-            points += before - part[0][1] + max(x[1] for x in part[at:]) - part[at][1]
-        spent += sums[bisect.bisect_right(times, part[-1][0])] - sums[bisect.bisect_left(times, part[0][0])]
-    return points, spent
+    return lambda a, b: sums[bisect.bisect_left(times, b)] - sums[bisect.bisect_left(times, a)]
 
 
 def _open(config):
@@ -195,15 +236,16 @@ def in_use(config, rec):
     import places
     import seats
     runs, line, _ = seats.counted(config)
-    held = seats.count.load(runs) if rec is None else sum(places.load(config, rec, s, runs) for s in places.rooms(config) + places.inspectors(config))
-    return held + sum(c.get("n") or 1 for c in line)
+    if rec is None:
+        return seats.count.load(runs) + sum(c.get("n") or 1 for c in line)
+    return sum(places.load(config, rec, s, runs) + seats.refused(config, rec, s, runs, line) for s in places.rooms(config) + places.inspectors(config))
 
 
 # ---------------------------------------------------------------- the watcher's turn
 
 def turn(config, st, land, base, most, now, rec=None):
     """What the places are now, from the state `st` (places.json), which keeps what this goes by: `target`, `moved` (when it last moved), `cost`
-    (figures, read once in places.move_minutes) and `takes`. land: places.reading's answer, or None. -> (places, the
+    (figures, read once in places.move_minutes), `answer` (the target before its bounds) and `takes`. land: places.reading's answer, or None. -> (places, the
     target, why in words)."""
     gap = config.places["move_minutes"] * 60
     have = st["places"] if type(st.get("places")) is int else base
@@ -213,14 +255,14 @@ def turn(config, st, land, base, most, now, rec=None):
         cost = dict(figures(config, now), t=now)
         st["takes"] = round(an_order_takes(config, now), 2)
     st["cost"] = cost
-    if land is None:
-        want, why = base, "no weekly reading: the baselines"
+    if land is None:                                          # down by one each time too (the brief): one reading missed is no spent week
+        want, why = base - 1, "no weekly reading: down to the baselines"
     elif land["age"] >= SILENT:                               # a meter nothing writes any more is no slow week
         want, why = have, "the week's meter has said nothing for %d min: as many as before" % (land["age"] // 60)
         cost = dict(cost, stay=True)
     elif cost.get("cost"):
         n = wanted(land["used"], land["ceiling"] or 0, land["hours_left"], cost["cost"])
-        want = int(min(most, n))
+        want = int(n)
         why = "the week has %.2f points an hour left to use, and a place costs %.3f" % (max(0.0, (land["ceiling"] or 0) - land["used"]) / max(
             land["hours_left"], 0.01), cost["cost"])
     elif cost.get("stay"):
@@ -230,9 +272,10 @@ def turn(config, st, land, base, most, now, rec=None):
         want = max(base, min(most, have + (1 if late and full else 0 if late else -1)))
         why = "an estimate, as %s: the week is %s its pace line%s" % (cost["why"], "behind" if late else "not behind", "" if full or not late else
                                                                       ", and there is no work for more places")
-    want, due = max(base, min(most, want)), not st.get("moved") or not 0 <= now - st["moved"] < gap
+    answer, want, due = want, max(base, min(most, want)), not st.get("moved") or not 0 <= now - st["moved"] < gap
     st["estimating"] = land is not None and not cost.get("cost") and not cost.get("stay")
-    new = move(have, want, base, most, due) if not st["estimating"] else want if due else have
+    new = move(have, answer, base, most, due) if not st["estimating"] else want if due else have
+    st["answer"] = answer                                     # places.next_step says the next move by it
     if new != have:
         st["moved"] = now
     return new, want, why
