@@ -341,6 +341,10 @@ def agent_down(config, stem, now):
     if stem in fleetwatch.silent_agents(config, now):
         return "it does not answer", theirs()
     if stem in (theloop.read_state(config).get("stopped_found") or {}):
+        import places
+        import seats
+        if config.agents[stem]["type"] in ("room", "inspector") and (not places.enabled(config) or seats.counted(config)[2]) and agentup.commands(session):
+            return None, False                    # with no count to go by, the command may be a subagent's suite
         return "it stopped in the middle of an order", theirs()
     return None, False
 

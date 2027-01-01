@@ -746,6 +746,11 @@ class TheLimit(Factory):
         with open(os.path.join(at, "restart.json"), "w") as h:
             json.dump({"phase": "settle", "agents": ["builders"], "asked": "", "at": time.time()}, h)
         self.assertIsNone(self.ask("builders", "wo1", parent="a1"), "without its helper the one that runs could not finish")
+        most = self.config.places["most"]
+        self.settle("most = 0")
+        self.assertIn("starts the whole factory again", self.ask("weavers") or "", "nothing is counted")
+        self.assertIsNone(self.ask("builders", "wo1", parent="a1"))
+        self.settle("most = %d" % most)
         with open(os.path.join(marks, "+all.owner"), "w") as h:
             h.write("%d-1-1" % time.time())
         self.assertIsNone(self.ask("dyers"), "the owner's down ended it")

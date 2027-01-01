@@ -222,6 +222,9 @@ class Dead(Rooms):
         for runs, is_down in (([], ("it stopped in the middle of an order", False)), ([{"stem": "inspector", "agent": "a1", "since": NOW - 20 * MIN}], (None, False))):
             seats.counted = lambda config: (runs, [{"stem": "inspector", "order": None, "since": NOW - HOUR}], None)
             self.assertEqual(restarts.agent_down(c, "inspector", NOW), is_down, "a checker of the inspector's in a long suite")
+        seats.counted = lambda config: ([], [], "no count")
+        for self.command, is_down in ((True, (None, False)), (False, ("it stopped in the middle of an order", False))):
+            self.assertEqual(restarts.agent_down(c, "inspector", NOW), is_down, "no count, and a command runs")
         self.fleetagent.tmux_sessions = lambda: {session}
         agentup.states = claude
         for ago in (MIN, 50 * MIN):

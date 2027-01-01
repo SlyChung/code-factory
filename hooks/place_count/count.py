@@ -842,7 +842,11 @@ def main(argv, text, now=None):
     import factory_config
     config = factory_config.load(argv[1])
     stem = argv[2]
-    if not config.places["most"] or (config.agents.get(stem) or {}).get("type") not in ("room", "inspector"):
+    if (config.agents.get(stem) or {}).get("type") not in ("room", "inspector"):
+        return None
+    if not config.places["most"]:                 # nothing is counted; a helper is let start, as the one that runs could not finish without it
+        if payload.get("hook_event_name") == "PreToolUse" and payload.get("tool_name") in STARTS and not payload.get("agent_id") and settling(config):
+            return refusal(stem, {"helper": False, "order": None}, STARTING_AGAIN, False)
         return None
     if payload.get("hook_event_name") == "PreToolUse":
         if payload.get("tool_name") in STARTS + ("SendMessage",):
