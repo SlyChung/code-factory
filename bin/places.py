@@ -549,6 +549,8 @@ def load(config, rec, stem, runs=None):
     orders = [o["id"] for o in in_work(rec, stem) if o["status"] == "picked"]
     if not enabled(config):
         return len(in_work(rec, stem))
+    if stem in inspectors(config):
+        return seats.count.load(mine)             # a phase's check is an order of its own, and holds no place
     ident = seats.count.ident
     top, said = {ident(r): r for r in mine if ident(r)}, {r.get("order") for r in mine}
 

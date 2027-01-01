@@ -65,3 +65,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   another owner; a subagent that starts as another type than asked for has the place asked for; after a halt a room in line is not told to go on.
 - 2026-12-31, the seventeenth review of K3 and K4: three findings, all fixed, three tests failing first: a place told of is kept when the ranks
   change; a subagent that goes on after a `/clear` is looked for where it wrote; housekeeping opens no run while no place is free for it.
+- 2027-01-01, the eighteenth review of K3 and K4: one finding, fixed, its test failing first: a phase's check holds no place beside its checkers'.

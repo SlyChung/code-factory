@@ -166,7 +166,7 @@ class TheOrder(Checking):
         oid = self.under_way()
         self.give(0)
         self.assertIn("now, up to 2 at once", self.cmd("inspector", "brief", oid), "the inspection's own")
-        self.give(2)
+        self.give(3)
         said = self.cmd("inspector", "brief", oid)
         self.assertIn("now, up to 3 at once, a phase-checker each: goal:p5-shop1; security:keys on model fable", said)
         with mock.patch.object(self.closing, "lent", lambda *_: 0):

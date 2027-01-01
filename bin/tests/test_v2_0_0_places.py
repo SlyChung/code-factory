@@ -454,6 +454,16 @@ class ThePick(Seats):
         with mock.patch.object(self.places, "to_rule_now", return_value=([1, 2], 0, [])):
             self.assertEqual(both()[1], free - 2, "and a place for the report it is told of and has not begun")
 
+    def test_a_phase_check_holds_no_place_of_its_own(self):
+        """The eighteenth review: its checkers named no order, and it counted for one more."""
+        rec = self.board.load(self.vault)
+        rec.orders["wo90-check"] = dict(rec.orders[self.wo], id="wo90-check", kind="phase", agent="inspector", status="picked")
+        self.assertEqual(self.places.load(self.config(), rec, "inspector"), 0)
+        for n in range(3):
+            self.run_("inspector", None, "p%d" % n, type="phase-checker")
+        rec._seats = None
+        self.assertEqual(self.places.load(self.config(), rec, "inspector"), 3)
+
     def test_the_first_turn_the_count_cannot_be_read_the_inspection_has_its_own(self):
         self.places_now(9)
         rec = self.board.load(self.vault)
