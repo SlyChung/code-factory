@@ -385,5 +385,38 @@ class TheSeventeenthReview(D.Rooms):
             self.assertEqual(len(self.restarts()), count)
 
 
+class TheEighteenthReview(D.Rooms):
+    def test_one_that_worked_before_the_gate_shut(self):
+        import theloop
+        self.addCleanup(setattr, theloop, "turn_ended", theloop.turn_ended)
+        rec = self.board.load(self.vault)
+        rec.orders[self.wo]["status"] = "reported"
+        self.addCleanup(setattr, self.board, "load", self.board.load)
+        self.board.load = lambda vault: rec
+        self.minutes(0, 1)
+        self.goes()
+        self.minutes(2, 3)
+        self.assertEqual(len(self.restarts()), 1)
+        theloop.turn_ended = lambda config, stem: NOW + 3 * MIN + 40
+        self.lane("builders", state="offline", ctx=0, last_call=NOW)
+        self.gate = True
+        self.minutes(4, 4)
+        self.gate = False
+        self.minutes(6, 20, 2)
+        self.assertEqual(self.letters("issues"), [])
+
+    def test_a_restarts_mark_that_cannot_be_read(self):
+        import builtins
+        real = builtins.open
+        self.addCleanup(setattr, builtins, "open", real)
+
+        def shut(path, *a, **k):
+            if str(path).endswith(".restarting"):
+                raise PermissionError(13, "Permission denied")
+            return real(path, *a, **k)
+        builtins.open = shut
+        self.assertFalse(self.rw.being_restarted(self.config(), "builders", NOW))
+
+
 if __name__ == "__main__":
     unittest.main()

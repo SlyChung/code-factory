@@ -202,3 +202,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   work 25, the last 26.
 - 2027-01-01, the seventeenth review of K6 and K7: one finding, fixed, its test failing first: a room that registered idle, was told of an order and died
   before its pick is started again. Room down 16, left alone 26, at work 25, the last 27.
+- 2027-01-01, the eighteenth review of K6 and K7: two findings, both fixed, their tests failing first: a started session that worked before the gate shut
+  has begun; a restart's mark that cannot be read fails no pass. Room down 16, left alone 26, at work 25, the last 29.

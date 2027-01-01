@@ -108,10 +108,13 @@ def being_restarted(config, stem, now):
     try:
         with open(config.at_root(os.path.join(config.layout["tools_dir"], "launch", stem + ".restarting")), encoding="utf-8") as h:
             at, pid = (int(x) for x in h.read().split("-"))
+    except (OSError, ValueError):
+        return False
+    try:
         os.kill(pid, 0)
     except PermissionError:
         pass                                           # another user's: it runs
-    except (OSError, ValueError, OverflowError):
+    except (OSError, OverflowError):
         return False
     return abs(now - at) < AGAIN
 
@@ -175,16 +178,16 @@ def turn_is_over(config, e, stem, lane, worked):
 
 
 def not_begun(config, e, stem, lane, now, worked):
-    """Whether a session the kit started (e["begun"]: when, and the session before it) shows no sign of a turn within watch.room_restart_minutes: it may
+    """Whether a session the kit started (e["begun"]: when, the session before it, and from when it is waited for) shows no sign of a turn within watch.room_restart_minutes: it may
     stand at a login."""
     import theloop
     if not e.get("begun"):
         return False
-    at, before = e["begun"]
+    at, before, since = e["begun"]
     if max(worked or 0, lane.get("last_call") or 0, theloop.turn_ended(config, stem) or 0) >= at or lane.get("session") not in (None, before):
         e.pop("begun")
         return False
-    return halt.elapsed(config, at, now) >= config.watch["room_restart_minutes"] * 60
+    return halt.elapsed(config, since, now) >= config.watch["room_restart_minutes"] * 60
 
 
 def silent(config, e, lane, now, tool, worked=None, over=lambda: False, picked=False):
@@ -250,7 +253,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             if e.get("still"):
                 e["still"]["since"] = now
             if e.get("begun"):
-                e["begun"] = [now, e["begun"][1]]
+                e["begun"] = e["begun"][:2] + [now]
     state[PASS] = {"t": now}
     for stem in places.rooms(config):
         asked = agentup.asked(config, stem)            # an owner's down from here on ends the start
@@ -362,7 +365,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             else:
                 out.append((stem, "started again: %s" % why))
                 e.pop("down", None)
-                e["up"], e["begun"] = before, [at, (lanes.get(stem) or {}).get("session")]
+                e["up"], e["begun"] = before, [at, (lanes.get(stem) or {}).get("session"), at]
                 _up_again(config, stem)
         if failed and not e.get("told"):
             kind = "broke" if unstarted else None if got else "stood" if up else "died"
