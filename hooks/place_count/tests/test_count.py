@@ -896,6 +896,10 @@ class NoneIsLost(Factory):
         send = lambda: self.hook("builders", "PreToolUse", tool_name="SendMessage", tool_use_id="m1", tool_input={"to": "a1", "message": "go on"})     # noqa: E731
         self.assertIsNone(send())
         self.assertEqual(count.read(self.config)["waiting"], [])
+        state = count.read(self.config)
+        state["ended"][-1]["entry"]["process"] = [1, "another"]
+        count.write(self.config, state)
+        self.assertIn("REFUSED", send(), "its session went, and it with it (the twenty-seventh review)")
         self.folder("builders", "a1", finished=True)
         os.utime(base + ".jsonl", (time.time() - 1900, time.time() - 1900))
         self.assertIn("REFUSED", send(), "it is started again")

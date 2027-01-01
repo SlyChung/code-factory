@@ -635,8 +635,8 @@ def ask(config, stem, payload, now):
             before = next((e for e in reversed(state["ended"]) if called(e)), None)
             if again is not None and (before is None or any(called(r) for r in state["running"])):
                 return None                       # a letter to a session, or to a subagent that runs: no start
-            if before and before.get("entry") and not ended_in(before["entry"].get("folder") or "", before["agent"]):
-                return None                       # freed as silent, and never said to have ended: it runs, and is counted once it goes on
+            if before and before.get("entry") and before["entry"].get("process") in (None, session_process()) and not ended_in(before["entry"].get("folder") or "", before["agent"]):
+                return None                       # freed as silent, and never said to have ended, in this same process: it runs, and is counted once it goes on
             again = before["agent"] if before else None
             new = entry(payload, stem, now, state["running"], before)
             if again is not None:
