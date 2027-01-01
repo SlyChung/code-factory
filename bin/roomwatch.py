@@ -140,9 +140,10 @@ def line(config, rec, stem, why):
 def silent(config, e, lane, now, tool, worked=None):
     """Whether its own turn has run for watch.room_silent_minutes with no tool call, no command and no subagent, as this has seen it turn after turn
     (e["still"]). The last call's own time says less: it is when a tool started, before a wait for a subagent or in a turn before this one. worked: when its hooks last saw a tool.
-    The monitor calls a turn it hears nothing of "stale", then "offline": its session is up, so it is a turn that stands still. One with a
+    The monitor calls a turn it hears nothing of "stale", then "offline": its session is up, so it is a turn that stands still, if it was under way when it was last heard. One with a
     call under way, to an MCP server say, has longer."""
-    if lane.get("state") not in ("working", "stale", "offline") or lane.get("subs_running") or tool():
+    if (lane.get("state") not in ("working", "stale", "offline") or lane.get("subs_running")
+            or lane["state"] == "offline" and not e.get("still") or tool()):      # one at its prompt goes "offline" too, when it is not heard of
         e.pop("still", None)
         return False
     # the monitor forgets a session it hears nothing of for half an hour, and the call under way in it
@@ -166,9 +167,11 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
     import fleetfresh
     import fleetwatch
     import floor
+    import housekeep
     import monitorwatch
     import places
     import theloop
+    import typist
     if halt.door(config) or monitorwatch.window_open(config, now):
         return []
     running = running or (lambda s: theloop.tmux_running(config, s))
@@ -223,7 +226,9 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             nothing = why and fleetfresh.no_environment(config, stem)
             if nothing:                                # closed, it could not start: it keeps what it knows
                 out.append((stem, "not: %s; not started again: %s" % (why, nothing)))
-            theirs = why and floor.session_holds(config, stem) in (agentup.STOPPED, agentup.OTHER)     # put in the background, for a program of theirs
+            # a prompt of its waits for the owner, or it is put in the background for a program of theirs; or its housekeeping runs, which ends in minutes
+            theirs = why and (typist.at_prompt(config, stem) or housekeep.open_run(config, stem)
+                              or floor.session_holds(config, stem) in (agentup.STOPPED, agentup.OTHER))
             if why is None or nothing or theirs or looked(stem) or spoken_to(config, stem, now + time.monotonic() - t0) or at_work(config, stem, tool):
                 if why is None and e.get("failing") and now - e["up"] >= STEADY and (
                         worked >= max(e["up"] + STEADY, e["failing"]) or rec is not None and not busy and fleetwatch.turn_over(lane)):
@@ -249,6 +254,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                 continue
             wait = ("somebody has its session open" if looked(stem)
                     else "something else is open in its session (on Health)" if floor.session_holds(config, stem) == agentup.OTHER
+                    else "its housekeeping run is open: it ends, or is put back, first" if housekeep.open_run(config, stem)
                     else "the factory holds to its pace, and it had nothing in work"
                     if holding() and not (rec is not None and places.busy(rec, stem))
                     else "another room's start has just failed" if broke else

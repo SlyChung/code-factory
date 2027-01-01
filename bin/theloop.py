@@ -1489,6 +1489,7 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
             s = stopped[stem] = {"since": since, "session": lane.get("session")}
         soon = again = bound
         quick = bool(picked) and a["type"] == "room" and not lane.get("pane") and stem not in line
+        quick = quick and not typist.at_prompt(config, stem)      # the owner answers that
         # a pane's lane does not say whether subagents run; one in line for a place would lose it with its session
         if quick:                                 # v2.0.0 (part 4, K6): one session answers for many repositories
             if roomwatch.at_work(config, stem) or roomwatch.looked_at(config.session(stem)):       # it waits for what runs, or its owner reads it

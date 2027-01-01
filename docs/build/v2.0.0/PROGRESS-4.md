@@ -173,3 +173,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   kit's own unsent line in its box no bar; so is a turn that stands still before its first pick; the places of a room whose restart did not take are
   lent, but for ten minutes after each new try; one cause that stops every room is one letter and one alarm; a long call keeps its hour when the monitor
   forgets the session. Room down 16, left alone 26, at work 22.
+- 2027-01-01, the eighth review of K6 and K7: four findings, all fixed, their tests failing first: a room at its prompt that the monitor no longer hears is
+  not one that stands still; one whose prompt waits for the owner is left alone, and one in a housekeeping run until that ends. The clock list's name of
+  one clock was behind the code, in the commit before this. Room down 16, left alone 26, at work 25.

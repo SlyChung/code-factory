@@ -288,5 +288,51 @@ class TheSeventhReview(D.Rooms):
         self.assertEqual(len(self.restarts()), 1)
 
 
+class TheEighthReview(D.Rooms):
+    stopped, told, found = A.TheFirstReview.stopped, A.TheFirstReview.told, A.TheFirstReview.found
+
+    def test_one_at_its_prompt_the_monitor_hears_nothing_of(self):
+        self.stopped()
+        rec = self.board.load(self.vault)
+        rec.orders[self.wo]["status"] = "reported"
+        self.addCleanup(setattr, self.board, "load", self.board.load)
+        self.board.load = lambda vault: rec
+        self.minutes(0, 2, 2)
+        self.stopped(state="offline", session=None)
+        self.minutes(4, 40, 2)
+        self.assertEqual((self.restarts(), "builders" in self.ended), ([], False))
+
+    def test_one_whose_prompt_waits_for_the_owner(self):
+        import typist
+        self.addCleanup(setattr, typist, "send", typist.send)
+        self.addCleanup(setattr, typist, "at_prompt", typist.at_prompt)
+        typist.at_prompt = lambda config, stem: stem == "builders"
+        typist.send = lambda config, stem, *a, **k: (typist.UNREAD, "a question or a prompt waits")
+        self.minutes(0, 0)
+        self.stopped()
+        self.minutes(2, 8, 2)
+        self.assertEqual(self.restarts(), [])
+        self.stopped(state="working")
+        self.lanes["builders"]["in_call"] = False
+        self.minutes(10, 30, 2)
+        self.assertEqual(self.restarts(), [])
+
+    def test_one_in_a_housekeeping_run(self):
+        import housekeep
+        self.addCleanup(setattr, housekeep, "open_run", housekeep.open_run)
+        self.runs = True
+        housekeep.open_run = lambda config, stem: ("alpha", {"room": stem}) if stem == "builders" and self.runs else None
+        self.lane("builders", state="stale", ctx=20000, last_call=NOW, session="s1", session_t0=NOW - HOUR)
+        self.minutes(0, 18, 2)
+        self.assertEqual(self.restarts(), [], "standing still")
+        self.goes()
+        self.minutes(20, 26, 2)
+        self.assertEqual(self.restarts(), [], "its session gone")
+        self.assertIn("its housekeeping run is open", str(self.results))
+        self.runs = False                         # the loop puts a run back after housekeeping.minutes
+        self.minutes(28, 28)
+        self.assertEqual(len(self.restarts()), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
