@@ -345,6 +345,8 @@ class ThePlannersJob(Sorted):
             rec.phases[board.phase_id(n)] = {"id": board.phase_id(n), "number": n, "opened": None, "closed": None}
             if n != "11":
                 rec.goals["p%s-x" % n] = dict(copy.deepcopy(two), id="p%s-x" % n, front=dict(two["front"], id="p%s-x" % n, phase=n, state="planned"))
+        rec.phases[board.phase_id("1")] = {"id": board.phase_id("1"), "number": "1", "opened": None, "closed": None}
+        rec.goals["p1-x"] = dict(copy.deepcopy(two), id="p1-x", front=dict(two["front"], id="p1-x", phase="1", state="accomplished"))
         with mock.patch.object(sorting, "job", return_value=None):
             self.assertEqual(phases(), ["11", "2"], "the install's own word, and the first")
             rec.phases[board.phase_id("2")]["opened"] = "2026-02-04"

@@ -565,3 +565,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   where an older requirement names nothing of the spec's, for the sections its task built. Tests failing on the code before.
 - 2027-01-01 part 6, K3 and K4, joint review 50: 7 findings, all fixed, tests failing on the code before. What a name stands for takes in what was merged with a task and what was carried into a goal; an unfinished task's words are also its orders' text and the tables it
   names, and an order of work names tasks and goals alone. Of a project taken in, the planner has one phase to plan at a time, the next once the one before it is signed open (bin/floor.py, `one_phase`).
+- 2027-01-01 part 6, K3 and K4, joint review 51: 4 findings, all fixed, tests failing on the code before. A phase with every goal signed off holds no later one back; an unfinished task's words are every text of its orders, and of the questions, runs and gaps beside it;
+  a finished task's name stands for each section it built and names no requirement of, by its marked tables too.

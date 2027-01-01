@@ -980,15 +980,21 @@ class WhatIsSorted(Base):
                  goal("tail-g1", "2", "working", more=["- carried forward:: [[clock-t6]]"])]
         done = [task("clock-t2", "clock-g1", "done", [("It commits.", ["clock-store-r1"])]), task("clock-t6", "clock-g1", "done", [("It says.", ["clock-store-r3"])]),
                 task("clock-t5", "clock-g1", "planned", [("It keeps.", ["clock-store-r2"])], log=["02-05 merged into [[clock-t2]]"])]
-        table = SPEC.replace("The store commits once.", "| a | b |\n| - | - |\n| 1 | 2 |\n\ngenerates:: codes.json ^clock-codes")
+        done += [task("clock-t7", "clock-g1", "done", [("Codes.", [])], (), tables=["[[The Clock#^clock-codes]]"]),
+                 task("clock-t8", "clock-g1", "done", [("It commits.", ["clock-store-r1"])], ["[[The Clock#^clock-store]]", "[[The Clock#^clock-strike]]"])]
+        asked = ("Board/record/questions/q-0001.json", {"id": "q-0001", "asked": "Is clock-store-r2 wrong?", "orders": []})
+        table = SPEC.replace("## The ledger", "## It strikes\nstate:: built · tasks:: [[clock-t8]] ^clock-strike\n\n- The bell shall strike. ^clock-strike-r1\n\n## The ledger").replace("The store commits once.", "| a | b |\n| - | - |\n| 1 | 2 |\n\ngenerates:: codes.json ^clock-codes")
         for words, orders, front, named in (
                 (["Mend what tail-g1 left."], (), {}, all_of[2:]),
                 (["clock-t2 loses a tick."], (), {}, all_of[:2]), (["Mend what clock-t5 left."], (), {}, all_of[:2]),
+                (["clock-t7 left a code out."], (), {}, all_of), (["Mend what clock-t8 left."], (), {}, all_of[:1] + ["clock-strike-r1"]),
                 ((), [{"id": ORDER, "task": "ledger-t1", "status": "new", "text": "Mend clock-store-r1 too."}], {}, all_of[:1]),
+                ((), [{"id": ORDER, "task": "ledger-t1", "status": "new", "stuck": {"why": "clock-store-r1 makes two commits"}}], {}, all_of[:1]),
+                ((), [{"id": ORDER, "task": "ledger-t1", "status": "new", "links": [{"kind": "question", "id": "q-0001"}]}], {}, all_of[1:2]),
                 ((), (), {"tables": ["[[The Clock#^clock-codes]]"]}, all_of)):
             with self.subTest(words=words, front=front):
                 got, pile = self.pile(goals=goals, tasks=done + [task("ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], led, more=words, **front)],
-                                      orders=orders, more=[("Specs/The Clock.md", table)])
+                                      orders=orders, more=[("Specs/The Clock.md", table), asked])
                 self.assertEqual(sorted(pile["ledger-t1"]["requirements"]), ["clock-ledger-r1"] + named)
 
     def test_a_plan_whose_words_name_a_section_built_in_part_or_a_goal_under_way(self):

@@ -377,6 +377,13 @@ def lines_of(item):
                                                                              for r in b.get("requirements") or [] if "raw" in r] + list(item.get("log") or [])
 
 
+def texts_of(x):
+    """Every text of a record, past the names of what it is of or waits for."""
+    if isinstance(x, dict):
+        return [t for k, y in x.items() if k not in ("id", "task", "after", "links", "holds", "orders", "replaced_by") for t in texts_of(y)]
+    return [t for y in x for t in texts_of(y)] if isinstance(x, list) else [x] if isinstance(x, str) else []
+
+
 def canonical(item):
     """An older item with each requirement read as one, also where its line was written by hand, with a space too many: the board kept that one as it
     stood, and the lines under it."""
@@ -740,7 +747,7 @@ class Intake:
 
         def meant(name, one=False):
             """(the requirements that a name stands for, whether it is of older work done): a requirement of the spec, a section, or an older
-            requirement, task or goal: what that names, or where one of its requirements names nothing, all of the sections its task built. A task
+            requirement, task or goal: what that names, and each section that its task built and names no requirement of: all of them, where one of its requirements names nothing. A task
             stands for those merged with it too, and a goal for its tasks and those carried into it."""
             got = [name] * (name in self.spec) + [i for at in blocks.get(name, []) for i in self.of(at)]
             nid = owner.get(name, name)
@@ -750,10 +757,13 @@ class Intake:
             if nid in rec["tasks"]:
                 t = rec["tasks"][nid]
                 each = [spec_ids(r) for r in requirements_of(t) if name in (nid, r["id"])]
-                got += [i for ids in each for i in ids]
-                if not each or not all(each):
-                    got += [i for at in [at for b in (t.get("front") or {}).get("builds") or [] for at in self.ats(b)] + [
-                        at for at, ts in self.named.items() if nid in ts] for i in self.of(at)]
+                mine, whole = [i for ids in each for i in ids], not each or not all(each)
+                got += mine
+                if name == nid or whole:
+                    for at in [at for b in (t.get("front") or {}).get("builds") or [] for at in self.ats(b)] + [at for at, ts in self.named.items() if nid in ts] + [
+                            at for b in (t.get("front") or {}).get("tables") or [] for at in blocks.get(linked(b)[1], [])]:
+                        of = self.of(at)
+                        got += of if whole or not set(of) & set(mine) else []
                 return got, self.over(nid) or bool(self.rows.get(nid))
             if nid in rec["goals"]:
                 g = rec["goals"][nid]
@@ -805,7 +815,7 @@ class Intake:
                 sections += [at for b in (x.get("front") or {}).get("builds") or [] for at in [self.at(b)] if at in self.sections]          # of several it is about none for sure
             told, past, hold = [], [], []             # what its words name, past the lines that are for it: what it says of a built part is not lost
             for x in brought:
-                text = "\n".join(l for l in lines_of(x) + [l for o in self.orders_of.get(x["id"], []) if o.get("status") != "withdrawn" for l in str(o.get("text") or "").splitlines()] + [
+                text = "\n".join(l for l in lines_of(x) + [l for y in self._beside(rec, x["id"]) for s in texts_of(y) for l in s.splitlines()] + [
                     str(y) for y in (x.get("front") or {}).get("tables") or []] + [l for r in requirements_of(x) for l in [r.get("text", "")] + list(r.get("lines") or [])] if not ORDER_RE.match(l))
                 for i in dict.fromkeys(ID_RE.findall(text)):
                     if owner.get(i, i) not in {y["id"] for y in brought}:
@@ -852,6 +862,13 @@ class Intake:
             if state != "accomplished" and self._closed(rec, n):
                 self.pile.append({"id": gid, "kind": "goal", "title": title_of(g), "goal": self.goals[gid], "space": None, "requirements": [],
                                   "why": "its phase was closed and it was not signed off"})
+
+    def _beside(self, rec, tid):
+        """What the older board keeps of a task beside its note: its orders, and the questions, runs and gaps that they or it wait for."""
+        orders = [o for o in self.orders_of.get(tid, []) if o.get("status") != "withdrawn"]
+        mine, linked_to = {tid} | {o.get("id") for o in orders}, {l.get("id") for o in orders for l in o.get("links") or []}
+        return orders + [y for kind in ("questions", "runs", "gaps") for y in rec[kind].values() if y.get("id") in linked_to or mine & {
+            str(i) for k in ("holds", "orders") for i in y.get(k) or []}]
 
     def _maybe(self, block):
         """The finished tasks on a section's own line, one of which may have built the change that its page keeps apart: a callout that names its change

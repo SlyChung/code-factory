@@ -1988,7 +1988,7 @@ def sorting_jobs(config, rec, rest):
 def one_phase(rec, jobs):
     """Of a project taken in, whose every unfinished goal came in unplanned: the phases are planned one at a time, the next once the owner signed the one
     before it open. A phase the install named, with no goal yet, is the owner's word."""
-    having = {str((g.get("front") or {}).get("phase") or "") for g in rec.goals.values()}
+    having = {str((g.get("front") or {}).get("phase") or "") for g in rec.goals.values() if (g.get("front") or {}).get("state") != "accomplished"}
     wait = sorted((str(p["number"]) for p in rec.phases.values() if not p.get("opened") and not p.get("closed") and str(p["number"]) in having), key=naming.phase_key)
     later = set(wait[1:])
     return [j for j in jobs if j["kind"] != "phase" or not j["goals"] or j["phase"] not in later]
