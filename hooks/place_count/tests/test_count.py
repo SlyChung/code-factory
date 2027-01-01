@@ -625,6 +625,15 @@ class TheLine(Factory):
         self.assertIn("in line", self.ask("weavers", "tidy the store"))
         self.assertEqual([(c["n"], c.get("tidy")) for c in count.read(self.config)["waiting"]], [(1, None)])
 
+    def test_an_owner_s_start_for_no_order_waits_behind_no_borrower(self):
+        """The twenty-first review."""
+        self.watcher(4, ranks={"wo12": [0, 1, 0], "wo13": [0, 1, 0]})
+        for n in range(4):
+            self.start("builders", "a%d" % n, "wo12")
+        self.assertIn("in line", self.ask("builders", "wo13"))
+        self.stop("builders", "a0")
+        self.assertIsNone(self.ask("weavers", "tidy the store"))
+
     def test_the_places_reports_wait_for_are_no_borrower_s(self):
         self.watcher(4, kept={"inspector": 2})
         self.start("builders", "a1")
@@ -749,7 +758,7 @@ class Lending(Factory):
         self.assertEqual([c["order"] for c in count.read(self.config)["waiting"]], ["wo2"])
 
     def test_inspection_never_waits_behind_a_borrower(self):
-        self.watcher(2)
+        self.watcher(2, ranks={"wo5": [1, 1, 0]})
         self.start("builders", "a1")
         self.start("builders", "a2")
         self.assertIn("in line", self.ask("dyers", "wo5"))

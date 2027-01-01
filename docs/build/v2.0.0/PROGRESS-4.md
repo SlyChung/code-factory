@@ -72,3 +72,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   told again once. Count 74, places 42, housekeeping 31.
 - 2027-01-01, the twentieth review of K3 and K4: three findings, all of the claim a room holds for its housekeeping, fixed, the tests failing first:
   it outlives a `/clear`, is told again when another took the place, and goes once the room has an order. Count 75, places 43.
+- 2027-01-01, the twenty-first review of K3 and K4: one finding, fixed, its test failing first: an owner's start for no order the watcher ranks (its
+  housekeeping) waits behind no borrower. Count 76.
