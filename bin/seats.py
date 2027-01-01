@@ -13,6 +13,7 @@ sys.path[:0] = [p for p in (os.path.join(KIT, "hooks", "place_count"), os.path.j
 import count  # noqa: E402
 import names as naming  # noqa: E402
 
+TIDY_LINE = "A place is free for your housekeeping: run factory housekeep start now. It is kept for you for %d minutes."
 FREE_LINE = "A place is free for %s: start its subagent now. It is kept for you for %d minutes."
 
 
@@ -52,12 +53,15 @@ def turn(config, now, rec=None):
     import placelog
     import places
     last = places.read_state(config).get("t")     # whether the watcher stood still until this turn: a halt, a shut gate, or it was down
-    stood = bool(placelog.read_state(config).get("stopped")) or isinstance(last, (int, float)) and places.stopped(last, now)
+    log = placelog.read_state(config)
+    gap = isinstance(last, (int, float)) and places.stopped(last, now)
+    stood = max(log.get("stopped_at") or 0 if log.get("stopped") else 0, last if gap else 0)
     try:
         with count.locked(config):
             state = count.read(config)
-            for c in state["waiting"] if stood else ():       # it could not take the place up: it is told again
-                c.pop("told", None)
+            for c in state["waiting"] if stood else ():       # it could not take the place up: one told before the stop is told again
+                if (c.get("told") or 0) <= stood:
+                    c.pop("told", None)
             events = count.sweep(config, state, now)
             orders = by_number(rec) if rec is not None and state["waiting"] else {}
             seen = False
@@ -90,10 +94,16 @@ def refused(config, rec, stem, runs, line, goal_only=False):
 
 
 def no_place(config, stem, now):
-    """Why a subagent of this agent's, for no order, would be refused now, or None; a count that cannot be read leaves it to the hook."""
+    """Why a room's housekeeper would be refused now, or None; the room then stands in line for it, and is told. A count that cannot be read
+    leaves it to the hook."""
     new = {"stem": stem, "agent": None, "parent": None, "helper": False, "order": None, "since": now}
     try:
-        why = count.may_start(config, count.read(config), stem, new, count.watched(config, now))
+        with count.locked(config):
+            state = count.read(config)
+            why = count.may_start(config, state, stem, new, count.watched(config, now))
+            if why and why[1] and not any(c["stem"] == stem and c.get("order") is None for c in state["waiting"]):
+                state["waiting"].append({"stem": stem, "order": None, "since": now, "n": 1, "tidy": True})
+                count.write(config, state, [], now)
     except (count.Unreadable, OSError):
         return None
     return why and why[0]
@@ -122,9 +132,13 @@ def in_front(config, now=None):
         return []
     line = [(k, c) for k, c in count.in_line(state["waiting"], state["running"], config, st) if count.keeps(c, config, now)]
     if st is None or st.get("faulted"):           # none is lent (count.may_start): each has its own baseline's, and those only
-        line = [c for k, c in line if k[0] <= 0][:max(0, config.places["most"] - count.load(state["running"]))]
+        line = [c for k, c in line if k[1] == 0][:max(0, config.places["most"] - count.load(state["running"]))]
     else:
-        line = [c for _, c in line][:max(0, st["places"] - count.load(state["running"]))]
+        free, kept, got = st["places"] - count.load(state["running"]), count.reserved(config, st, state["running"], state["waiting"]), []
+        for k, c in line:
+            if free - len(got) > (0 if k[1] == 0 or c.get("told") else kept):
+                got.append(c)
+        line = got
     return [c for i, c in enumerate(line) if not any(c is b for b in line[:i])]
 
 
@@ -182,7 +196,8 @@ def tells(config, now, send, may):
         except (count.Unreadable, OSError) as problem:
             out.append((stem, "not told of its free place, the count cannot be written: %s" % problem))
             continue
-        got = send(stem, FREE_LINE % (c.get("order") or "what you asked for", config.places["claim_minutes"]))
+        minutes = config.places["claim_minutes"]
+        got = send(stem, TIDY_LINE % minutes if c.get("tidy") else FREE_LINE % (c.get("order") or "what you asked for", minutes))
         import theloop
         if theloop.went_in(got):
             out.append((stem, "told a place is free for %s" % (c.get("order") or "a subagent")))

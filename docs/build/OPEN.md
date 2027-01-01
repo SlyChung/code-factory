@@ -552,7 +552,10 @@ K3 and K4, places:
 - **A subagent lends its place to one helper,** one it started in the background too: the hook cannot tell whether it waits.
 - **A place is free again** when Claude Code says the subagent ended, when its session's process is gone, when its transcript has been silent
   30 minutes, or when it never began within a minute of being let through.
-- **A place told as free is kept 5 minutes** for the agent it was told to, then goes to the next in line.
+- **A place told as free is kept 5 minutes** for the agent it was told to, then goes to the next in line. One lent is kept from other borrowers of
+  its list only: must-finish work, and an agent whose own place it is, still go before it, and it is told again.
+- **Must-finish work goes before the punch list even where the place is another room's own** (the brief: "wherever the place came from"); within one
+  list the owner goes first. The inspection's own places are for its reports of either list.
 - **The places may be fewer than all the baselines together only where `places.most` is set lower.**
 - **With the watcher silent nothing is lent:** each agent has its own places, as when the count cannot be read.
 - **A message that starts an ended subagent again asks for a place,** as a new one does.

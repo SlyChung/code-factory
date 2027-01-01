@@ -165,6 +165,18 @@ class TheTell(Seats):
         self.seats.turn(self.config(), NOW + 60 * MIN)
         self.assertNotIn("told", self.waits()[0])
 
+    def test_after_a_stop_it_is_told_again_once(self):
+        """The nineteenth review: while the step failed the stop stood, and the same line was typed each turn."""
+        import placelog
+        self.places_now(1)
+        self.line("smiths", None, NOW - MIN, told=NOW - MIN)
+        placelog._write_state(self.config(), {"t": NOW, "since": NOW - 9 * MIN, "stopped": "halt", "stopped_at": NOW})
+        sent = []
+        for n in range(1, 4):
+            self.seats.turn(self.config(), NOW + n * MIN)
+            self.seats.tells(self.config(), NOW + n * MIN, lambda s, t: sent.append(s) or ("submitted", ""), lambda s: None)
+        self.assertEqual(sent, ["smiths"])
+
     def test_a_housekeeper_refused_a_place_is_told(self):
         import housekeep
         import theloop
@@ -453,6 +465,17 @@ class ThePick(Seats):
         self.end("p2")
         with mock.patch.object(self.places, "to_rule_now", return_value=([1, 2], 0, [])):
             self.assertEqual(both()[1], free - 2, "and a place for the report it is told of and has not begun")
+
+    def test_the_inspection_s_places_are_kept_while_a_check_has_items_to_run(self):
+        """The nineteenth review."""
+        import closing
+        rec = self.board.load(self.vault)
+        for items, want in ((0, 0), (1, 1), (5, 2)):
+            with mock.patch.object(closing, "open_items", lambda rec: items):
+                self.assertEqual(self.places._wants(self.config(), rec, NOW, ())[2]["inspector"], want)
+                st = {}
+                self.places._ranked(self.config(), st, rec, 9, NOW + items)
+                self.assertEqual(st["kept"], {"inspector": want})
 
     def test_a_phase_check_holds_no_place_of_its_own(self):
         """The eighteenth review: its checkers named no order, and it counted for one more."""

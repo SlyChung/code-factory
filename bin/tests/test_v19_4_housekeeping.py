@@ -139,6 +139,14 @@ class TheWeek(Housekeeping):
         self.assertIsNone(repo)
         self.assertIn("no place is free", why)
         self.assertEqual(self.hk.last_runs(self.config()), {})
+        with seats.count.locked(config):
+            state = seats.count.read(config)
+            self.assertEqual([(c["stem"], c["tidy"]) for c in state["waiting"]], [("builders", True)], "it stands in line for its own place")
+            sent = []
+            seats.count.write(config, dict(state, running=[]), [], NOW)
+        with mock.patch.object(seats, "in_front", lambda *a: state["waiting"]):
+            seats.tells(config, NOW, lambda s, t: sent.append((s, t)) or ("submitted", ""), lambda s: None)
+        self.assertEqual([(s, "factory housekeep start" in t) for s, t in sent], [("builders", True)])
         self.assertEqual(self.start()[0], self.repos["builders"])
 
     def test_a_tree_not_clean_starts_none(self):

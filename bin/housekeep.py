@@ -144,7 +144,7 @@ def start(config, stem, now):
     import seats
     none = seats.no_place(config, stem, now) if places.enabled(config) else None
     if none:                                      # v2.0.0 (part 4, K3): the run's clock would go by while its housekeeper waits
-        return None, "no housekeeper: no place is free for it (%s); housekeeping waits until one is" % none
+        return None, "no housekeeper: no place is free for it (%s); you are in line, and told when one is" % none
     head = _git(repo, "rev-parse", "HEAD").stdout.strip()
     own = _own_copy(config, repo, now)             # v2.0.0 (part 3, K1): the space's folder is the kit's alone
     head = own.get("head", head)

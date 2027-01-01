@@ -66,3 +66,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31, the seventeenth review of K3 and K4: three findings, all fixed, three tests failing first: a place told of is kept when the ranks
   change; a subagent that goes on after a `/clear` is looked for where it wrote; housekeeping opens no run while no place is free for it.
 - 2027-01-01, the eighteenth review of K3 and K4: one finding, fixed, its test failing first: a phase's check holds no place beside its checkers'.
+- 2027-01-01, the nineteenth review of K3 and K4: five findings, fixed, the tests failing first (5 in the count, 2 in places, 1 in housekeeping):
+  must-finish work goes before the punch list wherever a place came from; the places the inspection's reports wait for are no borrower's; an open
+  phase check's items count among what the inspection wants; a room whose housekeeping finds no place stands in line for it; after a stop each is
+  told again once. Count 74, places 42, housekeeping 31.

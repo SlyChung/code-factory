@@ -93,7 +93,7 @@ def in_line(config, agent):
         return []
     try:
         with open(config.at_root(os.path.join(config.layout["tools_dir"], "floor", "subagents.json")), encoding="utf-8") as h:
-            return [str(c.get("order") or "-") for c in json.load(h)["waiting"] if c["stem"] == agent]
+            return [str(c.get("order") or "-") for c in json.load(h)["waiting"] if c["stem"] == agent and not c.get("tidy")]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return []
 

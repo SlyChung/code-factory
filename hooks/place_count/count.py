@@ -436,8 +436,16 @@ def worth(claim, st):
     return tuple(((st or {}).get("ranks") or {}).get(claim.get("order")) or [1, 1, 0]) + (claim.get("since") or 0,)
 
 
+def rank(config, stem, tier, owner, told):
+    """-> (an owner told of its place before all; then must-finish work before the punch list, wherever the place came from, 0 an owner, 1 a
+    borrower told of a place, 2 a borrower). The inspection's own places are for its reports of either list: reports never wait behind a borrower."""
+    if owner and told:
+        return -1, 0
+    return 0 if owner and (config.agents.get(stem) or {}).get("type") == "inspector" else tier, 0 if owner else 1 if told else 2
+
+
 def in_line(waiting, running, config, st):
-    """The claims as they stand in line: [((-1 an owner's told of a place, 0 an owner's, 1 a borrower's told of a place, 2 a borrower's, *worth), claim)], the first one
+    """The claims as they stand in line: [((*rank, *worth), claim)], the first one
     first, and as often as the starts it stands for. An agent is an owner for as many of them as its baseline has room for, and a borrower for the
     rest."""
     out = []
@@ -445,8 +453,17 @@ def in_line(waiting, running, config, st):
         left = config.baseline(stem) - load(running, stem)
         mine = sorted((c for c in waiting if c["stem"] == stem), key=lambda c: (not c.get("told"),) + worth(c, st))      # told first, whatever ranks now
         starts = [(c, n) for c in mine for n in range(c.get("n") or 1)]
-        out += [((-(bool(c.get("told")) and not n) if i < left else 1 if c.get("told") and not n else 2,) + worth(c, st), c) for i, (c, n) in enumerate(starts)]
+        out += [(rank(config, stem, worth(c, st)[0], i < left, bool(c.get("told")) and not n) + worth(c, st), c) for i, (c, n) in enumerate(starts)]
     return sorted(out, key=lambda x: x[0])
+
+
+def reserved(config, st, running, waiting):
+    """The places the inspection needs for the reports that wait and has asked for none yet: no borrower's (places.json `kept`, the watcher's)."""
+    out = 0
+    for stem, n in ((st or {}).get("kept") or {}).items():
+        mine = sum(c.get("n") or 1 for c in waiting if c["stem"] == stem)
+        out += max(0, min(n, config.baseline(stem)) - load(running, stem) - mine)
+    return out
 
 
 def keeps(claim, config, now):
@@ -498,10 +515,14 @@ def may_start(config, state, stem, new, st):
     if free < more:
         return "%d run and the factory has %d" % (all_, st["places"]), True
     claim, told = claim_of(state, stem, new)
-    me = (-told if mine < base else 1 if told else 2,) + worth(dict(new, since=claim["since"] if claim else new["since"]), st)
+    mine_ = min([worth(dict(new, since=claim["since"] if claim else new["since"]), st)] + [
+        worth(c, st) for c in state["waiting"] if told and c["stem"] == stem and c.get("told")])      # it was told for that one, and may start another
+    me = rank(config, stem, mine_[0], mine < base, told) + mine_
     ahead = [c for k, c in in_line(state["waiting"], running, config, st) if c["stem"] != stem and k < me and keeps(c, config, new["since"])]
     if free - len(ahead) < more:
         return "the one free is kept for %s, which waited first" % (ahead[0].get("order") or ahead[0]["stem"]), True
+    if mine >= base and not told and free - len(ahead) - reserved(config, st, running, state["waiting"]) < more:
+        return "the one free is the inspection's, and reports wait", True
     return None
 
 

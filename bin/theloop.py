@@ -1122,6 +1122,8 @@ def in_line(config):
     import seats
     out = {}
     for c in seats.waiting(config) if places.enabled(config) else ():
+        if c.get("tidy"):
+            continue                              # its housekeeping holds up no order
         out.setdefault(c["stem"], []).append(c.get("order"))
     return out
 

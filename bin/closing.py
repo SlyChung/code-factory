@@ -428,6 +428,12 @@ def lent(own, need, want):
     return max(0, own - max(need, want))
 
 
+def open_items(rec):
+    """The items of the phase checks under way that may start now."""
+    st = of(rec)
+    return sum(len(next_items(c)) for c in (st.phases[n].get("check") or {} for n in st.on if is_live(st.phases[n])) if c.get("state") == "open")
+
+
 def demand(config, rec):
     """K2: the places past the baselines that must-finish work could fill now, or None when no open phase has lists (nothing caps them): for
     each room its goal work ready, one to a repository, beside all it has in hand (a punch-list order in work keeps its place) and the
@@ -454,7 +460,7 @@ def demand(config, rec):
         total += max(0, need - own)
         idle += lent(own, need, wants.get(t, own))
     eyes = places.inspectors(config)
-    items = sum(len(next_items(c)) for c in (st.phases[n].get("check") or {} for n in st.on if is_live(st.phases[n])) if c.get("state") == "open")
+    items = open_items(rec)
     if not counted:
         return total + max(0, items - 1)
     reports = sum(1 for o in places.to_rule(rec) if not tier(rec, o))          # beside the check's items: a subagent each

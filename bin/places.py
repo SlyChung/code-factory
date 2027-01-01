@@ -352,6 +352,8 @@ def _ranked(config, st, rec, places, now):
     st["ranks"] = seats.ranks(config, rec) if rec is not None else {}
     reports, _, free = inspection_rules(config, rec, now, places, st.get("uncounted")) if rec is not None else (None, 0, 0)
     st["rulings"] = None if reports is None else reports + free
+    wants = share(config, rec, places, now)["wants"] if rec is not None else {}
+    st["kept"] = {s: min(config.baseline(s), wants[s]) for s in inspectors(config) if s in wants}      # not lent past while reports wait
     return rec
 
 
@@ -590,6 +592,7 @@ def share(config, rec, places=None, now=None, aside=None):
 
 
 def _wants(config, rec, now, aside):
+    import closing
     import seats
     waiting, loads, wants, line = to_rule(rec), {}, {}, seats.waiting(config) if enabled(config) else []
     at = time.time() if now is None else now
@@ -600,7 +603,7 @@ def _wants(config, rec, now, aside):
         wants[t] = n if n >= base or t in aside else max(n, n + picks(config, rec, t, base - n, now))
     for s in inspectors(config):
         loads[s] = n = load(config, rec, s)
-        wants[s] = max(n, min(config.baseline(s), len(waiting)))
+        wants[s] = max(n, min(config.baseline(s), len(waiting) + closing.open_items(rec)))
     for s in loads if line else ():               # a place is kept for a subagent in line: it is no order's to pick on
         wants[s] = max(wants[s], loads[s] + seats.refused(config, rec, s, _runs(config, rec), line))      # set aside too: it finishes what it has
     return waiting, loads, wants

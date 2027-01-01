@@ -235,7 +235,7 @@ class TheCheck(C.Checking):
 
     def test_an_item_begun_is_not_offered_again(self):
         oid = self.under_way()
-        self.give(2)
+        self.give(1)
         self.cmd("inspector", "brief", oid, "--item", "goal:p5-shop1")
         self.cmd("inspector", "brief", oid, "--item", "security:keys")
         said = self.cmd("inspector", "brief", oid)

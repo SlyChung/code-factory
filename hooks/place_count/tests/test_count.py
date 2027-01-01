@@ -123,7 +123,7 @@ class TheLine(Factory):
         self.assertIn("kept for wo3", self.ask("builders", "wo9"))
         self.stop("builders", "a1")
         state = count.read(self.config)
-        order = [(k[0], c["order"]) for k, c in count.in_line(state["waiting"], state["running"], self.config, None)]
+        order = [(k[1], c["order"]) for k, c in count.in_line(state["waiting"], state["running"], self.config, None)]
         self.assertEqual(order, [(0, "wo3"), (2, "wo4"), (2, "wo5"), (2, "wo9")])
         self.watcher(4, ranks={"wo9": [0, 0]})
         self.assertIsNone(self.ask("builders", "wo9"), "its goal work goes before the weavers' punch list")
@@ -166,7 +166,7 @@ class TheLine(Factory):
         self.start("dyers", "c1", "wo4")
         self.ask("dyers", "wo5")
         self.tell("dyers", "wo5")
-        self.watcher(3, ranks={"wo2": [0, -90], "wo5": [0, -5]})
+        self.watcher(3, ranks={"wo2": [0, -90], "wo5": [0, -5], "wo8": [0, -1]})
         self.assertIn("kept for wo5", self.ask("builders", "wo2"))
         self.assertIsNone(self.ask("weavers", "wo8"), "it has none of its own yet")
 
@@ -178,7 +178,7 @@ class TheLine(Factory):
         self.assertIn("silent", self.ask("builders", "wo2"))
         self.watcher(1, ranks={"wo2": [0, -9]})
         state, st = count.read(self.config), count.watched(self.config, time.time())
-        self.assertEqual(count.in_line(state["waiting"], state["running"], self.config, st)[0][0][:3], (2, 0, -9))
+        self.assertEqual(count.in_line(state["waiting"], state["running"], self.config, st)[0][0][:4], (0, 2, 0, -9))
 
     def test_who_waits_is_read_back_from_the_log(self):
         self.watcher(1)
@@ -322,7 +322,7 @@ class TheLine(Factory):
         return where
 
     def test_one_told_of_a_place_has_it_whatever_it_names(self):
-        self.watcher(3, ranks={"wo2": [0, 1, -40]})
+        self.watcher(3, ranks={"wo2": [0, 1, -40], "wo5": [0, 1, -9]})
         self.start("dyers", "d1")
         self.start("builders", "a1", "wo4")
         self.start("weavers", "b1", "wo3")
@@ -598,6 +598,27 @@ class TheLine(Factory):
             self.hook("builders", event, session_id="s2", transcript_path=os.path.join(self.sb, "projects", "builders", "s2.jsonl"), **said)
         self.assertEqual([r["folder"] for r in count.read(self.config)["running"]], [self.files()])
 
+    # the nineteenth review
+
+    def test_must_finish_work_goes_before_an_owner_s_punch_list(self):
+        """The brief's K4: wherever the place came from."""
+        self.watcher(2, ranks={"wo2": [1, 1, 0], "wo3": [0, 1, -30]})
+        self.start("dyers", "d1", "wo1")
+        self.start("builders", "b1", "wo4")
+        self.ask("weavers", "wo2")
+        self.ask("dyers", "wo3")
+        self.stop("builders", "b1")
+        self.assertIn("kept for wo3", self.ask("weavers", "wo2"))
+        self.assertIsNone(self.ask("dyers", "wo3"))
+
+    def test_the_places_reports_wait_for_are_no_borrower_s(self):
+        self.watcher(4, kept={"inspector": 2})
+        self.start("builders", "a1")
+        self.start("builders", "a2")
+        self.assertIn("reports wait", self.ask("builders"))
+        self.assertIsNone(self.ask("weavers"), "a place of its own")
+        self.assertIsNone(self.ask("inspector"))
+
     def test_a_hold_lets_a_parent_s_helper_run(self):
         """Its place is lent already, and without its helper the parent could not finish."""
         self.watcher(4)
@@ -721,10 +742,10 @@ class Lending(Factory):
         self.assertIn("in line", self.ask("inspector", "wo1"))
         self.stop("builders", "a1")
         self.assertIn("kept for", self.ask("builders", "wo6"))
-        self.assertIn("kept for wo5", self.ask("inspector", "wo1"), "dyers is an owner too, and waited longer")
-        self.assertIsNone(self.ask("dyers", "wo5"))
-        self.stop("builders", "a2")
+        self.assertIn("kept for wo1", self.ask("dyers", "wo5"), "an owner too, and its order is on the punch list")
         self.assertIsNone(self.ask("inspector", "wo1"))
+        self.stop("builders", "a2")
+        self.assertIsNone(self.ask("dyers", "wo5"))
 
     def test_goal_work_goes_before_the_punch_list_then_the_higher_score(self):
         self.settle("room = 1\ninspection = 1", agents="places = 1")
