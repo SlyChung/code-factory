@@ -285,5 +285,54 @@ class TheTwentySecondReview(D.Rooms):
             self.assertEqual(self.rw.at_work(self.config(), "builders", lambda s: False, NOW), works)
 
 
+class TheTwentyThirdReview(D.Rooms):
+    def test_a_start_that_raises_is_a_start_that_failed(self):
+        import fleetwatch
+        import floor
+        self.addCleanup(fleetwatch.own_failure, "rooms")
+
+        start = floor.session_start
+
+        def raises(config, stem, prompt, **more):
+            if stem != "builders":
+                return start(config, stem, prompt, **more)
+            self.launched.append((stem, prompt))
+            raise OSError("no room on the disk")
+        floor.session_start = raises                   # put back by the class
+        self.minutes(0, 0)
+        self.goes()
+        self.minutes(2, 30, 2)
+        self.assertEqual((len(self.restarts()), len(self.letters("issues"))), (1, 1), self.results[-1])
+
+    def test_a_try_is_on_record_before_it_is_made(self):
+        import floor
+        seen, start = [], floor.session_start
+
+        def ended(config, stem, prompt, **more):
+            if stem != "builders":
+                return start(config, stem, prompt, **more)
+            seen.append(self.rw.read(config)["builders"]["tries"])
+            raise KeyboardInterrupt
+        floor.session_start = ended
+        self.minutes(0, 0)
+        self.goes()
+        self.minutes(2, 2)
+        with self.assertRaises(KeyboardInterrupt):
+            self.minutes(4, 4)
+        self.assertEqual([len(s) for s in seen], [1])
+
+    def test_a_watcher_that_a_timer_starts_every_seven_minutes(self):
+        self.minutes(0, 7, 7)
+        self.lane("builders", state="stale", ctx=20000, last_call=NOW, session="s1", session_t0=NOW - HOUR)
+        self.minutes(14, 63, 7)
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_its_own_pace(self):
+        import places
+        for gap, pace, missed in ((300, None, False), (420, None, True), (420, 420, False), (1000, 420, True), (5 * HOUR, 5 * HOUR, True),
+                                  (120, 5 * HOUR, False), (-5, 120, True)):
+            self.assertEqual(places.missed(NOW, NOW + gap, pace), missed, (gap, pace))
+
+
 if __name__ == "__main__":
     unittest.main()

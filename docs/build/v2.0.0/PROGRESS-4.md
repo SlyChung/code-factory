@@ -218,3 +218,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01, the twenty-second review of K6 and K7: three findings, all fixed, their tests failing first: a room's own session is told from its owner's
   by tmux's time of it, kept as the kit starts it (a turn that lagged the clock, or a later try that hung too, forgot that it had failed); a room's
   housekeeping in line for a place is no work of its. Room down 16, left alone 26, at work 25, the last 21, after 21.
+- 2027-01-01, the twenty-third review of K6 and K7: three findings, all fixed, their tests failing first: a try to start a room is on record before it is
+  made, and a start that raises is one that failed; a watcher that a timer starts each seven minutes is judged by its own pace; the collector drops a
+  session killed in a call 75 seconds after its agent was started again, where it kept it half an hour. Room down 16, left alone 26, at work 25, the last
+  21, after 25, the collector's calls in flight 2 more.

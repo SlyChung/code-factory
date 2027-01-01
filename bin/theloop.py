@@ -647,7 +647,7 @@ def _note_near_cap(config, state, now):
     second session. state["near_cap"]: since when, of those that are; a time with no turn of the watcher in it is none."""
     import places
     near, last = state.get("near_cap") or {}, state.get("stopped_looked")
-    gap = last is not None and places.missed(last, now)
+    gap = last is not None and places.missed(last, now, state.get("looked_pace"))
     state["near_cap"] = {s: now if gap else near.get(s, now) for s in state["finishing"]}
     try:
         for stem, since in sorted(near.items()):
@@ -666,7 +666,7 @@ def near_cap(config, since, now):
     import places
     state = read_state(config)
     last = state.get("stopped_looked")
-    until = last if last is not None and places.missed(last, now) else now
+    until = last if last is not None and places.missed(last, now, state.get("looked_pace")) else now
     rows = [(s, t, until) for s, t in (state.get("near_cap") or {}).items()]
     try:
         with open(near_cap_path(config), encoding="utf-8") as h:
@@ -1460,7 +1460,8 @@ def stopped_agents(config, rec, state, lanes, running, gate_shut, send, cleared_
     import places
     import roomwatch
     import typist
-    missed = places.missed(looked_at, now) or roomwatch.shut_since(config, looked_at)
+    missed = places.missed(looked_at, now, state.get("looked_pace")) or roomwatch.shut_since(config, looked_at)
+    state["looked_pace"] = now - looked_at if looked_at is not None else None
     line = in_line(config)
     found = {}
     out = []

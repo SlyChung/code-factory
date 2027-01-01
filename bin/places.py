@@ -192,9 +192,10 @@ def stopped(last, now):
     return last is not None and now - last > GAP
 
 
-def missed(last, now):
-    """v2.0.0 (part 4, K6): whether the watcher took no turn for more than a turn's time since `last` (a shut gate, a halt), at its own pace."""
-    return last is None or not 0 <= now - last < 0.6 * GAP
+def missed(last, now, pace=None):
+    """v2.0.0 (part 4, K6): whether the watcher took no turn for more than a turn's time since `last` (a shut gate, a halt), at its own pace.
+    pace: how long it was between its last two turns, for one that a timer starts every seven minutes, say."""
+    return last is None or not 0 <= now - last < max(0.6 * GAP, 2 * min(pace or 0, GAP))
 
 
 def turning(st, now=None):

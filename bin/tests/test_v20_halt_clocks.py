@@ -109,6 +109,8 @@ WALL = {
         "v2.0.0 (part 4, K5): the spacing of two moves of the number of places, shown",
     ("bin/places.py", "reading", "now - _seen(config, week, now)"):
         "how old the week's meter is, against the clock that wrote it",
+    ("bin/roomwatch.py", "room_pass", "now - last['t']"): "v2.0.0 (part 4, K6): the watcher's own pace, between its last two turns: real time",
+    ("bin/theloop.py", "stopped_agents", "now - looked_at"): "the same, as the loop has it",
     ("bin/roomwatch.py", "room_pass.one", "now - t"): "v2.0.0 (part 4, K6): the spacing of the kit's own starts of a room: real time",
     ("bin/roomwatch.py", "room_pass.one", "now - tries[-1]"): "the same",
     ("bin/places.py", "missed", "now - last"): "whether the watcher looked meanwhile: a halt is a time it did not",

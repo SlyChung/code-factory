@@ -269,13 +269,13 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
     last = state.pop(PASS, None) or {}
     for stem in [s for s in state if s not in places.rooms(config)]:
         state.pop(stem)
-    if places.missed(last.get("t"), now) or last.get("shut"):     # what stood still was not looked at meanwhile
+    if places.missed(last.get("t"), now, last.get("pace")) or last.get("shut"):     # what stood still was not looked at meanwhile
         for e in state.values():
             if e.get("still"):
                 e["still"]["since"] = now
             if e.get("begun"):
                 e["begun"] = e["begun"][:2] + [now]
-    state[PASS] = {"t": now}
+    state[PASS] = {"t": now, "pace": now - last["t"]} if last.get("t") else {"t": now}
 
     def one(stem):
         """-> True: the pass ends with this one."""
@@ -378,13 +378,23 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             return True
         else:
             says = line(config, rec, stem, why)
-            if up:
-                stop(stem)
             made, before = True, now + int(time.monotonic() - t0)      # a down of the owner's during the start is later than this
-            got = start(stem, says, asked)
-            at = now + int(time.monotonic() - t0)      # others' starts came before it
-            e = dict(e, tries=tries + [at], kits=began_now(stem) or (0 if got else None))      # by tmux's own time of it, as `now` may lag
             e.pop("still", None)
+            state[stem] = dict(e, tries=tries + [before], kits=None)   # a try from here on, whatever becomes of this
+            _write(config, state)
+            try:
+                if up:
+                    stop(stem)
+                got = start(stem, says, asked)
+            except Exception as problem:
+                failed_at.append(problem)
+                got = floor.START_FAILED
+            at = now + int(time.monotonic() - t0)      # others' starts came before it
+            try:
+                kits = began_now(stem)
+            except OSError:
+                kits = None
+            e = dict(e, tries=tries + [at], kits=kits or (0 if got else None))      # by tmux's own time of it, as `now` may lag
             broke = unstarted = got == floor.START_FAILED      # each may wait minutes, and the next would mostly fail of the same
             if got in (floor.START_FAILED, floor.OCCUPIED):
                 failed = "%s, and it did not start again: %s" % (why, got)
