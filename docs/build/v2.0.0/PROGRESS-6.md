@@ -529,3 +529,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   one of the same name in another class.
 - 2027-01-01 part 6, K3, joint review 33: 3 findings, all fixed, tests failing on the code before. A pending change is of the section it stands in and of each requirement it names, on whatever page; one that stands in no section builds nothing of its page's
   sections, holds them back while it is not built, and is on the planner's list by its page's name where the page has none to hold.
+- 2027-01-01 part 6, K3, joint review 34: 5 findings, all fixed, tests failing on the code before. A change kept on another page than its requirement stops the plan, as no reader of the spec puts the two together (three of the five came of trying to); a change in
+  no section holds its page's built changes back too; and the item of a task that builds a section's change names every requirement it holds.

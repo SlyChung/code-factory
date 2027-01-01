@@ -580,7 +580,7 @@ K3, taking in a project under way:
 - **It is read from the vault's last commit.** A page of the spec, a decision or the glossary that was changed by hand and is in no commit comes in as it
   reads, and is named; one deleted and not committed comes in as committed, and is named. That holds for the words of the spec alone: where a hand moved, added or
   took away a section, a requirement or a pending change in no commit, the plan stops and names the page, as which change was built cannot be told from two texts.
-  A spec page or a decision that is a link stops it too.
+  A spec page or a decision that is a link stops it too, and a pending change kept on another page than the requirement it changes.
 - **History comes in as git's own:** the older vault's last commit becomes a parent of the new vault's, so `git log` of a page reads on. The new vault's repository
   holds the older one's objects from then on.
 - **What stays, past the brief's list:** the owner's rules page, components, design, and every question but those a provisional decision settles. `factory board before <name>` reads any of

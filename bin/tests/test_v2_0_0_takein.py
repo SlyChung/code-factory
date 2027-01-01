@@ -502,14 +502,17 @@ class WhatComesIn(Base):
         head = "---\ntype: spec\ntags: [spec]\n---\n\n# Waiting\n\n> [!pending] %s\n> %s\n"
         for name in "Waiting", "A Waiting":
             for by, says, state, pile in (
-                    ("change order y", "Changed, clock-store-r1, to read:\n> - The store shall make two commits.", "not proven", ["clock-store"]),
-                    ("change order y", "Removed: clock-store-r1", "not proven", ["clock-store"]), ("change order y", "Prose, to read:\n> Twice.", "proven", ["page " + name]),
+                    ("change order y", "Changed, clock-store-r1, to read:\n> - The store shall make two commits.", None, None),
+                    ("change order y", "Removed: clock-store-r1", None, None), ("change order y", "Prose, to read:\n> Twice.", "proven", ["page " + name]),
                     ("change order y", "Added, as clock-new-r1:\n> - The store shall sing.", "proven", ["clock-new", "page " + name]), ("[[clock-t2]]", "Prose, to read:\n> Twice.", "proven", [])):
                 with self.subTest(name=name, says=says, by=by):
                     self.setUp()
                     put(self.old, "Specs/%s.md" % name, head % (by, says))
                     self.older(**self.BUILT)
                     got = self.intake()
+                    if state is None:             # no reader of the spec puts the two together
+                        self.assertIn("a change of clock-store-r1 is kept on one page", " ".join(got.wrong))
+                        continue
                     self.assertEqual((got.requirements["clock-store-r1"]["state"], got.spec["clock-store-r1"].page), (state, "The Clock"))
                     self.assertEqual(sorted(p["id"] for p in got.pile), pile)
 
@@ -519,6 +522,20 @@ class WhatComesIn(Base):
         got = self.intake()
         self.assertEqual([got.requirements["clock-store-r%d" % n]["state"] for n in (1, 2)], ["not proven"] * 2)
         self.assertIn("clock-store", [p["id"] for p in got.pile])
+
+    def test_a_change_before_any_section_holds_back_a_built_one_too(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built", "state:: pending").replace("The store commits once.", "The store commits once.\n\n> [!pending] [[clock-t2]]\n"
+            "> Changed, clock-store-r1, to read:\n> - The store shall make two commits.").replace("# The Clock\n", "# The Clock\n\n> [!pending] change order y\n> Prose, to read:\n> Twice.\n", 1))
+        self.older(**self.BUILT)
+        got = self.intake()
+        self.assertEqual(got.loose, ["The Clock"])
+        self.assertEqual([got.requirements["clock-store-r%d" % n]["state"] for n in (1, 2, 3)], ["not proven"] * 3)
+        self.assertEqual(sorted(i for p in got.pile for i in p["requirements"]), ["clock-store-r%d" % n for n in (1, 2, 3)])
+
+    def test_the_item_of_a_task_that_builds_a_change_names_all_it_holds(self):
+        put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built", "state:: pending").replace("The store commits once.", "The store commits once.\n\n> [!pending] change order x\n> Prose, to read:\n> Twice."))
+        self.older(tasks=self.BUILT["tasks"] + [task("clock-t9", "ledger-g1", "planned", [("It.", ["clock-store-r3"])], builds=["[[The Clock#^clock-store]]"])], more=self.BUILT["more"])
+        self.assertEqual([(p["id"], sorted(p["requirements"])) for p in self.intake().pile], [("clock-t9", ["clock-store-r%d" % n for n in (1, 2, 3)])])
 
     def test_a_change_in_prose_whose_requirements_unfinished_tasks_name(self):
         put(self.old, "Specs/The Clock.md", SPEC.replace("state:: built", "state:: pending").replace("The store commits once.", "The store commits once.\n\n> [!pending] change order x\n> Prose, to read:\n> Twice."))

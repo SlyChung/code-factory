@@ -459,14 +459,10 @@ class Intake:
             if path.startswith("Specs/") and path.endswith(".md"):
                 page, text = os.path.basename(path)[:-3], older.text(path)
                 for rid, s in specreqs.of_page(text, page, path).items():
-                    had = self.spec.get(rid)
-                    if had and s.how and not had.how:          # a change of it kept on another page: of the one it stands on
-                        s = s._replace(page=had.page, path=had.path, text=s.text or had.text, lines=s.lines or had.lines)
-                    elif had and had.how and not s.how:
-                        s = had._replace(page=s.page, path=s.path, text=had.text or s.text, lines=had.lines or s.lines)
-                    elif had:
-                        s = had
-                    self.spec[rid] = s
+                    had = self.spec.setdefault(rid, s)
+                    if had is not s and (had.how or s.how):
+                        self.wrong.append("a change of %s is kept on one page of the spec, and it stands on another (%s, %s): every reader takes a requirement from one page. "
+                                          "Put the change beside it there, and commit it" % (rid, had.path, s.path))
                 sections, named, callouts, changers = sections_of(text, page)
                 self.sections.update(sections)
                 self.named.update(named)
@@ -636,13 +632,13 @@ class Intake:
                     self.sections[self.at(b)] = "built"
         self.folded = {}                          # {(page, block): the finished tasks that built the change its callouts still keep apart}
         built_by = lambda ts: bool(ts) and all(t in rec["tasks"] and self.over(t) for t in ts)          # noqa: E731
+        self.loose = sorted({page for page, ts in self.loose if not built_by(ts)})
         for at, each in self.waits_for.items():
-            if self.sections.get(at) == "pending" and all(built_by(ts) for ts, _ in each):
+            if at[0] not in self.loose and self.sections.get(at) == "pending" and all(built_by(ts) for ts, _ in each):
                 self.folded[at] = sorted({t for ts, _ in each for t in ts}, key=naming_key)
                 self.sections[at] = "built"
         proved = {(rid, tid) for tid, rows in self.rows.items() for old, row in rows.items() if row["result"] == "passing" and old in own for rid in spec_ids(own[old])}
         built = {rid for rid, _ in proved}
-        self.loose = sorted({page for page, ts in self.loose if not built_by(ts)})
         self.prose = {at for at, ts in self.prose if not built_by(ts)} | {at for at in self.sections if at[0] in self.loose}          # what nobody built
         for at, state in self.sections.items():
             if at in self.prose and (state == "built" or any(i in built for i in self.of(at))):
@@ -882,6 +878,9 @@ class Intake:
             for i in mine:
                 if i not in self.touched and at in self.about:
                     self.touched[i] = self.about[at]              # that builds the change, whatever it says of the requirement
+                    for x in self.pile:
+                        if x["kind"] == "task" and x["id"] in self.about[at]:
+                            x["requirements"] = x["requirements"] + [i]
                     beside(self.requirements[i], self.touched[i], UNBUILT, None)
                 if i in self.touched:
                     self.requirements[i]["free"].update(state="not proven", why=UNBUILT, changed=UNBUILT, item=UNBUILT)
