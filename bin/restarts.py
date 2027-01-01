@@ -965,11 +965,13 @@ def put_off(config, stem):
 
 
 def tell_again(config, forget):
-    """The loop's pass, which runs again after the restart, forgets what it told the agents whose picks were put off: forget(stems)."""
+    """The loop's pass, which runs again after the restart, forgets what it told the agents whose picks were put off: forget(stems).
+    Not yet one the owner has stopped since: told of nothing, it would be started for what it knew of already."""
     try:
         found = sorted(n[:-len(".json")] for n in os.listdir(at(config, "put-off")) if n.endswith(".json"))
     except OSError:
         return
+    found = [s for s in found if not stopped(config, s)]
     if found:
         forget(found)
     for stem in found:

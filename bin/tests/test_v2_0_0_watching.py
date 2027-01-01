@@ -60,6 +60,12 @@ class TheWhole(R.Base):
                 restarts.start_agent(self.config(), "readers", "", lambda c, a, e: (code, ""))
             restarts.tell_again(self.config(), said.extend)
             self.assertEqual(len(said), 3 + more)
+        restarts.put_off(self.config(), "readers")
+        with mock.patch.object(restarts, "stopped", lambda c, stem=None: stem == "readers"):
+            restarts.tell_again(self.config(), said.extend)
+        self.assertEqual(len(said), 4, "the owner has taken it down")
+        restarts.tell_again(self.config(), said.extend)
+        self.assertEqual(len(said), 5)
 
     def test_no_session_of_a_room_its_owner_reads_is_ended_and_another_s_is_started_again(self):
         """The seventh review of the merge with part 4: no pass starts a millwright or an inspector once the terminal is closed."""
