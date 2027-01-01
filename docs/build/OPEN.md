@@ -632,7 +632,7 @@ K4, the sorting and the check:
   with no task, and the planner would otherwise plan every phase at once.
 - **About 20 a session is said to the planner, not enforced.** The next session's job begins with what is left.
 - **A suite or a requirement whose later run says something new waits to be sorted again,** also after it was closed.
-- **A goal that holds only sorted tasks still gets its phase planned.**
+- **A goal that holds only sorted tasks still gets its phase planned.** While anything is left to sort, no goal is remembered as planned but by its phase's own job, so one may be planned once more.
 - **The check stops nothing.** `factory check start` ends 0 whatever is red: the suites are a starting line. The millwright's last letter carries the page, and the
   tracker its short form.
 

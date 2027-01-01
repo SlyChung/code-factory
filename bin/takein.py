@@ -749,7 +749,7 @@ class Intake:
         same = {oid: [o.get("task")] for oid, o in rec["orders"].items()}          # {an order, a question, a run or a gap: the tasks it is of}
         for kind in ("questions", "runs", "gaps"):
             for y in rec[kind].values():
-                same[y.get("id")] = [t for k in ("holds", "orders") for i in y.get(k) or [] for t in same.get(i, [i] if i in rec["tasks"] or i in rec["goals"] else [])] + [
+                same[y.get("id")] = [t for k in ("holds", "orders") for i in y.get(k) or [] for t in same.get(i, [str(i)])] + [
                     o.get("task") for o in rec["orders"].values() if any(l.get("id") == y.get("id") for l in o.get("links") or [])]
         for tid, t in rec["tasks"].items():
             for gid in dict.fromkeys([linked((t.get("front") or {}).get("goal"))[0]] + [g for g, _ in self.carried.get(tid, [])]):
@@ -927,8 +927,9 @@ class Intake:
         """What the older board keeps of a task beside its note: its orders, and the questions, runs and gaps that they or it wait for."""
         orders = self.orders_of.get(tid, [])      # one withdrawn too: what stopped it is written there
         mine, linked_to = {tid} | {o.get("id") for o in orders}, {l.get("id") for o in orders for l in o.get("links") or []}
-        return orders + [y for kind in ("questions", "runs", "gaps") for y in rec[kind].values() if y.get("id") in linked_to or mine & {
+        kept = [y for kind in ("questions", "runs", "gaps") for y in rec[kind].values() if y.get("id") in linked_to or mine & {
             str(i) for k in ("holds", "orders") for i in y.get(k) or []}]
+        return orders + kept + [str(i) for y in kept for i in y.get("holds") or [] if i not in rec["tasks"] and i not in rec["goals"]]          # a requirement or a section, held by its ID
 
     def _maybe(self, block):
         """The finished tasks on a section's own line, one of which may have built the change that its page keeps apart: a callout that names its change

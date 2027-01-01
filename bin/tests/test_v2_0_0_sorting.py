@@ -434,11 +434,20 @@ class ThePlannersJob(Sorted):
         self.assertEqual(git(self.vault, "rev-parse", "HEAD"), was, "nothing new, nothing written")
 
     def test_a_goal_another_job_planned_is_planned_still_when_something_is_sorted_into_its_task(self):
+        self.run_("sort", "clock-t4,clock-t5", "--close", "built")
         t = self.a_task()
+        self.run_("sort", "clock-t3", "--close", "built")
         sorting.planned(self.vault, None, 6000.0)             # a spec job's end, or one of a session cut short
+        self.run_("sort", "back", "clock-t3", "--why", "not built", who="owner")
         self.run_("sort", "clock-t3", "--into", t)
         self.assertNotIn("sorted", board.load(self.vault).tasks[t])
         self.assertIn("p2-ledger", closing.planned_goals(board.load(self.vault)))
+
+    def test_a_task_whose_sorting_was_cut_short_is_no_plan_of_its_goal(self):
+        t = self.a_task()
+        sorting.planned(self.vault, None, 6000.0)             # another job's end, before the sorting is taken up again
+        self.run_("sort", "clock-t3,clock-t4,clock-t5", "--into", t)
+        self.assertEqual(self.jobs(), [("phase", "phase@2")])
 
     def test_a_task_carried_into_the_phase_is_part_of_its_plan(self):
         t = self.a_task()

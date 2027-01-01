@@ -583,3 +583,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-01 part 6, K3 and K4, joint review 60: 3 findings, all fixed, tests failing on the code before. An older order of no task (a letter's) and a goal not signed off are items where their words name built work; a goal signed off there stays so once what spoke of it
   was worked.
 - 2027-01-01 part 6, K3, joint review 61: 2 findings, both fixed, tests failing on the code before. An older order of a goal, or of a task the board has not, is read as one of no task; a goal's title and the lines under its requirements are words of it too.
+- 2027-01-01 part 6, K3 and K4, joint review 62: 2 findings, both fixed, tests failing on the code before. What an older gap holds by the ID of a requirement or a section counts as its words; no goal is remembered as planned at another job's end while something is left to
+  sort (a goal a spec job planned in that time may be planned once more).

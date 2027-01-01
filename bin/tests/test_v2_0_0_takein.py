@@ -1027,6 +1027,15 @@ class WhatIsSorted(Base):
         takein.set_aside(done, {"gap gap-1", "decision D-0003 Bells Two", "decision D-0005 Full"})
         self.assertNotIn("otherwise", done["requirements"]["clock-store-r1"]["why"] or "")
 
+    def test_a_gap_that_holds_what_is_built_by_its_id(self):
+        tasks = [task("clock-t2", "clock-g1", "done", [("It commits.", ["clock-store-r1"])]), task("ledger-t1", "ledger-g1", "planned", [("It posts.", ["clock-ledger-r1"])], ["[[The Clock#^clock-ledger]]"])]
+        for held, also in (("clock-store-r1", []), ("clock-t2-r1", []), ("clock-store", []), ("clock-store-r1", ["ledger-t1"])):
+            with self.subTest(held=held, also=also):
+                got, pile = self.pile(tasks=tasks, more=[("Board/record/gaps/gap-1.json", {"id": "gap-1", "missing": "the day ends early", "holds": [held] + also})])
+                self.assertIn("clock-store-r1", pile["gap-1"]["requirements"])
+                self.assertEqual(got.requirements["clock-store-r1"]["state"], "not proven")
+                self.assertEqual("ledger-t1" in pile, bool(also))
+
     def test_a_failure_and_a_change_that_something_open_only_speaks_of_stay_on_the_list(self):
         page = SPEC.replace("state:: built", "state:: pending", 1).replace("- The store shall keep", "> [!pending] change order x\n> Changed, clock-store-r1, to read:\n> - The store shall make two commits.\n\n- The store shall keep")
         board_of = dict(tasks=[task("clock-t2", "clock-g1", "done", [("It commits.", ["clock-store-r1"]), ("It keeps.", ["clock-store-r2"])]), task(

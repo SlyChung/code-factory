@@ -247,13 +247,16 @@ def _write(vault, rec, done, got, writes, who, now, what, fields, again=False):
 
 def planned(vault, phase, now):
     """A job has planned this phase: what was sorted into its goals is part of that plan now, and so is what will be. phase None: another
-    job ended; the goals with a plan of their own (a spec job's, or of a session cut short) are remembered as planned, no more."""
+    job ended; the goals with a plan of their own (a spec job's, or of a session cut short) are remembered as planned, no more, and not while
+    something is left to sort: a task may be there only to take that up, its sorting cut short, and planning a goal once more loses nothing."""
     import closing
     with board.locked(vault):
         done = before(vault)
         if not done:                              # nothing was taken in, so nothing is sorted
             return
         rec, got, items = board.load(vault), read(vault), []
+        if phase is None and left(vault, done, got):
+            return
         homes = {t: g or board._goal_of(rec.tasks[t]) for t, g in closing.of(rec).homes.items()}          # one carried here is this phase's
         goals = closing.planned_goals(rec) if phase is None else {g for g in homes.values() if board._phase_of_goal(rec, g) == str(phase)}
         new = sorted(g for g in goals if g in rec.goals and g not in (got.get("planned") or []))
