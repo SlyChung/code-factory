@@ -172,6 +172,19 @@ class Dead(Rooms):
         seats = self.seats()
         seats.counted = lambda config: ([], [], "no count")
         self.assertEqual(restarts.agent_down(c, "builders", NOW), down, "a count nobody can read says nothing")
+        for tidy, is_down in ((True, down), (False, (None, False))):
+            seats.counted = lambda config: ([], [{"stem": "builders", "order": None, "since": NOW, "tidy": tidy}], None)
+            self.assertEqual(restarts.agent_down(c, "builders", NOW), is_down, "it stands in line for a place")
+        c.agents["inspector"] = dict(c.agents["readers"], type="inspector")
+        self.fleetagent.tmux_sessions = lambda: {c.session("inspector")}
+        agentup.states = lambda: {c.session("inspector"): agentup.CLAUDE}
+        theloop.read_state = lambda c: {"stopped_found": {"inspector": self.wo}}
+        restarts.lanes_now = lambda c, now: {"inspector": {"state": "idle", "session": "x", "last_call": NOW - HOUR}}
+        for runs, is_down in (([], ("it stopped in the middle of an order", False)), ([{"stem": "inspector", "agent": "a1", "since": NOW - 20 * MIN}], (None, False))):
+            seats.counted = lambda config: (runs, [], None)
+            self.assertEqual(restarts.agent_down(c, "inspector", NOW), is_down, "a checker of the inspector's in a long suite")
+        self.fleetagent.tmux_sessions = lambda: {session}
+        agentup.states = claude
         for ago in (MIN, 50 * MIN):
             seats.counted = lambda config: ([{"stem": "builders", "agent": "a1", "since": NOW - ago}], [], None)
             self.assertEqual(restarts.agent_down(c, "builders", NOW), (None, False), "one in a long command of its own too")
@@ -201,6 +214,26 @@ class Dead(Rooms):
         runs.clear()
         self.command = True
         self.assertIn("builders", restarts.working_now(self.config())[0], "a command of its own")
+        self.command, seats.counted = False, lambda config: ([], [], "no count")
+        self.assertIn("builders", restarts.working_now(self.config())[0], "what cannot be read runs")
+
+    def test_an_agent_whose_pick_a_whole_restart_refused_is_told_of_it_again_however_that_ended(self):
+        import restarts
+        import theloop
+        c = self.config()
+        restarts.begin(c, "settle", ["builders"])
+        self.assertIn("starting the whole factory", theloop.pick_refused(c, "builders", self.wo))
+        os.remove(restarts.restart_path(c))        # nothing was closed: the owner was typing somewhere
+        state = dict(theloop.read_state(c), told={"builders": ["%s@1" % self.wo], "readers": ["x"]}, told_session={"builders": "s1"})
+        theloop.write_state(c, state)
+        seen = []
+        self.addCleanup(setattr, theloop, "resolve_runs", theloop.resolve_runs)
+        theloop.resolve_runs = lambda *a: seen.append(theloop.read_state(c))
+        for _ in range(2):
+            self.goes()
+            self.turn(NOW)
+        self.assertEqual((seen[0]["told"], seen[0]["told_session"]), ({"readers": ["x"]}, {}))
+        self.assertEqual(os.listdir(restarts.at(c, "put-off")), [])
 
     def test_a_whole_restart_waits_for_the_second_reader_of_a_repair(self):
         import repair

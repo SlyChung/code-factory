@@ -322,9 +322,11 @@ def agent_down(config, stem, now):
         return "no claude runs in its session", read_by_owner(config, stem)
     if state in (agentup.OTHER, agentup.STOPPED):
         return "no claude answers in its session", True
+    import roomwatch
+    import typist
+    if roomwatch.subagents(config, stem, now):    # the monitor forgets one it hears nothing of for five minutes
+        return None, False
     if config.agents[stem]["type"] == "room":     # whatever its lane says: a turn that hangs reads as one that works
-        import roomwatch
-        import typist
         if roomwatch.goes_on(config, stem, now, lanes_now(config, now).get(stem)):
             return None, False
         if roomwatch.given_up(config, stem):      # a prompt that waits there is its owner's to answer
@@ -333,7 +335,6 @@ def agent_down(config, stem, now):
         return None, False
     import fleetwatch
     import theloop
-    import typist
     if typist.turn_state(config, stem, now) == "working":
         return None, False
     if stem in fleetwatch.silent_agents(config, now):
@@ -776,8 +777,10 @@ def subagents_of(config, now):
     up, wright = up_now(), repair.millwright(config)
     reads = [wright] if wright and config.session(wright) in up and any(p.get("state") == "filed" and now - (p.get("filed_at") or 0) < repair.setting(
         config, "settle_minutes") * 60 for p in repair.filed(config)) else []
-    if not places.enabled(config) or seats.counted(config)[2]:
+    if not places.enabled(config):
         return reads
+    if seats.counted(config)[2]:                  # what cannot be read runs
+        return reads + [s for s in places.rooms(config) + places.inspectors(config) if config.session(s) in up]
     has = seats.live(config, now, silent=True)
     return reads + [s for s in places.rooms(config) + places.inspectors(config) if config.session(s) in up and (
         s in has or roomwatch.freed(config, s, now) or roomwatch.just_ended(config, s, now))]
@@ -898,7 +901,6 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
             up, there = up_now(), fleetagent.tmux_sessions()
             j["left"] = {s: said for s in config.agents if config.session(s) in up}       # what would not end is not started again
             j["left"].update({s: said for s in others & there})
-            tell_afresh(config, set(j["agents"]) - set(j["left"]))
             to("start")
     cut, left = j["cut"], j.get("left") or {}
     builds, closed = [], []
@@ -951,19 +953,22 @@ def go_on(config, run=None, wait=None, working=None, pause=time.sleep, j=None):
     return over(config, ("failed", "; ".join(failed)) if failed else ("done", said))
 
 
-def tell_afresh(config, stems):
-    """The loop forgets what it told the sessions that are ended: a pick was refused meanwhile, and the new session is told of the order. With the
-    watcher's turn held."""
+def put_off(config, stem):
+    """An agent's pick was refused for a whole restart: it is told of the order again once that is over, however it ended, in a new session or not."""
+    with contextlib.suppress(OSError):            # it is refused all the same
+        repair.write_json(at(config, "put-off", stem + ".json"), {"t": time.time()})
+
+
+def tell_again(config, forget):
+    """The loop's pass, which runs again after the restart, forgets what it told the agents whose picks were put off: forget(stems)."""
     try:
-        import theloop
-        state = theloop.read_state(config)
-        for part in ("told", "told_session", "told_at", "several_told"):
-            for stem in stems:
-                (state.get(part) or {}).pop(stem, None)
-        if state:
-            theloop.write_state(config, state)
-    except Exception as problem:                  # it does not load, or its disk is full: started all the same
-        print("what the loop told cannot be taken back: %s: %s" % (type(problem).__name__, problem), file=sys.stderr)
+        found = sorted(n[:-len(".json")] for n in os.listdir(at(config, "put-off")) if n.endswith(".json"))
+    except OSError:
+        return
+    if found:
+        forget(found)
+    for stem in found:
+        os.remove(at(config, "put-off", stem + ".json"))
 
 
 def let_go(config):

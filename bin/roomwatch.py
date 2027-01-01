@@ -103,16 +103,22 @@ def has_it(config, stem, now):
     return e is not None and not e.get("waits") and halt.elapsed(config, looked, now) <= max(STEADY, 2 * (last.get("pace") or 0))
 
 
-def goes_on(config, stem, now, lane=None):
-    """Whether a room the kit could not bring back, or that stopped, works after all. By the rooms' pass's own rules (at_work, silent): a subagent of
-    its runs or is silent for less than an hour, a call is under way, or it used a tool lately; the last two since that was found, its turn not
-    over since. Not by what is no sign of it: a command it left running, or a count nobody can read."""
+def subagents(config, stem, now):
+    """Whether a subagent of a room's or an inspector's runs by the count, or is silent for less than an hour, or it stands in line for one, as
+    at_work has it, but not for its housekeeping. No where the count cannot be read."""
     import places
     import seats
+    _, waits, unread = seats.counted(config)
+    return places.enabled(config) and unread is None and (
+        stem in seats.live(config, now, silent=True) or any(w["stem"] == stem and not w.get("tidy") for w in waits) or freed(config, stem, now))
+
+
+def goes_on(config, stem, now, lane=None):
+    """Whether a room the kit could not bring back, or that stopped, works after all, with no subagent of its (subagents). By the rooms' pass's own
+    rules (silent): a call is under way, or it used a tool lately; since that was found, its turn not over since. Not by what is no sign of it: a
+    command it left running, or a count nobody can read."""
     import theloop
     st, e, lane = theloop.read_state(config), read(config).get(stem) or {}, lane or {}
-    if places.enabled(config) and seats.counted(config)[2] is None and (stem in seats.live(config, now, silent=True) or freed(config, stem, now)):
-        return True
     found = max((st.get("stopped_looked") or now) if stem in (st.get("stopped_found") or {}) else 0, e.get("failing") or 0, theloop.turn_ended(config, stem) or 0)
     still, most = e.get("still") or {}, config.watch["room_silent_minutes"] * 60
     call = lane.get("in_call") or lane.get("session") is None and still.get("call")      # the monitor forgets a session after half an hour

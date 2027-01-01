@@ -307,7 +307,9 @@ class HalfWay(R.Base):
     def test_the_desk_s_turn_is_over_once_its_pane_is_quiet(self):
         import halt
         import restarts
+        import seats
         config, now = self.config(), time.time()
+        os.makedirs(seats.count.folder(config), exist_ok=True)
         config.agents["desk"] = dict(config.agents["builders"], type="desk")
         up, printed = {config.session(s) for s in ("builders", "desk")}, {"desk": now - 1000}
         with mock.patch.object(restarts, "lanes_now", lambda *a: {"builders": {"state": "idle", "last_call": now - 900}}), \
