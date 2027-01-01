@@ -1,6 +1,6 @@
 """fleetruns.py -- the run console: `factory runs`, `factory run <id>` and `factory deny <id> "<reason>"` (CO-09).
 
-A trade or the inspector that needs a command it may not run (an install, CI, a rehearsal, the way back, anything as
+A room or the inspector that needs a command it may not run (an install, CI, a rehearsal, the way back, anything as
 root, a test that needs real data) files a run request: one new file in the queue, <mail folder>/<layout.runs>/, named
 as a letter is (hooks/mailnames.py), and never edited after. The owner reads it here and runs it or denies it. Nothing is ever typed
 into a terminal for anyone, and what runs is exactly what the owner read.
@@ -10,7 +10,7 @@ A request is front matter and one command block, nothing else:
     ---
     task: p1-t2-builders                  the board's task (the name carries it too); none for the millwright's
     wo: 7                           the work order, or none (the name carries it when there is one); none for the millwright's
-    from: builders                  the sender: a trade, the inspector or the millwright, and the name's sender
+    from: builders                  the sender: a room, the inspector or the millwright, and the name's sender
     letter: <name>                  v15.2: the millwright's only, and required: the issues letter the job came from
     purpose: one line: why
     cwd: /an/absolute/folder        one folder
@@ -81,7 +81,7 @@ SHELL_BUILTINS = frozenset((
     "hash", "getopts", "jobs", "kill", "times", "shopt", "caller", "mapfile", "readarray", "compgen", "complete",
     "disown", "fg", "bg", "enable", "help", "history", "logout", "suspend"))
 SUDO_RE = re.compile(r"(^|[\s;&|(`$])sudo(\s|$)")
-SENDER_TYPES = ("trade", "inspector", "millwright")
+SENDER_TYPES = ("room", "inspector", "millwright")
 # v15.2 (K6): the millwright's request has no task or work order; it names its issues letter and is a fault fix
 WRIGHT_OPTIONAL = ("task", "wo")
 
@@ -401,8 +401,8 @@ def parse_bytes(config, name, raw, named=None, writing=False):
                       "Set from: to %s, the name's sender, the agent that files it." % named["sender"])
     sender = config.agents.get(fields["from"])
     if sender is None or sender["type"] not in SENDER_TYPES:
-        raise Invalid("from: %s: only trades, the inspector and the millwright file run requests" % fields["from"],
-                      "Ask the trade that owns the work, or the inspector, to file it.")
+        raise Invalid("from: %s: only rooms, the inspector and the millwright file run requests" % fields["from"],
+                      "Ask the room that owns the work, or the inspector, to file it.")
     if wright:
         if fields["batch"] != "fix":
             raise Invalid("batch: %s: the millwright files batch: fix only" % fields["batch"], "Set batch: fix.")
@@ -412,7 +412,7 @@ def parse_bytes(config, name, raw, named=None, writing=False):
             raise Invalid("letter: %s is not in %s, the millwright's inbox" % (fields["letter"], config.mailbox(fields["from"])),
                           "Set letter: to the file name of the %s letter the job came from." % config.mailbox(fields["from"]))
     elif "letter" in fields:
-        raise Invalid("letter: belongs to the millwright's request; a trade's or the inspector's names its task",
+        raise Invalid("letter: belongs to the millwright's request; a room's or the inspector's names its task",
                       "Remove letter: and name the task in task:.")
     wo = None if fields.get("wo", "none") == "none" else fields["wo"]
     number = int(wo) if re.fullmatch(r"[1-9][0-9]*", wo or "") else naming.number_in("orders", wo)

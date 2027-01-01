@@ -80,7 +80,7 @@ class Lines(Base):
         self.clock.t += 10
         self.assertEqual(self.post(hello()), 204)
         a = self.agents()["pipeworks"]
-        self.assertEqual((a["kind"], a["parent"], a["model"], a["state"]), ("trade", None, "Opus", "idle"))
+        self.assertEqual((a["kind"], a["parent"], a["model"], a["state"]), ("room", None, "Opus", "idle"))
         t_idle = a["state_since"]
         self.clock.t += 30
         t_work = self.clock.t
@@ -204,7 +204,7 @@ class Lines(Base):
 
     def test_roster_kinds(self):
         self.assertEqual(factory_site.SITE.roster, {"vault": "core", "orchestrator": "core", "inspector": "core",
-                                                    "pipeworks": "trade", "parcels": "trade", "dragline": "daemon",
+                                                    "pipeworks": "room", "parcels": "room", "dragline": "daemon",
                                                     "sandpit": "daemon", "trove": "memory", "graph": "memory"})
         for name, kind in factory_site.SITE.roster.items():
             self.post(hello(name, session="s-" + name))

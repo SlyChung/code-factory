@@ -23,7 +23,7 @@ import test_v19_2_loop as L  # noqa: E402
 
 NOW, MIN = L.NOW, L.MIN
 CONFIG = ('\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'
-          '\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n')
+          '\n[board.may]\nroom = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n')
 
 
 class Review(L.Loop):

@@ -1,5 +1,5 @@
 // v21.5: a subagent's permission prompt draws the session as waiting; `loop` says what the main loop itself is, which a
-// trade is told of its places by. The main loop's own prompt carries none.
+// room is told of its places by. The main loop's own prompt carries none.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeHost, EVENTS } from './_host.js';

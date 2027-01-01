@@ -198,7 +198,7 @@ class OneLineAPass(Fourth):
 
 
 class ToldOnceASession(Fourth):
-    def test_a_stopped_trade_is_told_of_an_order_once_a_session(self):
+    def test_a_stopped_room_is_told_of_an_order_once_a_session(self):
         wo = self.new_order()
         self.board.settle(self.vault, NOW)
         for k in range(0, 13, 2):

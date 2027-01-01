@@ -253,3 +253,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K1: the fourth review of that merge, 4 findings, all fixed, 5 checks of 4 tests failing on the code before. An error with no words is no leave to begin a merge; its finding is cleared under a shut gate too;
   a file dated in the future (a clock put back) keeps no merge waiting; the list of the spec's pages (`changeorder.spec_pages`) is off limits to a repair.
 - 2026-12-31 part 6, K1: the fifth review of that merge, 1 finding, fixed, its test failing on the code before: whether a file of the kit changed is asked from when the merge's process began, before it read any.
+- 2027-01-01 part 6, K1: `v2-dev` taken in with the whole of part 4 (pull requests 89 to 92), 12 files in conflict, each side's rules kept. A room that is down is the watcher's own (`bin/roomwatch.py`), so the millwright has no letter of it from
+  `restarts.tell_down`; `seats.py`, `supply.py` and `roomwatch.py`, which hold the places' limit and start a room again, are off limits to a repair.

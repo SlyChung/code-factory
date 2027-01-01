@@ -1,17 +1,17 @@
-"""fleetagent.py -- `fleet-agent-new` and `fleet-agent-retire`: adding a trade to a factory, and retiring
+"""fleetagent.py -- `fleet-agent-new` and `fleet-agent-retire`: adding a room to a factory, and retiring
 one, in one command each. Standard library only.
 
 Both are dry runs unless given --apply: they print every step, and with --apply they do each one and then read every one
 back. The owner runs them, like every fleet command (fleetlib.run_script: the CLAUDECODE refusal and the run log).
 
-fleet-agent-new trade <name> --dir <directory> [--adopt] [--model M] [--context N] [--apply]
+fleet-agent-new room <name> --dir <directory> [--adopt] [--model M] [--context N] [--apply]
    1  the name is free: no agent, mailbox (live or frozen), tmux session or environment has it, and the directory is no
       other agent's lane
    2  the directory, made if missing
    3  the agent's CLAUDE.md (one import line); an existing one stops the run, unless --adopt adds the line on top.
-      Its .claude/settings.json from the type's template. A trade whose directory is itself a repository (a crew of
+      Its .claude/settings.json from the type's template. A room whose directory is itself a repository (a crew of
       one) gets the import line, then that repository's description from the component template
-   4  the trade's four subagent definitions, .claude/agents/<test-maker|implementation|review|triage>.md
+   4  the room's four subagent definitions, .claude/agents/<test-maker|implementation|review|triage>.md
    5  a component CLAUDE.md in each repository under the directory that has none
    6  the mailbox and its handled/ folder
    7  the overlay in the vault's roots folder, importing the kit's charter for the type
@@ -46,10 +46,10 @@ KIT = os.environ["FACTORY_KIT_CHECKOUT"] if os.environ.get("FACTORY_KIT_HANDOVER
 # while the checkout still stands at the old release until the install checks it out
 AGENTS = os.path.join(os.path.dirname(BIN), "agents")
 DECLARATIONS = ("environment.yml", "environment.yaml", "requirements.txt", "pyproject.toml", "setup.py")
-TYPES = ("trade",)
-SUBAGENTS = ("test-maker", "implementation", "review", "triage", "scout")  # a trade's (v17.6: factory_config.subagents_of)
-SPECIALIST_GONE = ("v10 retired the specialist type: a specialist is a trade whose crew is one repository. "
-                   "Run `factory new trade` in that repository's folder")
+TYPES = ("room",)
+SUBAGENTS = ("test-maker", "implementation", "review", "triage", "scout")  # a room's (v17.6: factory_config.subagents_of)
+SPECIALIST_GONE = ("v10 retired the specialist type: a specialist is a room whose crew is one repository. "
+                   "Run `factory new room` in that repository's folder")
 
 
 def lib():
@@ -153,12 +153,11 @@ def settings_json(config, stem, kind, values):
     if limits:
         env = data.setdefault("env", {})
         concurrent = limits["concurrent"]
-        extra = (getattr(config, "board", None) or {}).get("extra_places_max") or 0
-        if extra and kind == "trade":                   # v21 (K3): the places a session may hold, inside the CLI's own
-            concurrent = min(_fc().CLI_SUBAGENTS, concurrent * (1 + extra))
-        elif kind == "inspector":                       # v22.2 (K1, K2): each ruling is one order-inspector and its
-            import places                               # helpers; places.rulings_cap keeps them inside the CLI's own
-            concurrent = (1 + concurrent) * places.rulings_limit(config)
+        if kind in ("room", "inspector"):               # v2.0.0 (part 4, K3): the count of the places says how many run
+            import places                               # (hooks/place_count), so Claude Code's own limit is the most there may be
+            most = places.most(config)
+            # a parent that waits lends its helper the place, and Claude Code counts both: twice the places, for a helper each
+            concurrent = min(2 * most, _fc().cli_subagents()) or concurrent + (kind == "inspector")       # v22.2 (K1): a ruling is one order-inspector and its helpers
         env["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"] = str(concurrent)
         env["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = str(limits["depth"])
     # v19.6 (K1): who resumes after a usage limit is the gate's decision, never the CLI's own
@@ -488,7 +487,7 @@ def poke(config, to, subject, path, line=None, plain=False, now=None):
 # ---------------------------------------------------------------- fleet-agent-new
 
 def spaces_here(config, stem, directory, which=None):
-    """v2.0.0 (part 2, K1): each repository in a new trade's folder, as a space: {name: (its folder, its branch)}. The branch is main
+    """v2.0.0 (part 2, K1): each repository in a new room's folder, as a space: {name: (its folder, its branch)}. The branch is main
     where there is one, else the one it is on (None: main). The name is its folder's; one that is taken, or can be no space's name,
     is refused, for the owner to say. Those directly in the folder are the product's; so is the folder itself, where it is a
     repository that holds no other. Anything else may be a clone of somebody else's, and is refused until `which` says whose:
@@ -498,7 +497,7 @@ def spaces_here(config, stem, directory, which=None):
     out = {}
     top = os.path.realpath(directory)
     if spaces.linked(top):
-        lib().refuse("%s is a worktree of another repository, or a submodule, and a space is a repository of its own: make the trade in "
+        lib().refuse("%s is a worktree of another repository, or a submodule, and a space is a repository of its own: make the room in "
                      "the repository's folder" % top)
     its_own = spaces.is_repository(top)
     if which == "itself" and not its_own:
@@ -548,9 +547,9 @@ def plan_new(config, kind, stem, directory, adopt, model, context, which=None):
     overlay = os.path.join(config.roots, stem + ".md")
     if os.path.exists(overlay):
         lib().refuse("the overlay %s exists" % overlay)
-    own = spaces_here(config, stem, directory, which) if kind == "trade" else {}        # v2.0.0 (part 2, K1): each repository there, a space
+    own = spaces_here(config, stem, directory, which) if kind == "room" else {}        # v2.0.0 (part 2, K1): each repository there, a space
     repos = sorted(repo for repo, _ in own.values() if repo != directory and not os.path.exists(os.path.join(repo, "CLAUDE.md"))
-                   ) if kind == "trade" else sorted(d for d in (os.path.join(directory, n) for n in (os.listdir(directory) if os.path.isdir(directory) else []))
+                   ) if kind == "room" else sorted(d for d in (os.path.join(directory, n) for n in (os.listdir(directory) if os.path.isdir(directory) else []))
                    if os.path.isdir(os.path.join(d, ".git")) and not os.path.exists(os.path.join(d, "CLAUDE.md")))
     mailbox = os.path.join(config.correspondence, stem)
     rel_dir = os.path.relpath(directory, config.root)
@@ -636,7 +635,7 @@ def plan_new(config, kind, stem, directory, adopt, model, context, which=None):
         stem, "; " + ", ".join("[spaces.%s]%s" % (n, " (branch %s)" % b if b else "") for n, (_, b) in own.items()) if own else ""),
                   lambda: edit_config(config, with_it), has_agent))
     declared = [d for d in DECLARATIONS if os.path.exists(os.path.join(directory, d))]
-    if kind == "trade":
+    if kind == "room":
         steps.append(("9  its environment: `factory up %s` builds it from the list of versions, %s%s" % (
             stem, config.versions["file"], "; what %s declares goes on the list by `factory board add version`" % ", ".join(declared) if declared else ""),
                       lambda: None, lambda: None))
@@ -689,7 +688,7 @@ def confirm(question):
 
 
 def new_body(argv, ctx):
-    """factory new trade [name] [--dir D] [--repositories itself|direct|inside]: the directory defaults to the current one and the name to the
+    """factory new room [name] [--dir D] [--repositories itself|direct|inside]: the directory defaults to the current one and the name to the
     directory's last part; when either was taken by default, both are shown for a yes (or --yes) before the dry run."""
     refuse = lib().refuse
     if argv and argv[0] == "specialist":
@@ -738,7 +737,7 @@ def retire_body(argv, ctx):
     if entry is None:
         refuse("%s is not an agent in factory.toml" % stem)
     if entry["type"] not in TYPES:
-        refuse("%s is a %s; only trades are retired by this command" % (stem, entry["type"]))
+        refuse("%s is a %s; only rooms are retired by this command" % (stem, entry["type"]))
     if config.session(stem) in tmux_sessions():
         refuse("%s is running; stop it first (factory down %s)" % (stem, stem))
     mailbox = os.path.join(config.correspondence, stem)
@@ -1040,7 +1039,7 @@ def init_toml(cwd, a):
     slug = re.sub(r"[^a-z0-9]+", "_", a["name"].lower()).strip("_") or "factory"
     lines = ["# The factory's settings. Every key and its default: the kit's docs/build/factory.toml.md.",
              "# The vault, the planner and the inspector are always there; a table such as [agents.planner]",
-             "# only changes their defaults. `factory new trade` adds a table for each trade.",
+             "# only changes their defaults. `factory new room` adds a table for each room.",
              "", "[project]", "name = %s" % toml_string(a["name"])]
     if slug != a["name"].lower():
         lines.append("slug = %s" % toml_string(slug))

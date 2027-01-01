@@ -84,7 +84,10 @@ NEVER = (
     ("bin/fleetwatch.py", "the watcher, which holds the factory to its usage limits and runs the millwright's requests"),
     ("bin/usagecheck.py", "the usage check before a hold lifts"),
     ("factory_mcp/server.py", "what the MCP server serves, and to whom"),
-    ("bin/places.py", "the usage limit on extra places"),
+    ("bin/places.py", "the usage limit on how many subagents run"),
+    ("bin/seats.py", "the count of the places, which holds the factory to its usage limits"),
+    ("bin/supply.py", "how many places the week's usage allows"),
+    ("bin/roomwatch.py", "what starts a room's agent again, and keeps to the owner's stop"),
     ("bin/typist.py", "the kit's one sender, which asks the halt before every line"),
     ("bin/fleetlib.py", "the code that tells the owner from an agent"),
     ("bin/agentup.py", "the code that tells what runs, and what the owner stopped"),
@@ -138,7 +141,7 @@ NEVER = (
 )
 # The modules above whose code acts for the owner or holds a limit: no other file is made to call one. Those of NEVER that are left out are
 # read all over the kit, or start nothing by being asked, and what matters in them is named by its function below (the test of the list says which).
-_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "projectversion", "versions", "merging", "pushing", "inspections", "testtags", "housekeep", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
+_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "roomwatch", "supply", "projectversion", "versions", "merging", "pushing", "inspections", "testtags", "housekeep", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
                      "outgoing", "spacecode", "kitreport", "presence", "standing", "fleetruns", "fleetconsole", "monitordevices", "factorycli", "fleetkit", "wayback",
                      "typist", "usagecheck", "own_factory", "factory_up_settings", "fleetsettings", "fleetmodels", "kitskills", "devices", "mail_source", "collector"))
 # ... and, in any other file, the code that asks one of these: a changed line that names one, or a line inside a function

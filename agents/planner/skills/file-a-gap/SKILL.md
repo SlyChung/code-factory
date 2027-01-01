@@ -7,7 +7,7 @@ description: What a gap is and the one command that files it: level, kind, what 
 
 ## Filing a gap
 
-**A gap is anything a trade would have to ask about or guess:** a requirement that can't be tested as written, two that
+**A gap is anything a room would have to ask about or guess:** a requirement that can't be tested as written, two that
 contradict, a contract that isn't written down, a step only the owner can take, a value nobody has decided.
 
 `factory board gap add <phase> <level> "<what is missing, and where you looked>" --kind <kind> --holds <id>,...`

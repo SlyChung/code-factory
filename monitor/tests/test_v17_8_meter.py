@@ -105,7 +105,7 @@ class Undercounted(unittest.TestCase):
 
     def sample_day(self):
         """A sample day: the vault counted for its first hour (10 calls with tokens), then three hours of calls with
-        none (30 calls); a trade counted throughout."""
+        none (30 calls); a room counted throughout."""
         base = int(T0 // 3600) * 60                     # a whole hour, in minutes
         rows = []
         for h in range(4):

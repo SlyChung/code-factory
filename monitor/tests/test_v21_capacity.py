@@ -71,6 +71,9 @@ class TheExport(unittest.TestCase):
         rows = base_export.capacity_rows(path, lo, lo + 86400, UTC)
         self.assertEqual([r[1:7] for r in rows], [[3, 0, 0, 1, 1, 1], [3, 2, 1, 0, 1, 1]])
         self.assertEqual(rows[0][8], "builders")
+        with open(path + "-2", "w") as h:
+            h.write(json.dumps({"t": lo + 60, "allowed": 3}) + "\n")
+        self.assertEqual(base_export.capacity_rows(path + "-2", lo, lo + 86400, UTC)[0][1:3], [3, ""], "not counted is not 0")
 
         class Store:
             def ledger_rows(self, lo, hi, marked=False):
@@ -89,14 +92,16 @@ class TheExport(unittest.TestCase):
 class TheWorkDocument(unittest.TestCase):
     def test_places_and_capacity_by_the_hour(self):
         sys.path.insert(0, os.path.join(os.path.dirname(REPO), "bin", "tests"))
+        import factory_config
         import work_source
         d = tempfile.mkdtemp(prefix="fm-v21w-")
 
         class Config:
-            board = {"extra_places_max": 2}
+            board, places = {}, dict(factory_config.DEFAULTS["places"], most=2)
+            baseline = factory_config.Config.baseline
             gate = {"threshold": 87, "meter_file": os.path.join(d, "meter.json")}
-            agents = {"builders": {"type": "trade"}}
-            vault_dir = d
+            agents = {"builders": {"type": "room"}}
+            vault_dir, layout = d, {"tools_dir": d}
 
             def at_root(self, p):
                 return os.path.join(d, p)
@@ -106,16 +111,18 @@ class TheWorkDocument(unittest.TestCase):
         self.addCleanup(lambda: setattr(places, "_folder", old))
         now = 1800000000.0
         with open(os.path.join(d, "places.json"), "w") as h:
-            json.dump({"places": 1, "t": now, "landing": {"landing": 50.0, "ceiling": 87}}, h)
+            json.dump({"places": 1, "own": {}, "t": now, "landing": {"landing": 50.0, "ceiling": 87}}, h)
         with open(os.path.join(d, "capacity.jsonl"), "w") as h:
+            h.write(json.dumps({"t": now - 9 * 3600, "allowed": 1, "in_use": 1, "places": {"working": 1}, "working": [], "idle_with_work": []}) + "\n")     # v21.7's
             for t, a, u in ((now - 7200, 1, 0), (now - 7000, 2, 1), (now - 100, 1, 1)):
-                h.write(json.dumps({"t": t, "allowed": a, "in_use": u, "working": [], "idle_with_work": []}) + "\n")
+                h.write(json.dumps({"t": t, "allowed": a, "in_use": u, "places": {"borrowed": 0}, "working": [], "idle_with_work": []}) + "\n")
+            h.write(json.dumps({"t": now + 3600, "allowed": 2, "counted": False, "working": [], "idle_with_work": []}) + "\n")       # v2.0.0 (part 4): not counted
         src = work_source.WorkSource.__new__(work_source.WorkSource)
         src.config = Config()
         rec = type("Rec", (), {"orders": {}, "tasks": {}, "goals": {}, "phases": {}})()
         view, cap = src.places(rec, now)
         self.assertEqual((view["max"], view["places"], view["landing"]["landing"]), (2, 1, 50.0))
-        self.assertEqual([(h["allowed"], h["in_use"]) for h in cap["hours"]], [(2, 1), (1, 1)])
+        self.assertEqual([(h["allowed"], h["in_use"]) for h in cap["hours"]], [(None, None), (2, 1), (1, 1), (2, None)])
 
 
 if __name__ == "__main__":

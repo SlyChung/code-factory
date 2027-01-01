@@ -31,7 +31,7 @@ vault = "vault"
 correspondence = "mail"
 
 [agents.builders]
-type = "trade"
+type = "room"
 """
 NOW = 1800000000.0
 MIN, HOUR = 60, 3600

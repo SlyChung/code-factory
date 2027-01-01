@@ -66,10 +66,10 @@ waits for it. **You push nothing:** the fence and the helper refuse it.
 `factory board show <wo>` and the brief say which it was and where: for a suite its log, until the order is merged. The board is in git,
 so it never quotes what a program printed.
 
-- **A conflict:** the implementation subagent merges the space's branch into the order's branch, in its copy, and resolves it
+- **A conflict:** one subagent merges the space's branch into the order's branch, in its copy, and resolves it
   there, keeping what the other order built. A frozen test is never what gives way.
 - **A red suite:** the copy already holds the merge, which was clean. Make the suite green there.
-- Then the trade commits, and reports the order done again, as before.
+- Then the room commits, and reports the order done again, as before.
 - **The inspector looks only at what was changed to make it fit;** the rest was confirmed. A clean merge with a green suite is
   not looked at again.
 - **`board.merges_before_stuck` times back (3) and the order is stuck.**

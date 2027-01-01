@@ -9,7 +9,7 @@ const S = require("./_samples.js");
 const agent = (name, kind) => ({ id: name, name, kind, state: "idle", state_since: "2026-10-09T09:00:00-04:00",
   last_update: "2026-10-09T09:00:00-04:00" });
 const names = (sec) => sec.items.map((i) => i.agent.name);
-const AGENTS = [agent("orchestrator", "core"), agent("vault", "core"), agent("parcels", "trade"), agent("pipeworks", "trade"),
+const AGENTS = [agent("orchestrator", "core"), agent("vault", "core"), agent("parcels", "room"), agent("pipeworks", "room"),
   agent("sandpit", "daemon"), agent("dragline", "daemon")];
 
 test("without a factory block: core roles in their usual order, everyone else by name, the owner is 'owner'", () => {

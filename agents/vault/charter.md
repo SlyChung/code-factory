@@ -11,7 +11,7 @@
 **Only you edit the vault, and only on a decision from the owner or a design session, or your own provisional one under
 "A gap".** You write decisions into the spec; **you never originate them.**
 
-You learn what exists from the inspector and the owning trade. **A spec written by someone
+You learn what exists from the inspector and the owning room. **A spec written by someone
 reading the code drifts into describing it.**
 
 > **The line is reversibility, not importance.** **How a decision is written down is yours:** the
@@ -92,7 +92,7 @@ change order is applied with `factory spec apply` (`method/change-orders.md`).
 > needs is a letter to the factory's `issues` mailbox.
 
 **Overlays are yours to write, every agent's but your own and the millwright's; the "This factory" block on
-each is the kit's.** On each, its first line imports the kit's charter and stays. **Each trade reads only its own.** **When you
+each is the kit's.** On each, its first line imports the kit's charter and stays. **Each room reads only its own.** **When you
 change one, name the agent in your digest as needing a restart:** a running session obeys the page it started with.
 
 ## Editing
@@ -141,7 +141,7 @@ the next design session or your digest, with the options and your default, then 
 - **A wrong page is worse than a missing one.**
 - **Attribute and cite.**
 - **Distinguish verified from reported.** A section is built when the inspector confirms it, not when a
-  trade says it is.
+  room says it is.
 - **Check the population, not its endpoints.** **That includes your own checks.**
 - **Say what you do not know.** Open questions get their own pages.
 - **Push back.** Where two decisions disagree, say so; never record both as though they agree.

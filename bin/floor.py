@@ -4,7 +4,7 @@ K1  One record of every work order and its stage, kept by the kit outside the va
     (<tools_dir>/floor/orders.json, behind a lock; each move one line in floor.jsonl). An order's stage is one of
     STAGES; it is "issued" from its number until its letter is filed.
 
-    factory order new <task> <trade>          the orchestrator's: the next number, recorded against the task
+    factory order new <task> <room>          the orchestrator's: the next number, recorded against the task
     factory order place <number> <stage>      the orchestrator's: an order the install could not place (K6), or one
                                               the kit stopped (rejected twice), back in the kit's hands at that stage
     factory order withdraw <number>           the orchestrator's: an order of its own, issued or stopped by the kit,
@@ -210,7 +210,7 @@ def legacy_orchestrator(config):
 
 
 def waits_on(config, order):
-    """Whom an order at its stage waits on: the trade, the inspector, or nobody once its code is done. v18.5 (K9): a
+    """Whom an order at its stage waits on: the room, the inspector, or nobody once its code is done. v18.5 (K9): a
     held order waits on whoever holds it: the owner, or the reader of the letter it waits on."""
     if order.get("held") and order["stage"] not in ("code done", WITHDRAWN):
         return order["held"]["who"]
@@ -220,7 +220,7 @@ def waits_on(config, order):
         return None
     if order["stage"] == UNPLACED or order.get("kit_stopped"):     # rejected twice: the orchestrator's (K4)
         return legacy_orchestrator(config)
-    return order["trade"]
+    return order["room"]
 
 
 def reserve_number(config, what, task=None):
@@ -243,13 +243,13 @@ def used_numbers(config, data):
     return used
 
 
-def issue(config, task, trade, now=None, extra=None, record=None, who="kit", what="work"):
-    """The next work order, recorded against task (and the trade it goes to), named for it and for what it does. record: the board record's
+def issue(config, task, room, now=None, extra=None, record=None, who="kit", what="work"):
+    """The next work order, recorded against task (and the room it goes to), named for it and for what it does. record: the board record's
     own fields of the new order (what it comes after, what it covers), in it before its status is first worked out.
     extra: the board's own fields of the order from its start (v19.2: kind, after, covers, phase). who: whose command
     issued it, as the record's log names it (V20, K2: the planner's `add order` is its own filing)."""
-    if trade not in config.agents or config.agents[trade]["type"] != "trade":
-        raise Refused("%s is not a trade of this factory" % trade)
+    if room not in config.agents or config.agents[room]["type"] != "room":
+        raise Refused("%s is not a room of this factory" % room)
     if not naming.TASK_RE.fullmatch(task or "") and not naming.GOAL_RE.fullmatch(task or ""):
         raise Refused("%r is not a task's name (its phase, its number and its agent, like p3-t212-work_room)" % task)
     naming.label(what, most=6)                    # five words, and `-tests` after them
@@ -257,14 +257,14 @@ def issue(config, task, trade, now=None, extra=None, record=None, who="kit", wha
         n = max([data.get("next") or 1] + [u + 1 for u in used_numbers(config, data)] + [highest_in_mail(config) + 1])
         number = naming.order(n, what, task)
         now = time.time() if now is None else now
-        order = {"number": number, "task": task, "trade": trade, "stage": ISSUED, "commits": {}, "issued_at": now,
+        order = {"number": number, "task": task, "room": room, "stage": ISSUED, "commits": {}, "issued_at": now,
                  "moved_at": now, "rejections": 0, "verdicts": [], "letter": None}
         order.update(record or {})
         order["waits_on"] = waits_on(config, order)
         order.update(extra or {})
         data["orders"][number] = order
         data["next"] = n + 1
-    log(config, {"kind": "issue", "order": number, "task": task, "trade": trade})
+    log(config, {"kind": "issue", "order": number, "task": task, "room": room})
     return number
 
 
@@ -336,7 +336,7 @@ def withdraw(config, number, now=None):
 
 # ---------------------------------------------------------------- the commands
 
-USAGE = ("usage: factory order new <task> <trade> | factory order place <order> <stage> [--commit <hash>]\n"
+USAGE = ("usage: factory order new <task> <room> | factory order place <order> <stage> [--commit <hash>]\n"
          "       factory order withdraw <order>\n"
          "       factory floor move <order> <stage> [--commit <hash>]   (the owner's)")
 
@@ -424,7 +424,7 @@ def typed(path):
 
 
 def passes_when(path):
-    """The trade's "Passes when" lines, word for word: the **Passes when:** line's own text and the lines below it up
+    """The room's "Passes when" lines, word for word: the **Passes when:** line's own text and the lines below it up
     to the next typed line or a blank line followed by one."""
     try:
         with open(path, encoding="utf-8", errors="replace") as h:
@@ -463,10 +463,12 @@ def findings(config):
 # Health shows them with the watcher's lines. The rest are amber: what waits on someone. A kind not listed comes after
 # them, and a letter's own finding last.
 FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent", "start refused",
+                "room down",       # v2.0.0 (part 4, K6): a room the kit started again and that does not come back; red
                 "no claude",       # v21.8: an agent's session with no claude in it; red
                 "planner down", "clear", "clear owed",
                 "hooks",           # v20.6: an agent's hooks write no stamp (its mail unchecked at a turn's end); red
-                "config", "unfilled", "not taken",     # v21.5: a factory.toml not taken up; places no trade fills; red
+                "uncounted",       # v2.0.0 (part 4, K3): the running subagents cannot be counted; red
+                "config", "unfilled", "not taken",     # v21.5: a factory.toml not taken up; places no room fills; red
                 "push red",        # v2.0.0 (part 3, K3): a space not pushed for a day, or held by the scan; a key that is over
                 "kit not read",    # v2.0.0 (part 6, K1): a kit no merge and no push can begin on; red
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
@@ -477,7 +479,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
                 "punch list", "lists failing",   # v22.3: a list that holds its phase and does not shrink; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
-RED_FINDINGS = FINDING_RANK[:17]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
+RED_FINDINGS = FINDING_RANK[:19]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in
 
 
@@ -575,6 +577,9 @@ def cause_stands(config, f, now=None):
         return bool(st.get("down"))
     if kind == "start refused":                                # the fourth review of #48 (2): until a start goes through
         return c.get("agent") in (own(config).get("start_refused") or {})
+    if kind == "room down":                                    # v2.0.0 (part 4, K6)
+        import roomwatch
+        return c.get("agent") in config.agents and roomwatch.given_up(config, c["agent"])
     if kind == "no claude":                                    # v21.8: until claude runs there, or the session is gone
         import agentup
         import fleetagent
@@ -631,9 +636,12 @@ def cause_stands(config, f, now=None):
         return (theloop.read_state(config).get("hooks_silent") or {}).get(c.get("agent")) == c.get("since")
     if kind == "config":                                       # v21.5 (K4): factory.toml still not taken up
         return os.path.exists(config_fault_path(config))
-    if kind == "unfilled":                                     # v21.5 (K3): places a trade could fill still stand
+    if kind == "unfilled":                                     # v21.5 (K3): places a room could fill still stand
         import places
         return places.unfilled(config, now=now)
+    if kind == "uncounted":                                    # v2.0.0 (part 4, K3): the count still cannot be read
+        import places
+        return bool(places.read_state(config).get("uncounted"))
     if kind == "not taken":                                    # v21.5: told of orders, none picked, still so
         import theloop
         t = (theloop.read_state(config).get("places_told") or {}).get(c.get("agent")) or {}
@@ -789,9 +797,9 @@ def floor_pass(config, now, poke=None):
     # v19.2 (K4): in a converted vault an order's status is its only state, moved by the forms: no work-order letter,
     # typed letter or letter-held order moves it, and the job lists and the loop do what the free-order and idle passes did
     letters = not b
-    # 1. a work order filed in a trade's mailbox (or already in its handled/) under a number the kit issued: tests out
+    # 1. a work order filed in a room's mailbox (or already in its handled/) under a number the kit issued: tests out
     for stem, a in config.agents.items() if letters else ():
-        if a["type"] != "trade":
+        if a["type"] != "room":
             continue
         box = os.path.join(config.correspondence, config.mailbox(stem))
         for where in (box, os.path.join(box, config.layout["handled"])):
@@ -801,7 +809,7 @@ def floor_pass(config, now, poke=None):
                     continue
                 number = order_named(recorded, named["wo"])
                 o = recorded.get(number)
-                if o and o["stage"] == ISSUED and o["trade"] == stem:
+                if o and o["stage"] == ISSUED and o["room"] == stem:
                     move(config, number, "tests out", "kit", why="its work order filed", letter=name, now=now)
                     on_dispatched(config, number, now)                # K3: open -> claimed, the order in `orders`
                     out.append((number, "tests out"))
@@ -854,9 +862,9 @@ def floor_pass(config, now, poke=None):
                      "not been written for %d h: %s" % (halt.elapsed(config, first, now) // 3600, str(problem)[:200]), now,
                      cause={"kind": "met failing"})
     if letters:
-        out += free_order_pass(config, now, poke)                     # v18.5 (K10): a held order's trade, its next
+        out += free_order_pass(config, now, poke)                     # v18.5 (K10): a held order's room, its next
         try:
-            out += idle_pass(config, now)                             # v18.5 (K12): a trade idle with a free order
+            out += idle_pass(config, now)                             # v18.5 (K12): a room idle with a free order
         except Exception:                                             # a measure: the pass goes on without it
             pass
     out += overturned_pass(config, now)                               # v18.5 (K1): an overturned default's task, again
@@ -937,9 +945,9 @@ def on_done(config, name, path, f, now, poke, sender=None):
     if o is None:
         find(config, name, "Order %r names no order the kit issued" % number, now)
         return [(name, "left: no such order")]
-    if f.get("From") != o["trade"] or sender != o["trade"]:      # the review of #35 (item 1): the name's sender too
-        find(config, name, "%s is %s's order, not %s's (named for %s)" % (number, o["trade"], f.get("From"), sender), now)
-        return [(name, "left: not the order's trade")]
+    if f.get("From") != o["room"] or sender != o["room"]:      # the review of #35 (item 1): the name's sender too
+        find(config, name, "%s is %s's order, not %s's (named for %s)" % (number, o["room"], f.get("From"), sender), now)
+        return [(name, "left: not the order's room")]
     if stage not in DONE_STAGES:
         find(config, name, "Stage %r is neither tests nor code" % stage, now)
         return [(name, "left: no stage")]
@@ -974,7 +982,7 @@ def on_verdict(config, name, path, f, now, poke):
         return on_task_verdict(config, name, path, f, now, poke)          # K3: done accepted, done not accepted
     if any(name in (o.get("verdicts") or [])[1:] for o in orders(config).values()):      # #35 (D): placed back too
         return [(name, "left: the second rejection, the orchestrator's")]  # #35 (item 4): left on purpose, no finding
-    # fail closed: the order's task, its tests commit as the trade reported it, and the order with the inspector
+    # fail closed: the order's task, its tests commit as the room reported it, and the order with the inspector
     found = [o for o in orders(config).values() if o["task"] == task and o["commits"].get("tests") == commit
              and o["stage"] == "tests with the inspector"]
     if len(found) != 1:
@@ -985,8 +993,8 @@ def on_verdict(config, name, path, f, now, poke):
     number = o["number"]
     if value == "tests accepted":
         if sent_once(config, number, "code-stage:%s" % commit):
-            send(config, o["trade"], "code-stage.md", "code-stage", task, number,
-                 {"trade": o["trade"], "commit": commit, "verdict": name, "work_order": o.get("letter") or number}, poke)
+            send(config, o["room"], "code-stage.md", "code-stage", task, number,
+                 {"room": o["room"], "commit": commit, "verdict": name, "work_order": o.get("letter") or number}, poke)
         move(config, number, "code out", "kit", why=name, now=now)
         file_letter(config, path)
         return [(number, "code out")]
@@ -994,14 +1002,14 @@ def on_verdict(config, name, path, f, now, poke):
     if len(verdicts) >= 2:                                # a second rejection is the orchestrator's
         if sent_once(config, number, "rejected-twice"):
             send(config, legacy_orchestrator(config), "rejected-twice.md", "rejected-twice", task, number,
-                        {"trade": o["trade"], "orchestrator": legacy_orchestrator(config), "commit": commit,
+                        {"room": o["room"], "orchestrator": legacy_orchestrator(config), "commit": commit,
                          "verdicts": "\n".join("- `%s`" % v for v in verdicts)},
                         poke)
         move(config, number, "tests returned", "kit", why=name, verdicts=verdicts, kit_stopped=True, now=now)
         return [(number, "tests rejected twice: the orchestrator's")]
     if sent_once(config, number, "tests-returned:%s" % commit):
-        send(config, o["trade"], "tests-returned.md", "tests-returned", task, number,
-             {"trade": o["trade"], "commit": commit, "verdict": name}, poke)
+        send(config, o["room"], "tests-returned.md", "tests-returned", task, number,
+             {"room": o["room"], "commit": commit, "verdict": name}, poke)
     move(config, number, "tests returned", "kit", why=name, verdicts=verdicts, rejections=o.get("rejections", 0) + 1, now=now)
     file_letter(config, path)
     return [(number, "tests returned")]
@@ -1009,20 +1017,20 @@ def on_verdict(config, name, path, f, now, poke):
 
 # ---------------------------------------------------------------- K6: a running factory's orders in flight
 def reports_on(name):
-    """A trade's letter that reports a stage of an order: the done template's names, -done or -commits."""
+    """A room's letter that reports a stage of an order: the done template's names, -done or -commits."""
     stem = name[:-3]
     return stem.endswith("-done") or "-done-" in stem or stem.endswith("-commits") or "-commits-" in stem
 
 
 def in_flight(config):
     """The work orders a running factory has in flight that the record does not hold: each work order the orchestrator
-    filed in a trade's mailbox (or its handled/), its task not done. Each is read from the letters already filed, the
-    orchestrator's mailbox and its handled/, oldest first, as the pass reads them; where a trade's report cannot be read
-    exactly, stage None: the orchestrator's to place. -> [{order, task, trade, stage, commits, letter, why}]"""
+    filed in a room's mailbox (or its handled/), its task not done. Each is read from the letters already filed, the
+    orchestrator's mailbox and its handled/, oldest first, as the pass reads them; where a room's report cannot be read
+    exactly, stage None: the orchestrator's to place. -> [{order, task, room, stage, commits, letter, why}]"""
     recorded = orders(config)
     found = {}
     for stem, a in config.agents.items():
-        if a["type"] != "trade":
+        if a["type"] != "room":
             continue
         box = os.path.join(config.correspondence, config.mailbox(stem))
         for where in (box, os.path.join(box, config.layout["handled"])):
@@ -1034,7 +1042,7 @@ def in_flight(config):
                 number = naming.order(named["wo"], "work", task)
                 if order_named(recorded, number) or number in found or task_state(config, task, pending=False) == "done":
                     continue
-                found[number] = {"order": number, "task": task, "trade": stem, "stage": "tests out",
+                found[number] = {"order": number, "task": task, "room": stem, "stage": "tests out",
                                  "commits": {}, "letter": name, "why": None}
     box = os.path.join(config.correspondence, legacy_orchestrator(config))
     about = []
@@ -1057,7 +1065,7 @@ def in_flight(config):
             continue
         number = order_named(found, named["wo"] if named.get("wo") else f.get("Order"))
         p = found.get(number)
-        if p is None or p["stage"] is None or named.get("sender") != p["trade"] or not reports_on(name):
+        if p is None or p["stage"] is None or named.get("sender") != p["room"] or not reports_on(name):
             continue
         stage, commit = f.get("Stage"), f.get("Commit", "")
         if order_named(found, f.get("Order")) != number or stage not in DONE_STAGES or not COMMIT_RE.match(commit):
@@ -1080,7 +1088,7 @@ def place(config, now, dry=False):
         for p in found:
             if p["order"] in data["orders"]:
                 continue
-            order = {"number": p["order"], "task": p["task"], "trade": p["trade"], "stage": p["stage"] or UNPLACED,
+            order = {"number": p["order"], "task": p["task"], "room": p["room"], "stage": p["stage"] or UNPLACED,
                      "commits": dict(p["commits"]), "issued_at": now, "moved_at": now, "rejections": 0, "verdicts": [],
                      "letter": p["letter"], "placed": True}
             order["waits_on"] = waits_on(config, order)
@@ -1094,7 +1102,7 @@ def place(config, now, dry=False):
 
 def plan_lines(found, resume=()):
     """The install plan's lines for in_flight()'s list, and the tasks to resume (to_resume): the board takes an
-    order with no stage as new and opens it on its trade's list, and a claimed task with no order is a job of the planner's."""
+    order with no stage as new and opens it on its room's list, and a claimed task with no order is a job of the planner's."""
     placed = ["%s at %s" % (p["order"], p["stage"]) for p in found if p["stage"]]
     out = ["work orders in flight: %s (placed by the install; nothing sent about them)" % ", ".join(placed)] if placed else []
     for p in found:
@@ -1102,7 +1110,7 @@ def plan_lines(found, resume=()):
             continue
         out.append("%s (%s, %s): no stage the kit can read (%s); the board takes it as new, and the kit's first "
                    "pass opens it on %s' job list, or holds it on what it waits for"
-                   % (p["order"], p["task"], p["trade"], p["why"], p["trade"]))
+                   % (p["order"], p["task"], p["room"], p["why"], p["room"]))
     if resume:                               # the review of #35 (item 3)
         out.append("tasks claimed with no work order: %s (the planner writes their orders)" % ", ".join(resume))
     return out
@@ -1115,8 +1123,9 @@ OCCUPIED = "something else is open in its session (on Health)"                 #
 START_AGAIN_MINUTES = 15          # v21.8: a start that failed is tried again by the job loop after this long
 
 
-def session_start(config, stem, prompt, model=None):
+def session_start(config, stem, prompt, model=None, asked=None):
     """Start the agent's session fresh, `factory-up up <stem>`, with prompt as its first (CLAUDE_ARGS, one argument).
+    asked (v2.0.0): agentup.asked's, taken before the stop this start follows: the owner's down since ends it.
     model (v19.3, K1): this start's model, in place of the agent's (FACTORY_START_MODEL). -> None, or why it did not
     start (v21.8): a job is told only to a session that started with it."""
     import shlex
@@ -1124,6 +1133,7 @@ def session_start(config, stem, prompt, model=None):
     if halt.door(config):                      # V20, the halt (H2): no session started for a job; the job waits
         return "the factory is halted"
     env = dict(os.environ, CLAUDE_ARGS=shlex.quote(prompt), FACTORY_START_WAIT="0")   # another start's lock: next pass
+    env.update(asked or {})
     env.pop("FACTORY_START_MODEL", None)       # v21.11: none left over from another start
     if model:
         env["FACTORY_START_MODEL"] = model
@@ -1283,7 +1293,7 @@ def tasks_with_orders(config):
     return have
 
 
-NOT_A_TRADE = ("vault", "owner")      # v19: a chore of these components is never the kit's to hand out
+NOT_A_ROOM = ("vault", "owner")      # v19: a chore of these components is never the kit's to hand out
 
 
 def no_orders_for(task, rec=None):
@@ -1296,7 +1306,7 @@ def no_orders_for(task, rec=None):
     if rec is not None and front.get("component") != "vault" and len(runs_of(left)) == len(left) and any(      # no step of his own first
             board.specreqs.is_removed(r) for r in board.requirements(task) if r["id"] in board.owed(rec, task["id"])):
         return False
-    if front.get("type") != "chore" or front.get("component") not in NOT_A_TRADE:
+    if front.get("type") != "chore" or front.get("component") not in NOT_A_ROOM:
         return False
     return front["component"] != "owner" or _asks(board.requirements(task)) != "run"
 
@@ -1329,10 +1339,10 @@ def _asks(requirements):
 
 
 def kit_hands(config, task):
-    """v19 (the owner's default): the kit hands out no chore that is not a trade's (a `component: vault` or
+    """v19 (the owner's default): the kit hands out no chore that is not a room's (a `component: vault` or
     `component: owner` chore: the vault's own, the owner's), and no task with a wait not met (unmet_waits)."""
     props = task_props(config, task)
-    if props.get("type") == "chore" and props.get("component") in NOT_A_TRADE:
+    if props.get("type") == "chore" and props.get("component") in NOT_A_ROOM:
         return False
     return not unmet_waits(config, props)
 
@@ -1381,7 +1391,7 @@ def waiting_open(config):
         if state != "open" or goal != "working":
             continue
         props = task_props(config, t)
-        if props.get("type") == "chore" and props.get("component") in NOT_A_TRADE:
+        if props.get("type") == "chore" and props.get("component") in NOT_A_ROOM:
             continue
         on = unmet_waits(config, props, steps)
         if on:
@@ -1439,7 +1449,7 @@ def to_resume(config, but=None):
     have = with_orders(config)
     return [t for _, t, state, goal in board_tasks(config)
             if state == "claimed" and goal == "working" and t not in have and t != but
-            and task_props(config, t).get("component") not in NOT_A_TRADE]
+            and task_props(config, t).get("component") not in NOT_A_ROOM]
 
 
 def open_waits(config, now):
@@ -2517,7 +2527,7 @@ def counted(config, kind, name, now):
 
 def stalled_for(stall_hours, order, now, config=None):
     """How many whole stall_hours windows an order has waited at its stage; 0 for one that waits on nobody, or one
-    held (v18.5, K9: a held order's stall is never its trade's). The clock runs from the stage's move, or from the
+    held (v18.5, K9: a held order's stall is never its room's). The clock runs from the stage's move, or from the
     hold's release when that is later."""
     if order.get("stage") not in STAGES + ("picked",) or order["stage"] == "code done" or not order.get("waits_on") \
             or order.get("held"):
@@ -2615,13 +2625,13 @@ def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
                 recorded = board.floor_orders(vault)
                 for oid, o in rec.orders.items():             # v19.2 (K4): a stall is read from the status
                     if o.get("status") == "picked" and isinstance(o.get("since"), (int, float)):
-                        recorded[oid] = dict(o, number=oid, trade=o.get("agent"), stage="picked",
+                        recorded[oid] = dict(o, number=oid, room=o.get("agent"), stage="picked",
                                              moved_at=o["since"], waits_on=o.get("agent"))
                     elif o.get("status") == "held":           # and a hold from the links it waits on
                         waits = board.unresolved(rec, o)
                         who = [(rec.questions.get(i) or {}).get("to") if k == "question" else "owner" if k == "run"
                                else (rec.orders.get(i) or {}).get("agent") for k, i in waits]
-                        recorded[oid] = dict(o, number=oid, trade=o.get("agent"), stage="held",
+                        recorded[oid] = dict(o, number=oid, room=o.get("agent"), stage="held",
                                              held={"on": [i for _, i in waits], "who": ", ".join(w for w in who if w)
                                                    or None, "since": o.get("since")})
                     elif oid in recorded:
@@ -2654,17 +2664,17 @@ def health_at(where, stall_hours, tz, now, vault=None, held_limit=24):
     import places
     if not places.turning(load("places.json", {}), now):       # v21.5 (K3): a watcher that stopped clears no finding, and
         found = [f for f in (found if isinstance(found, list) else [])      # these two are of its own last turn
-                 if not (isinstance(f, dict) and finding_kind(f) in ("unfilled", "not taken"))]
-    idle_free = []                                    # v18.5 (K12): a trade idle past stall_hours with a free order
-    for trade, st in sorted((load("orders.json", {}).get("idle_free") or {}).items()):
+                 if not (isinstance(f, dict) and finding_kind(f) in ("unfilled", "uncounted", "not taken"))]
+    idle_free = []                                    # v18.5 (K12): a room idle past stall_hours with a free order
+    for room, st in sorted((load("orders.json", {}).get("idle_free") or {}).items()):
         idle_for = halt.elapsed(halt.beside(where), st["since"], now) if isinstance(st, dict) and isinstance(
             st.get("since"), (int, float)) else None     # V20, the halt (H4): the halt left out
         if idle_for is not None and idle_for > stall_hours * 3600:
-            idle_free.append({"trade": trade, "free": st.get("free"), "hours": int(idle_for // 3600)})
+            idle_free.append({"room": room, "free": st.get("free"), "hours": int(idle_for // 3600)})
     today = datetime.datetime.fromtimestamp(now, tz).date().isoformat()
-    trades_today = {t: d[today] for t, d in trade_numbers_at(where, tz, now).items() if today in d}
+    rooms_today = {t: d[today] for t, d in room_numbers_at(where, tz, now).items() if today in d}
     waiting = [w for w in load("orders.json", {}).get("waiting") or [] if isinstance(w, dict)]    # the review of #41
-    return {"stuck": stuck, "held": held, "idle_free": idle_free, "trades_today": trades_today,             # v18.5
+    return {"stuck": stuck, "held": held, "idle_free": idle_free, "rooms_today": rooms_today,             # v18.5
             "waiting": waiting, "board": board_doc,
             "days": [days[d] for d in sorted(days)],
             "findings": [{"letter": f.get("letter"), "what": f.get("what"), "since": iso(f["t"]),   # V20 (K3)
@@ -3098,10 +3108,10 @@ def work_package(config, box, name):
 def held_orders_pass(config, now, owed, waiting):
     """v18.5 (K9): an order named by a waiting run request, or by a letter owed a reply (its name's `wo27`), is held,
     on the owner (a run request; a letter to the owner), a design session or an agent (the letter's reader). Its stage
-    does not change. When the hold lifts it waits on its trade again and its stall clock starts fresh. A hold naming
+    does not change. When the hold lifts it waits on its room again and its stall clock starts fresh. A hold naming
     only its task holds no order. -> [(order, "held on <who>" | "released")]"""
     roster = set(config.agents)
-    trades = {order_key(n): o.get("trade") for n, o in orders(config).items()}
+    rooms = {order_key(n): o.get("room") for n, o in orders(config).items()}
     holds = {}
     for r in waiting:
         key = order_key(r.get("wo"))
@@ -3111,9 +3121,9 @@ def held_orders_pass(config, now, owed, waiting):
                                        **({"run": naming.beside("runs", number)} if isinstance(number, int) else {})))
     for o in owed:
         key, box = order_key(o.get("wo")), o.get("box")
-        # the review of #39: a hold is a letter the order's trade waits on someone else to answer; never a letter in
-        # the trade's own mailbox (its work order among them), and never a work package wherever it lies
-        if not key or box == trades.get(key) or work_package(config, box, o.get("name")):
+        # the review of #39: a hold is a letter the order's room waits on someone else to answer; never a letter in
+        # the room's own mailbox (its work order among them), and never a work package wherever it lies
+        if not key or box == rooms.get(key) or work_package(config, box, o.get("name")):
             continue
         kind = "owner" if box == config.owner_mailbox else "agent" if box in roster else "design"
         holds.setdefault(key, {"on": kind, "who": "owner" if kind == "owner" else box,
@@ -3139,12 +3149,12 @@ def held_orders_pass(config, now, owed, waiting):
     return out
 
 
-FREE_STAGES = ("tests out", "tests returned", "code out")       # the stages that are the trade's to move
+FREE_STAGES = ("tests out", "tests returned", "code out")       # the stages that are the room's to move
 
 
 def free_order_pass(config, now, poke=None, gate_shut=None):
-    """v18.5 (K10): an order held while its trade has another that is free (dispatched to it, at a stage that is the
-    trade's to move, not held, not stopped by the kit): one fixed line to the trade naming the free one, once per hold,
+    """v18.5 (K10): an order held while its room has another that is free (dispatched to it, at a stage that is the
+    room's to move, not held, not stopped by the kit): one fixed line to the room naming the free one, once per hold,
     never while the usage gate is shut; by the poke's usual rules for a session busy or down. No free order: nothing
     is said. -> [(order, "told of <free>")]"""
     if gate_shut is None:
@@ -3157,36 +3167,36 @@ def free_order_pass(config, now, poke=None, gate_shut=None):
         if not held or held.get("told") or o["stage"] in ("code done", WITHDRAWN):
             continue
         free = [n for n, f in sorted(recorded.items(), key=lambda kv: (number_of(kv[0]) or 0))
-                if n != number and f.get("trade") == o.get("trade") and f.get("stage") in FREE_STAGES
+                if n != number and f.get("room") == o.get("room") and f.get("stage") in FREE_STAGES
                 and not f.get("held") and not f.get("kit_stopped")]
         if not free or gate_shut():
             continue
         line = "%s (%s) is held on %s; %s (%s) is free: take it up" % (
             number, o["task"], "the owner" if held["who"] == "owner" else held["who"], free[0], recorded[free[0]]["task"])
         if poke is not None:
-            poke(o["trade"], line)
+            poke(o["room"], line)
         else:
             import fleetagent
-            fleetagent.poke(config, o["trade"], None, None, line=line)
+            fleetagent.poke(config, o["room"], None, None, line=line)
         with Locked(config) as data:
             if data["orders"].get(number, {}).get("held"):
                 data["orders"][number]["held"]["told"] = free[0]
-        log(config, {"kind": "free", "order": number, "free": free[0], "trade": o["trade"], "t": now})
+        log(config, {"kind": "free", "order": number, "free": free[0], "room": o["room"], "t": now})
         out.append((number, "told of %s" % free[0]))
     return out
 
 
-def free_orders(recorded, trade):
-    """The trade's free orders (K10's: dispatched to it, at a stage that is its to move, not held, not stopped), by
+def free_orders(recorded, room):
+    """The room's free orders (K10's: dispatched to it, at a stage that is its to move, not held, not stopped), by
     number."""
     return [n for n, f in sorted(recorded.items(), key=lambda kv: (number_of(kv[0]) or 0))
-            if f.get("trade") == trade and f.get("stage") in FREE_STAGES and not f.get("held") and not f.get("kit_stopped")]
+            if f.get("room") == room and f.get("stage") in FREE_STAGES and not f.get("held") and not f.get("kit_stopped")]
 
 
 def idle_pass(config, now, lanes=None):
-    """v18.5 (K12): each trade idle while it has a free order: since when, kept in the record (`idle_free`), and each
-    such stretch a line in the log when it ends ({trade, from, to}). Idle as the watcher reads it (no tool call for
-    its mail-idle minutes, or no lane at all). -> [(trade, "idle with <order>" | "busy again")]"""
+    """v18.5 (K12): each room idle while it has a free order: since when, kept in the record (`idle_free`), and each
+    such stretch a line in the log when it ends ({room, from, to}). Idle as the watcher reads it (no tool call for
+    its mail-idle minutes, or no lane at all). -> [(room, "idle with <order>" | "busy again")]"""
     import fleetwatch
     if lanes is None:
         import fleetfresh
@@ -3198,11 +3208,11 @@ def idle_pass(config, now, lanes=None):
     with Locked(config, orders=False) as data:
         state = data.setdefault("idle_free", {})
         for stem, a in config.agents.items():
-            if a["type"] != "trade":
+            if a["type"] != "room":
                 continue
             free = free_orders(recorded, stem)
             lane = lanes.get(stem)
-            # v19 (K1): a trade whose session has made no call since the kit placed its orders is starting and being
+            # v19 (K1): a room whose session has made no call since the kit placed its orders is starting and being
             # handed them, not idle with free work (a session that never calls is the silence alarm's)
             called = isinstance((lane or {}).get("last_call"), (int, float)) and lane["last_call"] >= since
             idle = free and called and lane.get("state") != "working" and fleetwatch.idle(lane, now)
@@ -3210,7 +3220,7 @@ def idle_pass(config, now, lanes=None):
                 state[stem] = {"since": now, "free": free[0]}
                 out.append((stem, "idle with %s" % free[0]))
             elif not idle and stem in state:
-                ended.append({"kind": "idle_free", "trade": stem, "from": state[stem]["since"], "to": now, "t": now})
+                ended.append({"kind": "idle_free", "room": stem, "from": state[stem]["since"], "to": now, "t": now})
                 del state[stem]
                 out.append((stem, "busy again"))
     for e in ended:
@@ -3218,16 +3228,16 @@ def idle_pass(config, now, lanes=None):
     return out
 
 
-def trade_numbers_at(where, tz, now):
-    """v18.5 (K12): per trade, per day: {idle_free_hours, holds_first_hour, holds_later}, from the floor's log (and the
+def room_numbers_at(where, tz, now):
+    """v18.5 (K12): per room, per day: {idle_free_hours, holds_first_hour, holds_later}, from the floor's log (and the
     stretch still open in its record, to now). A hold counts in its order's first hour when it was filed within an
-    hour of the order reaching its trade (tests out). Counts and times only."""
+    hour of the order reaching its room (tests out). Counts and times only."""
     import datetime
     day = lambda t: datetime.datetime.fromtimestamp(t, tz).date().isoformat()    # noqa: E731
     out = {}
 
-    def row(trade, d):
-        return out.setdefault(trade, {}).setdefault(d, {"idle_free_hours": 0.0, "holds_first_hour": 0, "holds_later": 0})
+    def row(room, d):
+        return out.setdefault(room, {}).setdefault(d, {"idle_free_hours": 0.0, "holds_first_hour": 0, "holds_later": 0})
     entries = []
     try:
         with open(os.path.join(where, "floor.jsonl"), encoding="utf-8") as h:
@@ -3240,26 +3250,26 @@ def trade_numbers_at(where, tz, now):
                     entries.append(e)
     except OSError:
         pass
-    trade_of = {e["order"]: e.get("trade") for e in entries if e.get("kind") == "issue" and e.get("order")}
+    room_of = {e["order"]: e.get("room") for e in entries if e.get("kind") == "issue" and e.get("order")}
     out_at = {}
     for e in entries:
         if e.get("kind") == "move" and e.get("to") == "tests out":
             out_at.setdefault(e.get("order"), e["t"])
     for e in entries:
-        if e.get("kind") == "idle_free" and isinstance(e.get("from"), (int, float)) and e.get("trade"):
-            row(e["trade"], day(e["from"]))["idle_free_hours"] += (e.get("to", e["t"]) - e["from"]) / 3600.0
-        elif e.get("kind") == "held" and trade_of.get(e.get("order")):
+        if e.get("kind") == "idle_free" and isinstance(e.get("from"), (int, float)) and e.get("room"):
+            row(e["room"], day(e["from"]))["idle_free_hours"] += (e.get("to", e["t"]) - e["from"]) / 3600.0
+        elif e.get("kind") == "held" and room_of.get(e.get("order")):
             first = out_at.get(e["order"])
             key = "holds_first_hour" if first is not None and e["t"] - first <= 3600 else "holds_later"
-            row(trade_of[e["order"]], day(e["t"]))[key] += 1
+            row(room_of[e["order"]], day(e["t"]))[key] += 1
     try:
         with open(os.path.join(where, "orders.json"), encoding="utf-8") as h:
             open_ = json.load(h).get("idle_free") or {}
     except (OSError, ValueError, AttributeError):
         open_ = {}
-    for trade, st in open_.items():
+    for room, st in open_.items():
         if isinstance(st, dict) and isinstance(st.get("since"), (int, float)) and now > st["since"]:
-            row(trade, day(st["since"]))["idle_free_hours"] += (now - st["since"]) / 3600.0
+            row(room, day(st["since"]))["idle_free_hours"] += (now - st["since"]) / 3600.0
     for days in out.values():
         for r in days.values():
             r["idle_free_hours"] = round(r["idle_free_hours"], 2)

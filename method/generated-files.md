@@ -40,7 +40,7 @@ runs `make`.
 ## Installing it
 
 **`factory table install <file in the package> <destination>`** copies it byte for byte into the caller's own
-repository, where the trade chooses, naming the path in its report, and refuses a file whose `table` does not hash to
+repository, where the room chooses, naming the path in its report, and refuses a file whose `table` does not hash to
 its `source_digest`, or that lacks a field. The fence judges the destination as any write. The kit records each
 install outside every agent's lanes, in `<tools_dir>/fleet/generated-files.jsonl`.
 

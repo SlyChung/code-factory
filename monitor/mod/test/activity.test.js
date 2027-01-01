@@ -8,7 +8,7 @@ import { classify, parseMap } from '../lib/activity.js';
 
 const settle = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 const KIT = '/srv/kit';
-const MAP = { type: 'trade', dir: `${ROOT}/pipeworks`, kit: KIT, mail: `${ROOT}/mail`, runs: `${ROOT}/mail/runs`,
+const MAP = { type: 'room', dir: `${ROOT}/pipeworks`, kit: KIT, mail: `${ROOT}/mail`, runs: `${ROOT}/mail/runs`,
   vault: `${ROOT}/vault`, repos: [`${ROOT}/pipeworks/store`], rules: [`${ROOT}/pipeworks/CLAUDE.md`, `${ROOT}/vault/_roots/pipeworks.md`] };
 const env = (map = MAP) => ({ FACTORY_AGENT: 'pipeworks', FACTORY_ACTIVITY_PATHS: JSON.stringify(map) });
 const call = async (h, e) => { await h.fire('tool.call', e); await settle(); };
@@ -40,7 +40,7 @@ test('each category, from the tool and where it lands', () => {
   for (const [x, want] of cases) assert.equal(c(x), want, JSON.stringify(x));
   assert.ok(k(R(`${ROOT}/pipeworks/CLAUDE.md`)).rules);
   assert.ok(k(R(`${ROOT}/vault/_roots/pipeworks.md`)).rules);
-  assert.ok(k(R(`${KIT}/agents/trade/charter.md`)).rules);
+  assert.ok(k(R(`${KIT}/agents/room/charter.md`)).rules);
   assert.ok(k(R(`${KIT}/method/foundations.md`)).rules);
   assert.ok(!k(R(`${ROOT}/vault/_roots/parcels.md`)).rules, "another agent's overlay is not this agent's rules");
   assert.ok(!k(W(`${ROOT}/pipeworks/CLAUDE.md`)).rules, 'an edit is never a read of the rules');
@@ -52,14 +52,14 @@ test('startup lasts until the first call that is not a read of the agent\'s own 
   const h = makeHost({ env: env() });
   await h.fire('session.start', EVENTS['session.start']); await settle();
   await call(h, R(`${ROOT}/pipeworks/CLAUDE.md`));
-  await call(h, R(`${KIT}/agents/trade/charter.md`));
+  await call(h, R(`${KIT}/agents/room/charter.md`));
   await call(h, R(`${ROOT}/vault/_roots/pipeworks.md`));
   await call(h, R(`${ROOT}/mail/pipeworks/2026-11-04-vault-x.md`));      // the first call that is not: startup ends
   await call(h, R(`${ROOT}/pipeworks/CLAUDE.md`));                         // later, the same read is other
   assert.deepEqual(acts(h), ['startup', 'startup', 'startup', 'mail', 'other']);
 });
 
-test('the inspector\'s work is review, and a trade\'s review subagent\'s; mail stays mail', async () => {
+test('the inspector\'s work is review, and a room\'s review subagent\'s; mail stays mail', async () => {
   const h = makeHost({ env: { ...env({ ...MAP, type: 'inspector' }), FACTORY_AGENT: 'pipeworks' } });
   await call(h, B('ls'));                                                  // ends startup
   await call(h, R(`${ROOT}/pipeworks/store/src/store.py`));
@@ -73,7 +73,7 @@ test('the inspector\'s work is review, and a trade\'s review subagent\'s; mail s
   await call(t, { tool: 'Grep', pattern: CANARY, path: `${ROOT}/pipeworks/store`, agentId: 'a1' });
   await call(t, { tool: 'Read', file_path: `${ROOT}/pipeworks/store/x.py` });
   assert.deepEqual(acts(t, 'a1'), ['review']);
-  assert.deepEqual(acts(t), ['other', 'orientation'], "the trade's own reads stay its own");
+  assert.deepEqual(acts(t), ['other', 'orientation'], "the room's own reads stay its own");
 });
 
 test('no map (or a bad one): every call is still sent, its activity worked out from the tool alone', async () => {

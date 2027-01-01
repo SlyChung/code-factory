@@ -2,7 +2,7 @@
 (test_fleetcheck_ready.Ready: p1-clock3, with its task p1-t7-builders and its review).
 
   goal       one goal's state and what holds it (v19.3: the unplanned board), its open questions, its gaps by kind
-  plan       the phase as rows: each task, what it waits for, its rank and its trade; the review's operations
+  plan       the phase as rows: each task, what it waits for, its rank and its room; the review's operations
   questions  what is open, each as one packet; the provisional decisions to confirm
 
 v2.0.0 (part 5): the tools only read (K5); a ruling is the owner's, from his dashboard (bin/rulings.py, K3).
@@ -84,7 +84,7 @@ class DesignTools(R.Ready):
     def test_plan_is_the_phase_as_rows(self):
         got = D.plan(self.config(), "p1-clock3")
         row = next(r for r in got["rows"] if r["id"] == "p1-t7-builders")
-        for key in ("title", "state", "rank", "waits_for", "component", "trade", "stream"):
+        for key in ("title", "state", "rank", "waits_for", "component", "room", "stream"):
             self.assertIn(key, row)
         self.assertIsNone(row["stream"])
         self.assertIsInstance(got["operations"], list)

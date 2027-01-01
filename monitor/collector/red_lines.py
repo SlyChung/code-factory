@@ -76,7 +76,7 @@ def _floor(f, now):
             ", waits on %s" % o["waits_on"] if o.get("waits_on") else ""), o.get("since"))
     for t in _free(f.get("idle_free")):
         began = _epoch(now)
-        yield ("%s: idle %s h with a free order, %s" % (t["trade"], t["hours"], t.get("free")),
+        yield ("%s: idle %s h with a free order, %s" % (t["room"], t["hours"], t.get("free")),
                None if began is None else (began - datetime.timedelta(hours=t["hours"])).isoformat())
 
 

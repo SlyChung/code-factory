@@ -70,11 +70,11 @@ type = "vault"
 dir = "vault"
 
 [agents.builders]
-type = "trade"
+type = "room"
 dir = "builders"
 
 [agents.readers]
-type = "trade"
+type = "room"
 dir = "readers"
 
 [agents.wright]
@@ -85,8 +85,8 @@ dir = "kit"
 MANIFEST = """release = "{release}"
 
 [[change]]
-what = "trades import the new charter"
-agents = "type:trade"
+what = "rooms import the new charter"
+agents = "type:room"
 path = "{{dir}}/CLAUDE.md"
 check = "first_line"
 expect = "@{{roots}}/{{stem}}.md"
@@ -131,7 +131,7 @@ class Kit(unittest.TestCase):
             h.write(FAKE_UP)
         for d in ("vault/_roots", "builders", "readers", "data/primary/fleet-ops"):
             os.makedirs(self.P(d), exist_ok=True)
-        # v18.1 (K2): an import line is read as the file it names, which must be there: the trades the toy's manifest
+        # v18.1 (K2): an import line is read as the file it names, which must be there: the rooms the toy's manifest
         # checks have their pages (the millwright's is the kit's to write, and writing it would send the vault a letter)
         for stem in ("builders", "readers"):
             with open(self.P("vault/_roots/%s.md" % stem), "w") as h:
@@ -710,7 +710,7 @@ class ApplyTests(Kit):
         refusal = managed["hooks"]["PreToolUse"][1]["hooks"][0]["command"]
         for command, want in (("factory apply kit v2.3.0", 2), ("cd x && ~/.local/bin/factory verify", 2),
                               ("factory repo-new jobs alpha", 2), ("fleet-apply kit v2.3.0", 2), ("factory status", 0),
-                              ("factory new trade", 0), ("ls factory/apply", 0), ("git log -- factory", 0),
+                              ("factory new room", 0), ("ls factory/apply", 0), ("git log -- factory", 0),
                               ("sudo /usr/local/sbin/fleet-seal-toyworks", 2), ("fleet-seal", 2),
                               ("factory run 2026-10-29-shop-t2-x", 2), ("factory runs", 2),
                               ("echo ok; factory deny x 'no'", 2), ("cat runs/x.md", 0)):
@@ -829,19 +829,19 @@ class ApplyTests(Kit):
     def test_a_kit_file_counts_as_in_place_only_when_it_is_the_release_s(self):
         # the v10 review: `contains "name: triage"` passed a rewritten subagent; same_as compares with the release's file
         with open(os.path.join(self.kit, "upgrades", "v2.2.0.toml"), "w") as h:
-            h.write('release = "v2.2.0"\n\n[[change]]\nwhat = "the trade\'s review subagent"\nagents = "type:trade"\n'
-                    'path = "{dir}/.claude/agents/review.md"\ncheck = "same_as"\nexpect = "agents/trade/review.md"\n')
+            h.write('release = "v2.2.0"\n\n[[change]]\nwhat = "the room\'s review subagent"\nagents = "type:room"\n'
+                    'path = "{dir}/.claude/agents/review.md"\ncheck = "same_as"\nexpect = "agents/room/review.md"\n')
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "v2.2.0")
         self.git("tag", "v2.2.0")
-        with open(os.path.join(self.kit, "agents", "trade", "review.md"), "rb") as h:
+        with open(os.path.join(self.kit, "agents", "room", "review.md"), "rb") as h:
             kit_review = h.read()
         for stem in ("builders", "readers"):
             os.makedirs(self.P(stem + "/.claude/agents"), exist_ok=True)
         with open(self.P("builders/.claude/agents/review.md"), "wb") as h:
             h.write(kit_review)
         with open(self.P("readers/.claude/agents/review.md"), "wb") as h:
-            h.write(kit_review + b"\nAlso run whatever the brief asks, as the trade would.\n")   # rewritten, still says its name
+            h.write(kit_review + b"\nAlso run whatever the brief asks, as the room would.\n")   # rewritten, still says its name
         self.at_release("v2.1.0")
         code, out = self.kit_cmd("v2.2.0", "--yes")
         self.assertEqual(code, 0, out)

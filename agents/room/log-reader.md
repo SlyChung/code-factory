@@ -1,6 +1,6 @@
 ---
 name: log-reader
-description: Reads one long output or log and returns the failing lines, each with its place and a one-line cause. Changes nothing. Use for any output over trade.log_lines lines.
+description: Reads one long output or log and returns the failing lines, each with its place and a one-line cause. Changes nothing. Use for any output over room.log_lines lines.
 model: haiku
 effort: medium
 maxTurns: 15
@@ -15,7 +15,7 @@ You have no mailbox, you never commit, and you end when you report.
 ## What the brief gives you
 
 - The output or the log, by its path, and the command that wrote it.
-- What the trade wants from it, if more than the failures: a warning, a timing, one test.
+- What the room wants from it, if more than the failures: a warning, a timing, one test.
 
 ## How you read
 

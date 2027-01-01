@@ -79,9 +79,9 @@ class ThePage(unittest.TestCase):
         self.assertIn("## A dirty tree", PAGE.read_text())
         self.assertIn("git status", PAGE.read_text())
 
-    def test_the_one_exception_to_the_trade_commits_never_a_subagent(self):
+    def test_the_one_exception_to_the_room_commits_never_a_subagent(self):
         text = flat(PAGE.read_text())
-        self.assertIn("the trade commits, never a subagent", text)
+        self.assertIn("the room commits, never a subagent", text)
         self.assertIn("the one exception", text)
 
 

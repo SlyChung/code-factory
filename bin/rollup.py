@@ -85,7 +85,7 @@ def flight_lines(floor_orders, record):
     out = ["each order in flight, and what it becomes:"]
     for number, fo in sorted(floor_orders.items(), key=lambda kv: kv[0]):
         o = (record.orders if record is not None else {}).get(number) or {}
-        out.append("  %-8s %-10s %-10s %s -> %s" % (number, fo.get("task") or "-", fo.get("trade") or "-",
+        out.append("  %-8s %-10s %-10s %s -> %s" % (number, fo.get("task") or "-", fo.get("room") or "-",
                                                     fo.get("stage") or "unplaced", o.get("status") or "as it stands"))
     return out
 

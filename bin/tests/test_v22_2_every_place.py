@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""v22.2 (K2): every place can be lent. The number of reports ruled at once is the number of places holding one, one to a
-repository; `board.inspector_rulings` unset is no fixed limit, a number written there caps it, and the subagents
-Claude Code runs at once in one session (each ruling's helpers counted) cap it always. Past the cap reports queue and
-the screens say why. A factory without extra places rules one at a time, as before.
+"""v22.2 (K2): reports are ruled on at once, one to a repository; v2.0.0 (part 4): as many as the inspection has places for.
+`board.inspector_rulings` unset is no fixed limit, a number written there caps it, and the subagents Claude Code runs at once in one
+session (each ruling's helpers counted) cap it always. Past the cap reports queue and the screens say why. A factory that counts no
+subagents rules one at a time, as before.
 
     python3 -m unittest discover -s bin/tests -p 'test_v22_2_every_place.py'
 """
@@ -31,11 +31,11 @@ class EveryPlace(V.Several):
             self.tasks[name] = self.new_task("a piece in " + name, component=name)
 
     def board_set(self, text):
-        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 5\n" + text)
+        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[places]\nmost = 24\n\n[board]\n" + text)
 
     def six(self):
         self.board_set("")
-        self.give(5)
+        self.give(6)
         self.turn(NOW)
         out = []
         for n, repo in enumerate(SIX):
@@ -57,7 +57,18 @@ class EveryPlace(V.Several):
         self.assertEqual(len(self.told()), 1, self.typed_to("inspector"))
         self.assertIn("6 reports wait for your verdict: rule these 6 at once", self.told()[0])
         self.assertIn("each through its own order-inspector (%s)" % ", ".join(orders), self.told()[0])
-        self.assertIn("6 lent to the inspector, 0 reports queued,", self.status_line())
+        self.assertIn("0 reports queued,", self.status_line())
+
+    def test_one_line_a_pass_goes_to_the_inspector(self):
+        """The twelfth review of v2.0.0 part 4, K3: told to rule a report, and in the same pass that a place is free for it, it started it twice."""
+        import seats
+        orders = self.six()
+        with seats.count.locked(self.config()):
+            state = seats.count.read(self.config())
+            state["waiting"].append({"stem": "inspector", "order": self.places.naming.short(orders[0]), "since": NOW})
+            seats.count.write(self.config(), state, [], NOW)
+        self.turn(NOW + MIN)
+        self.assertEqual((len(self.told()), [l for l in self.typed_to("inspector") if "A place is free" in l]), (1, []))
 
     def test_a_report_that_comes_in_while_others_are_inspected_is_told_at_once(self):
         self.board_set("")
@@ -112,8 +123,8 @@ class EveryPlace(V.Several):
         self.assertIn("(%s)" % ", ".join(orders[:4]), self.told()[0])
         self.assertIn("2 reports queued (board.inspector_rulings is 4)", self.status_line())
         import placelog
-        i = placelog._inspector(self.config(), self.board.load(self.vault), {}, {}, {}, NOW + MIN)
-        self.assertEqual((i["cap"], i["ruling"], len(i["queue"]), i["why"]), (4, 4, 2, "board.inspector_rulings is 4"))
+        i = placelog.view(self.config(), self.board.load(self.vault), NOW + MIN)["reports"]
+        self.assertEqual((i["ruling"], i["queued"], i["why"]), (4, 2, "board.inspector_rulings is 4"))
 
     def test_the_cli_s_own_limit_is_kept_its_helpers_counted(self):
         self.cli = 14                              # three at once, each an order-inspector and up to three helpers
@@ -125,20 +136,20 @@ class EveryPlace(V.Several):
         self.board_set("inspector_rulings = 9\n")
         self.assertEqual(self.places.rulings_limit(self.config()), 3, "a written number never passes it")
 
-    def test_with_the_inspector_down_the_places_stay_lent_and_its_next_session_is_told_every_one(self):
+    def test_with_the_inspector_down_its_next_session_is_told_every_one(self):
         self.six()
         self.up.discard("inspector") if isinstance(self.up, set) else self.up.remove("inspector")
         self.turn(NOW + MIN)
         self.assertEqual(self.told(), [])
         view = self.places.lanes_view(self.config(), now=NOW + MIN)
-        self.assertEqual((view["lent"], view["queued"]), (6, 0))
+        self.assertEqual((view["waiting"], view["queued"]), (6, 0))
         self.up.add("inspector") if isinstance(self.up, set) else self.up.append("inspector")
         self.lane("inspector", ctx=20000)
         self.turn(NOW + 5 * MIN)
         self.assertEqual(len(self.told()), 1, self.typed_to("inspector"))
         self.assertIn("rule these 6 at once", self.told()[0])
 
-    def test_no_extra_places_one_at_a_time_as_before(self):
+    def test_none_counted_one_at_a_time_as_before(self):
         self.write_config(V.Wd.CONFIG + V.EXTRA)
         self.assertEqual(self.places.rulings_limit(self.config()), 1)
 
@@ -147,11 +158,13 @@ class EveryPlace(V.Several):
         env = lambda: fleetsettings.desired(self.config(), "inspector")["env"]
         got = lambda: (env()["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"], env()["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"])
         self.board_set("")
-        self.assertEqual(got(), ("64", "2"))
+        import factory_config
+        most = str(min(48, factory_config.cli_subagents()))
+        self.assertEqual(got(), (most, "2"), "v2.0.0 (part 4): the most places there may be, and a helper on each")
         self.board_set("inspector_rulings = 4\n")
-        self.assertEqual(got(), ("16", "2"))
+        self.assertEqual(got(), (most, "2"))
         self.write_config(V.Wd.CONFIG + V.EXTRA)
-        self.assertEqual(got(), ("4", "2"), "no extra places: one ruling and its three helpers")
+        self.assertEqual(got(), ("4", "2"), "none counted: one ruling and its three helpers")
         self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[subagents]\ndepth = 1\n")
         self.assertEqual(got(), ("4", "1"), "the owner's own number")
 

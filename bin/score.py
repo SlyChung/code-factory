@@ -15,10 +15,10 @@ The parts, added together (board.score_* settings; the defaults in brackets):
                         continues a chain (10): something unfinished waits on it, and it comes after one
                         a single order (5): nothing waits on it, and it comes after none
                         starts a chain (0): something waits on it, and it comes after none
-  idle agent (20)       for each idle trade that holds an order this one frees at once
+  idle agent (20)       for each idle room that holds an order this one frees at once
   frees (3)             for each work order that needs this one and no other
   frees later (1)       for each work order that needs exactly two, this one and one other
-An idle agent: a trade with no work order in work and none it could pick now. Ties go to the planner's rank, then the
+An idle agent: a room with no work order in work and none it could pick now. Ties go to the planner's rank, then the
 lower number. board.score = false turns it all off, and the kit orders and refuses as v21 did.
 """
 KINDS = ("finishes", "continues", "single", "starts")
@@ -140,25 +140,29 @@ def ready(rec):
 
 
 def idle_agents(config, rec):
-    """The trades with no work order in work and none they could pick now: a denial back on the list is work it can
-    pick, though it is not scored (review 1 of the v21.2 pull request), as places.trade_classes reads it."""
+    """The rooms with no work order in work and none they could pick now: a denial back on the list is work it can
+    pick, though it is not scored (review 1 of the v21.2 pull request), as places.room_classes reads it."""
     import places
-    return sorted(t for t in places.trades(config) if not places.in_work(rec, t) and not places.may_pick(config, rec, t))
+    return sorted(t for t in places.rooms(config) if not places.in_work(rec, t) and not places.may_pick(config, rec, t))
 
 
-def table(config, rec):
+def table(config, rec, in_work=False):
     """{order id: score} for every ready work order across the factory. A score: {total, kind, idle, now, later,
-    parts: [(words, points)]}. Kept on the record for the read it was built for."""
+    parts: [(words, points)]}. Kept on the record for the read it was built for. in_work (v2.0.0, part 4): the orders picked and
+    reported too, by what finishing them frees: which of their subagents goes first."""
     pts = points(config)
-    key = (tuple(sorted(pts.items())), tuple(sorted((s, (a or {}).get("type")) for s, a in config.agents.items())))
+    key = (in_work, tuple(sorted(pts.items())), tuple(sorted((s, (a or {}).get("type")) for s, a in config.agents.items())))
     kept = getattr(rec, "_score_table", None)
-    if kept is not None and kept[0] == key:
-        return kept[1]
+    if kept is not None and key in kept:
+        return kept[key]
     import time
     import board
     import closing
     import places
     by, at = ready(rec), time.time()
+    for o in rec.orders.values() if in_work else ():
+        if o.get("status") in ("picked", "reported") and o.get("agent") and places.is_work(o):
+            by.setdefault(o["agent"], []).append(o)
     idle = set(idle_agents(config, rec))
     info = needs(rec)
     now, later, woken, after_it = {}, {}, {}, set()
@@ -197,7 +201,8 @@ def table(config, rec):
             out[oid] = {"total": sum(p for _, p in parts), "kind": kind, "idle": n_idle, "now": n_now,
                         "later": n_later, "parts": parts}
     try:
-        rec._score_table = (key, out)
+        rec._score_table = dict(kept or {})
+        rec._score_table[key] = out
     except AttributeError:
         pass
     return out

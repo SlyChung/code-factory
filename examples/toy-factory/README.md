@@ -1,12 +1,12 @@
 # Toyworks: a factory to try the kit on
 
-Toyworks is a factory of four agents (a vault, a planner, an inspector and one trade, `workshop`)
+Toyworks is a factory of four agents (a vault, a planner, an inspector and one room, `workshop`)
 around two tiny repositories: `widgets` reads an invented catalog, and `gadgets` prices lists of parts.
 Every name and number here is invented. Follow this page top to bottom. The `sh` blocks are exactly what
 the kit's test `tests/test_toy_factory.py` runs, so they work as written.
 
 You need Python 3.11+, git and tmux; Claude Code to start the agents; conda, which
-the kit makes each trade's environment with. Run everything from your own shell, not from inside a Claude Code session:
+the kit makes each room's environment with. Run everything from your own shell, not from inside a Claude Code session:
 the factory commands refuse to run inside one.
 
 ## 1. Install the command
@@ -33,7 +33,7 @@ cd toyworks
 
 ## 3. Make the two repositories
 
-Each component is its own git repository inside its trade's folder.
+Each component is its own git repository inside its room's folder.
 
 ```sh
 for repo in workshop/widgets workshop/gadgets; do
@@ -69,16 +69,16 @@ overlay), a `.claude/settings.json` and a mailbox in `mail/`. Each also gets an 
 planner and the inspector in `factory/`. `factory init` never overwrites a file: run it again and it
 makes only what is missing.
 
-## 5. Add the trade
+## 5. Add the room
 
-A trade is added with one command, run from its folder: the folder is the trade's, and its name is the
-trade's name. The command also gives each repository under it a component page and writes the new agent into
+A room is added with one command, run from its folder: the folder is the room's, and its name is the
+room's name. The command also gives each repository under it a component page and writes the new agent into
 `factory/factory.toml`. The vault gets a letter about it.
 
 ```sh
 cd workshop
-factory new trade --yes
-factory new trade --yes --apply
+factory new room --yes
+factory new room --yes --apply
 factory status
 cd ..
 ```

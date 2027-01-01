@@ -8,10 +8,10 @@ adds what is only that project's; where another page disagrees with these two, t
 | | |
 | --- | --- |
 | **The owner and the design sessions** | **decisions. The only source of new work.** A design session reads the factory through its MCP server and has no mailbox. With the owner it **sends decisions and goals to the vault, and nothing that releases work.** The owner signs off each phase before the next opens. Read-only questions to any agent stay open to them |
-| **vault** | **keeps the spec**. Writes each decision into the spec, the finished system's manual, by change order, and answers the gaps that need the spec's words. **It sets a state only on a report.** Never reads code, never writes, numbers or releases a work order, never names the trade. Writes every agent's overlay but its own |
+| **vault** | **keeps the spec**. Writes each decision into the spec, the finished system's manual, by change order, and answers the gaps that need the spec's words. **It sets a state only on a report.** Never reads code, never writes, numbers or releases a work order, never names the room. Writes every agent's overlay but its own |
 | **planner** | **plans the board from the spec,** started fresh by the kit for one job a session (`method/planning.md`). **Writes the goals, the tasks with their requirements, and each task's work orders, numbered by the kit,** each requirement word for word: translation, never authorship. What it cannot plan is a gap on the unplanned board. It never rewords the spec, decides a gap or sets a phase, and writes no agent's settings, page or rules |
 | **inspector** | three triggers: a tests order reported done (it confirms or denies; confirmed tests are frozen), every merge (it reruns the repository's tests) and a code order reported done (it rules). The first and the last are on its job list, and it rules on the board. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
-| **trades** | each answers for its **crew: the repositories it is responsible for,** one or several. Builds through its subagents (its charter names them). **Answer each other's questions directly**, so a question between trades does not wait on the vault |
+| **rooms** | each answers for its **crew: the repositories it is responsible for,** one or several. Builds through its subagents (its charter names them). **Answer each other's questions directly**, so a question between rooms does not wait on the vault |
 | **millwright** | the factory's maintenance agent, each letter in `issues` an order on its job list: installs a kit release, keeps the references in repositories' `CLAUDE.md` files current (`a rules edit`), diagnoses a fault, reports it, and has the kit mend it or restart what is down. Never on the project's work |
 | **desk** | where `factory.toml` names one: words what waits on the owner and the line of progress for their tracker, started by the kit for those jobs alone. It has no mail, opens no file, plans and decides nothing |
 
@@ -31,7 +31,7 @@ whoever holds it, and reported in one line:
 
 ## Done
 
-**An order is reported when its trade has committed it green, and done when the inspector confirms it.** Report the
+**An order is reported when its room has committed it green, and done when the inspector confirms it.** Report the
 commit SHA by the done form, `factory board done` (`method/the-loop.md`), never a letter: the form moves the order to
 reported, and a letter moves nothing. **A task is done only when the inspector confirms it on the board:** every
 requirement proven by its tests, at a named commit, or waiting on the owner's run (`method/working-with-the-owner.md`).
@@ -45,8 +45,8 @@ on the current code, and the requirement IDs go on the repository's pending list
 changes built behaviour lists the requirements the spec changed or dropped, and its tests order rewrites or
 retires their frozen tests; nothing else touches a frozen test (`method/spec-system.md`).
 
-**A subagent's work is not done when it reports.** **It is done when the trade has run the whole suite
-green, committed it, and the tree is clean.** The trade commits, never a subagent. **A dirty tree means
+**A subagent's work is not done when it reports.** **It is done when the room has run the whole suite
+green, committed it, and the tree is clean.** The room commits, never a subagent. **A dirty tree means
 someone's work is unfinished.**
 
 - **Green first,** per `testing.md`: real exit code, counts, every skip named. Red means do not commit:
@@ -56,7 +56,7 @@ someone's work is unfinished.**
 - **Commit on the branch the repository is on.** In an order's own copy that is the order's branch (`merging.md`).
   If that branch looks wrong, say so rather than switching.
 - **One literal `git` command per repository.** The write fence refuses one built in a loop.
-- **Write only in your own crew's repositories.** Another trade's is a letter to its trade.
+- **Write only in your own crew's repositories.** Another room's is a letter to its room.
 - **A diff that touches a `CLAUDE.md` may still be denied** by the permission classifier, and no setting
   changes that. **That case is an `issues` letter asking `a rules edit`,** with the diff: the millwright makes it, and
   commits it alone as `git -C <repo> commit -m "<message>" -- CLAUDE.md`.
@@ -68,7 +68,7 @@ never a script:** its form, `factory board run`, writes it into the mail folder'
 result, or the owner's reason for denying it, comes back as a letter, with the output's log path, never the
 output. **Every request gets a number, `run57`, the first time the owner's console sees it:** name it so in letters. **A
 request that replaces a waiting one names it in `--refiles`** (its number or its name): the kit withdraws the old one,
-and the console shows the new one only. A library is no run request: the planner asks for it, or a trade for its own room, `factory board add version`; anyone else writes to the planner.
+and the console shows the new one only. A library is no run request: the planner asks for it, or a room for itself, `factory board add version`; anyone else writes to the planner.
 
 ## Decide it yourself
 
@@ -84,7 +84,7 @@ irreversible. A spec that contradicts the code or itself.**
 **Write one letter to the vault with the options and your default, then take your next job. Do not wait.**
 It carries what is the owner's to the owner; no agent but the vault writes to the owner.
 
-A trade with an order held (a page's rules, which no hook can see):
+A room with an order held (a page's rules, which no hook can see):
 
 1. **Ask first.** On taking an order, list what it needs from anyone else, every run and every question, and file
    them together before writing anything. Then start the part that needs none of them.
@@ -98,7 +98,7 @@ A trade with an order held (a page's rules, which no hook can see):
 **Allowed: one letter to the vault saying why, then take the next job.** A refusal never goes back to the
 agent that sent the job: a contractor that hears its own appeals is not being checked.
 
-## Cross-trade work
+## Cross-room work
 
 **A coordination round happens only when a shared contract changes shape.** Otherwise it is separate work
 orders.
@@ -113,7 +113,7 @@ notice. A letter filed without a poke is not delivered: an idle session has alre
 only the poke produces its next turn, until the kit makes the letter a mail order after
 `watch.mail_minutes` (a type that works a job list). **One poke per inbox you file into.**
 
-**Mail goes to the agent: a trade, the vault, the inspector.** A subagent has no mailbox. **Handling a letter
+**Mail goes to the agent: a room, the vault, the inspector.** A subagent has no mailbox. **Handling a letter
 means moving it to `handled/` and nothing else.** Never edit or delete a letter, yours included.
 **Where a letter and its poke differ, the letter governs.**
 
@@ -143,7 +143,7 @@ hook refuses what it can see in a command; for the rest, this is the rule.
 **An agent's `CLAUDE.md` is one line importing its overlay; the overlay's first line imports its type's
 charter from the kit.** A repository's `CLAUDE.md` is its own description, with one line pointing at this
 page. **It is its space's page: what it does, what others rely on, what is forbidden, how to test it, known traps,** in
-`board.page_words` at most; a commit that changes something it states changes it too. A trade whose crew is one repository works in it, so its `CLAUDE.md` is both: the import line, then the
+`board.page_words` at most; a commit that changes something it states changes it too. A room whose crew is one repository works in it, so its `CLAUDE.md` is both: the import line, then the
 repository's description.
 
 **Updating an overlay or a charter updates the agent at its next restart. Until then the running session
@@ -159,4 +159,4 @@ not resolve, silently**, which is why nothing imported has one.
 
 **The spec is the target, written as the finished system's manual;** only the vault edits it, and only on a
 decision from the owner or a design session. **A section is built when the inspector confirms it,** not when a
-trade says so.
+room says so.

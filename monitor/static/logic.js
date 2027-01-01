@@ -63,7 +63,7 @@
   // The roster's order within each section and the owner's mailbox and name, from the snapshot's `factory` block
   // (configure). Until one arrives: the three core roles in their usual order, everyone else by name, owner "owner".
   var CORE_ORDER = ["vault", "planner", "inspector"];
-  var TRADE_ORDER = [];
+  var ROOM_ORDER = [];
   var DAEMON_ORDER = [];
   var MEMORY_ORDER = [];
   var OWNER = { mailbox: "owner", name: "Owner" };
@@ -97,7 +97,7 @@
     WAITING_STALE_DAYS = typeof factory.waiting_stale_days === "number" && factory.waiting_stale_days > 0 ? factory.waiting_stale_days : 7;
     ON_DEMAND = Array.isArray(factory.on_demand) ? factory.on_demand.slice() : [];   // v18.2 (K7)
     if (!Array.isArray(factory.roster)) return;
-    var by = { core: CORE_ORDER, trade: TRADE_ORDER, daemon: DAEMON_ORDER, memory: MEMORY_ORDER };
+    var by = { core: CORE_ORDER, room: ROOM_ORDER, daemon: DAEMON_ORDER, memory: MEMORY_ORDER };
     Object.keys(by).forEach(function (k) { by[k].length = 0; });
     factory.roster.forEach(function (r) {
       if (r && typeof r.name === "string" && by[r.kind]) by[r.kind].push(r.name);
@@ -164,7 +164,7 @@
   // Returns [{key, title, text, items:[{agent, nested}]}]. opts.merge joins Daemons and Memory
   // under "Daemons & memory" (Wall and Lanes). Empty sections are omitted.
   // Subagents nest under their parent (matched on id, else name) wherever it is; a subagent whose parent
-  // is not in the list is kept, un-nested, at the end of Trades (its kind's section).
+  // is not in the list is kept, un-nested, at the end of Rooms (its kind's section).
   function sections(agents, opts) {
     var merge = !!(opts && opts.merge);
     var order = bySpawn(opts && opts.spawn);
@@ -196,20 +196,20 @@
     function ofKind(kind) { return tops.filter(function (a) { return a.kind === kind; }); }
 
     var out = [];
-    var core = ofKind("core"), trades = ofKind("trade"), daemons = ofKind("daemon"), memory = ofKind("memory");
-    var known = ["core", "trade", "daemon", "memory"];
+    var core = ofKind("core"), rooms = ofKind("room"), daemons = ofKind("daemon"), memory = ofKind("memory");
+    var known = ["core", "room", "daemon", "memory"];
     var other = tops.filter(function (a) { return known.indexOf(a.kind) === -1; }).sort(byName);
 
     if (core.length) {
       var ci = build(ordered(core, CORE_ORDER));
       out.push({ key: "core", title: "Core", text: plural(ci.length, "agent"), items: ci });
     }
-    if (trades.length || orphans.length) {
-      var ti = build(ordered(trades, TRADE_ORDER), orphans);
-      var nTrades = trades.length;
+    if (rooms.length || orphans.length) {
+      var ti = build(ordered(rooms, ROOM_ORDER), orphans);
+      var nRooms = rooms.length;
       var nLive = subs.length;
-      out.push({ key: "trades", title: "Trades",
-        text: plural(nTrades, "trade") + " · " + plural(nLive, "live subagent"), items: ti });
+      out.push({ key: "rooms", title: "Rooms",
+        text: plural(nRooms, "room") + " · " + plural(nLive, "live subagent"), items: ti });
     }
     var di = build(ordered(daemons, DAEMON_ORDER)), mi = build(ordered(memory, MEMORY_ORDER));
     if (merge) {
@@ -694,10 +694,10 @@
   // The on-pace rate as the references print it: 0.52, 0.13, 0.043, 0.009 (three decimals below 0.1).
   function formatRate(r) { return r < 0.1 ? r.toFixed(3) : r.toFixed(2); }
 
-  // The heatmap's rows: sections in roster order, each trade with its specialist types (by run count),
-  // shares of the span's used points (a trade's own row includes its types), call totals, and the shared cell maximum
+  // The heatmap's rows: sections in roster order, each room with its specialist types (by run count),
+  // shares of the span's used points (a room's own row includes its types), call totals, and the shared cell maximum
   // over every row on screen (expanded type rows included).
-  var HISTORY_SECTIONS = [["core", "Core"], ["trade", "Trades"], ["daemon", "Daemons"], ["memory", "Memory"]];
+  var HISTORY_SECTIONS = [["core", "Core"], ["room", "Rooms"], ["daemon", "Daemons"], ["memory", "Memory"]];
   function historyRows(doc, expanded) {
     var used = doc && doc.usage && doc.usage.used_pts > 0 ? doc.usage.used_pts : 0;
     var specs = (doc && doc.specialists) || [], out = [], max = 0;
@@ -1090,7 +1090,7 @@
     if (!agent || agent.kind === "subagent" || !Array.isArray(agent.awaiting) || !lettersOk(snap)) return [];
     return agent.awaiting.filter(function (e) { return e && typeof e.to === "string" && e.count > 0 && ms(e.since) !== null; });
   }
-  // The roster as the page knows it: the main agents of the snapshot in section order (core, trades, daemons, memory).
+  // The roster as the page knows it: the main agents of the snapshot in section order (core, rooms, daemons, memory).
   function rosterOf(snap) {
     var out = [];
     sections((snap && snap.agents) || []).forEach(function (sec) {

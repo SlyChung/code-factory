@@ -74,6 +74,7 @@ class Access:
     move_to: list = None            # for the delete an `mv` performs on its SOURCE: the paths the move sends it to (None: not a move)
     makes_directory: bool = False   # True for `mkdir` and `install -d`: the created path is a directory, not a file
     via_stream: bool = False        # True when the write is fed from a stream: a redirection (>, >>, heredoc), tee, sponge, dd of=
+    by_git: bool = False            # True for what `git mv` moves (v2.0.0, part 4)
 
 
 @dataclass
@@ -1647,7 +1648,10 @@ class Scanner:
             # being allowed as a no-op, never a real move slipping through unrecorded.
             if any(word.raw in ("-n", "--dry-run") for word in rest):
                 return
+            before = len(self.result.accesses)
             self.scan_copier("mv", rest, repo, recognized_move=False)
+            for access in self.result.accesses[before:]:       # v2.0.0 (part 4, K1): git's own hand, in an order's copy too
+                access.by_git = True
             return
 
         if subcommand == "rm":

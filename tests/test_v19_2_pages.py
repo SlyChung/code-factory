@@ -1,6 +1,6 @@
 """v19.2 (K1, K4, K6, K7, K9): the charters say the loop in place of the letter and stage procedures. Each type that works
-orders (trade, inspector, vault, millwright) works from its job list by method/the-loop.md and keeps no handoff note;
-the trade's piece of a task is two orders, tests then code, each reported by the done form; the orchestrator writes
+orders (room, inspector, vault, millwright) works from its job list by method/the-loop.md and keeps no handoff note;
+the room's piece of a task is two orders, tests then code, each reported by the done form; the orchestrator writes
 orders from its own job list and the kit claims nothing for it; nobody writes a status in a letter.
 
 Every bold rule of each page as v19.1 shipped it (tests/fixtures/v19_1_bold.json) is still on the page, word for
@@ -15,7 +15,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BEFORE = json.loads((ROOT / "tests" / "fixtures" / "v19_1_bold.json").read_text())
-LIST_TYPES = ("trade", "inspector", "vault", "millwright")
+LIST_TYPES = ("room", "inspector", "vault", "millwright")
 
 # what replaced a rule in v19.2; nothing else may leave a page. v19.7 adds what the owner's signed table
 # (docs/build/v19.7/table.md) took off a page: a rule moved to code (the code refuses it, and the words go), a rule
@@ -27,33 +27,6 @@ WHY = ("the loop", "the forms", "two orders", "clean starts", "mail without stat
        "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)", "the repair window (v20.5)", "the names (v2.0.0)",
        "the kit's repair (v2.0.0)", "the server only reads (v2.0.0)", "the spec's requirements (v2.0.0)", "own copies (v2.0.0)")
 REMOVED = {
-    "agents/trade/charter.md": {
-        "Commit on the branch the repository is on.": "own copies (v2.0.0)",
-        "For an order with `replaces:`, the replaced IDs and the frozen tests tagged with them.": "the spec's requirements (v2.0.0)",
-        "An order that carries `replaces:` changes built behaviour.": "the spec's requirements (v2.0.0)",
-        "Your work arrives as work orders from the orchestrator, each carrying the requirements it must satisfy, word "
-        "for word;": "the job list",
-        "The orchestrator releases the tests stage; the kit releases the code stage once the inspector accepts your "
-        "tests.": "two orders",
-        "Never start the code before the code stage is released.": "two orders",
-        'with one line per new test: "passes when …",': "the forms",
-        "For the code stage, the frozen test files.": "two orders",
-        "Report each stage by `mail/templates/done.md`, its `Order`, `Stage` and `Commit` lines exactly:": "the forms",
-        "When a step needs a command you are not allowed to run (CI, an install, anything as root), file a run request; "
-        "never a script.": "the forms",
-        "put the task ID and the order's number in the filename:": "the forms",
-        "To change a waiting request, file the new one with `refiles:` naming it; the kit withdraws the old one;":
-            "the forms",
-        "Steps that must run in order are separate requests, each naming the one before it in `after:`;": "the forms",
-        "Several requests of one shape: file the first alone and the rest `after:` it.": "the forms",
-        "A question that holds an order goes to whoever owns the answer:": "the forms",
-        "Put the task ID and the order's number in the filename.": "the forms",
-        "Start a code stage the kit hasn't released.": "two orders",
-        "filed with the Write tool,": "the forms",
-        "File a letter once acted on, or once read if it asks for nothing; when a task or work order closes, file every "
-        "letter about it, answered one by one or not.": "mail without status",
-        "When a line asks for your handoff note, and when you start, follow `method/handoff.md`.": "clean starts",
-    },
     "mail/PROTOCOL.md": {
         'Design sessions and the owner send decisions and goals to the vault under any stem but `a work package`, `an inspection` or `an emergency`;':
             "the server only reads (v2.0.0)",
@@ -102,11 +75,11 @@ REMOVED = {
     },
     "agents/orchestrator/charter.md": {
         "You take open tasks off the board, ground each against the code, then write, number and dispatch the work "
-        "orders to the owning trade.": "the job list",
+        "orders to the owning room.": "the job list",
         "The kit starts you, fresh, for the next open task in the board's order, which it marks claimed and names in "
         "your first prompt, or for a letter its pass left you; you end once you have dispatched and your inbox is "
         "empty.": "the job list",
-        "You write the order text. You take its number from the kit, `factory board add order <task> <trade>`. You "
+        "You write the order text. You take its number from the kit, `factory board add order <task> <room>`. You "
         "dispatch it.": "two orders",
         "The kit holds each order's stages, a task's holds and its proposed done:": "the board",
         "Claim": "the job list",
@@ -190,7 +163,6 @@ REMOVED = {
 IMPORT = "An import that names a renamed page is an `issues` letter asking `a rules edit`."
 REPOINT = "Re-pointing an import at a renamed page is not a rule change: do it, commit it, say so."
 REWORDED = {
-    "agents/trade/charter.md": {REPOINT: (IMPORT, "C1")},
     "agents/vault/charter.md": {
         "Only you edit the vault, and only on a decision from the owner or a design session.":
             ("Only you edit the vault, and only on a decision from the owner or a design session, or your own "
@@ -234,8 +206,8 @@ REWORDED = {
             ("Retiring a broadcast or a mailbox is the owner's (a mailbox by `factory retire`), announced.", "C77"),
     },
     "method/how-the-factory-works.md": {
-        "An order is done when its trade has committed it green.":
-            ("An order is reported when its trade has committed it green, and done when the inspector confirms it.",
+        "An order is done when its room has committed it green.":
+            ("An order is reported when its room has committed it green, and done when the inspector confirms it.",
              "C32"),
         "A task is done only when the inspector confirms it to the vault:":
             ("A task is done only when the inspector confirms it on the board:", "C33"),
@@ -243,7 +215,7 @@ REWORDED = {
     },
     "method/testing.md": {
         "That is the whole proof: nobody re-verifies it before the merge.":
-            ("Green and merged is what the trade reports; the inspector's run at that commit confirms it.", "C64"),
+            ("Green and merged is what the room reports; the inspector's run at that commit confirms it.", "C64"),
         "If the working tree is dirty, report it and stop.": ("If the working tree is dirty, report it and stop,", "R1225"),
         "A test that needs root, a network or real data is marked `run:: owner`;":
             ("A test that needs root, a network or real data: its requirement is marked `run:: owner` and the test "
@@ -279,14 +251,6 @@ LABEL_OFF = {
         "ask the vault": "R0133",
         "update window": "R0114",
     },
-    "agents/trade/charter.md": {
-        "A generated file in the order's package:": "R0302",
-        "Green first:": "R0323",
-        "One you no longer need at all:": "R0333",
-        "The repositories in your directory, each with its own `CLAUDE.md`.": "R0289",
-        "The repository, its branch and whether its tree should be clean.": "R0316",
-        "These are your rules for being a trade, the same in every factory.": "R0283",
-    },
     "agents/vault/charter.md": {
         "A factory upgrade": "R0507",
         "A goal's `started:` and `accomplished:`": "R0506",
@@ -308,7 +272,7 @@ LABEL_OFF = {
         "Not a letter:": "R0685",
     },
     "method/how-the-factory-works.md": {
-        "A trade with an order held": "R0974",
+        "A room with an order held": "R0974",
         "How the spec, the board, requirements and tests are written is `method/spec-system.md`. What no "
             "change may break is `method/foundations.md`; how the factory works with the owner, design first and "
             "one letter a day, is `method/working-with-the-owner.md`.":
@@ -425,7 +389,8 @@ def removed_by_v19_2(page, sentence):
 
 # v19.3 (K10): a page that left the kit with its agent type. Its rules went with it or moved to the planner's charter
 # (agents/planner/charter.md), which test_agents and test_v19_3_* hold; the CHANGELOG lists them.
-RETIRED_PAGES = {"agents/orchestrator/charter.md": "v19.3 (K10): the orchestrator retires; the planner writes the orders"}
+RETIRED_PAGES = {"agents/orchestrator/charter.md": "v19.3 (K10): the orchestrator retires; the planner writes the orders",
+                 "agents/trade/charter.md": "v2.0.0 (part 4, K1): the room takes its place; docs/build/v2.0.0/ROOM-RULES.md has each rule"}
 
 
 def retired(case, page):
@@ -499,16 +464,17 @@ class TheLoop(unittest.TestCase):
             with self.subTest(type=t):
                 self.assertIn("`method/the-loop.md`", text)
                 self.assertIn("factory board jobs", text)
-                self.assertIn("one order at a time", text)
+                if t != "room":                 # v2.0.0 (part 4, K1): it takes what the kit names, several where there are places
+                    self.assertIn("one order at a time", text)
 
     def test_none_keeps_a_handoff_note(self):
         for t in LIST_TYPES:
             with self.subTest(type=t):
                 self.assertNotIn("method/handoff.md", flat("agents/%s/charter.md" % t))
 
-    def test_the_trade_s_piece_is_two_orders_each_reported_by_the_done_form(self):
-        text = flat("agents/trade/charter.md")
-        self.assertIn("two orders: tests, then code", text)
+    def test_the_room_s_tests_and_code_are_each_reported_by_the_done_form(self):
+        text = flat("agents/room/charter.md")
+        self.assertIn("Whoever wrote the tests does not write the code they test", text)
         self.assertIn("factory board done", text)
         self.assertNotIn("`Order`, `Stage` and `Commit` lines", text)
 

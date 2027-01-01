@@ -1291,7 +1291,8 @@ def tell_down(config, now, want, sessions):
     import monitorwatch
     path = at(config, "down.json")
     st = repair.read_json(path, None) or {}
-    down = {s for s in want if s != repair.millwright(config) and config.session(s) not in sessions}
+    down = {s for s in want if s != repair.millwright(config) and config.session(s) not in sessions and (
+        config.agents.get(s) or {}).get("type") != "room"}          # a room the watcher starts again itself (bin/roomwatch.py)
     stop = (monitorwatch.read_state(config).get("stop") or {}) if config.monitor.get("enabled") else {}
     if stop.get("refused"):
         down.add("monitor")

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """fleet-agent-retire <name> [--apply]
-The old name of `factory retire`, kept until conversion. Retires a trade or specialist without deleting anything: a dry
+The old name of `factory retire`, kept until conversion. Retires a room or specialist without deleting anything: a dry
 run unless --apply, then every step read back."""
 import os
 import sys

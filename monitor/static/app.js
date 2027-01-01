@@ -89,7 +89,7 @@
   var pending = [];    // events that arrived before the first snapshot
 
   var STATE_LABEL = { working: "Working", waiting: "Waiting on you", idle: "Idle", stale: "Stale", offline: "Offline" };
-  var KIND_LABEL = { core: "core", trade: "trade", subagent: "sub", daemon: "daemon", memory: "memory" };
+  var KIND_LABEL = { core: "core", room: "room", subagent: "sub", daemon: "daemon", memory: "memory" };
 
   // ---- Theme ----
   var themeBtn = document.getElementById("theme-toggle");
@@ -583,7 +583,7 @@
           head: append(el("div", "sec-h"), [el("h2", null, sec.title), hs]) };
       }
       var nodes = [o.head];
-      if (sec.key === "trades") {
+      if (sec.key === "rooms") {
         var groups = [], loose = [];
         sec.items.forEach(function (it) {
           if (!it.nested && it.agent.kind !== "subagent") groups.push({ top: it.agent, subs: [] });
@@ -703,7 +703,7 @@
     l.halt = el("p", "lanes-halt");      // V20 (H5): "Halted by the owner since <time>", with the reason
     l.halt.hidden = true;
     attr(l.halt, "role", "status");
-    l.places = el("a", "lanes-places");  // v21 (K5): the extra places, in use, and the landing that set them
+    l.places = el("a", "lanes-places");  // v21 (K5): the places, in use, and the landing that set them
     attr(l.places, "href", "#/places");  // v21.7: opens the Places screen
     l.places.hidden = true;
     append(body, [l.halt, hd, l.places, l.attn, l.host]);
@@ -731,7 +731,7 @@
     o = { a: a, tickSig: "" };
     o.root = el("div", "lane");
     o.nm = el("span", "nm"); o.km = el("span", "km");
-    o.ord = el("span", "ord mono"); o.ord.style.display = "none";  // v19.5 (K7): the order it has picked and its status
+    o.ord = el("span", "ords"); o.ord.style.display = "none";  // v19.5 (K7): the order it has picked and its status; v2.0.0: a chip for each
     o.on = el("span", "on"); o.on.hidden = true; o.onSig = null;   // v16.6 (K2): what the agent is on
     o.poke = el("button", "poke-btn", "Poke");     // v18.4 (K7): the kit's line to read its mailbox
     o.poke.type = "button";
@@ -789,7 +789,7 @@
     setText(o.km, WL.subagentLabel(a, workDoc) || (KIND_LABEL[a.kind] || a.kind) + " · " + (a.model || ""));
     var picked = a.kind === "subagent" ? null : WL.laneOrder(workDoc, a.name);
     var idleWhy = picked || a.kind === "subagent" ? null : WL.idleReason(workDoc, a.name);   // v21.2 (K3)
-    setText(o.ord, picked ? picked.text : idleWhy || "");
+    syncChips(o.ord, (picked ? picked.chips : idleWhy ? [idleWhy] : []).map(function (t) { return { cls: "ord mono", text: t }; }));
     setShow(o.ord, !!(picked || idleWhy));
     drawOn(o, a, now);
     setText(o.stLabel, STATE_LABEL[m.st]);
@@ -1514,7 +1514,7 @@
       o.chevP = svg("path"); o.chev.appendChild(o.chevP);
       o.xc = el("span", "xc");
       append(o.x, [o.chev, o.xc]);
-      o.x.addEventListener("click", function () { toggleTrade(row.id); });
+      o.x.addEventListener("click", function () { toggleRoom(row.id); });
       o.who.appendChild(o.x);
     }
     o.cells = el("div", "hcells");
@@ -1561,7 +1561,7 @@
     setText(o.pct, (row.share * 100).toFixed(1) + "%");
     setText(o.n, thousands(row.total));
   }
-  function toggleTrade(id) {
+  function toggleRoom(id) {
     if (hState.open[id]) delete hState.open[id]; else hState.open[id] = true;
     store(KEY_HOPEN, JSON.stringify(Object.keys(hState.open)));
     renderHistory();

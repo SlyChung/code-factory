@@ -1,7 +1,7 @@
 """v16.6 (K2): each lane says what its agent is on (claude_code_dev's V16.6-BRIEF). collector/lane_line.py builds, from
 what the collector already reads, a line per agent, most specific first:
 
-  Task      a trade's or the orchestrator's active task (efficiency_records.task_at), the inspector's last conformance
+  Task      a room's or the orchestrator's active task (efficiency_records.task_at), the inspector's last conformance
             note on an open task; its newest order; the stage from the work package that released it
   Activity  the ledger's activity for the agent's last active minute, and how long it has run
   Else      the oldest letter waiting in its inbox, by its name's slug and sender; else its newest run request still
@@ -25,15 +25,15 @@ UTC = datetime.timezone.utc
 NOW = datetime.datetime(2026, 11, 9, 21, 46, tzinfo=UTC).timestamp()
 MIN = 60.0
 WO = "wo7"          # built, never written out: the kit's deny list refuses a work order
-ROSTER = {"orchestrator": "orchestrator", "inspector": "inspector", "vault": "vault", "parcels": "trade",
-          "pipeworks": "trade"}
+ROSTER = {"orchestrator": "orchestrator", "inspector": "inspector", "vault": "vault", "parcels": "room",
+          "pipeworks": "room"}
 
 
 def iso(t):
     return datetime.datetime.fromtimestamp(t, UTC).replace(microsecond=0).isoformat()
 
 
-def agent(name, kind="trade", state="working", parent=None, since=NOW - 3600):
+def agent(name, kind="room", state="working", parent=None, since=NOW - 3600):
     a = {"id": name if parent is None else parent + "/" + name, "name": name, "kind": kind, "parent": parent,
          "state": state, "state_since": iso(since), "last_update": iso(NOW), "task": None}
     return a
@@ -54,7 +54,7 @@ class Line(unittest.TestCase):
              "p1-t7-builders": {"state": "open", "orders": []},
              "p1-t2-builders": {"state": "done", "orders": []}}
 
-    def test_a_trade_with_an_active_span_shows_its_task_order_and_stage(self):
+    def test_a_room_with_an_active_span_shows_its_task_order_and_stage(self):
         lines = self.build([agent("parcels")], active={"parcels": [(NOW - 7200, None, "p1-t4-builders")]}, tasks=self.TASKS,
                            work_packages=[{"box": "parcels", "tasks": ["p1-t4-builders"], "ask": "a work package: the tests stage",
                                            "t": NOW - 7200}])
@@ -149,6 +149,18 @@ class Line(unittest.TestCase):
                            inbox=[{"box": "parcels", "name": "2026-11-08-vault-t4-store-question.md"}])
         sub = lines["parcels/test-maker"]
         self.assertEqual((sub["letter"], sub["run"], sub["idle_since"], sub["activity"]), (None, None, None, "writing tests"))
+
+    def test_a_subagent_of_a_room_with_several_orders_shows_the_one_it_names(self):
+        """v2.0.0 (part 4, K7)"""
+        sub = dict(agent("test-maker", kind="subagent", parent="parcels"), task={"title": "wo21 the code of the clock"})
+        tasks = dict(self.TASKS, **{"p1-t7-builders": {"state": "claimed", "orders": ["wo21"]}})
+        lines = self.build([agent("parcels"), sub], active={"parcels": [(NOW - 7200, None, "p1-t4-builders")]}, tasks=tasks,
+                           work_packages=[{"box": "parcels", "tasks": ["p1-t7-builders"], "ask": "a work package: the code stage", "t": NOW}])
+        self.assertEqual([lines["parcels/test-maker"][k] for k in ("task", "wo", "stage")], ["p1-t7-builders", "wo21", "code"])
+        self.assertEqual(lines["parcels"]["wo"], "wo12")
+        sub["task"]["title"] = "wo21 the clock, the way wo12 has it"
+        lines = self.build([agent("parcels"), sub], active={}, tasks=tasks)
+        self.assertEqual(lines["parcels/test-maker"]["wo"], "wo21", "the first named, as the count has it")
 
     def test_no_path_or_argument_reaches_the_line(self):
         ledger = [dict(row(1, "parcels", "code"), tool="Edit /srv/toy/secret.py", task="p1-t4-builders")]

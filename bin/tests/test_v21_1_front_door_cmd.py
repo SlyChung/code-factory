@@ -40,7 +40,7 @@ correspondence = "mail"
 {monitor}
 
 [agents.builders]
-type = "trade"
+type = "room"
 """
 
 

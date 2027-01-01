@@ -24,7 +24,7 @@ your own Claude Code account, with no hosted service.
 - a **planner**, started by the kit for one job a session, plans the board from the spec and writes each task's work
   orders, carrying its requirements word for word; what it cannot plan is a gap
   ([agents/planner/charter.md](agents/planner/charter.md), [method/planning.md](method/planning.md)).
-- **trades** build, one per crew of repositories, through their own subagents.
+- **rooms** build, one per crew of repositories, through their own subagents.
 - an **inspector** accepts the tests before any code, reruns them on every merge, and alone calls a task done.
 - a **millwright**, idle until needed, installs releases, mends faults, restarts what stopped.
 - a **desk**, optional, words [your tracker](docs/tracker.md)'s notices.
@@ -63,12 +63,12 @@ happens on site, the [architecture](docs/architecture.md) how the parts fit.
 ## A factory
 
 A factory lives in your project, never in the kit. `factory init` asks seven questions and writes
-`factory/factory.toml`, the whole configuration, and the core agents; `factory new trade` adds the rest. The settings reference is [docs/build/factory.toml.md](docs/build/factory.toml.md).
+`factory/factory.toml`, the whole configuration, and the core agents; `factory new room` adds the rest. The settings reference is [docs/build/factory.toml.md](docs/build/factory.toml.md).
 
 | `factory ...` | What it does |
 | --- | --- |
 | `init` | the questions, `factory.toml`, the core agents |
-| `new trade` | add a trade for the folder you're in |
+| `new room` | add a room for the folder you're in |
 | `retire <name>` | retire one, deleting nothing |
 | `up`, `down`, `restart`, `status`, `envs`, `attach <agent>` | the agents' tmux sessions |
 | `apply kit vN`, `verify`, `window check` | install a kit release and the fence; read it back |

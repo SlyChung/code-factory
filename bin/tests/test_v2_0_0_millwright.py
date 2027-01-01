@@ -43,7 +43,7 @@ class TheList(R.Base):
         "an owner's command": "bin/fleet-repo-new", "what writes an agent's settings": "bin/fleetmodels.py", "another hook": "hooks/drain_inbox/drain-inbox.sh",
         "the settings' reader": "hooks/factory_config.py", "the usage gate": "hooks/usage_gate/usage_gate.py",
         "a new hook": "hooks/another.py", "the watcher and the hold": "bin/fleetwatch.py", "the usage check": "bin/usagecheck.py",
-        "an agent's rules": "agents/trade/charter.md", "its own rules": "agents/millwright/charter.md",
+        "an agent's rules": "agents/room/charter.md", "its own rules": "agents/millwright/charter.md",
         "its second reader": "agents/millwright/repair-reader.md", "a method page": "method/the-loop.md",
         "the foundations": "method/foundations.md", "the mail protocol": "mail/PROTOCOL.md", "the halt": "bin/halt.py",
         "the way back": "bin/wayback.py", "the installer": "bin/fleetkit.py", "what holds it to its limits": "bin/repair.py",
@@ -92,7 +92,7 @@ class TheList(R.Base):
                 self.assertIn("no repair may touch that", str(got.exception))
 
     def test_every_module_no_repair_touches_is_called_by_none_or_said_to_be_read_everywhere(self):
-        read_everywhere = {"agentup", "copies", "specreqs", "fleetagent", "fleetlib", "fleetwatch", "mailclosed", "monitorwatch", "places", "runnumbers", "spaces", "vaultnotes"}
+        read_everywhere = {"agentup", "copies", "specreqs", "fleetagent", "fleetlib", "fleetwatch", "mailclosed", "monitorwatch", "places", "runnumbers", "seats", "spaces", "vaultnotes"}
         for rel, _ in repair.NEVER:
             stem = os.path.basename(rel)[:-3]
             if rel.startswith(("bin/", "monitor/collector/")) and rel.endswith(".py") and stem not in read_everywhere:
@@ -295,7 +295,8 @@ class TheList(R.Base):
         plain = "X = 1\n\n\ndef f():\n    return X\n"
         diff = "".join(difflib.unified_diff(plain.splitlines(True), plain.replace("1", "2").splitlines(True), "a/bin/toy.py", "b/bin/toy.py"))
         self.assertEqual(repair.judge_diff(diff, lambda rel: plain, lambda rel: plain.replace("1", "2")), ["bin/toy.py"])
-        self.assertIsNotNone(repair.never("bin/places.py", KIT))
+        for name in ("places", "seats", "supply", "roomwatch"):
+            self.assertIsNotNone(repair.never("bin/%s.py" % name, KIT), name)
         self.assertIn("mcp", repair.modules(KIT), "a package from elsewhere, read from a folder of the kit's first")
 
     def test_a_class_with_a_base_elsewhere_gains_nothing(self):
@@ -562,7 +563,7 @@ class Twice(R.Base):
         import restarts
         c = self.config()
         with World(self, up=("wright", "readers")) as w, mock.patch.object(restarts, "factory_up", w.run):
-            for why in ("builders is gone", "no session for the trade"):
+            for why in ("builders is gone", "no session for the room"):
                 restarts.ask(c, "builders", why, by="wright")
                 with mock.patch.object(restarts, "start_agent", lambda *a: w.run(c, ["up", "builders"]) and None):
                     restarts.work(c, "restarts")
@@ -779,14 +780,14 @@ class TheReport(R.Base):
         def config():
             c = R.Base.config(self)
             c.agents["builders"]["env"], c.launcher["session_prefix"], c.naming["env_prefix"] = "marshfen-gis", "brakk-", "store_"
-            c.agents["builders"]["dir"], c.tracker["url"] = "trades/bucklers/store", "https://tasks.gimlet-works.shop/mcp"
+            c.agents["builders"]["dir"], c.tracker["url"] = "rooms/bucklers/store", "https://tasks.gimlet-works.shop/mcp"
             c.agents["readers"]["dir"], c.mcp["public_hosts"] = "../clientacme/readers", ["mcp.lathe-works.shop:*"]
             c.monitor["title"] = "Hobbleton Yard"
             c.raw = dict(c.raw, mcp={"file_roots": {"hidebooks": "../books"}, "senders": ["quell_*"]}, monitor={"title": "PELTWORKS"}, tracker={"new": {"project": "Marshgis", "in": "Trundle Works"}})
             c.agents["builders"]["aliases"], c.retired = ["peltfolk"], {"marrowmen": {"aliases": ["oldmarrow"], "mailbox": "hides_desk"}}
             return c
         self.config = config
-        for said in ("the pelican's trade", "the floor pass fails on pelicandb", "for Quillon", "ask Marsh", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
+        for said in ("the pelican's room", "the floor pass fails on pelicandb", "for Quillon", "ask Marsh", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
                      "https://internal.site/x", "cannot read /data/bigclient/patients.csv", "see /opt/bigclient-data/ledger.db",
                      "at ~/bigclient/x", "db1.bigclient.internal is down", "from git@bigclient:repo", "at fe80::12ab:1",
                      "the board marks ^ledger-invoice-export-r2 met again", "p3-pelt-ledger stays open", "p3-t4-invoices is done", "it drops p3-2fa-login", "wo27-2fa-login waits",
@@ -800,7 +801,7 @@ class TheReport(R.Base):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
         for said in (r'x = "C:\\Users\\quill\\orders.csv"', r'x = "D:\\shops\\pelts\\orders.csv"', r"at d:\shops\pelts", r'"d:\\shops\\pelts"', r"\\nas01\pelts", r'"\\\\nas01\\pelts"',
-                     "the environment marshfen-gis was gone", "brakk_wright hangs", "mail to peltfolk is lost", "marrowmen", "oldmarrow has mail", "to hides_desk", "fails on trades/bucklers/store/a.py:12", "in ../bucklers/x.csv",
+                     "the environment marshfen-gis was gone", "brakk_wright hangs", "mail to peltfolk is lost", "marrowmen", "oldmarrow has mail", "to hides_desk", "fails on rooms/bucklers/store/a.py:12", "in ../bucklers/x.csv",
                      "no answer from tasks.gimlet-works.shop:8443", "gimlet-works.shop is down",
                      "fails on ../clientacme/x.csv", "hidebooks is not served", "Hobbleton is red", "quell_desk wrote", "PELTWORKS shows red", "the project Marshgis", "the Trundle board is down", "TrundleImport fails", "lathe-works.shop is down",
                      r'+    text = "lost\n10.20.30.40 is down"', r'+    x = "at\n/%s/quill/pelts/orders.csv"' % "home", r'+    x = "to:\nmarrowmen: hello"', r'+    x = "\\tmarrowmen"',
@@ -870,7 +871,7 @@ class TheReport(R.Base):
             json.dump({"kind": "merge", "agent": "bristlers", "repo": "tannery-app", "change": {"libraries": {}, "space": "brinevat"}}, h)
         os.makedirs(os.path.join(os.path.dirname(orders), "versions"))
         with open(os.path.join(os.path.dirname(orders), "versions", "a.json"), "w") as h:
-            json.dump({"repositories": [{"path": "trades/vumblex"}]}, h)
+            json.dump({"repositories": [{"path": "rooms/vumblex"}]}, h)
         os.makedirs(os.path.join(self.config().correspondence, self.config().layout["frozen"], "hoofmen"))
         for said in ("it still shows bristlers", "from tannery-store", "in tannery_app", "mail of hoofmen", "from brinevat", "no tag in vumblex"):
             self.assertIn("name", self.refusal(said) or "", said)

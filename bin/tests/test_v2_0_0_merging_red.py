@@ -243,7 +243,7 @@ class RedAlready(Space):
         import floor
         import housekeep
         with housekeep._locked(self.config()) as runs:
-            runs[self.repo] = {"branch": "housekeeping-1", "trade": "builders", "space": "store", "head": self.main(), "slot": 1, "started": NOW,
+            runs[self.repo] = {"branch": "housekeeping-1", "room": "builders", "space": "store", "head": self.main(), "slot": 1, "started": NOW,
                                "outcome": "merging", "commit": self.main()}
         with mock.patch.object(self.copies, "take_away", side_effect=OSError("no room")), self.assertRaises(OSError):
             housekeep.merged(self.config(), self.repo, NOW, "it is red")

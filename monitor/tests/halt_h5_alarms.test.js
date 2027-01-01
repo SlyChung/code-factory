@@ -17,7 +17,7 @@ function doc() {
         { agent: "gauges", since: "2026-10-12T09:00:00-04:00" }], down: [], nolane: [] },
     floor: { findings: [{ tone: "red", what: "builders not working: 3 told, no reply", held: true }],
       stuck: [{ order: "wo7", task: "p1-t2-builders", stage: "tests", since: "2026-10-12T11:00:00-04:00", held: true }],
-      idle_free: [{ trade: "builders", hours: 30, free: "wo9", held: true }],
+      idle_free: [{ room: "builders", hours: 30, free: "wo9", held: true }],
       board: { for_owner: [{ order: "wo11", agent: "gauges", why: "held 30 h", held: true }] } },
     stuck: [{ agent: "builders", letter: "2026-10-12-orchestrator-t2-go.md", pokes: 3,
       since: "2026-10-12T11:00:00-04:00", held: true }],

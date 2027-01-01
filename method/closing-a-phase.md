@@ -19,7 +19,7 @@ this page applies.
 - **The owner signs the lists when they open the phase.** After that only the owner takes a task off must-finish.
 - `factory board lists <phase>` shows both lists, the limit, and what stands between the phase and its close.
 
-**Goal work goes first.** A trade with a must-finish order ready is named that, and its pick of a punch-list one is
+**Goal work goes first.** A room with a must-finish order ready is named that, and its pick of a punch-list one is
 refused. The inspector takes must-finish reports first; a punch-list report that has waited past
 `board.verdict_wait_minutes` goes with them. Extra places open only for work that must finish, and punch-list work stops
 at the week's pace line. An order under way is never stopped to make room.

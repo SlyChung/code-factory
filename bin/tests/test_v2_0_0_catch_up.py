@@ -156,7 +156,7 @@ class AnOwnersChore(P.Planner):
         self.board.add_order(self.vault, "p1-t6-builders", "inspector", NOW, "kit", covers=[self.rid], extra={"kind": "met", "status": "reported"})
         self.refused("has an order", self.board.add_requirement, "p1-t6-builders", "The clock is started", "planner", NOW, run_owner=True)
 
-    def test_a_trade_s_with_orders_does_not_become_his(self):
+    def test_a_room_s_with_orders_does_not_become_his(self):
         self.chore("p1-t6-builders", run=True, component="store")
         self.board.add_order(self.vault, "p1-t6-builders", "builders", NOW, "planner", covers=[self.rid])
         self.refused("has an order", self.board.change, "p1-t6-builders", {"component": "owner"}, "planner", NOW)

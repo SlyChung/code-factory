@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The review of #35 (item 9): placement through an install. v18's catch-up toy (test_fleetkit_catchup_v18.py), with
-work orders in flight when the kit takes over: one filed in a trade's mailbox with nothing back yet (placed at
+work orders in flight when the kit takes over: one filed in a room's mailbox with nothing back yet (placed at
 `tests out`), one whose done letter came before the typed lines (left for the orchestrator to place). Through
 `factory apply kit`:
 

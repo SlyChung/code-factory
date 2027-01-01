@@ -235,7 +235,7 @@
   {
    "id": "pipeworks",
    "name": "pipeworks",
-   "kind": "trade",
+   "kind": "room",
    "parent": null,
    "model": "Sonnet",
    "state": "working",
@@ -390,7 +390,7 @@
   {
    "id": "parcels",
    "name": "parcels",
-   "kind": "trade",
+   "kind": "room",
    "parent": null,
    "model": "Sonnet",
    "state": "idle",

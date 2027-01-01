@@ -853,8 +853,8 @@ def tasks(project: str, state: Optional[str] = None, goal: Optional[str] = None)
 
 @_described("orders")
 def orders(project: str, status: Optional[str] = None, agent: Optional[str] = None, held: Optional[str] = None,
-           stage: Optional[str] = None, trade: Optional[str] = None) -> dict:
-    return _figures(project, "orders", status=status, agent=agent, held=held, stage=stage, trade=trade)
+           stage: Optional[str] = None, room: Optional[str] = None) -> dict:
+    return _figures(project, "orders", status=status, agent=agent, held=held, stage=stage, room=room)
 
 
 @_described("gaps")
@@ -936,7 +936,7 @@ def unplanned(project: str, phase: Optional[str] = None, closed: bool = False, o
 
 @tool()
 def plan(project: str, goal: str) -> dict:
-    """The phase as rows: each task, what it waits for, its rank, its component and trade; the goal's `## Operations`.
+    """The phase as rows: each task, what it waits for, its rank, its component and room; the goal's `## Operations`.
     Read-only."""
     return _design(project, design_tools.plan, _named_now(_project(project), goal))
 

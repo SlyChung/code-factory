@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """v21 (K2, K3, K4): several orders in work at once.
 
-K2  Reports waiting for a verdict, past the one the inspector is on, take the extra places first; the trades' second
-    and later orders get the rest: an order denied and come back, a code order whose tests are confirmed, a new tests
+K2  A room's order past its baseline takes a place nobody needs; the rooms' orders have them in this order: an order denied and come back, a code order whose tests are confirmed, a new tests
     order. A pick that needs a place there is none of is refused with one line saying what holds the places.
-K3  A trade has one order to a repository from its pick to its verdict; a report no longer makes it wait; its session
+K3  A room has one order to a repository from its pick to its verdict; a report no longer makes it wait; its session
     is cleared only when nothing is in work or past its context's cap, and a new session takes up each order in work;
     an order nobody works is named.
 K4  The inspector rules several reports at once, one to a repository; its session is cleared once nothing is left.
@@ -22,15 +21,15 @@ import watched as Wd  # noqa: E402
 
 NOW, MIN = Wd.NOW, Wd.MIN
 REPOS = ("alpha", "beta", "gamma", "delta")
-REPORTERS = {"alpha": "readers", "beta": "masons", "gamma": "smiths"}   # each report from a trade of its own
-SCORE_OFF = "\n[board]\nextra_places_max = 3\nscore = false\n"
-EXTRA = '\n[agents.masons]\ntype = "trade"\ndir = "masons"\n\n[agents.smiths]\ntype = "trade"\ndir = "smiths"\n'
+REPORTERS = {"alpha": "readers", "beta": "masons", "gamma": "smiths"}   # each report from a room of its own
+SCORE_OFF = "\n[places]\nmost = 24\n\n[board]\nscore = false\n"
+EXTRA = '\n[agents.masons]\ntype = "room"\ndir = "masons"\n\n[agents.smiths]\ntype = "room"\ndir = "smiths"\n'
 
 
 class Several(Wd.Watched):
     def setUp(self):
         super().setUp()
-        self.write_config(Wd.CONFIG + EXTRA + "\n[board]\nextra_places_max = 3\n")
+        self.write_config(Wd.CONFIG + EXTRA + "\n[places]\nmost = 24\n\n[board]\n")
         for d in ("masons", "smiths", "mail/masons", "mail/smiths"):
             os.makedirs(os.path.join(self.root, d), exist_ok=True)
         import floor
@@ -46,9 +45,14 @@ class Several(Wd.Watched):
         for repo in REPOS:
             self.tasks[repo] = self.new_task("a piece in %s" % repo, component=repo)
 
-    def give(self, n):
+    def give(self, n, t=None):
         # the loop's clock (NOW) and the board command's (the wall clock) both read it as fresh
-        self.places._write_state(self.config(), {"places": n, "t": max(NOW, time.time())})
+        """v2.0.0 (part 4): places for all that the rooms and the inspector hold or could take now, and n more that are anybody's."""
+        config, rec = self.config(), self.board.load(self.vault)
+        now = max(NOW, time.time()) if t is None else t
+        st = {"t": now, "own": {}, "places": n + sum(self.places.share(config, rec, 0)["wants"].values())}
+        self.places._ranked(config, st, rec, st["places"], now)
+        self.places._write_state(config, st)
 
     def order(self, repo, agent="builders", kind=None):
         """An open order of `agent` in `repo` (the toy's store: p1-t2-builders). -> its number."""
@@ -84,9 +88,9 @@ class Several(Wd.Watched):
 
 class InspectionsFirst(Several):
     """v21.2 (K2) changes what these read: a report waiting holds the place its order was picked on, lent to the
-    inspector, and reserves none of its own, so reports of other trades no longer take a trade's second place."""
+    inspector, and reserves none of its own, so reports of other rooms no longer take a room's second place."""
 
-    def test_three_reports_waiting_and_two_places_leave_a_trade_its_second_order(self):
+    def test_three_reports_waiting_and_two_places_leave_a_room_its_second_order(self):
         for repo in ("alpha", "beta", "gamma"):
             self.reported(repo)
         self.give(2)
@@ -95,11 +99,11 @@ class InspectionsFirst(Several):
     def test_with_its_places_taken_a_pick_says_so_in_one_line(self):
         self.give(1)
         self.picked(self.order("alpha"))
-        why = self.refused(self.order("delta"), "no extra place free")
-        self.assertIn("1 held by trades' second orders (builders ", why)
+        why = self.refused(self.order("delta"), "no place free: 2 now")
+        self.assertIn("held or wanted by builders 2", why)
         self.assertEqual(why.count("\n"), 1, "one line")
 
-    def test_a_report_ruled_frees_nothing_a_trade_s_second_order_waits_for(self):
+    def test_a_report_ruled_frees_nothing_a_room_s_second_order_waits_for(self):
         self.reported("alpha")
         self.reported("beta")
         self.give(1)
@@ -111,7 +115,7 @@ class InspectionsFirst(Several):
         self.give(1)
         self.picked(self.order("delta"))
 
-    def test_the_three_kinds_of_trade_order_are_taken_in_order(self):
+    def test_the_three_kinds_of_room_order_are_taken_in_order(self):
         self.write_config(Wd.CONFIG + EXTRA + SCORE_OFF)          # v21.2 (K1): v21's classes, with the score off
         self.give(1)
         denied = self.order("alpha")
@@ -127,14 +131,13 @@ class InspectionsFirst(Several):
         self.refused(tests, "%s was denied and is back in work on its place" % denied)    # v21.2 (K2)
         self.b("done", denied, "--commit", "abc1235")
         self.refused(tests, "%s comes first: a code order whose tests are confirmed" % code)
-        self.refused(code, "no extra place free", )
-        self.give(2)
+        self.refused(code, "no place free")           # v2.0.0 (part 4): the report's place went on to the inspection
+        self.give(1)
         self.refused(tests, "%s comes first: a code order whose tests are confirmed" % code)
         self.picked(code)
 
-    def test_a_lower_order_leaves_the_last_place_to_another_trade_s_higher_one(self):
+    def test_a_lower_order_leaves_the_last_place_to_another_room_s_higher_one(self):
         self.write_config(Wd.CONFIG + EXTRA + SCORE_OFF)          # v21.2 (K1): v21's classes, with the score off
-        self.give(1)
         readers_first = self.order("alpha", agent="readers")
         self.board.pick(self.vault, readers_first, "readers", NOW)
         back = self.order("beta", agent="readers")
@@ -142,6 +145,7 @@ class InspectionsFirst(Several):
         self.board.report_done(self.vault, back, "abc1234", {}, "readers", NOW)
         self.board.rule(self.vault, back, "deny", "no", "inspector", NOW, reopen=True)
         mine = self.order("gamma", kind="tests")
+        self.give(1)
         why = self.refused(mine, "kept for %s" % back)
         self.assertIn("on readers's list", why)
 
@@ -166,10 +170,11 @@ class OneToARepository(Several):
         self.picked(self.order("alpha"))
         self.assertEqual(self.typed_to("builders"), [], "nothing cleared, nothing typed")
 
-    def test_with_no_place_free_a_report_still_holds_its_one(self):
+    def test_a_report_holds_no_place_so_its_room_picks_on_its_own(self):
+        """v2.0.0 (part 4): before, the report held it until the verdict, and with no other free the pick was refused."""
         self.give(0)
         self.b("done", self.wo, "--commit", "abc1234", "--test", "t2-r1=test_one")
-        self.refused(self.order("alpha"), "no extra place free: 0 now")
+        self.picked(self.order("alpha"))
 
     def test_an_ending_never_clears_while_another_order_is_in_work(self):
         self.give(1)
@@ -202,12 +207,12 @@ class OneToARepository(Several):
 
 class TheClear(Several):
     def test_a_session_cleared_with_two_orders_in_work_takes_both_up(self):
-        self.write_config(Wd.CONFIG + EXTRA + "\n[board]\nextra_places_max = 3\nfinish_before_clear = false\n")  # v21.5 (K2)
+        self.write_config(Wd.CONFIG + EXTRA + "\n[places]\nmost = 24\n\n[board]\nfinish_before_clear = false\n")  # v21.5 (K2)
         self.give(1)
         self.turn(NOW)
         alpha = self.order("alpha")
         self.picked(alpha)
-        self.lane("builders", ctx=95000)                          # past the trade's cap of 80,000
+        self.lane("builders", ctx=95000)                          # past the room's cap of 80,000
         self.turn(NOW + MIN)
         typed = self.typed_to("builders")
         self.assertEqual(typed[0], "/clear", typed)
@@ -431,18 +436,17 @@ class TheInspector(Several):
 
 
 class TheSubagentLimit(Several):
-    def test_a_trade_and_the_inspector_may_run_subagents_for_every_place_they_may_hold(self):
+    def test_a_room_and_the_inspector_may_run_subagents_for_every_place_they_may_hold(self):
         import factory_config
         import fleetsettings
-        cli = str(factory_config.cli_subagents())
+        most = str(min(48, factory_config.cli_subagents()))         # a waiting parent and its helper are one place, and two to it
         limit = lambda stem: fleetsettings.desired(self.config(), stem)["env"]["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"]
         self.assertEqual({s: limit(s) for s in ("builders", "inspector", "keeper")},
-                         {"builders": "12", "inspector": cli, "keeper": "3"},
-                         "3 a place, 1 + 3 places; v22.2 (K2): the inspector's, all the CLI gives")
-        self.write_config(Wd.CONFIG + EXTRA + "\n[board]\nextra_places_max = 9\n")
-        self.assertEqual(limit("builders"), "20", "never past the CLI's own")
+                         {"builders": most, "inspector": most, "keeper": "3"}, "v2.0.0 (part 4): the count of the places says how many run")
+        self.write_config(Wd.CONFIG + EXTRA + "\n[places]\nmost = 900\n")
+        self.assertEqual(limit("builders"), str(factory_config.cli_subagents()), "never past the CLI's own")
         self.write_config(Wd.CONFIG + EXTRA)
-        self.assertEqual(limit("builders"), "3", "unset: as v20.6")
+        self.assertEqual((limit("builders"), limit("inspector")), ("3", "4"), "none counted: as v20.6; v22.2's order-inspector and its three")
 
 if __name__ == "__main__":
     unittest.main()

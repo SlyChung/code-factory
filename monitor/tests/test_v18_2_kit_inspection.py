@@ -14,7 +14,7 @@ class KitInspection(Stems):
         self.letter("inspector/2026-10-11-factory-t2-task-inspection.md", "an inspection")
         self.letter("inspector/2026-10-11-pipeworks-t2-judge.md", "an inspection: judge me")      # still wrong
         day = self.days()["2026-10-11"]
-        self.assertEqual((day["stems"], day["badStem"]), (1, 1), "the kit's two are left out; the trade's is wrong")
+        self.assertEqual((day["stems"], day["badStem"]), (1, 1), "the kit's two are left out; the room's is wrong")
 
 
 for _name in dir(Stems):

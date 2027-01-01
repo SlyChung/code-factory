@@ -63,7 +63,7 @@ class Parsing(MailBase):
         by = {m["id"]: m for m in s.messages()}
         self.assertEqual(set(by), {"2026-10-08-relabel", "old-one"})
         m = by["2026-10-08-relabel"]
-        self.assertEqual((m["from"], m["from_name"], m["from_kind"], m["from_model"]), ("pipeworks", "pipeworks", "trade", None))
+        self.assertEqual((m["from"], m["from_name"], m["from_kind"], m["from_model"]), ("pipeworks", "pipeworks", "room", None))
         self.assertEqual(m["subject"], "Relabel finished: SUBJ-CANARY-1")
         self.assertEqual(m["tag"], "a decision on the archive naming")
         self.assertEqual(m["received_at"], "2026-10-08T13:45:10-04:00")      # the Date line + the mtime's time of day
@@ -371,7 +371,7 @@ class Served(MailBase):
     def test_snapshot_carries_the_mail(self):
         _, snap = self.http.get_json("/api/snapshot")
         self.assertEqual([m["id"] for m in snap["mail"]], ["2026-10-08-relabel"])
-        self.assertEqual(snap["mail"][0]["from_kind"], "trade")
+        self.assertEqual(snap["mail"][0]["from_kind"], "room")
         self.assertEqual(snap["sources"]["mail"], {"ok": True, "capped": False, "unhandled": 1, "handled": 0})
 
     def test_sse_carries_new_and_moved_letters(self):

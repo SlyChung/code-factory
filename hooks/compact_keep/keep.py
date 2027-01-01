@@ -16,7 +16,7 @@ KEEP = {
                "file, and the gaps found. Drop what the spec and the board already hold: re-read them.",
     "inspector": "Keep: the inspection in hand, its commit, and what is left to check; the verdicts given and not yet "
                  "reported. Drop the suite output already ruled on.",
-    "trade": "Keep: the order and stage in hand, the failing test and its error, and what is uncommitted, by path. Drop "
+    "room": "Keep: the order and stage in hand, the failing test and its error, and what is uncommitted, by path. Drop "
              "file contents already committed: re-read them.",
 }
 

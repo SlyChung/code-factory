@@ -137,7 +137,7 @@ class Picks(D.Halted):
         self.assertIn("nothing is picked until the owner runs factory resume", said)
         self.assertEqual(self.board.load(self.vault).orders[oid]["status"], "open", "it stays open on the list")
 
-    def test_a_trade_with_nothing_picked_is_refused_a_pick_while_halted(self):
+    def test_a_room_with_nothing_picked_is_refused_a_pick_while_halted(self):
         oid = self.open_order()
         self.turn(NOW)
         self.halt(NOW + MIN, why="a long weekend")

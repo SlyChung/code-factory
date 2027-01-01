@@ -72,7 +72,7 @@ class Commands(T.Console):
         self.factory("deny", "1", "not now")
         code, out = self.factory("runs", "show", "1")
         self.assertEqual(code, 0, out)
-        for needle in ("run1", a, "state: denied", "verdict: denied: not now", "letter: 2026-"):
+        for needle in ("run1", a, "state: denied", "verdict: denied: not now", "letter: 20"):
             self.assertIn(needle, out)
         self.assertIn("task: p1-t2-builders", out, "the request itself")
         code, out = self.factory("runs", "show", "run2")

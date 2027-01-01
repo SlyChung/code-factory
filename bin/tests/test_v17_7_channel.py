@@ -3,7 +3,7 @@
 
   1. a marked table on a spec page, committed
   2. `make` into an unsent package; the cover letter written
-  3. `install` into the trade's repository; `check` exits 0, all three answers yes
+  3. `install` into the room's repository; `check` exits 0, all three answers yes
   4. the fence refuses an edit of the installed file
   5. the table changes and is committed; the vault check fails until a task names the mark
   6. `make` again gives another source_digest; `install` replaces the file; `check` exits 0

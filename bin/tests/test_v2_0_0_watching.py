@@ -729,7 +729,7 @@ class WhoWatchesIt(R.Base):
         import factory_up_settings
         import restarts
         config = self.config()
-        for stem, kind in (("desk", "desk"), ("menders", "trade")):
+        for stem, kind in (("desk", "desk"), ("menders", "room")):
             config.agents[stem] = dict(config.agents["builders"], type=kind, standing=False)
         mine = ["builders", "desk", "menders", "planner"]
         for on, kept in ((True, ["builders"]), (False, ["builders", "menders", "planner"])):
@@ -849,7 +849,7 @@ class WhoWatchesIt(R.Base):
         with open(box, "w"):
             pass
         with World(self, ("wright",)), mock.patch.object(restarts, "pending", lambda *a: ["repairs"]), \
-                mock.patch.object(restarts, "note_running", lambda *a: ["wright", "builders"]), \
+                mock.patch.object(restarts, "note_running", lambda *a: ["wright", "builders", "keeper"]), \
                 mock.patch.object(restarts, "DOWN_SECONDS", 0):
             turn = lambda: restarts.watch_over(c, time.time(), spawn=lambda config, kind: begun.append(kind) or True)     # noqa: E731
             turn()
@@ -1006,11 +1006,14 @@ class WhoWatchesIt(R.Base):
         import restarts
         c, now = self.config(), time.time()
         with World(self) as w:
+            w.up.add(c.session("keeper"))
             self.ran(w)
-            w.up.discard(c.session("builders"))
+            for stem in ("keeper", "builders"):
+                w.up.discard(c.session(stem))
             for n in range(12):
                 restarts.watch_over(c, now + 60 * n, spawn=lambda *a: True)
-        self.assertIn("factory repair restart builders", self.letter("issues", "builders-down"))
+        self.assertIn("factory repair restart keeper", self.letter("issues", "keeper-down"))
+        self.assertEqual(len(self.letters("issues")), 1, "a room's the watcher starts again itself, and tells of where that fails (bin/roomwatch.py)")
 
     def test_the_note_of_what_runs_holds_no_secret(self):
         with World(self) as w, mock.patch.dict(os.environ, {"SOME_TOKEN": "abc", "PATH": "/x:/usr/bin"}):

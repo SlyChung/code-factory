@@ -121,10 +121,10 @@ dir = "docs/vault"
 type = "planner"
 
 [agents.builders]
-type = "trade"
+type = "room"
 
 [agents.store]
-type = "trade"
+type = "room"
 env = "-"
 model = "opus"
 
@@ -332,7 +332,7 @@ class TestUp(Sandbox):
         self.run_up("up", "builders", "planner")                  # v19.3 (K1): the planner in the orchestrator's place
         root, kit = os.path.realpath(self.root), os.path.dirname(BIN)
         got = json.loads(self.launched()["builders"]["activity"])
-        self.assertEqual(got, {"type": "trade", "dir": os.path.join(root, "builders"), "kit": kit,
+        self.assertEqual(got, {"type": "room", "dir": os.path.join(root, "builders"), "kit": kit,
                                "mail": os.path.join(root, "correspondence"), "runs": os.path.join(root, "correspondence", "runs"),
                                "vault": os.path.join(root, "docs", "vault"), "repos": [os.path.join(root, "builders", "parser"), os.path.join(root, "_copies")],
                                "rules": [os.path.join(root, "builders", "CLAUDE.md"),
@@ -485,7 +485,7 @@ class TestEnvs(Sandbox):
 
     def test_envs_reports_each_and_no_env(self):
         self.make_env("toy_builders")                       # nothing the kit built, so none of a room's
-        self.write_toml(roster=ROSTER + '\n[agents.readers]\ntype = "trade"\n')
+        self.write_toml(roster=ROSTER + '\n[agents.readers]\ntype = "room"\n')
         os.makedirs(os.path.join(self.root, "readers"))
         rows = lambda *a: {l.split()[0]: l.split()[-1] for l in self.run_up("envs", *a)[1].splitlines()[1:]}  # noqa: E731
         got = rows()

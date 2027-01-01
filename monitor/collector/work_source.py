@@ -538,7 +538,7 @@ def health_doc(rec, holds, now, held_limit_hours, housekeeping, tz=None):
     for repo, r in sorted(((housekeeping or {}).get("runs") or {}).items()):
         got = r.get("returned") or {}
         age = now - r["started"] if r.get("started") else None
-        hk["rows"].append({"repository": repo, "trade": r.get("trade"), "started": r.get("started"), "age": age,
+        hk["rows"].append({"repository": repo, "room": r.get("room"), "started": r.get("started"), "age": age,
                            "outcome": r.get("outcome"), "late": bool(every and age is not None and age > every),
                            "returned": {"fixed": len(got.get("fixed") or []), "behaviour": len(got.get("behaviour") or []),
                                         "security": len(got.get("security") or []), "gaps": list(got.get("gaps") or [])}
@@ -825,6 +825,8 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
             if p["start_size"] is not None:
                 t["subagents"].setdefault(p["name"], []).append(p["start_size"])
     judged = week["confirmed"] + week["denied"]
+    runs = [(len(c["parts"]) - 1, at) for r, c, at in done]
+    took = requirement_days(rec, rows, confirms, now)
     sub_from = _subagents_from(upgrades)
     return {"counted": bool(rows), "since": since, "since_day": _utc_day(since, tz) if since else None,
             "subagents_from": sub_from, "subagents_from_t": _day_start(sub_from, tz) if sub_from else None,
@@ -840,9 +842,39 @@ def spend_doc(rec, costs, now, week, since, token_weights, model_weights, figure
                         "incomplete_days": fig["incomplete_days"], "unavailable": None if figures else unavailable,
                         "denied": {"denied": week["denied"], "of": judged,
                                    "share": week["denied"] / judged if judged else None},
+                        "requirement_days": _week_and_all(took, now), "subagents_each": _week_and_all(runs, now),
                         "start_sizes": {t: {"own": _median(v["own"]),
                                             "subagents": {n: _median(x) for n, x in sorted(v["subagents"].items())}}
                                         for t, v in sorted(starts.items())}}}
+
+
+def requirement_days(rec, rows, confirms, now):
+    """v2.0.0 (part 4, K7): [(days, when done)] for each requirement done in the last four weeks: from the first pick of the orders that cover
+    it to the last of their confirms; an order that names none has its task's, and
+    one written before the spec changed the requirement counts for its old text alone; each task that has it has its own days. One with an order still open, or with a pick not on record, is left out."""
+    import board
+    picked = {r["order"]: r.get("picked") for r in rows}
+    past = {(tid, r["id"]): r["past"] for tid, task in rec.tasks.items() for r in board.requirements(task) if "past" in r}
+    covered = {}
+    for o in rec.orders.values():
+        if o.get("status") != "withdrawn":
+            for req in board.coverable(rec, o) if o.get("kind") in ("tests", "code", "one", None) else o.get("covers") or []:
+                key = (o.get("task"), req)            # a requirement changed when its task was done is a new task's
+                if _n(o["id"]) > past.get(key, -1):
+                    covered.setdefault(key, []).append(o["id"])
+    out = []
+    for ids in covered.values():
+        if all(i in confirms and picked.get(i) for i in ids) and any(rec.orders[i].get("kind") != "tests" for i in ids):     # its tests alone build nothing
+            at = max(confirms[i] for i in ids)
+            if at >= now - MARK_DAYS * 86400.0:
+                out.append(((at - min(picked[i] for i in ids)) / 86400.0, at))
+    return sorted(out, key=lambda x: x[1])
+
+
+def _week_and_all(pairs, now):
+    """[(value, when)] of the last four weeks -> this week's count, middle and most, and the middle of all four to hold it against."""
+    week = [v for v, at in pairs if at >= now - WEEK]
+    return {"count": len(week), "median": _median(week), "most": max(week, default=None), "of": len(pairs), "usual": _median([v for v, _ in pairs])}
 
 
 DESIGN_DAYS = 14
@@ -1187,11 +1219,20 @@ class WorkSource:
         doc["spend"]["subagent_today"] = datetime.datetime.fromtimestamp(
             now, self.tz or datetime.timezone.utc).strftime("%Y-%m-%d")
         doc["places"], doc["capacity"] = self.places(rec, now)
+        doc["spend"]["figures"]["near_cap"] = self.near_cap(now)
         doc["now"] = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat(timespec="seconds")
         return now, (200, fold(doc))
 
+    def near_cap(self, now):
+        """v2.0.0 (part 4, K7): {room: the seconds of the last week it was near its context's cap and took no new order}; None unread."""
+        try:
+            import theloop
+            return theloop.near_cap(self.config, now - WEEK, now)
+        except Exception:
+            return None
+
     def places(self, rec, now):
-        """v21 (K5): the extra places now (places.lanes_view: allowed, in use, the landing that set them, each agent's
+        """v21 (K5): the places now (places.lanes_view: allowed, in use, the landing that set them, each agent's
         orders in work), for Lanes; and the capacity record over the last CAPACITY_DAYS, by the hour (the most allowed
         and the most used in each hour, and how often agents sat idle with work on their list), for Efficiency."""
         try:
@@ -1205,26 +1246,29 @@ class WorkSource:
         hours = {}
         for l in lines:
             h = int(l.get("t") or 0) // 3600 * 3600
-            b = hours.setdefault(h, {"t": h, "allowed": 0, "in_use": 0, "idle_with_work": 0, "working": 0, "n": 0,
+            b = hours.setdefault(h, {"t": h, "allowed": None, "in_use": None, "idle_with_work": 0, "working": 0, "n": 0,
                                      "classes": None, "measured": 0})
-            b["allowed"] = max(b["allowed"], l.get("allowed") or 0)
-            b["in_use"] = max(b["in_use"], l.get("in_use") or 0)
+            # a line from before v2.0.0 counted second orders, in places past the baselines: no figure of these
+            if l.get("counted") is False or "borrowed" in (l.get("places") or {}):
+                b["allowed"] = max(b["allowed"] or 0, l.get("allowed") or 0)
+            if "borrowed" in (l.get("places") or {}) and l.get("in_use") is not None:           # v2.0.0 (part 4): left out where the subagents could not be counted, never drawn as 0
+                b["in_use"] = max(b["in_use"] or 0, l["in_use"])
             b["working"] = max(b["working"], len(l.get("working") or []))
             b["idle_with_work"] = max(b["idle_with_work"], len(l.get("idle_with_work") or []))
             b["n"] += 1
-        # v21.2 (K3): trade-hours in each class, each line for as long as it stands (v21.7: placelog.spans, which ends one
+        # v21.2 (K3): room-hours in each class, each line for as long as it stands (v21.7: placelog.spans, which ends one
         # at a halt or a shut gate); a v21 line has none
-        for l, start, end in placelog.spans(lines + placelog.stops(events), now, part="trades"):
+        for l, start, end in placelog.spans(lines + placelog.stops(events), now, part="rooms"):
             for h in range(int(start) // 3600 * 3600, int(end) + 1, 3600):
                 stood, b = min(end, h + 3600) - max(start, h), hours.get(h)
                 if b is None or stood <= 0:
                     continue
                 b["measured"] += stood
                 c = b["classes"] = b["classes"] or dict.fromkeys(IDLE_CLASSES, 0.0)
-                for cls in l["trades"].values():
+                for cls in l["rooms"].values():
                     if cls in c:
                         c[cls] += stood
-        for b in hours.values():                         # the mean count over the hour's measured time: trade-hours
+        for b in hours.values():                         # the mean count over the hour's measured time: room-hours
             if b["classes"] is not None:
                 b["classes"] = {k: round(v / b["measured"], 2) for k, v in b["classes"].items()}
             del b["measured"]

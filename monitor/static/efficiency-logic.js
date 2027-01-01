@@ -1,5 +1,5 @@
 // The Efficiency screen (v15, K5): pure functions over the /api/efficiency document, and the screen's state (the agents'
-// table's sort and the trades opened). No DOM. Browser: window.EfficiencyLogic; node: module.exports.
+// table's sort and the rooms opened). No DOM. Browser: window.EfficiencyLogic; node: module.exports.
 (function () {
   "use strict";
   var SCALE = typeof module !== "undefined" && module.exports ? require("./scale-logic.js") : window.ScaleLogic;   // v17.11
@@ -210,28 +210,34 @@
   // release a mark; and what held the factory back in each hour: the limit (every place in use, or none allowed, while
   // an agent sat idle with work on its list) or a lack of work (a place free and no agent idle with work).
   function capacity(w) {
-    var c = w && w.capacity, hours = (c && c.hours) || [];
-    if (!hours.length) return { points: [], marks: [], top: 1, text: null };
-    var t0 = hours[0].t, t1 = hours[hours.length - 1].t, span = t1 - t0;
+    var c = w && w.capacity, all = (c && c.hours) || [];
+    var hours = all.filter(function (h) { return h.allowed != null; }), older = all.length - hours.length;
+    if (!all.length) return { points: [], used: [], marks: [], top: 1, text: null };
+    var t0 = all[0].t, t1 = all[all.length - 1].t, span = t1 - t0;
     var x = function (t) { return span > 0 ? (t - t0) / span : 0; };
-    var limit = 0, nowork = 0, allowedHours = 0;
+    var limit = 0, nowork = 0, allowedHours = 0, uncounted = 0;
     var points = hours.map(function (h) {
       if (h.allowed > 0) allowedHours += 1;
-      if (h.idle_with_work > 0 && h.in_use >= h.allowed) limit += 1;
+      if (h.in_use == null) uncounted += 1;
+      else if (h.idle_with_work > 0 && h.in_use >= h.allowed) limit += 1;
       else if (h.in_use < h.allowed && !h.idle_with_work) nowork += 1;
       return { t: h.t, x: x(h.t), allowed: h.allowed, used: h.in_use, idle: h.idle_with_work };
     });
-    var top = Math.max.apply(null, points.map(function (p) { return Math.max(p.allowed, p.used); }).concat([1]));
+    var top = Math.max.apply(null, points.map(function (p) { return Math.max(p.allowed, p.used || 0); }).concat([1]));
     var marks = ((w && w.upgrades) || []).map(function (u) {
       var t = Date.parse(u.day + "T00:00:00Z") / 1000;
       return { release: u.version, day: u.day, x: x(t), t: t };
     }).filter(function (m) { return m.t >= t0 && m.t <= t1; });
     var n = function (k) { return k + (k === 1 ? " hour" : " hours"); };
-    return { points: points, marks: marks, top: top,
-      text: "Extra places allowed in " + n(allowedHours) + " of " + n(points.length) + ". The limit held work back in " +
-        n(limit) + "; a lack of work left places unused in " + n(nowork) + ".", idle: idleClasses(hours, x) };
+    var used = [[]];                              // v2.0.0 (part 4): the line of those in use breaks at an hour that could not be counted
+    points.forEach(function (p) { if (p.used == null) used.push([]); else used[used.length - 1].push(p); });
+    return { points: points, used: used.filter(function (s) { return s.length; }), marks: marks, top: top,
+      text: (!hours.length ? "" : "Places allowed in " + n(allowedHours) + " of " + n(points.length) + ". The limit held work back in " +
+        n(limit) + "; a lack of work left places unused in " + n(nowork) + "." +
+        (uncounted ? " In " + n(uncounted) + " what ran could not be counted." : "") + (older ? " " : "")) +
+        (older ? n(older) + " from before v2.0.0 counted orders, and " + (older === 1 ? "is" : "are") + " not measured." : ""), idle: idleClasses(all, x) };
   }
-  // v21.2 (K3): the trade-hours in each idle class, an hour a point; an hour whose lines predate v21.2 is not measured
+  // v21.2 (K3): the room-hours in each idle class, an hour a point; an hour whose lines predate v21.2 is not measured
   // (never drawn as zero)
   var IDLE_WORDS = { "can pick": "could pick an order", "behind": "held behind another agent's order",
     "question": "held on a question or a run request", "no work": "no work" };
@@ -248,9 +254,9 @@
     });
     var r = function (v) { return Math.round(v * 10) / 10; };
     return { classes: classes, words: IDLE_WORDS, points: points, top: top, unmeasured: unmeasured,
-      text: points.length ? "Idle trade-hours: " + classes.map(function (k) { return IDLE_WORDS[k] + " " + r(sums[k]); }).join(
+      text: points.length ? "Idle room-hours: " + classes.map(function (k) { return IDLE_WORDS[k] + " " + r(sums[k]); }).join(
         ", ") + "." + (unmeasured ? " " + unmeasured + (unmeasured === 1 ? " hour" : " hours") + " before v21.2: not measured." : "")
-        : "Why trades sat idle is not measured yet: the record says it from v21.2." };
+        : "Why rooms sat idle is not measured yet: the record says it from v21.2." };
   }
   // v17.9 (K1): the agent's compactions and fresh starts over the window, beside its row; nothing when it had none
   function compactionsText(a) {

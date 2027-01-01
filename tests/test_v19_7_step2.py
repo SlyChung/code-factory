@@ -261,19 +261,18 @@ LATER_WORDS = {"method/the-loop.md": [("v20.2", 34)],    # K5: `--task` on a mai
                "method/planning.md": [("v20.3", 58)],
                # v20.5 (K6): the fifth job, the repair window, and the description cut to hold the cap
                "agents/millwright/charter.md": [("v20.5", 12)],
-               # v21 (K6): several orders at once, one to a repository, dispatch, tests that do not share; the trade's
+               # v21 (K6): several orders at once, one to a repository, dispatch, tests that do not share; the room's
                # description cut to hold its cap. K7: the board's held -> done move (the gap orders' repair)
-               "agents/trade/charter.md": [("v21", 6)], "agents/inspector/charter.md": [("v21", 63)]}
+               "agents/inspector/charter.md": [("v21", 63)]}
 LATER_WORDS["method/the-loop.md"].append(("v21", 232))
 LATER_WORDS["method/board.md"].append(("v21", 29))
 # v21.2 (K4): which order goes next, explained once in the loop's page; the board's job line points there; the lent
-# place and the inspector's limit in the inspection page; the trade picks the order the kit names
+# place and the inspector's limit in the inspection page; the room picks the order the kit names
 LATER_WORDS["method/the-loop.md"].append(("v21.2", 245))
 LATER_WORDS["method/board.md"].append(("v21.2", 9))
-LATER_WORDS["agents/trade/charter.md"].append(("v21.2", 1))
 LATER_WORDS.setdefault("method/how-the-factory-works.md", []).append(("v22.2", 35))
 LATER_WORDS.setdefault("method/inspection.md", []).append(("v21.2", 110))
-# v21.5 (K5): pick every order the kit names, a result is a new turn, and past its threshold a trade takes no new one
+# v21.5 (K5): pick every order the kit names, a result is a new turn, and past its threshold a room takes no new one
 LATER_WORDS["method/the-loop.md"].append(("v21.5", 65))
 # v22.2 (K1 to K4): one order-inspector rules on a report and the kit files its answer; light or strict; every fault and
 # the second look; the planner's mark
@@ -318,7 +317,7 @@ LATER_WORDS["method/planning.md"].append(("v2.0.0", 152))
 for _f, _n in {
     "agents/planner/charter.md": 30,
     "agents/planner/task-drafter.md": -4,
-    "agents/trade/test-maker.md": 34,
+    "agents/room/test-maker.md": 34,
     "method/board.md": 3,
     "method/change-orders.md": 3,
     "method/how-the-factory-works.md": 1,
@@ -336,8 +335,8 @@ for page, more in (("agents/planner/charter", 2), ("method/board", 1), ("method/
                    ("method/naming", 62), ("method/planning", 63)):
     LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 2, K2", more))
 # v2.0.0 (part 2, K3): a space's page, read by every subagent sent there and kept true by the order that changes what it says
-for page, more in (("agents/component/CLAUDE", -49), ("agents/trade/implementation", 59), ("agents/trade/review", 7), ("agents/trade/scout", 37),
-                   ("agents/trade/test-maker", 37), ("method/how-the-factory-works", 35), ("method/inspection", 33), ("method/the-loop", 18)):
+for page, more in (("agents/component/CLAUDE", -49), ("agents/room/implementation", 59), ("agents/room/review", 7), ("agents/room/scout", 37),
+                   ("agents/room/test-maker", 37), ("method/how-the-factory-works", 35), ("method/inspection", 33), ("method/the-loop", 18)):
     LATER_WORDS.setdefault(page + ".md", []).append(("v2.0.0 part 2, K3", more))
 # v2.0.0 (part 2, K2): an environment is no setup of a goal's
 for page, more in (("spec-system", -1), ("working-with-the-owner", 22)):
@@ -350,9 +349,8 @@ LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 2, K3", 18))
 for page, more in (("agents/planner/order-writer", 12),
                    ("agents/inspector/test-runner", 23),
                    ("method/board", -3),
-                   ("agents/trade/charter", -4),
-                   ("agents/trade/implementation", 22),
-                   ("agents/trade/test-maker", 22),
+                   ("agents/room/implementation", 22),
+                   ("agents/room/test-maker", 22),
                    ("method/how-the-factory-works", 11),
                    ("method/README", 25),
                    ("method/housekeeping", 29),
@@ -365,6 +363,19 @@ ADDED_FILES["method/merging.md"] = "v2.0.0"
 # v2.0.0 (part 3, K4): two reports of one space are ruled on at once
 LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 3, K4", 3))
 LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 3, K4", -4))
+# v2.0.0 (part 4, K3 and K4): a place is one running subagent; a start past them is refused and told when one is free; the inspection's own
+LATER_WORDS["method/the-loop.md"].append(("v2.0.0 part 4, K3", 112))
+LATER_WORDS["method/the-loop.md"].append(("v2.0.0 part 4, K5", 4))
+LATER_WORDS["method/the-loop.md"].append(("v2.0.0 part 4, K6", 53))
+LATER_WORDS["method/inspection.md"].append(("v2.0.0 part 4, K4", -24))
+LATER_WORDS["agents/inspector/charter.md"].append(("v2.0.0 part 4, K4", 5))
+# v2.0.0 (part 4, K1): a library a room asks for, for itself, not "for its own room"; what a run request's form page says, not the charter
+for page, more in (("board", -1), ("how-the-factory-works", -2), ("may-do-without-asking", -2), ("the-loop", 31)):
+    LATER_WORDS.setdefault("method/%s.md" % page, []).append(("v2.0.0 part 4, K1", more))
+LATER_WORDS["method/may-do-without-asking.md"].append(("v2.0.0 part 4, K1", -2))
+# v2.0.0 (part 4, K2): short orders: what must be true, never how, and the traps
+for page, more in (("agents/planner/charter", 37), ("agents/planner/order-writer", 26), ("method/planning", 69)):
+    LATER_WORDS[page + ".md"].append(("v2.0.0 part 4, K2", more))
 # v2.0.0 (part 5, K1): the owner's keys and records are never opened, where the read hook cannot see it either
 LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 39))
 # v2.0.0 (part 5, K5 and K3): the MCP server only reads; the owner's answers, with the asker's choices
@@ -378,7 +389,7 @@ LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 41))
 # Files a later release changes outside the signed table's rows, with the release: v20.6 renders every hook command under
 # the factory's own interpreter ({{python}}), so every type's settings template changes.
 LATER_FILES = {"agents/%s/settings.template.json" % t: "v20.6"
-               for t in ("inspector", "millwright", "planner", "trade", "vault")}
+               for t in ("inspector", "millwright", "planner", "room", "vault")}
 LATER_FILES["mail/templates/ruling.md"] = "v2.0.0"        # part 5, K5: the owner's form; no design session signs
 LATER_FILES.update({"agents/vault/skeleton/%s.md" % n: "v2.0.0" for n in ("Components", "Home")})    # part 2, K1: the spaces, whose rooms factory.toml says
 # Amendment 1 to the signed table (docs/build/v19.7/amendment-1.md, signed 2026-12-11): a "to code" row it marks R keeps
@@ -399,7 +410,7 @@ def label_span(r):
     """A label row's span on the page: its own words, or the corrected words amendment 1 names."""
     return AMENDED_SPAN.get(r["id"], (r["words"], None))[0]
 # A bullet a "to code" row empties goes whole: the "-" the table's As marked still counts is not left.
-EMPTIED = {"agents/trade/charter.md": (("R0339",), 1), "method/board.md": (("R0701", "R0706", "R0697"), 3),
+EMPTIED = {"method/board.md": (("R0701", "R0706", "R0697"), 3),
            "agents/vault/scribe.md": (("R0583",), 1), "method/working-with-the-owner.md": (("R1404",), 1)}
 # Named in these folders before v19.7, and no signed row changes the words (ruling 6): reported to the owner.
 NAMED_BEFORE = {("method/planning.md", "factory install")}
@@ -423,7 +434,6 @@ SHOWN = {
     "R0266": [("tests/test_v19_7_step2.py", "test_a_read_only_subagent_has_no_tool_that_writes")],
     "R0273": [("tests/test_v19_7_step2.py", "test_a_read_only_subagent_has_no_tool_that_writes"),
               ("hooks/write_fence/tests/run_suite.py", "v19.3 nor runs a board command (%s)")],
-    "R0339": [("bin/tests/test_v19_7_to_code.py", "test_a_code_order_is_not_picked_before_its_tests_order_is_done")],
     "R0392": [("tests/test_v19_7_step2.py", "test_a_read_only_subagent_has_no_tool_that_writes")],
     "R0403": [("tests/test_agents.py", "test_review_and_triage_cannot_write")],
     "R0456": [("tests/test_agents.py", "test_review_and_triage_cannot_write")],
@@ -481,10 +491,10 @@ SHOWN = {
     "R1403": [("hooks/write_fence/tests/run_suite.py", "v14 owner mail: no second letter the same day"),
               ("hooks/write_fence/tests/run_suite.py", "v14 owner mail: but an emergency"),
               ("hooks/write_fence/tests/run_suite.py", "v14 owner mail: a letter dated another day")],
-    "R1404": [("hooks/drain_inbox/tests/test_drain_inbox.py", "test_a_trade_that_writes_to_the_owner_is_nudged_once")],
+    "R1404": [("hooks/drain_inbox/tests/test_drain_inbox.py", "test_a_room_that_writes_to_the_owner_is_nudged_once")],
 }
 READ_ONLY = ("planner/order-writer", "planner/second-reader", "planner/spec-reader", "planner/task-drafter",
-             "trade/log-reader", "trade/review", "trade/triage", "vault/reader")
+             "room/log-reader", "room/review", "room/triage", "vault/reader")
 
 
 def read(rel):
@@ -516,7 +526,7 @@ def words(s):
     return T.norm(T.unescape(s).replace(" > ", " "))
 
 
-def table():
+def as_signed():
     """The signed table, read once: rows by file, the marks, the corrections' words, additions, cap rows, Words."""
     with open(TABLE, encoding="utf-8") as fh:
         text = fh.read()
@@ -555,6 +565,32 @@ def table():
                 additions=additions)
 
 
+# v2.0.0 (part 4, K1): the trade is a room. The table's words are read with the new one, and its rows of the trade's charter go with that
+# page: agents/room/charter.md is written anew, and docs/build/v2.0.0/ROOM-RULES.md has each of the old one's rules and where it is now.
+ANEW = "agents/room/charter.md"
+
+
+def as_a_room(x):
+    if isinstance(x, str):
+        for was, now in (("trade", "room"), ("Trade", "Room")):
+            x = x.replace(was, now)
+        return x
+    if isinstance(x, dict):
+        return {as_a_room(k): as_a_room(v) for k, v in x.items()}
+    return type(x)(as_a_room(v) for v in x) if isinstance(x, (list, tuple, set)) else x
+
+
+def without_the_old_page(t):
+    gone = {r["id"] for r in t["rows"] if r["file"] == ANEW}
+    return dict(t, rows=[r for r in t["rows"] if r["file"] != ANEW], edits=[e for e in t["edits"] if e["file"] != ANEW],
+                figures={f: n for f, n in t["figures"].items() if f != ANEW}, cuts=[c for c in t["cuts"] if c[1] != ANEW],
+                placed=[p for p in t["placed"] if not any(ANEW in str(c) for c in p)], refused={r: k for r, k in t["refused"].items() if r not in gone})
+
+
+def table():
+    return without_the_old_page(as_a_room(as_signed()))
+
+
 TABLE_READ = None
 
 
@@ -580,8 +616,8 @@ def applied_edit(e, t):
 
 # v2.0.0 (part 5, K5): two label rows, and a correction, of a server that filed letters and poked: their words are gone.
 # K3: the board's page made room for `gap answer`: C92's list of who is asked is "the agent asked"
-LATER_LABELS = ("R0656", "R0657")
-LATER_EDITS = ("C84", "C92")
+LATER_LABELS = ("R0656", "R0657", "R0253")                  # v2.0.0 (part 4, K2): board.order_words
+LATER_EDITS = ("C49", "C84", "C92")                          # C49: v2.0.0 (part 4, K1): a room starts any kind
 
 
 def bold_off(r):
@@ -652,14 +688,18 @@ class EverySignedRowIsWhereTheTableSays(unittest.TestCase):
                 self.assertEqual({x.strip() for x in tools.group(1).split(",")} - {"Read", "Grep", "Glob"}, set())
 
     def test_each_type_s_settings_allow_its_own_subagents_only(self):
-        for kind in ("planner", "trade"):
+        # v2.0.0 (part 4, K1): a room decides which kinds it starts, so its settings allow every one and refuse none
+        room = json.loads(read("agents/room/settings.template.json"))["permissions"]
+        self.assertIn("Agent", room["allow"])
+        self.assertEqual([a for a in room["allow"] + room["deny"] if a.startswith("Agent(")], [])
+        for kind in ("planner",):
             allow = json.loads(read("agents/%s/settings.template.json" % kind))["permissions"]["allow"]
             named = {m.group(1) for a in allow for m in [re.fullmatch(r"Agent\(([\w-]+)\)", a)] if m}
             own = {os.path.basename(p)[:-3] for p in glob.glob(os.path.join(KIT, "agents", kind, "*.md"))
                    if re.search(r"^name:", read(os.path.relpath(p, KIT)), re.M)}
             with self.subTest(type=kind):
                 self.assertTrue(named)
-                self.assertLessEqual(named, own | {"scout"} if kind == "trade" else own)
+                self.assertLessEqual(named, own)
                 self.assertLessEqual(own, named)
 
     def test_each_correction_signed_a_is_written_and_its_old_words_gone(self):
@@ -700,7 +740,7 @@ class EverySignedRowIsWhereTheTableSays(unittest.TestCase):
         self.assertNotIn(OWN_WORK, flat("agents/millwright/charter.md"))
 
     def test_the_cap_rows_cut_their_description_lines(self):
-        self.assertEqual(len(self.t["cuts"]), 3)
+        self.assertEqual(len(self.t["cuts"]), 2)                # and the one of the trade's page
         for k, f, cut in self.t["cuts"]:
             with self.subTest(row=k, file=f):
                 self.assertNotIn(words(cut), flat(f))
@@ -739,7 +779,7 @@ class ARefusedRowIsUnchanged(unittest.TestCase):
                 self.assertIn(quoted, read(ids[rid]["file"]))
 
     def test_the_reasons_the_cap_rows_refuse_are_not_added(self):
-        self.assertEqual(len(self.t["refused"]), 18)
+        self.assertEqual(len(self.t["refused"]), 13)            # and 5 of the trade's page
         for r in self.t["rows"]:
             if r["id"] in self.t["refused"]:
                 with self.subTest(row=r["id"]):
@@ -780,7 +820,7 @@ class ARefusedRowIsUnchanged(unittest.TestCase):
 
     def test_new_hook_rows_keep_their_words(self):
         rows = [r for r in self.t["rows"] if r["proposal"] == "new hook"]
-        self.assertEqual(len(rows), 18)
+        self.assertEqual(len(rows), 17)                       # and 1 of the trade's page
         for r in rows:
             self.assertTrue(still_said(r, self.t), r["id"])
 
@@ -812,7 +852,7 @@ class ARefusedRowIsUnchanged(unittest.TestCase):
 # finding 2): the row's words, that correction applied, are on the page.
 REWRITTEN = {
     "R0034": ("C20",), "R0048": ("C17",), "R0072": ("C22",), "R0073": ("C22",), "R0181": ("C25",), "R0203": ("C23",),
-    "R0212": ("C26",), "R0232": ("C16",), "R0295": ("C89",), "R0352": ("C1",), "R1464": ("C90",), "R0470": ("C10",),
+    "R0212": ("C26",), "R0232": ("C16",), "R1464": ("C90",), "R0470": ("C10",),
     "R0508": ("C88",), "R1483": ("C87",), "R1485": ("C91",), "R0550": ("C1",), "R0605": ("C83",), "R1497": ("C78",),
     "R0649": ("C76",), "R0668": ("C73",), "R0679": ("C79",), "R0682": ("C77",), "R1510": ("C85",),
     "R0688": ("C34",), "R0786": ("C36",), "R0818": ("C43",), "R0844": ("C31",), "R1550": ("C31",), "R1553": ("C41",),
@@ -862,18 +902,23 @@ RELEASED = {
     "R0968": ("v2.0.0", "**Every request gets a number, `run57`, the first time the owner's console sees it:**"),
     "R0989": ("v2.0.0", "**A letter about an order or a task carries its number in the filename,**"),
     "R0990": ("v2.0.0", "**Every name, and what a commit's message names, is `method/naming.md`.**"),
-    "R1598": ("v2.0.0", "| Does it touch more than one trade? | a task for each trade, this one its own part | one task |"),
+    "R1598": ("v2.0.0", "| Does it touch more than one room? | a task for each room, this one its own part | one task |"),
     "R1169": ("v2.0.0", "id: p1-clock1 phase: 1"),
     "R1181": ("v2.0.0", "id: p1-t2-builders goal: \"[[p1-clock1]]\""),
     # v2.0.0 (part 3): each order in its own copy, merged by the kit
     "R0256": ("v2.0.0", "**A piece that needs another order's result is linked after it,** and so is one that changes the same part of the code; any other is free."),
-    "R0326": ("v2.0.0", "**Commit on the order's branch, in its copy; the kit merges what is confirmed.**"),
     "R1565": ("v2.0.0", "the inspector's merge order checks it."),
     "R1599": ("v2.0.0", "| Does a piece need another order's result, or change the same part of the code as one? | linked after that order | a free order |"),
     "R1618": ("v2.0.0", "- The order goes to the inspector's list; the kit merges what it confirms, and sends back what does not fit (`method/merging.md`)."),
+    # v2.0.0 (part 4, K2): short orders (bin/tests/test_v2_0_0_short_orders.py)
+    "R0206": ("v2.0.0", "**An order says what must be true when it is done, never how:**"),
+    "R0210": ("v2.0.0", "What its room needs to know goes there,"),
+    "R0211": ("v2.0.0", "**never in a letter.**"),
+    "R1097": ("v2.0.0", "What the room needs to know goes in the order,"),
+    "R1098": ("v2.0.0", "**never in a letter.**"),
     # v2.0.0 (part 5, K5): the MCP server only reads: no design session signs a letter, and the ruling's form is the owner's
     "R0478": ("v2.0.0", "If two decisions collide, say so in your digest."),
-    "R1493": ("v2.0.0", "vault/ planner/ inspector/ issues/ <trade>/ runs/"),
+    "R1493": ("v2.0.0", "vault/ planner/ inspector/ issues/ <room>/ runs/"),
     "R0637": ("v2.0.0", "The owner sends decisions and goals to the vault under any stem but a work package, an inspection or an emergency."),
     "R1503": ("v2.0.0", "ruling.md shows the body of a ruling."),
     "R1504": ("v2.0.0", "| ruling.md | the owner's answer to an open question, which the dashboard files (v2.0.0), or a ruling of his by letter |"),
@@ -886,14 +931,11 @@ RELEASED = {
     "R0079": ("v2.0.0", 'A rewritten test fails on the current code.'),
     "R0201": ("v2.0.0", '**A change to built behaviour is a new task that lists the requirements the spec changed or dropped,**'),
     "R0278": ("v2.0.0", '**Each task lists requirements from the passages, by their spec IDs.**'),
-    "R0300": ("v2.0.0", '**A requirement the spec changed since its tests were accepted, or one in `replaces:`:**'),
-    "R1459": ("v2.0.0", 'the test-maker rewrites its frozen tests to the new words, failing on the current code, or retires them'),
     "R1145": ("v2.0.0", "**A requirement is one sentence with one ID, testable as written.** **A task lists the spec's by the spec's own ID,**"),
     "R1155": ("v2.0.0", '**When the spec changes a requirement, its tests change with it.**'),
     "R1157": ("v2.0.0", "**In the tests stage the test-maker rewrites that requirement's tests**"),
     "R1159": ("v2.0.0", '**A frozen test changes only if the order covers every requirement tagged on it, and the spec changed each'),
     "R1182": ("v2.0.0", '- clock-store-commits-r1 - clock-store-commits-r3 run:: owner'),
-    "R0320": ("v2.0.0", '**The requirements whose frozen tests it may change (`show` names them), and those tests.**'),
     "R1591": ("v2.0.0", "A test rewritten or retired in the accepted tests commit of a task whose spec requirement the spec changed or dropped"),
     "R1613": ("v2.0.0", 'Each is rewritten to the new words, failing on the current code, or retired where the behaviour goes away.'),
 }
@@ -956,7 +998,7 @@ class AKeptRowKeepsItsWords(unittest.TestCase):
     def test_keep_rows_keep_their_words(self):
         t = signed_table_read()
         rows = [r for r in t["rows"] if r["proposal"] == "keep"]
-        self.assertEqual(len(rows), 1080)
+        self.assertEqual(len(rows), 1014)                     # and 66 of the trade's page
         self.assertLessEqual(set(REWRITTEN) | set(ACROSS_ITEMS), {r["id"] for r in rows})
         self.assertEqual(set(REWRITTEN) & set(ACROSS_ITEMS), set())
         self.assertLessEqual(set(RELEASED), {r["id"] for r in rows} - set(REWRITTEN) - set(ACROSS_ITEMS))
@@ -1137,7 +1179,7 @@ class TheLabelRows(unittest.TestCase):
 
     def test_a_bold_off_label_row_s_words_are_on_the_page_and_not_bold(self):
         rows = [r for r in self.t["rows"] if bold_off(r) and r["id"] not in STOPPED]
-        self.assertEqual(len(rows), 308)
+        self.assertEqual(len(rows), 302)                      # and 6 of the trade's page
         for r in rows:
             with self.subTest(row=r["id"], file=r["file"]):
                 if r["id"] in LATER_LABELS:
@@ -1193,7 +1235,7 @@ class WordsAgainstTheCaps(unittest.TestCase):
 
     def test_each_file_s_words_and_cap(self):
         t = signed_table_read()
-        self.assertEqual(len(t["figures"]), 51)
+        self.assertEqual(len(t["figures"]), 50)              # and the trade's page
         for f, fig in sorted(t["figures"].items()):
             with self.subTest(file=f):
                 n = len(read(f).split())
@@ -1202,7 +1244,7 @@ class WordsAgainstTheCaps(unittest.TestCase):
                     self.assertLess(n, fig["cap"])
 
     def test_the_charters_and_the_protocol(self):
-        caps = {"agents/%s/charter.md" % k: 1500 for k in ("inspector", "millwright", "planner", "trade", "vault")}
+        caps = {"agents/%s/charter.md" % k: 1500 for k in ("inspector", "millwright", "planner", "room", "vault")}
         caps.update({"mail/PROTOCOL.md": 2000})
         caps.update({os.path.relpath(p, KIT): 2000 for p in glob.glob(os.path.join(KIT, "method", "*.md"))})
         for f, cap in sorted(caps.items()):
@@ -1287,13 +1329,13 @@ class TheGuard(unittest.TestCase):
     each file is the one reviewed (docs/build/v19.7/files.sha256)."""
 
     @staticmethod
-    def frozen():
+    def frozen(named=as_a_room):
         out = {}
         with open(FROZEN, encoding="utf-8") as fh:
             for line in fh:
                 if line.strip():
                     digest, path = line.rstrip("\n").split("  ", 1)
-                    out[path] = digest
+                    out[named(path)] = digest
         return out
 
     @staticmethod
@@ -1314,7 +1356,7 @@ class TheGuard(unittest.TestCase):
         changed = {p for p in set(now) | set(then) if now.get(p) != then.get(p)}
         touched = ({r["file"] for r in t["rows"] if applied_row(r, t)}
                    | {e["file"] for e in t["edits"] if applied_edit(e, t) and e["id"] not in ("C72", "C82")}
-                   | {f for _, f, _ in t["cuts"]} | {"agents/trade/implementation.md", "agents/README.md"}
+                   | {f for _, f, _ in t["cuts"]} | {"agents/room/implementation.md", "agents/README.md", ANEW}
                    | {r["file"] for r in t["rows"] if bold_off(r) and r["id"] not in STOPPED} | set(LATER_FILES))
         skills = {p for p in changed if re.fullmatch(r"agents/\w+/skills/[\w-]+/SKILL\.md", p)}
         self.assertEqual(sorted(changed - skills), sorted(touched | set(ADDED_FILES)))
@@ -1372,7 +1414,7 @@ class TheBase(unittest.TestCase):
 
     def test_the_record_is_the_base_s_tree(self):
         listed = git("ls-tree", "-r", "--name-only", self.base, "--", *FOLDERS).stdout.decode().split()
-        frozen = TheGuard.frozen()
+        frozen = TheGuard.frozen(str)
         self.assertEqual(sorted(listed), sorted(frozen), "the record lists the base's files")
         for path, digest in frozen.items():
             blob = git("cat-file", "blob", "%s:%s" % (self.base, path)).stdout

@@ -55,11 +55,11 @@ vault = "vault"
 correspondence = "correspondence"
 
 [agents.builders]
-type = "trade"
+type = "room"
 dir = "builders"
 
 [agents.readers]
-type = "trade"
+type = "room"
 dir = "readers"
 """
 
@@ -193,9 +193,9 @@ class Refusals(Console):
         self.refused(request(cwd=self.P("builders"), user=self.user, task="Clock T2"), "is no task's name")
 
     def test_who_may_file_one(self):
-        self.refused(request(cwd=self.P("builders"), user=self.user, sender="orchestrator"), "trades, the inspector and the millwright",
+        self.refused(request(cwd=self.P("builders"), user=self.user, sender="orchestrator"), "rooms, the inspector and the millwright",
                      sender="orchestrator")
-        self.refused(request(cwd=self.P("builders"), user=self.user, sender="ghost"), "trades, the inspector and the millwright",
+        self.refused(request(cwd=self.P("builders"), user=self.user, sender="ghost"), "rooms, the inspector and the millwright",
                      sender="ghost")
 
     def test_output_and_notify(self):

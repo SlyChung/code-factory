@@ -46,7 +46,7 @@ class EfficiencySource:
     def __init__(self, vault, mail, runs, roster, owner, crew, kit, tz, store, clock=time.time, week_start=None,
                  goals=None, upgrades=None, trials=None, export_dir=None, capacity=None, wait=None, checks=None,
                  merged=None, rulings=None, names=None):
-        """roster: {stem: type}; crew: {repository: trade}; names: {repository: its space}; week_start(): this week's start (the meter's), or None;
+        """roster: {stem: type}; crew: {repository: room}; names: {repository: its space}; week_start(): this week's start (the meter's), or None;
         goals() and upgrades(): the Roadmap's goals and Health's upgrades, for the timeline; trials(): K6's."""
         self.args = dict(vault=vault, mail=mail, runs=runs, roster=roster, owner=owner, crew=crew, kit=kit, tz=tz, names=names)
         self.tz, self.store, self.clock = tz, store, clock
@@ -210,8 +210,11 @@ class EfficiencySource:
         try:
             with open(os.path.join(os.path.dirname(self.capacity), "place-log.json"), encoding="utf-8") as h:
                 log = json.load(h)
-            for name in (self.capacity, os.path.join(os.path.dirname(self.capacity), "place-events.jsonl")):
-                open(name, "rb").close()          # moved aside, or not to be read: no day is written again from nothing
+            open(self.capacity, "rb").close()     # moved aside, or not to be read: no day is written again from nothing
+            for name in ("place-events.jsonl", "subagents.jsonl"):      # v2.0.0: none there says no halt, and no subagent yet
+                path = os.path.join(os.path.dirname(self.capacity), name)
+                if os.path.lexists(path):
+                    open(path, "rb").close()
             day, before = (datetime.datetime.fromtimestamp(t, self.tz).date() for t in
                            (log["t"], log.get("day_before") or log["t"] - 86400))
         except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):

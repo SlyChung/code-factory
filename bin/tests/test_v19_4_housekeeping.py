@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""v19.4 (K5): a trade's housekeeper, bounded by the kit.
+"""v19.4 (K5): a room's housekeeper, bounded by the kit.
 
-At housekeeping, with nothing open on its list, a trade runs `factory housekeep start`: the kit names one of its
+At housekeeping, with nothing open on its list, a room runs `factory housekeep start`: the kit names one of its
 repositories not tidied within housekeeping.every_days (one a housekeeping, the longest untidied first), records the
-run with its deadline (housekeeping.minutes) and the commit it starts from, and the trade briefs its housekeeper on it.
+run with its deadline (housekeeping.minutes) and the commit it starts from, and the room briefs its housekeeper on it.
 `factory housekeep done` records what it returned: each behaviour finding becomes a gap for the planner, each security
 finding outside its limits a gap escalated to the owner; neither changes a file. A run past its time is put back: what
 it changed is stashed, nothing lost and nothing committed. The kit refuses, through each crew repository's commit-msg
@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(os.path.dirname(HERE))
@@ -28,7 +29,7 @@ NOW, DAY, MIN = W.NOW, 86400, 60
 
 
 def git(repo, *args, check=True):
-    r = subprocess.run(["git", "-C", repo, "-c", "user.name=Trade", "-c", "user.email=trade@example.invalid"] + list(args),
+    r = subprocess.run(["git", "-C", repo, "-c", "user.name=Room", "-c", "user.email=room@example.invalid"] + list(args),
                        capture_output=True, text=True)
     if check and r.returncode:
         raise AssertionError("git %s: %s" % (" ".join(args), r.stderr))
@@ -116,13 +117,37 @@ class TheWeek(Housekeeping):
         self.assertEqual(last["returned"]["fixed"], ["README.md: a heading's case"])
         self.assertEqual(last["outcome"], "returned")
 
-    def test_a_trade_with_an_order_open_starts_none(self):
+    def test_a_room_with_an_order_open_starts_none(self):
         r = self.add_order("--covers", "t2-r1", stem="builders")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.board.settle(self.vault, NOW)
         repo, why = self.start()
         self.assertIsNone(repo)
         self.assertIn("open", why)
+
+    def test_no_place_free_opens_no_run_and_uses_up_no_week(self):
+        """v2.0.0 (part 4, K3), the seventeenth review: its housekeeper was refused, its 20 minutes went by, and the week counted as tidied."""
+        import places
+        import seats
+        config = self.config()
+        config.places["most"] = 24
+        self.config = lambda: config
+        self.assertTrue(places.enabled(config))
+        busy = {"stem": "builders", "agent": "a1", "id": "i1", "parent": None, "order": None, "since": NOW}
+        with mock.patch.object(seats.count, "read", return_value={"running": [busy] * self.config().baseline("builders"), "waiting": [], "ended": []}):
+            repo, why = self.start()
+        self.assertIsNone(repo)
+        self.assertIn("no place is free", why)
+        self.assertEqual(self.hk.last_runs(self.config()), {})
+        with seats.count.locked(config):
+            state = seats.count.read(config)
+            self.assertEqual([(c["stem"], c["tidy"]) for c in state["waiting"]], [("builders", True)], "it stands in line for its own place")
+            sent = []
+            seats.count.write(config, dict(state, running=[]), [], NOW)
+        with mock.patch.object(seats, "in_front", lambda *a: state["waiting"]):
+            seats.tells(config, NOW, lambda s, t: sent.append((s, t)) or ("submitted", ""), lambda s: None)
+        self.assertEqual([(s, "factory housekeep start" in t) for s, t in sent], [("builders", True)])
+        self.assertEqual(self.start()[0], self.repos["builders"])
 
     def test_a_tree_not_clean_starts_none(self):
         with open(os.path.join(self.repos["builders"], "scratch.txt"), "w") as h:
@@ -271,7 +296,7 @@ class TheCommit(Housekeeping):
         self.assertIn("housekeeping.minutes", r.stderr)
 
     def test_no_run_open_a_work_commit_goes_as_before(self):
-        self.change("tests/test_app.py", "# the trade's own test\n")
+        self.change("tests/test_app.py", "# the room's own test\n")
         r = self.commit("p1-t2-builders: the test")
         self.assertEqual(r.returncode, 0, r.stderr)
 
@@ -325,7 +350,7 @@ class TheLoop(M.Merges):
 
 
 class Housekept(M.Merges):
-    """The commit hook installed, and a first commit in each trade's repository."""
+    """The commit hook installed, and a first commit in each room's repository."""
 
     def setUp(self):
         super().setUp()
@@ -352,7 +377,7 @@ class Housekept(M.Merges):
 
 class Review46(Housekept):
     """The review of #46, through the watcher's own turn(): housekeeping waits while an order waits for its verdict
-    (finding 1); a housekeeping commit after the loop stopped the run is refused, and the trade's own is not (finding
+    (finding 1); a housekeeping commit after the loop stopped the run is refused, and the room's own is not (finding
     5); a put-back that did not stash is not reported as stashed (finding 9)."""
 
     def test_an_order_waiting_for_its_verdict_starts_no_housekeeper(self):
@@ -378,7 +403,7 @@ class Review46(Housekept):
         late = self.tidy("readers", "# A, after the stash\n")
         self.assertNotEqual(late.returncode, 0, "a housekeeping commit past the run's time")
         self.assertIn("housekeeping.minutes", late.stderr)
-        own = self.tidy("readers", "# the trade's own change\n", message="readers: the trade's own commit")
+        own = self.tidy("readers", "# the room's own change\n", message="readers: the room's own commit")
         self.assertEqual(own.returncode, 0, own.stderr)
         again, why = self.hk.start(self.config(), "readers", now + 8 * DAY)     # the next run starts afresh
         self.assertEqual(again, repo, why)
@@ -399,8 +424,8 @@ class Review46(Housekept):
         self.assertIn("README.md", git(repo, "status", "--porcelain").stdout)
 
 class Review46b(Housekept):
-    """The second review of #46 (3): an order that comes onto a trade's list while its housekeeping run is open is not
-    told until the run ends; and a run stopped while the trade has an order picked leaves the tree as it is."""
+    """The second review of #46 (3): an order that comes onto a room's list while its housekeeping run is open is not
+    told until the run ends; and a run stopped while the room has an order picked leaves the tree as it is."""
 
     def setUp(self):
         super().setUp()
@@ -482,19 +507,19 @@ class Paths(unittest.TestCase):
 
 
 class Models(unittest.TestCase):
-    def test_subagent_models_accepts_the_two_names_for_a_trade(self):
+    def test_subagent_models_accepts_the_two_names_for_a_room(self):
         sys.path.insert(0, os.path.join(KIT, "hooks"))
         import factory_config
-        self.assertIn("housekeeper", factory_config.subagents_of("trade"))
-        self.assertIn("log-reader", factory_config.subagents_of("trade"))
+        self.assertIn("housekeeper", factory_config.subagents_of("room"))
+        self.assertIn("log-reader", factory_config.subagents_of("room"))
         w = W.Watch("setUp")
         w.setUp()
         self.addCleanup(w.doCleanups)
         with open(w.toml, encoding="utf-8") as h:
             text = h.read()
         with open(w.toml, "w", encoding="utf-8") as h:
-            h.write(text.replace('[agents.builders]\ntype = "trade"\ndir = "builders"\n',
-                                 '[agents.builders]\ntype = "trade"\ndir = "builders"\n'
+            h.write(text.replace('[agents.builders]\ntype = "room"\ndir = "builders"\n',
+                                 '[agents.builders]\ntype = "room"\ndir = "builders"\n'
                                  'subagent_models = { housekeeper = "haiku", log-reader = "sonnet" }\n'))
         self.assertEqual(w.config().agents["builders"]["subagent_models"],
                          {"housekeeper": "haiku", "log-reader": "sonnet"})
@@ -503,7 +528,7 @@ class Models(unittest.TestCase):
         sys.path.insert(0, os.path.join(KIT, "hooks"))
         import factory_config
         self.assertEqual(factory_config.DEFAULTS["housekeeping"], {"every_days": 7, "minutes": 20})
-        self.assertEqual(factory_config.DEFAULTS["trade"], {"log_lines": 200})
+        self.assertEqual(factory_config.DEFAULTS["room"], {"log_lines": 200})
 
 
 if __name__ == "__main__":

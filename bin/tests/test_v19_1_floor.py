@@ -67,7 +67,7 @@ class OnTheRecord(TS.TaskState):
 # do, and the floor works the state out (test_v19_2_no_stages, test_v19_2_kit_writes). The rows of v18.2's task states
 # that a letter drove are retired here, with this class's own three (a question naming the task, a done not accepted, a
 # dirty note); the two write rows (a hand edit, a held index) are carried onto the forms in test_v19_2_kit_writes.
-RETIRED = ("test_a_chore_done_accepted_is_done_with_no_letter_to_mark_built", "test_a_done_accepted_a_trade_wrote_is_left",
+RETIRED = ("test_a_chore_done_accepted_is_done_with_no_letter_to_mark_built", "test_a_done_accepted_a_room_wrote_is_left",
            "test_a_done_letter_naming_the_order_in_capitals_moves_it", "test_a_failed_commit_puts_the_note_back_and_tries_again",
            "test_done_accepted_is_done_and_the_vault_gets_one_letter", "test_every_order_code_done_proposes_the_task_done",
            "test_the_first_order_dispatched_claims_the_task", "test_a_question_naming_the_task_holds_it_and_its_answer_releases_it",

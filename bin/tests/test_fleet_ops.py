@@ -148,7 +148,7 @@ if "--apply" in sys.argv:
     print("applied")
 '''
 
-TRADES = ["daemons", "jobs", "feeds"]
+ROOMS = ["daemons", "jobs", "feeds"]
 
 
 class Sandbox(unittest.TestCase):
@@ -185,16 +185,16 @@ class Sandbox(unittest.TestCase):
             "owner": {"name": "Owner"},
             "layout": {"vault": "vault"},
             "ops": {},
-            "agents.x": {"type": "trade", "dir": "daemons"},
-            "agents.y": {"type": "trade", "dir": "jobs"},
-            "agents.z": {"type": "trade", "dir": "feeds"},
-            "agents.nolive": {"type": "trade"},
+            "agents.x": {"type": "room", "dir": "daemons"},
+            "agents.y": {"type": "room", "dir": "jobs"},
+            "agents.z": {"type": "room", "dir": "feeds"},
+            "agents.nolive": {"type": "room"},
             "agents.keeper": {"type": "vault", "dir": "vault"},
         }
         self.save_config()
         self.registry = {"format": 1, "crontab_installer": {"version": 1, "sha256": "", "accepted_variants": []}, "repos": {}}
-        for trade in TRADES:
-            os.makedirs(os.path.join(self.root, trade))
+        for room in ROOMS:
+            os.makedirs(os.path.join(self.root, room))
         self.log = os.path.join(self.root, "data", "primary", "fleet-ops", "fleet-ops.log")
         self.save_registry()
 
@@ -234,9 +234,9 @@ class Sandbox(unittest.TestCase):
     def calls_text(self):
         return open(self.calls).read() if os.path.exists(self.calls) else ""
 
-    def make_pipe(self, name, jobs, installer=None, block=None, trade="jobs", module="mod"):
+    def make_pipe(self, name, jobs, installer=None, block=None, room="jobs", module="mod"):
         """A git repo on main with the stand-in installer, a marked block, and an importable module."""
-        repo = os.path.join(self.root, trade, name)
+        repo = os.path.join(self.root, room, name)
         os.makedirs(os.path.join(repo, "tools"))
         shutil.copy(installer or self.installer, os.path.join(repo, "tools", "install_crontab.py"))
         block = block or name
@@ -247,7 +247,7 @@ class Sandbox(unittest.TestCase):
         self.git(repo, "init", "-q", "-b", "main")
         self.git(repo, "add", "-A")
         self.git(repo, "commit", "-q", "-m", "first")
-        key = "%s/%s" % (trade, name)
+        key = "%s/%s" % (room, name)
         self.registry["crontab_installer"]["sha256"] = sha(os.path.join(repo, "tools", "install_crontab.py"))
         self.registry["repos"][key] = {"kind": "crontab", "block": block}
         self.save_registry()
@@ -688,9 +688,9 @@ class TestRepoNew(Sandbox):
         self.refused("x", "else-where", "else_where")     # one name to a reader
         self.refused("x", "z")
 
-    def test_duplicate_and_unknown_trade_and_missing_args(self):
+    def test_duplicate_and_unknown_room_and_missing_args(self):
         self.refused("x", "same", "same")
-        self.refused("notatrade", "name_a")
+        self.refused("notaroom", "name_a")
         self.refused("data", "name_a")
         self.refused("x")
 
@@ -1015,7 +1015,7 @@ class TestShippedFiles(unittest.TestCase):
         registry = json.load(slurp_file(EXAMPLE_REGISTRY))
         self.assertEqual(registry["format"], 1)
         self.assertRegex(registry["crontab_installer"]["sha256"], r"^[0-9a-f]{64}$")
-        self.assertNotIn("trades", registry)  # the repositories are [spaces.<name>] in factory.toml
+        self.assertNotIn("rooms", registry)  # the repositories are [spaces.<name>] in factory.toml
         for key, entry in registry["repos"].items():
             self.assertFalse(key.startswith("/"), key)
             for step in entry.get("steps", [entry]):

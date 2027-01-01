@@ -29,8 +29,7 @@ import places_sample as PS  # noqa: E402
 
 UTC = datetime.timezone.utc
 BOUND = 3.0          # v21's, for every screen's first answer
-NEW = ("places_own", "places_extra", "places_working", "places_lent", "places_could_be_filled", "places_free", "ruling",
-       "ceiling", "target", "week_used", "week_landing", "pace_hold")
+NEW = ("places_own", "places_borrowed", "places_kept", "places_free", "in_line", "most", "target", "week_used", "week_landing", "pace_hold")
 LO = datetime.datetime(2026, 12, 22, tzinfo=UTC).timestamp()
 
 
@@ -38,14 +37,21 @@ def v21_2_line(t):
     """A capacity line as v21.2 wrote it: none of v21.7's fields."""
     return {"t": t, "allowed": 3, "in_use": 2, "working": ["dyers", "weavers"],
             "idle_with_work": ["carders"], "idle_without": ["fullers"], "agents": {}, "open": 9,
-            "ready": {"finishes": 1, "continues": 0, "single": 2, "starts": 3}, "lent": 2, "queued": 0}
+            "ready": {"finishes": 1, "continues": 0, "single": 2, "starts": 3}, "queued": 0}
 
 
-def v21_7_line(t, working=2, lent=1, could=1, free=2):
-    return dict(v21_2_line(t), lent=lent, places={"working": working, "lent": lent, "could": could, "free": free, "own": 4,
-                                                  "extra": working + lent + could + free - 4},
-                held={"weavers": {"working": working, "lent": lent}}, ruling=lent, max=3, target=2, holding=False,
-                week_used=41.5, week_landing=66.0)
+def orders_line(t):
+    """A line of v21.7's, which counted orders: not measured now."""
+    return dict(v21_2_line(t), places={"working": 2, "lent": 1, "could": 1, "free": 2, "own": 4, "extra": 2}, held={}, max=3, target=2)
+
+
+def places_line(t, own=2, borrowed=1, kept=1, free=2):
+    return dict(v21_2_line(t), places={"own": own, "borrowed": borrowed, "kept": kept, "free": free}, in_line=1,
+                held={"weavers": {"own": own, "borrowed": borrowed}}, max=12, target=6, holding=False, week_used=41.5, week_landing=66.0)
+
+
+def started(t, order, stem="weavers"):
+    return {"t": t, "event": "started", "id": "s" + order, "agent": "a" + order, "stem": stem, "order": order}
 
 
 def write(path, rows):
@@ -85,17 +91,15 @@ class Served(unittest.TestCase):
         import placelog
         import places
         config = PS.config(self.root)
-        write(places.capacity_path(config), [v21_7_line(LO + n * 600) for n in range(6)])
-        write(placelog.events_path(config), [{"t": LO + 60, "event": "picked", "order": "wo1", "agent": "weavers",
-                                              "repo": "warp_lib", "place": "own"},
-                                             {"t": LO + 3 * 86400, "event": "picked", "order": "wo2", "agent": "weavers"}])
+        write(places.capacity_path(config), [places_line(LO + n * 600) for n in range(6)])
+        write(placelog.seats.count.log_path(config), [started(LO + 60, "wo1"), started(LO + 3 * 86400, "wo2")])
         self.app.places = places_source.PlacesSource(config)
         self.app.usage_src.tz = UTC
         st, doc = self.get("/api/places-record?from=2026-12-22&to=2026-12-22")
         self.assertEqual(st, 200, doc)
         self.assertEqual([dict(zip(doc["events"]["columns"], r))["order"] for r in doc["events"]["rows"]], ["wo1"])
         first = dict(zip(doc["hours"]["columns"], doc["hours"]["rows"][0]))
-        self.assertEqual((first["agent"], first["open"], first["working"], first["lent"]), ("", 6, 2, 1))
+        self.assertEqual((first["agent"], first["open"], first["own"], first["borrowed"]), ("", 6, 2, 1))
         for wrong in ("from=yesterday", "from=0001-01-01", "from=2026-01-01&to=9999-12-31", "to=0001-01-02", "from=2026-12-22&to=2026-12-01"):
             self.assertEqual(self.get("/api/places-record?" + wrong)[0], 400, wrong)
         self.assertEqual(self.get("/api/places-record?from=2026-01-01&to=2026-12-31")[0], 200)
@@ -115,6 +119,8 @@ class Bound(unittest.TestCase):
         import _big_board
         cls.before = factory_site.SITE
         cls.root, cls.config = _big_board.factory()
+        import places
+        write(places.capacity_path(cls.config), [])       # the floor folder: without it nothing says what runs
 
     @classmethod
     def tearDownClass(cls):
@@ -134,7 +140,7 @@ class Bound(unittest.TestCase):
             time.sleep(0.05)
         self.assertEqual(code, 200, doc)
         c = doc["counts"]
-        self.assertEqual(c["open"], c["working"] + c["lent"] + c["could"] + c["free"])
+        self.assertEqual(c["open"], c["own"] + c["borrowed"] + c["kept"] + c["free"])
         real, gate = src.build, threading.Event()
         self.addCleanup(gate.set)
         src._kept.build = lambda: (gate.wait(10), real())[1]      # a read slower than a request waits
@@ -188,28 +194,29 @@ class Export(unittest.TestCase):
 
     def test_the_capacity_file_s_new_columns_and_an_old_line_s_are_empty_never_zero(self):
         self.assertEqual(base_export.CAPACITY_COLS[-len(NEW):], NEW)
-        write(self.capacity, [v21_2_line(LO + 60), v21_7_line(LO + 700)])
-        old, new = self.files()["capacity-2026-12-22.csv"]
+        write(self.capacity, [v21_2_line(LO + 60), orders_line(LO + 400), places_line(LO + 700)])
+        old, orders, new = self.files()["capacity-2026-12-22.csv"]
         self.assertEqual({k: old[k] for k in NEW}, dict.fromkeys(NEW, ""))
-        self.assertEqual([new[k] for k in NEW], ["4", "2", "2", "1", "1", "2", "1", "3", "2", "41.5", "66.0", "0"])
+        self.assertEqual({orders[k] for k in NEW[:5]}, {""}, "a line that counted orders")
+        self.assertEqual([new[k] for k in NEW], ["2", "1", "1", "2", "1", "12", "6", "41.5", "66.0", "0"])
 
     def test_the_day_s_events_and_place_hours(self):
-        write(self.capacity, [v21_7_line(LO + n * 600) for n in range(13)])
-        write(os.path.join(self.d, "floor", "place-events.jsonl"),
-              [{"t": LO - 60, "event": "told", "order": "wo1", "agent": "weavers"},
-               {"t": LO + 60, "event": "picked", "order": "wo1", "agent": "weavers", "repo": "warp_lib", "place": "extra"}])
+        write(self.capacity, [places_line(LO + n * 600) for n in range(13)])
+        entry = {"id": "swo1", "stem": "weavers", "order": "wo1", "type": "builder", "since": LO + 50}
+        write(os.path.join(self.d, "floor", "subagents.jsonl"),
+              [started(LO - 60, "wo2"), {"t": LO + 50, "event": "taken", "id": "swo1", "stem": "weavers", "order": "wo1", "entry": entry},
+               started(LO + 60, "wo1"), {"t": LO + 90, "event": "refused", "stem": "dyers", "order": "wo3", "type": "scout", "why": "no place"}])
         got = self.files()
-        self.assertEqual([(e["event"], e["order"], e["place"]) for e in got["place-events-2026-12-22.csv"]],
-                         [("picked", "wo1", "extra")])
+        self.assertEqual([(e["event"], e["agent"], e["order"], e["type"]) for e in got["place-events-2026-12-22.csv"]],
+                         [("started", "weavers", "wo1", "builder"), ("refused", "dyers", "wo3", "scout")])
         hours = got["place-hours-2026-12-22.csv"]
-        self.assertEqual({h["agent"] for h in hours}, {"", "weavers", "inspector"})
+        self.assertEqual({h["agent"] for h in hours}, {"", "weavers"})
         first = next(h for h in hours if h["agent"] == "")
-        self.assertEqual((float(first["open"]), float(first["working"]), float(first["measured_minutes"])), (6, 2, 60))
+        self.assertEqual((float(first["open"]), float(first["own"]), float(first["measured_minutes"])), (6, 2, 60))
 
     def test_a_day_s_floor_files_are_written_again_once_the_watcher_has_turned_after_it(self):
         import efficiency_source
-        for path in (self.capacity, os.path.join(self.d, "floor", "place-events.jsonl")):
-            write(path, [])
+        write(self.capacity, [])                             # v2.0.0: no halt yet, so no place-events.jsonl
         got = []
         old = base_export.write_csv
         self.addCleanup(lambda: setattr(base_export, "write_csv", old))
@@ -273,11 +280,12 @@ class Export(unittest.TestCase):
     def test_a_record_moved_aside_leaves_a_finished_day_s_files_alone(self):
         import efficiency_source
         events = os.path.join(self.d, "floor", "place-events.jsonl")
-        write(self.capacity, [v21_7_line(LO + n * 600) for n in range(3)])
-        write(events, [{"t": LO + 60, "event": "picked", "order": "wo1", "agent": "weavers"}])
+        write(self.capacity, [places_line(LO + n * 600) for n in range(3)])
+        write(events, [])
+        write(os.path.join(self.d, "floor", "subagents.jsonl"), [started(LO + 60, "wo1")])
         before = self.files()
         out = os.path.join(self.d, "out")
-        write(self.capacity, [v21_7_line(LO + 86400 + 60)])  # begun again: nothing of the day before in it
+        write(self.capacity, [places_line(LO + 86400 + 60)])  # begun again: nothing of the day before in it
         base_export.write_csv(None, out, "2026-12-22", UTC, capacity=self.capacity, floor=True)
         for name in ("capacity", "place-events", "place-hours"):
             with open(os.path.join(out, name + "-2026-12-22.csv")) as h:
@@ -290,7 +298,7 @@ class Export(unittest.TestCase):
 
     def test_the_day_before_s_second_writing_leaves_the_store_s_files_alone(self):
         """The store drops its ledger rows after its retention: a day's ledger is never written again from what is left."""
-        write(self.capacity, [v21_7_line(LO + 60)])
+        write(self.capacity, [places_line(LO + 60)])
         self.files()
         out = os.path.join(self.d, "out")
         for name in os.listdir(out):

@@ -180,13 +180,13 @@ class SmallLog(Base):
         self.assertEqual([e["kind"] for e in self.log()].count("stuck"), 1)
 
 
-NINE = "".join('\n[agents.hand%d]\ntype = "trade"\ndir = "hand%d"\n' % (i, i) for i in range(1, 5))
+NINE = "".join('\n[agents.hand%d]\ntype = "room"\ndir = "hand%d"\n' % (i, i) for i in range(1, 5))
 
 
 class Silent(Base):
     """A2 (1-3): an agent that doesn't answer."""
 
-    # v19.3 (K1): no standing orchestrator to make (W.Watch.standing() retired); these probe trades and the vault
+    # v19.3 (K1): no standing orchestrator to make (W.Watch.standing() retired); these probe rooms and the vault
 
     def reads_at(self, agent, letter, t):
         import time as _t

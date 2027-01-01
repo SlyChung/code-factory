@@ -316,7 +316,7 @@
     var found = f ? { title: "Also found this phase (phase " + f.phase + ")", tiles: [
       { n: f.already_true || 0, text: word(f.already_true || 0, "requirement") + " already true in the code" },
       { n: f.untestable || 0, text: word(f.untestable || 0, "requirement") + " that could not be tested as written" },
-      { n: f.split || 0, text: word(f.split || 0, "task") + " split across trades" },
+      { n: f.split || 0, text: word(f.split || 0, "task") + " split across rooms" },
       { n: f.replaced || 0, text: word(f.replaced || 0, "order") + " replaced after denials" }] } : null;
     return {
       empty: total ? null : "Nothing is unplanned: no gap is open, and every task has its work orders.",
@@ -639,6 +639,12 @@
         }).join(" · ") : "no order denied this week" },
       { label: "Verdicts denied this week", unit: "verdicts",
         text: f.denied.of ? f.denied.denied + " of " + f.denied.of + " (" + share(f.denied.share) + ")" : "no verdict this week" },
+      // v2.0.0 (part 4, K7): what short orders and many subagents change
+      { label: "Days for each requirement done, from the first pick to the last confirm", unit: "days, the middle requirement",
+        text: usual(f.requirement_days, "requirement", function (d) { return d < 1 ? plural(Math.max(1, Math.round(d * 24)), "hour") : plural(Math.round(d * 10) / 10, "day"); }) },
+      { label: "Subagents for each order", unit: "subagents, the middle order", text: usual(f.subagents_each, "order", String) },
+      { label: "Rooms near their context's cap this week, taking no new order", unit: "hours",
+        text: nearCap(f.near_cap) },
       { label: "Start sizes", unit: "tokens of context, the middle session",
         text: starts.length ? starts.join(" · ") : "none recorded yet" },
       { label: "Days the ledger holds incomplete", unit: "days",
@@ -650,6 +656,21 @@
     var daysGone = !("subagent_days_unavailable" in s) ? gone
       : s.subagent_days_unavailable ? "could not be read: " + s.subagent_days_unavailable : null;
     return { since: since, confirmed: confirmed, agents: agents, figures: figures, lists: listWeeks(s.lists), subagents: subagentDays(w, gaps, daysGone) };
+  }
+
+  // v2.0.0 (part 4, K7): this week's middle and most beside the middle of four weeks
+  function usual(x, what, say) {
+    if (!x || !x.of) return "no " + what + " done yet";
+    var four = "the last four weeks " + say(x.usual);
+    if (!x.count) return "no " + what + " done this week; " + four;
+    return say(x.median) + ", the most " + say(x.most) + " (" + plural(x.count, what) + "); " + four;
+  }
+  // much time near the cap is the sign that a room needs a second session
+  function nearCap(x) {
+    if (!x) return "not recorded";
+    var names = Object.keys(x).sort(function (a, b) { return x[b] - x[a]; });
+    if (!names.length) return "none this week";
+    return names.map(function (n) { var h = x[n] / 3600; return n + " " + (h < 1 ? "under 1" : Math.round(h)) + " of 168 hours"; }).join(" · ");
   }
 
   // v22.3 (K8): each list's share of the tokens spent on work orders, a bar a week, the newest first
@@ -854,7 +875,7 @@
     var housekeeping = { every: hk.every_days ? "every " + plural(hk.every_days, "day") : "",
       rows: (hk.rows || []).map(function (r) {
         return { repository: r.repository, last: r.age === null || r.age === undefined ? "never" : dur(r.age) + " ago",
-          tone: r.late ? "stuck" : "muted", text: (r.trade ? r.trade + " · " : "") + returnedText(r) };
+          tone: r.late ? "stuck" : "muted", text: (r.room ? r.room + " · " : "") + returnedText(r) };
       }),
       empty: !hk.read ? "No housekeeping record yet: the housekeeper writes it at its first run."
         : (hk.rows || []).length ? null : "No housekeeping run yet." };
@@ -944,34 +965,40 @@
 
   // v19.5 (K7): Lanes. The order an agent has picked (its job whose status is picked) and that status; none: null.
   function laneOrder(w, name) {
-    // v21 (K5): with extra places, every order the agent has in work, each with its repository
+    // v21 (K5): where subagents are counted, every order the agent has in work, each with its repository
     var several = w && w.places && w.places.max ? (w.places.agents || {})[name] : null;
     if (several && several.length) {
       return { order: several[0].order, status: several[0].status, orders: several,
-        text: several.map(function (x) { return x.order + " · " + x.status + (x.repo ? " · " + x.repo : ""); }).join(", ") };
+        chips: several.map(orderChip), text: several.map(orderChip).join(", ") };
     }
     var a = ((w && w.agents) || []).filter(function (x) { return x.name === name; })[0];
     var j = a ? (a.jobs || []).filter(function (x) { return x.status === "picked"; })[0] : null;
-    return j ? { order: j.order, status: j.status, text: j.order + " · " + j.status } : null;
+    return j ? { order: j.order, status: j.status, text: j.order + " · " + j.status, chips: [j.order + " · " + j.status] } : null;
   }
-  // v21 (K5): the extra places for Lanes' head, in one line; null when the factory has no ceiling of them
+  // v2.0.0 (part 4, K7): one order of a room's: its status, its space and the subagents that run on it, "builder ×2, scout"
+  function orderChip(x) {
+    var n = {}, subs = x.subagents || [];
+    subs.forEach(function (t) { n[t] = (n[t] || 0) + 1; });
+    var who = Object.keys(n).map(function (t) { return t + (n[t] > 1 ? " ×" + n[t] : ""); }).join(", ");
+    return x.order + " · " + x.status + (x.repo ? " · " + x.repo : "") + (who ? " · " + who : "");
+  }
+  // v21 (K5): the places for Lanes' head, in one line; null when the factory counts none
   function placesLine(w) {
     var p = w && w.places;
     if (!p || !p.max) return null;
     var land = p.landing || {};
     var why = land.landing != null ? "the week lands at " + land.landing + " of " + land.ceiling
       : (land.why || "no landing yet");
-    // v21.2 (K3): the places lent to the inspector and the reports queued past its limit, beside the places
-    var lent = p.lent != null ? " · " + p.lent + " lent to the inspector" : "";
+    // v2.0.0 (part 4): those on a borrowed place and those in line; v21.2 (K3): the reports queued past the inspector's limit
+    var lent = (p.borrowed ? " · " + p.borrowed + " borrowed" : "") + (p.in_line ? " · " + p.in_line + " in line" : "");
     var queued = p.queued ? " · " + p.queued + (p.queued === 1 ? " report" : " reports") + " queued" + (p.queued_why ? " (" + p.queued_why + ")" : "") : "";
-    // v21.5 (K3, K4): the places a trade could fill now and for how long; what the next place waits for
-    var fillable = p.fillable ? " · " + p.fillable + (p.fillable === 1 ? " place" : " places") + " a trade could fill, " +
+    // v21.5 (K3, K4): the places a room could fill now and for how long; what the next place waits for
+    var fillable = p.fillable ? " · " + p.fillable + (p.fillable === 1 ? " place" : " places") + " a room could fill, " +
       p.fillable_minutes + (p.fillable_minutes === 1 ? " minute" : " minutes") : "";
-    return "Extra places " + p.places + " of " + p.max + " · " + p.used + " in use" +
-      (p.inspector ? " (" + p.inspector + " for verdicts)" : "") + lent + queued + " · " + why +
+    return "Places " + p.places + ", " + p.max + " at most · " + (p.used == null ? "what runs cannot be counted" : p.used + " in use") + lent + queued + " · " + why +
       (p.next ? " · " + p.next : "") + fillable;
   }
-  // v21.2 (K3): why an idle trade is idle, in words, for its lane; null when it is not idle or nothing says
+  // v21.2 (K3): why an idle room is idle, in words, for its lane; null when it is not idle or nothing says
   function idleReason(w, name) {
     var p = w && w.places;
     var why = p && p.idle ? p.idle[name] : null;
@@ -983,7 +1010,9 @@
     if (!a || a.kind !== "subagent") return null;
     var model = null, picked = laneOrder(w, a.parent);
     if (picked) {
-      var o = ((w && w.orders) || []).filter(function (x) { return x.id === picked.order; })[0];
+      // v2.0.0 (part 4, K7): of the order the server says it is on (lane_line.py), as its room may have several in work
+      var mine = a.on && (picked.orders || []).filter(function (x) { return x.order === a.on.wo; })[0];
+      var o = ((w && w.orders) || []).filter(function (x) { return x.id === (mine || picked).order; })[0];
       orderParts(o).forEach(function (p) { if (!p.own && p.name === a.name && p.model) model = p.model; });
     }
     return "subagent of " + a.parent + " · " + (model || a.model || "model not reported");

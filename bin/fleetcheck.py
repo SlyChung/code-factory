@@ -1117,13 +1117,13 @@ def check_pages(config):
 
 def check_ignored(config):
     """v19.2 (K6): the settings a list-working type no longer reads, each named: [fresh] and [idle_compaction] for a
-    trade, the inspector, the vault and the millwright, which the kit clears at every order's end. -> [(rule, line)]"""
+    room, the inspector, the vault and the millwright, which the kit clears at every order's end. -> [(rule, line)]"""
     import theloop
     out = []
     why = "it works from its job list, and the kit clears its session at each order's end (v19.2)"
     given = getattr(config, "fresh_given", {}) or {}
-    if "trade" in theloop.LIST_TYPES and any(k in given for k in ("threshold", "idle_minutes")):
-        out.append(("settings.ignored", "[fresh] threshold and idle_minutes are ignored for a trade: " + why))
+    if "room" in theloop.LIST_TYPES and any(k in given for k in ("threshold", "idle_minutes")):
+        out.append(("settings.ignored", "[fresh] threshold and idle_minutes are ignored for a room: " + why))
     for kind in theloop.LIST_TYPES:
         if isinstance(given.get(kind), dict):
             out.append(("settings.ignored", "[fresh.%s] is ignored: %s" % (kind, why)))

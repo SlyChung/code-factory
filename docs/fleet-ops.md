@@ -30,7 +30,7 @@ command with exit 1 before any work.** Nothing is logged then, because the log's
 | `ops.registry` | `<layout.tools_dir>/fleet/registry.json` | `fleet-apply` |
 | `ops.run_log` | `<project.data_dir>/primary/fleet-ops/fleet-ops.log` | all three |
 | `[agents.<stem>].dir`, `[spaces.<name>]` | the rooms, and the spaces in them | `fleet-repo-new`, which writes the second |
-| `naming.env_prefix`, `[agents.<stem>].env` | `<slug>_`; `auto` for trades | `bin/versions.py`: the environments' names |
+| `naming.env_prefix`, `[agents.<stem>].env` | `<slug>_`; `auto` for rooms | `bin/versions.py`: the environments' names |
 | `naming.python` | `3.10` | `bin/versions.py`: the Python of every environment |
 | `ops.system_python` | `/usr/bin/python3` | `fleet-apply` runs the crontab installer with it |
 | `ops.installer_path` | `tools/install_crontab.py` | `fleet-apply`, inside each repo |
@@ -151,7 +151,7 @@ merge trigger is on it from the next `factory apply kit`.
 `bin/versions.py` (v2.0.0). One file, `versions.file`, lists every library of the project at one version and which rooms have it.
 Each room's environment is built from it. The kit writes the file; nobody edits it.
 
-- **A change is an order:** `factory board add version <library>==<version> --why "<why>"` (the planner's, or a trade's for its own
+- **A change is an order:** `factory board add version <library>==<version> --why "<why>"` (the planner's, or a room's for its own
   room). `factory watch` starts `versions.py work`, one change at a time: a new environment beside the one in use for each room
   that has the library, then the suite of every space in those rooms on it (`spaces.<name>.test`, in a copy of its branch; the environment is
   closed to writing by then, so a test command that installs fails). All

@@ -61,14 +61,12 @@ no fault, nor is one whose change the permission classifier refused, with its `i
 
 ## Several reports at once
 
-Where the factory gives extra places, a report keeps the place its order was picked on: at the report the place is
-yours to rule with, at the verdict it goes back to the trade (confirmed, free for its next pick; denied, the order is
-back in work on it). **A ruling takes no place of its own.** Every place holding
-a report is ruled on at once, each in a copy of its own, the longest waiting first; the kit names them, and one that comes in
-meanwhile as it comes: start its `order-inspector` beside the others. Past
-`board.inspector_rulings`, where the owner has written one, or the subagents Claude Code runs at once, a report queues,
-its place parked, and the screen says why;
-Lanes shows the places lent and the reports queued, and a report past `board.verdict_wait_minutes` is red on Health.
+**The inspection has places of its own, two (`places.inspection`), kept for it while reports wait, and any that nobody
+needs;** each `order-inspector` holds one. As many reports as it has places for are ruled on at once, each in a copy
+of its own, the longest waiting first; the kit names them, and one that comes in meanwhile as it comes: start its
+`order-inspector` beside the others. A start refused for want of a place is not tried again: the kit tells you when one is free. Past
+`board.inspector_rulings`, where the owner has written one, or the subagents Claude Code runs at once, a report queues, and
+the screen says why; a report past `board.verdict_wait_minutes` is red on Health.
 
 ## Inspecting a tests order
 

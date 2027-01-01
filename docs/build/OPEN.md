@@ -586,6 +586,74 @@ K3 and K4, the push and two at once:
 - **A red branch blames no order, and takes in only what makes it green.** Where a commit made by hand broke the branch, what is confirmed
   waits. An order of tests alone does go in: the code order that repairs the branch begins from its tests.
 
+### Q47 · Choices made building v2.0.0's part 4 (2026-12-31, for the owner to check)
+
+K1 and K2, the room and short orders:
+
+- **An order that names a function or a line is refused,** not only discouraged (the brief's own choice). A trap that names one is refused
+  too; a trap may name a file, and a text may not.
+- **An order of a chore of the owner's may name files in its text:** it says what he is to run.
+- **A generated file in an order's package is named in its traps,** as its room has to install it unchanged.
+- **The room's own session writes one file in a copy, the pending list,** which its page has it keep. Everything else is a subagent's.
+- **Which subagent wrote the tests is held by the fence only within an order of two phases** (`board.tests_and_code = "one"`). A tests order and a
+  code order are two copies already, and a subagent is held to one.
+- **A room may start any kind of subagent,** Claude Code's own among them. The fence holds each as it holds the kit's.
+- **The signed table's rows for the old page are answered by `ROOM-RULES.md`,** rule by rule, not row by row: the page is written anew.
+
+K3 and K4, places:
+
+- **A subagent lends its place to one helper,** one it started in the background too: the hook cannot tell whether it waits.
+- **A place is free again** when Claude Code says the subagent ended, when its session's process is gone, when its transcript has been silent
+  30 minutes, or when it never began within a minute of being let through.
+- **A place told as free is kept 5 minutes** for the agent it was told to, then goes to the next in line. One lent is kept from other borrowers of
+  its list only: must-finish work, and an agent whose own place it is, still go before it, and it is told again.
+- **A room is in line once for an order and a type of subagent,** however often it asks: a second try is mostly the first in other words. Two of
+  one type for one order, refused together, are told of one place; the room asks again for the other. The inspector's checkers count by item.
+- **Must-finish work goes before the punch list even where the place is another room's own** (the brief: "wherever the place came from"); within one
+  list the owner goes first. The inspection's own places are for its reports of either list.
+- **The places may be fewer than all the baselines together only where `places.most` is set lower.**
+- **With the watcher silent nothing is lent:** each agent has its own places, as when the count cannot be read.
+- **A message that starts an ended subagent again asks for a place,** as a new one does.
+- **A room's subagents may start their own, one level down,** as the inspector's could; Claude Code's own limit in a session is twice `places.most`, as it counts a waiting parent too.
+- **The old record of which order sat on which place is not carried over:** a day recorded before is "not measured".
+- **In a pace hold no new subagent starts, an order's in work neither** (the brief: "no new subagent starts past a hold"). What runs goes on, and so
+  does a parent's first helper, on its parent's place. An order picked before the hold therefore waits where its next subagent would start, and is told
+  when the hold lifts. The other way, orders in work go on to their end, is `may_start` in `hooks/place_count/count.py`.
+- **With two lists, a place past the baselines opens for must-finish work only when no other agent's own place stands unused:** those are lent first.
+- **Where neither the count nor a note of a start can be written** (a full disk), an agent still has its own places, by what Claude Code says has
+  started: several asked for in one message may then pass it by a few.
+- **A `/clear` ends no background subagent:** Claude Code lets them run on, so they keep their places until they end or fall silent.
+
+K5, how many places:
+
+- **The replay is of an invented week,** made hour by hour with the shapes a real one has: no real factory's figures belong in this repository.
+- **A place's cost takes seven days of the factory's own record,** five points of the week used in them, and is read over the newest 48 place-hours.
+- **An estimate moves by one each 10 minutes,** up behind the pace line and down when not; with the pace off, an even week is its line. Up only while all it has are in use.
+- **A silent ledger, or a week's meter an hour old, keeps the number as it is** rather than fall to the baselines; a ledger silent for a day is none, and a meter silent for a day is no reading.
+- **With no weekly reading the places go down to the baselines one each 10 minutes,** as every move does; the old rule went there at once.
+- **What the sessions use while no subagent runs is in no place's cost:** it would halve the places after a quiet weekend.
+- **A cost is read over the hours the ledger covers alone.** An hour or more without a row, and a minute marked as wrong, count for neither side.
+
+K6, a room that is down:
+
+- **Only a room is started again this way.** The inspector's and the vault's sessions are as before: Health, and part 6's letter to the millwright.
+- **"Stuck" is the kit's to see from outside:** the turn over with an order picked and nothing running, or for 15 minutes inside a turn no tool call,
+  command or subagent seen. With the monitor down nothing is taken as stuck. A room that works on the wrong thing is not seen.
+- **A call under way that is no command,** to an MCP server say, has an hour: four times the 15 minutes. So has a room whose claude hangs in such a call.
+- **A shell that began within ten seconds of its claude is taken for an MCP server's,** not a command: a command begun that soon may be cut short after
+  the 15 minutes. A server connected again later is taken for a command: a room with one is told after `board.stopped_minutes`, as before, and not
+  started again while it lives.
+- **A subagent freed as silent (`places.silent_minutes`) is waited for half an hour more** before its room counts as having nothing running.
+- **Words waiting unsent in a room's box keep it from a restart:** they are the owner's, as at a new version's restart.
+- **With `places.most` 0 only a dead room is started again:** no subagent is counted then, so a live one may still have work running.
+- **A room with a subagent in line is not started again,** even with another order of its standing still: it is told after `board.stopped_minutes`, as before.
+- **A second fault within an hour of a restart counts as one that did not take.** A room up for ten minutes after it was given up has come back.
+- **One that goes on when told and stops again is told again,** three times at most in a row, before it is started again.
+- **Rooms that fail in one way are one letter and one alarm:** their starts fail, or they stand still again, or their sessions go again; the others
+  within the hour are on Health alone. An outage that ended sooner is found at the next try, two hours on at most.
+- **A room that takes no line is started again too,** unless the words in its box are the owner's.
+- **A room that had registered idle and had nothing in work is left down:** the loop starts it when something comes, as before.
+
 ## Closed
 
 - **Q41 · A `factory down` during a long start** (raised by the reviews of v21.9 → closed v21.10, 2026-12-26): built, in a

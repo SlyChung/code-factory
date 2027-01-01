@@ -1,6 +1,6 @@
 // v19 (K2): Health's signals in one order, most urgent first, after six point releases each added a line: a part of the
 // collector failing, the watcher, the meter, a session stopped at a permission prompt, stuck letters, the floor (an
-// order stalled, a trade idle with a free order, what the floor left, a held order, then what only informs), the
+// order stalled, a room idle with a free order, what the floor left, a held order, then what only informs), the
 // factory's MCP server, provisional decisions, standing approvals, issues, the mailboxes, and what only informs.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -16,8 +16,8 @@ const DOC = {
   floor: {
     stuck: [{ order: "wo2", task: "p1-t2-builders", stage: "tests out", since: "2026-11-27T09:00:00+01:00", waits_on: "builders" }],
     held: [{ order: "wo3", task: "p1-t3-builders", stage: "tests out", since: "2026-11-28T09:00:00+01:00", who: "owner" }],
-    idle_free: [{ trade: "readers", free: "wo4", hours: 26 }],
-    trades_today: { readers: { idle_free_hours: 2, holds_first_hour: 0, holds_later: 1 } },
+    idle_free: [{ room: "readers", free: "wo4", hours: 26 }],
+    rooms_today: { readers: { idle_free_hours: 2, holds_first_hour: 0, holds_later: 1 } },
     findings: [{ letter: "open tasks", what: "2 tasks of goals that are not working: the kit starts none of them" }],
     days: [],
   },

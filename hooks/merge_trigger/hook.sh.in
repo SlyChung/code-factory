@@ -1,7 +1,7 @@
 #!/bin/sh
 # The code factory's merge trigger for @SLUG@ (V7; v19.4, K4). `factory apply` fills this in, installs it root-owned as
-# post-commit and post-merge in one folder, and makes that folder core.hooksPath of every repository in a trade's crew;
-# no hook file lives in any repository. On a commit or a merge to the branch the repository's trade tracks, it records
+# post-commit and post-merge in one folder, and makes that folder core.hooksPath of every repository in a room's crew;
+# no hook file lives in any repository. On a commit or a merge to the branch the repository's room tracks, it records
 # the repository and the commit, nothing else and nothing from the commit itself, in one file for the repository in
 # the kit's merges folder, written whole (a temporary file, then a rename). The kit makes the inspector's merge order
 # from it; nothing is typed into any session. It never fails git and never waits.

@@ -104,7 +104,7 @@ class Ledger(unittest.TestCase):
 
     def test_a_subagent_s_tokens_are_its_own_under_its_parent_by_type(self):
         sub = "pipeworks/review"
-        self.see(0, aid="pipeworks", kind="trade", model="Sonnet", tokens=toks(0, 0))
+        self.see(0, aid="pipeworks", kind="room", model="Sonnet", tokens=toks(0, 0))
         self.see(1, aid=sub, kind="subagent", parent="pipeworks", model="Sonnet", tokens=toks(0, 0))
         self.see(2, aid=sub, kind="subagent", parent="pipeworks", model="Sonnet", tokens=toks(40, 4))   # no call yet: other
         self.call(3, "review", aid=sub, tool="Grep")
@@ -200,7 +200,7 @@ class Ledger(unittest.TestCase):
         self.assertEqual(model_of({"kind": "subagent", "parent": "pipeworks", "name": "review", "model": "Sonnet"}), "Haiku")
         self.assertIsNone(model_of({"kind": "subagent", "parent": "pipeworks", "name": "triage", "model": "Sonnet"}))
         self.assertIsNone(model_of({"kind": "subagent", "parent": "pipeworks", "name": "Explore", "model": "Sonnet"}))
-        self.assertIsNone(model_of({"kind": "trade", "name": "pipeworks", "model": "Sonnet"}))
+        self.assertIsNone(model_of({"kind": "room", "name": "pipeworks", "model": "Sonnet"}))
         self.store.model_of = model_of
         sub = "pipeworks/review"
         self.see(0, aid=sub, kind="subagent", parent="pipeworks", model="Sonnet", tokens=toks(0, 0))

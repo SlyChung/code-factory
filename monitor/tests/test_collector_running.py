@@ -127,6 +127,29 @@ class Timeout(Base):
         self.fleet.sweep()
         self.assertEqual(self.agent()["state"], "offline", "a call cannot hold a dead session forever")
 
+    def test_one_killed_in_a_call_does_not_hold_the_agent_s_lane_once_it_was_started_again(self):
+        self.send(line("tool", tool="Bash", call=1))
+        self.t += 120
+        new = "s-new-1"
+        self.send(line("hello", session=new, agent="parcels", start=True), line("state", session=new, state="idle"))
+        self.t += 60
+        self.fleet.sweep()
+        self.assertEqual(self.agent()["state"], "working", "one alive pings each minute")
+        self.t += 20
+        self.fleet.sweep()
+        self.assertEqual((self.agent()["state"], self.agent()["tool_running"]), ("idle", None))
+
+    def test_one_that_still_pings_is_kept_beside_another(self):
+        self.send(line("tool", tool="Bash", call=1))
+        self.t += 20
+        self.send(line("hello", session="s-new-1", agent="parcels", start=True))
+        self.t += 40
+        self.send(line("ping"))
+        self.t += 50
+        self.send(line("ping", session="s-new-1"))
+        self.fleet.sweep()
+        self.assertEqual(self.agent()["state"], "working")
+
     def test_without_a_call_the_normal_timeout_applies(self):
         self.send(line("tool", tool="Bash", call=1), line("tool_done", call=1))
         self.t += agent_ingest.SESSION_TIMEOUT + 1

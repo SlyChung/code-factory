@@ -18,7 +18,7 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
           watch.open_minutes. One line {kind: open, agent, tasks, t}.
 
   In a converted vault (the second review of #44, F6) the mail pass and its notice batches type nothing into an agent
-  that works orders (a trade, the inspector, the vault, the millwright): its letters are mail orders on its job list,
+  that works orders (a room, the inspector, the vault, the millwright): its letters are mail orders on its job list,
   and the loop alone types into its session.
 
   The order (v18, K2; v18.2: the floor pass, which files what it acts on before the mail pass would poke about it):
@@ -1278,7 +1278,7 @@ def open_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     if gate_shut():
         return [("*", "not: the usage gate is shut")]
     every = w["open_minutes"] * 60.0
-    import floor                                  # v19: never a chore that is not a trade's, nor a task still waiting
+    import floor                                  # v19: never a chore that is not a room's, nor a task still waiting
     due = sorted(t for t, state, at in (board_tasks(config) if tasks is None else tasks)
                  if state == "open" and now - at >= every and floor.kit_hands(config, t))
     if not due:
@@ -1319,6 +1319,20 @@ def runs_pass(config, now):
     return out + runnotice.notice_pass(config, now)          # v18.4 (K10): the owner's notice, at a crossing
 
 
+def rooms_pass(config, now):
+    """v2.0.0 (part 4, K6): a room's agent that is dead or stuck, started again. -> [(stem, outcome)]; a failure is one line,
+    and the turn goes on."""
+    try:
+        import roomwatch
+        wrong = []
+        out = roomwatch.room_pass(config, now, failed_at=wrong)
+        own_failure("rooms", wrong[0] if wrong else None)
+        return out
+    except Exception as problem:
+        own_failure("rooms", problem)
+        return [("*", "the rooms' pass failed: %s" % type(problem).__name__)]
+
+
 def loop_pass(config, now):
     """v19.2 (K1, K3): the loop (bin/theloop.py): held orders freed, sessions cleared, idle agents told, and the mail,
     issue, answer, chore and built orders made. The second review of #44 (F1): nothing ran it before."""
@@ -1326,7 +1340,7 @@ def loop_pass(config, now):
     return theloop.loop_pass(config, now)
 
 
-PASSES = ("runs", "floor", "loop", "mail", "open", "morning")
+PASSES = ("runs", "floor", "loop", "rooms", "mail", "open", "morning")
 
 
 def halt_pass(config, now, found=None):
@@ -1428,11 +1442,16 @@ def desk_pass(config, now):
 
 
 def offers_back(config, now, why="gate"):
-    """v21.5 (K1): the gate is shut, so a pick of the orders a trade was told of is refused: told again once it opens,
+    """v21.5 (K1): the gate is shut, so a pick of the orders a room was told of is refused: told again once it opens,
     and the time until then is not counted against anyone. v21.7: and at a halt's start, as the loop's first pass after
-    it does; what was told since the last turn is put on the record first."""
+    it does."""
     import places
+    import roomwatch
     import theloop
+    try:
+        roomwatch.shut(config, now)       # v2.0.0 (part 4, K6): however short, no time that a room stood still
+    except OSError as problem:
+        print("watch: the rooms' record: %s" % type(problem).__name__, file=sys.stderr, flush=True)
     places_stop(config, now, why)
     places.pause(config)
     state = theloop.read_state(config)
@@ -1504,16 +1523,16 @@ def turn(config, now):
         words = "the pace cannot be read (%s): nothing holds" % type(problem).__name__
     if words:
         yield "pace", [("*", words)]
-    try:                                  # v21 (K1, K5): the extra places, moved once a turn from the landing; the
+    try:                                  # v21 (K1, K5): the places, moved once a turn from the landing; the
         import places                     # capacity record's line
         moved = places.step(config, now)
         own_failure("places")
         own_failure("places-record", places.RECORD_FAILED[0])      # v21.7: a turn goes on without it, and says so
     except Exception as problem:
         own_failure("places", problem)
-        moved = [("*", "the extra places cannot be worked out (%s): none" % type(problem).__name__)]
+        moved = [("*", "the places cannot be worked out (%s): the baselines, and none is lent" % type(problem).__name__)]
         try:
-            places.close(config, now)             # review 1 of #57: none means none (fails closed)
+            places.close(config, now)             # review 1 of #57: fails closed
         except Exception:
             pass
     if moved:
@@ -1563,7 +1582,7 @@ def status_written(config, now, failed=None):
     try:
         import statusfile
         if halt.read(config) is not None or gate_is_shut(config, now):
-            for part in ("pace", "places", "places-record", "pokes", "check", "versions", "merging") + (("pushing",) if halt.read(config) is not None else ()):          # they do not run now: whether they would is not known
+            for part in ("pace", "places", "places-record", "pokes", "check", "versions", "merging", "rooms") + (("pushing",) if halt.read(config) is not None else ()):          # they do not run now: whether they would is not known
                 own_failure(part)
         parts = ([failed] if failed else []) + ["%s %s" % x for x in sorted(FAILING.items())]
         statusfile.write(config, now, failed=", ".join(parts) or None)

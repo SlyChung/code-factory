@@ -1,6 +1,6 @@
 ---
 name: review
-description: Reads one repository to answer a question, check a claim or look into a failure, against a brief from the trade, and changes nothing. Use for anything read-only that needs reading at length.
+description: Reads one repository to answer a question, check a claim or look into a failure, against a brief from the room, and changes nothing. Use for anything read-only that needs reading at length.
 model: inherit
 effort: medium
 maxTurns: 40

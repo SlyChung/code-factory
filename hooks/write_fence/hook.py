@@ -49,7 +49,7 @@ NO_EXEMPTION_RE = re.compile(r"\b(?:eval|source|hash|enable|alias)\b"
                              r"|[^\s(){};&|<>$\"']+\s*\(\s*\)", re.M)
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "76bcc2e4ce46b6f4"
+BASH_SCAN_PIN = "db83cfca2e42272e"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
@@ -108,7 +108,7 @@ RULES = {
     "CONFORMANCE": "only the inspector writes the vault's conformance record (<vault>/Conformance/, its own repository)",
     "VAULT_GIT": "the vault never writes its repository's git hooks or config: what git runs there would read past the read hook",
     "HOOKS_PATH": "core.hooksPath is the factory's (`factory apply` sets it): no agent writes git config by any route (git config, git -c, GIT_CONFIG_*, GIT_DIR), edits a .git/config*, or deletes a crew repository's .git",
-    "RUNS": "only a trade or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/, and the millwright one with `batch: fix` naming its issues letter (`letter:`), by the Write tool (v15.2); nobody edits, moves or deletes one, but its requester withdraws its own waiting one (v16.8): a plain `mv` into <runs>/withdrawn/ under the same name, then one line `withdrawn: <reason>` appended by the Write or Edit tool",
+    "RUNS": "only a room or the inspector files a run request, as a NEW .md directly in <mail folder>/<layout.runs>/, and the millwright one with `batch: fix` naming its issues letter (`letter:`), by the Write tool (v15.2); nobody edits, moves or deletes one, but its requester withdraws its own waiting one (v16.8): a plain `mv` into <runs>/withdrawn/ under the same name, then one line `withdrawn: <reason>` appended by the Write or Edit tool",
     "USAGE_GATE": "while usage of any limit (the week's, the five hours') is at or above the owner's threshold, or the meter cannot be read, the only write allowed is a new letter in a mailbox",
     "READY": "in a vault not converted yet, the vault writes goal and task notes with the Write and Edit tools, never by a shell command, so the fence can read what a write changes (TASK_NOTE); the readiness gate this rule held retired in v19.3 (K9): a goal opens when it is planned, worked out by the kit",
     "ISSUES_WAITING": "issues/waiting/ holds the kit defects the millwright diagnosed and reported: only the millwright writes there, a letter moved from the top of issues under the same name or its own new report, never onto a letter there, never an edit (v17.4)",
@@ -116,7 +116,7 @@ RULES = {
     "ROOT_BLOCK": "the \"This factory\" block on an agent's page is the kit's: no agent changes a line between its markers, or removes, moves or adds one, and a write the fence cannot apply to the page to compare is refused; a Bash write to a page holding the block is refused; the millwright's page is the kit's whole, written by no agent outside an update window that lists it (v17.4); no agent deletes or moves a page holding the block, or the millwright's page (the review of #25)",
     "ORDERS": "`factory order`, the work-order numbers the kit issues and the placing of an order it could not place, is the planner's (v19.3): every other agent is refused it; `factory floor` is the owner's (v18.2)",
     "HANDLED_MOVES": "nothing is created in a handled/ folder but by the move of a letter already in the mail folder, its name kept: a file there is trusted as a letter already judged (the third review of #35)",
-    "HOUSEKEEPER": "a trade's housekeeper writes only inside the repository of its trade's open housekeeping run, before the run's deadline: never a test or a file that sets behaviour by its path (hooks/housekeeping_runs.py), no deletion, no git command but a read, no factory command but a read; no run open, or past its time, it writes nothing; what a linter it runs writes is the housekeeper's charter, the commit-msg hook and the trade's review (v19.4)",
+    "HOUSEKEEPER": "a room's housekeeper writes only inside the repository of its room's open housekeeping run, before the run's deadline: never a test or a file that sets behaviour by its path (hooks/housekeeping_runs.py), no deletion, no git command but a read, no factory command but a read; no run open, or past its time, it writes nothing; what a linter it runs writes is the housekeeper's charter, the commit-msg hook and the room's review (v19.4)",
     "INSPECTOR_SUBAGENT": "the inspector's subagents (order-inspector, which returns a proposed verdict, v22.2; phase-checker, one item of a phase check, v22.3; test-inspector, test-runner and code-checker, which return findings) file no ruling: named in the hook input's agent_type, none runs a `factory` command but a read, commits, or writes outside the system temp folder and the scratchpad, where its throwaway copies are (the review of #46)",
     "WORKER_LANE": "under the vault, the hook input's agent_type decides what a subagent writes: the scribe the vault's pages (its shell the check and the commit of the vault's repository), the mail clerk a new letter signed as the vault and a letter's move to the vault's handled/, any other subagent of the vault nothing (v18.3)",
     "LETTER_KEPT": "a letter already in the mail folder is never written again, by any agent: no Write, Edit or shell write to it; a correction is a new letter (the review of #36)",
@@ -167,7 +167,7 @@ READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in 
                        # v19.3 (K5): the planner's, each returning what it found to the planner, which writes the board
                        "spec-reader", "diff-reader", "task-drafter", "code-scout", "order-writer",
                        REPAIR_READER,
-                       "log-reader")                           # v19.4 (K5): a trade's, reading one long output
+                       "log-reader")                           # v19.4 (K5): a room's, reading one long output
 # the review of #46 (3): the inspector's three, each returning findings to the inspector, which rules
 # v22.2 (K1): the order-inspector inspects one report whole and returns a proposed verdict; the inspector files it
 INSPECTOR_SUBAGENTS = ("test-inspector", "test-runner", "code-checker", "order-inspector", "phase-checker")
@@ -241,21 +241,21 @@ def window_file(config):
     return config.at_root(config.ops["update_window"])
 
 
-def trade_dirs(config):
-    """Every trade's dir and also_dirs: a crew repository is one of them, or a repository directly inside one."""
-    return [os.path.realpath(config.at_root(d)) for a in config.agents.values() if a["type"] == "trade"
+def room_dirs(config):
+    """Every room's dir and also_dirs: a crew repository is one of them, or a repository directly inside one."""
+    return [os.path.realpath(config.at_root(d)) for a in config.agents.values() if a["type"] == "room"
             for d in [a["dir"]] + a["also_dirs"]]
 
 
 def lane_text(config, agent):
     """v17.4 (K1): what judge() lets the millwright write, in words, for the block on its page: rendered from the
-    settings the fence itself reads (own_dirs, its mailbox, window_file, trade_dirs), never from prose kept beside it."""
+    settings the fence itself reads (own_dirs, its mailbox, window_file, room_dirs), never from prose kept beside it."""
     parts = ["your folder %s" % ", ".join("`%s`" % d for d in own_dirs(config, agent)),
              "your mailbox `%s/%s/`" % (config.correspondence, config.mailbox(agent))]
     if config.agents[agent]["type"] == "millwright":
         parts.append("while an update window is open, exactly the paths it lists (`%s`)" % window_file(config))
         parts.append("a crew repository's `CLAUDE.md` below its first import line, with the Write and Edit tools (the "
-                     "repositories in %s)" % ", ".join("`%s`" % d for d in trade_dirs(config)))
+                     "repositories in %s)" % ", ".join("`%s`" % d for d in room_dirs(config)))
     return "; ".join(parts) + ". Nothing else"
 
 
@@ -495,7 +495,7 @@ class Fence:
                     return                            # v16.8 (K6): the requester's reason line, judged on its text
                 import mailnames
                 named = mailnames.parse(parts[-1])
-                writer = self.kind in ("trade", "inspector") or (self.kind == "millwright" and real == getattr(self, "_fix_request", None))
+                writer = self.kind in ("room", "inspector") or (self.kind == "millwright" and real == getattr(self, "_fix_request", None))
                 if (writer and len(parts) == 2 and named is not None
                         and named["sender"] == self.agent
                         and op in ("write", "create") and not makes_directory
@@ -503,10 +503,10 @@ class Fence:
                     return
                 raise Refusal("RUNS", "%s (%s) in the run-request queue; lane missed: %s" % (
                     real, op, "a NEW .md directly at %s/%s/<date>-%s[-<t212 or wo27>]-<slug>.md" % (self.corr, self.runs, self.agent)
-                    if self.kind in ("trade", "inspector") else
+                    if self.kind in ("room", "inspector") else
                     "the millwright files one by the Write tool, `from:` its own name, `batch: fix` and `letter:` naming "
                     "the issues letter the job came from" if self.kind == "millwright" else
-                    "only trades, the inspector and the millwright file run requests"))
+                    "only rooms, the inspector and the millwright file run requests"))
             old_box = self.config.old_names().get(parts[0])
             if old_box is not None and op != "delete":         # v17.3 (K4): an old name delivers nothing
                 raise Refusal("MAILBOX_OLD_NAME", "%s is in %s/%s/, an old name of %s's mailbox: no hook, drain or poke "
@@ -675,12 +675,12 @@ class Fence:
         return found
 
     def crew_gits(self):
-        """The real paths of every crew repository's .git: a trade's dir or also_dir when it is a repository, else each
+        """The real paths of every crew repository's .git: a room's dir or also_dir when it is a repository, else each
         repository directly inside it, and every space's at any depth (v2.0.0: where `factory apply` puts the merge trigger)."""
         if getattr(self, "_crew_gits", None) is None:
             found = {os.path.join(s["dir"], ".git") for s in self.config.spaces.values()
                      if os.path.isdir(os.path.join(s["dir"], ".git"))}
-            for folder in trade_dirs(self.config):
+            for folder in room_dirs(self.config):
                 if os.path.isdir(os.path.join(folder, ".git")):
                     found.add(os.path.join(folder, ".git"))
                 elif os.path.isdir(folder):
@@ -719,9 +719,9 @@ class Fence:
                 if not oc.under(x, top):
                     continue
                 parts = os.path.relpath(x, top).split(os.sep)
-                if self.kind != "trade" or len(parts) < 2:
+                if self.kind != "room" or len(parts) < 2:
                     raise Refusal("COPIES", "%s is in the copies' folder, %s, which the kit makes and takes away; lane missed: %s" % (
-                        x, top, "the copy of an order you have picked" if self.kind == "trade" else "none, only the trade whose order it is writes in one"))
+                        x, top, "the copy of an order you have picked" if self.kind == "room" else "none, only the room whose order it is writes in one"))
                 if self.housekeeping_copy(x):
                     if parts[2:] == [".git"] or (op == "delete" and len(parts) == 2):
                         raise Refusal("COPIES", "%s is a housekeeping run's copy itself, which the kit makes and takes away; lane missed: what is in it" % x)
@@ -734,10 +734,17 @@ class Fence:
                 if parts[2:] == [".git"] or (op == "delete" and len(parts) == 2):
                     raise Refusal("COPIES", "%s is the copy itself, which the kit makes and takes away; lane missed: what is in it" % x)
                 if self.sub_id:
-                    mine = oc.pinned(self.config, self.sub_id, parts[1])
+                    now = parts[1] + ("#" + o["phase"] if o.get("phase") else "")
+                    mine, _, half = oc.pinned(self.config, self.sub_id, now).partition("#")
                     if mine != parts[1]:
                         raise Refusal("COPIES", "this subagent works in the copy of %s, the first it wrote to, and %s is in that of %s; lane missed: "
-                                      "one subagent, one order; return to your trade" % (mine, x, parts[1]))
+                                      "one subagent, one order; return to your room" % (mine, x, parts[1]))
+                    if half and o.get("phase") and half != o["phase"]:       # v2.0.0 (part 4, K1): an order in two phases
+                        raise Refusal("COPIES", "this subagent wrote in %s while it was at its %s, and it is at its %s now: whoever wrote the tests does "
+                                      "not write the code they test; lane missed: none, another subagent does this" % (parts[1], half, o["phase"]))
+                elif not self._by_git and os.path.basename(x) != oc.PENDING:     # v2.0.0 (part 4, K1)
+                    raise Refusal("COPIES", "%s: a room writes no code and no tests itself; lane missed: a subagent of yours writes it, and your own "
+                                  "hand the pending list (%s) and the commit" % (x, oc.PENDING))
             if oc.under(real, top):
                 return True
             space = oc.space_at(self.config, real)
@@ -751,9 +758,9 @@ class Fence:
         return False
 
     def housekeeping_copy(self, path):
-        """Whether a path is where this trade's open housekeeping run works. judge_housekeeper has judged the housekeeper itself."""
+        """Whether a path is where this room's open housekeeping run works. judge_housekeeper has judged the housekeeper itself."""
         import housekeeping_runs
-        run = housekeeping_runs.open_run(self.config, self.agent) if self.kind == "trade" else None
+        run = housekeeping_runs.open_run(self.config, self.agent) if self.kind == "room" else None
         return run is not None and self.under(path, run[0])
 
     def in_a_copy(self, oc, args, cwd):
@@ -776,9 +783,9 @@ class Fence:
             return True
 
     def judge_git_past(self, scan):
-        """COPIES: git from a trade that reaches past the copy it runs in, where its spaces' orders have copies."""
+        """COPIES: git from a room that reaches past the copy it runs in, where its spaces' orders have copies."""
         import order_copies as oc
-        if self.kind != "trade" or not any(s["room"] == self.agent and oc.on(self.config, n) for n, s in self.config.spaces.items()):
+        if self.kind != "room" or not any(s["room"] == self.agent and oc.on(self.config, n) for n, s in self.config.spaces.items()):
             return
         for a in scan.accesses:                       # an agent's notes stand in the space's own folder: a file of them it writes, git from there it does not
             if a.operation in ("modify", "delete") and a.note.startswith("git "):
@@ -797,7 +804,7 @@ class Fence:
 
     def judge_payload(self, payload):
         tool = payload.get("tool_name")
-        self.sub_id = payload.get("agent_id")
+        self.sub_id, self._by_git = payload.get("agent_id"), False
         inp = payload.get("tool_input")
         self.sub, self.answer = payload.get("agent_type"), None
         if not payload.get("agent_id") and self.sub == REPAIR_READER:
@@ -902,7 +909,7 @@ class Fence:
                           "the check and the commit")
 
     def judge_scribe_git(self, args):
-        """The review of #36 (1): the scribe's commit is the one exception to "the trade commits, never a subagent"
+        """The review of #36 (1): the scribe's commit is the one exception to "the room commits, never a subagent"
         because it names its paths. `git commit` carries `--` and at least one path, and no -a, --all or --amend;
         `git add` names paths, and no -A, --all, -u, --update or `.`."""
         i = 0
@@ -969,11 +976,11 @@ class Fence:
         return args[i] if i < len(args) else None
 
     def judge_housekeeper(self, sub, tool, inp):
-        """v19.4 (K5): a trade's housekeeper, named by the hook input's agent_type, writes inside the repository of its
-        trade's open run (hooks/housekeeping_runs.py), before the run's deadline: never a path housekeeping never
-        changes, no deletion, git and `factory` only to read. Then it is judged as its trade, as any subagent is. A run
+        """v19.4 (K5): a room's housekeeper, named by the hook input's agent_type, writes inside the repository of its
+        room's open run (hooks/housekeeping_runs.py), before the run's deadline: never a path housekeeping never
+        changes, no deletion, git and `factory` only to read. Then it is judged as its room, as any subagent is. A run
         the fence cannot read refuses (fails closed)."""
-        if sub != "housekeeper" or getattr(self, "kind", None) != "trade":
+        if sub != "housekeeper" or getattr(self, "kind", None) != "room":
             return
         if tool not in WRITERS and tool != "Bash":
             return
@@ -992,10 +999,10 @@ class Fence:
                     if verb is not None and verb not in HOUSEKEEPER_GIT:
                         raise Refusal("HOUSEKEEPER", "`git %s` is not the housekeeper's: it never commits or changes "
                                       "history; lane missed: git to read (%s), and it returns what it changed to its "
-                                      "trade, which commits" % (verb, ", ".join(HOUSEKEEPER_GIT)))
+                                      "room, which commits" % (verb, ", ".join(HOUSEKEEPER_GIT)))
                 if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY:
                     raise Refusal("HOUSEKEEPER", "`factory %s` is not the housekeeper's; lane missed: none, it returns "
-                                  "to its trade, which records the run" % " ".join(c.args[:2]))
+                                  "to its room, which records the run" % " ".join(c.args[:2]))
             if unresolved:
                 raise Refusal("HOUSEKEEPER", "the command writes where the fence cannot read; lane missed: a write it "
                               "names, inside the run's repository")
@@ -1005,7 +1012,7 @@ class Fence:
             others = sorted({c.name for c in scan.commands if c.name not in ("git", "factory")})
             if others and (run is None or self.past(run)):
                 raise Refusal("HOUSEKEEPER", "`%s`: %s; lane missed: git and factory to read, and return what you "
-                              "changed to your trade now" % (" ".join(others), self.no_run_words(run)))
+                              "changed to your room now" % (" ".join(others), self.no_run_words(run)))
         else:
             path = inp.get(WRITERS[tool]) if isinstance(inp, dict) else None
             targets = [(path, "write")]
@@ -1014,7 +1021,7 @@ class Fence:
         if run is None or self.past(run):
             raise Refusal("HOUSEKEEPER", "%s; lane missed: none, %s" % (
                 self.no_run_words(run), "it writes only during the run `factory housekeep start` names" if run is None
-                else "return what you changed to your trade now"))
+                else "return what you changed to your room now"))
         repo, deadline = run
         for raw, op in targets:
             real = self.resolve(raw)[1]
@@ -1538,7 +1545,7 @@ class Fence:
 
         def refuse(name, args):
             ask = ("ask for the change, `factory board add version <library>==<version> --why \"<why>\"`, and wait for it, `factory board wait "
-                   "<wo> --on <that order>`") if self.kind in ("planner", "trade") else "ask the planner for the change, by letter"
+                   "<wo> --on <that order>`") if self.kind in ("planner", "room") else "ask the planner for the change, by letter"
             raise Refusal("INSTALLS", "`%s %s`: no agent installs into an environment; lane missed: %s. To "
                           "try a library first, make a throwaway environment in your scratchpad and call its own pip by its path, with plain "
                           "options" % (name, " ".join(args)[:60], ask))
@@ -1767,12 +1774,14 @@ class Fence:
             if getattr(self, "kind", None) == "millwright" and a.move_to:
                 self.judge_waiting_moves(a)
             self._installing = self.resolve(a.path)[1] if a.note == bs.TABLE_INSTALL else None
+            self._by_git = a.note.startswith("git ") or a.by_git or a.note == bs.TABLE_INSTALL
             # the review of #35 (item 1): a letter moved keeps the name it was written under; only a move that keeps
             # the file's own name is no new letter
             self._kept_name = a.note.startswith("mv destination") and os.path.basename(a.path) in moved_names
             try:
                 self.judge(a.path, a.operation, bool(a.makes_directory))
             finally:
+                self._by_git = False
                 self._installing = None
                 self._kept_name = False
             for dest in (a.move_to or []):
@@ -1948,7 +1957,7 @@ class Fence:
 
     def judge_request(self, inp, raw):
         """v16.3 (K1): a run request filed by the Write tool is judged by fleetruns' own validation, on the content and
-        the name it is written under, so the trade corrects it in the same turn. Fails closed: content that is not text,
+        the name it is written under, so the room corrects it in the same turn. Fails closed: content that is not text,
         or a validation that cannot run, is refused."""
         if getattr(self, "corr", None) is None:          # a session in no agent's lane: the lanes already judged it
             return
@@ -2033,7 +2042,7 @@ class Fence:
         source's delete and the destination's write); everything else stays judged."""
         out = set()
         box = self.withdrawn_dir()
-        if box is None or getattr(self, "kind", None) not in ("trade", "inspector", "millwright"):
+        if box is None or getattr(self, "kind", None) not in ("room", "inspector", "millwright"):
             return out
         writes = {}
         for a in scan.accesses:
@@ -2562,7 +2571,7 @@ def run(argv, stdin_text, environment):
     try:
         fence.judge_payload(payload)
     except Refusal as r:
-        who = (args.agent or "none") + (" (a crew; it inherits its trade's lanes)" if payload.get("agent_id") else "")
+        who = (args.agent or "none") + (" (a crew; it inherits its room's lanes)" if payload.get("agent_id") else "")
         if r.rule == "FAIL_CLOSED":
             return 2, message("FAIL_CLOSED", ["Why: %s" % r.missed], banner(config))
         return 2, message(r.rule, ["Agent: %s   Tool: %s" % (who, payload.get("tool_name")), "Why: %s" % r.missed], banner(config))
