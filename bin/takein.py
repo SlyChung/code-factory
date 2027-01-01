@@ -1398,48 +1398,51 @@ def activation(name):
     return "source %s && conda activate %s || exit 97\n" % (shlex.quote(there), shlex.quote(name)) if base and os.path.isfile(there) else ""
 
 
-def _loose(s, *how):
-    """The files of a space's folder that are in no commit, past the kit's own. how: what git is asked besides."""
-    return _named(s, "ls-files", "-o", "--exclude-standard", "-z", *how, "--", ".", ":(exclude).claude", ":(exclude).factory", ":(exclude)CLAUDE.md")
+def _named(folder, *args, env=None):
+    """The files that git names of a folder, one that is no UTF-8 as it can be written. Raises Wrong where git cannot say."""
+    got = subprocess.run(["git", "-C", folder, *args], capture_output=True, env=dict(os.environ, **env or {}))
+    if got.returncode:
+        raise Wrong("git cannot say what %s holds: %s" % (folder, got.stderr.decode("utf-8", "replace").strip()[:200]))
+    return [p for p in got.stdout.decode("utf-8", "backslashreplace").split("\0") if p]
 
 
-def _named(s, *args):
-    """The files that git names of a space's folder, one that is no UTF-8 as it can be written."""
-    out = subprocess.run(["git", "-C", s["dir"], *args], capture_output=True).stdout
-    return [p for p in out.decode("utf-8", "backslashreplace").split("\0") if p]
+def _compared(folder):
+    """[(a repository: "" for the folder's own, or a submodule's path in it, its changed files, those in no commit, those it ignores)], as the disk
+    stands against the commit: with a list of git's made for it, so that nothing it was told to overlook, or to leave out of a status, is."""
+    index = tempfile.mkdtemp(prefix="factory-index-")
+    try:
+        env, own = {"GIT_INDEX_FILE": os.path.join(index, "index")}, ("--", ".", ":(exclude).claude", ":(exclude).factory", ":(exclude)CLAUDE.md")
+        _named(folder, "read-tree", "HEAD", env=env)
+        out = [("", _named(folder, "diff", "--name-only", "--ignore-submodules=dirty", "-z", "HEAD", env=env), _named(
+            folder, "ls-files", "-o", "--exclude-standard", "-z", *own, env=env), _named(folder, "ls-files", "-o", "-i", "--exclude-standard", "-z", *own, env=env))]
+        parts = [l.split("\t", 1)[1] for l in _named(folder, "ls-files", "-s", "-z", env=env) if l.startswith("160000 ")]
+    finally:
+        shutil.rmtree(index, ignore_errors=True)
+    for p in parts:
+        there = os.path.join(folder, p)
+        if os.path.lexists(os.path.join(there, ".git")):
+            out += [(os.path.join(p, sub) if sub else p, *rest) for sub, *rest in _compared(there)]
+        elif os.path.isdir(there) and os.listdir(there):          # files, and no repository of theirs to hold them against
+            out[0][1].append(p)
+    return out
 
 
 def ignored_code(s):
     """Python that stands in a space's folder and that its repository ignores, past environments and what a build leaves: what passes with it may not
     pass in a clone. A repository inside it, or a link to a folder, is named as one."""
     out = []
-    for p in _loose(s, "-i"):
+    try:
+        got = _compared(s["dir"])
+    except Wrong as problem:                      # what its suite did to it, an hour's run long: told, not lost
+        return [str(problem)]
+    for p in [os.path.join(sub, p) for sub, _, _, ignored in got for p in ignored]:
         whole, parts = os.path.join(s["dir"], p), p.rstrip("/").split("/")
         folder = os.path.isdir(whole)
         if (folder and any(n.endswith(".py") for _, _, names in os.walk(whole) for n in names) or not folder and p.endswith(".py")) and not any(
                 x.startswith(".") or x in MADE for x in parts[:len(parts) - (not folder)]) and not any(
                 os.path.exists(os.path.join(s["dir"], *parts[:n], "pyvenv.cfg")) for n in range(1, len(parts) + 1)):
             out.append(p)
-    for sub in _inside(s):
-        out += [os.path.join(os.path.relpath(sub["dir"], s["dir"]), p) for p in ignored_code(sub)]
     return sorted(out)[:3]
-
-
-def _inside(s):
-    """The repositories that a space's folder has as its own parts (submodules), as they stand there."""
-    return [{"dir": os.path.join(s["dir"], l.split("\t", 1)[1])} for l in _named(s, "ls-files", "-s", "-z") if l.startswith("160000 ")
-            and os.path.exists(os.path.join(s["dir"], l.split("\t", 1)[1], ".git"))]
-
-
-def _hidden(s):
-    """The files that git was told to take as unchanged (skip-worktree, assume-unchanged), and that are not."""
-    out = []
-    for l in _named(s, "ls-files", "-v", "-z"):
-        tag, p = l[0], l[2:]
-        if (tag == "S" or tag.islower()) and os.path.isfile(os.path.join(s["dir"], p)):
-            if "".join(_named(s, "hash-object", "--", p)).strip() != "".join(_named(s, "rev-parse", "HEAD:./" + p)).strip():
-                out.append(p)
-    return out + [os.path.join(os.path.relpath(sub["dir"], s["dir"]), p) for sub in _inside(s) for p in _hidden(sub)]
 
 
 def not_its_branch(s, before=True):
@@ -1448,7 +1451,11 @@ def not_its_branch(s, before=True):
     on = board.git(s["dir"], "symbolic-ref", "--quiet", "--short", "HEAD").stdout.strip()
     if on != s["branch"]:
         return "its folder is on %s, not on its branch %s" % (on or "no branch", s["branch"])
-    changed = [p for p in _named(s, "diff", "--name-only", "--ignore-submodules=" + ("none" if before else "untracked"), "-z", "HEAD") + _hidden(s) if not p.startswith((".claude/", ".factory/"))]
+    try:
+        got = _compared(s["dir"])
+    except Wrong as problem:
+        return str(problem)
+    changed = [os.path.join(sub, p) for sub, those, _, _ in got for p in those if sub or not p.startswith((".claude/", ".factory/"))]
     page = os.path.relpath(os.path.realpath(os.path.join(s["dir"], "CLAUDE.md")), os.path.realpath(s["dir"]))        # it may be a link to another
     if page in changed:                            # where a room is its own space, the kit's line stands on top of the page that was there
         was, now = board.git(s["dir"], "show", "HEAD:" + page).stdout, board._read_text(os.path.join(s["dir"], page)) or ""
@@ -1456,7 +1463,7 @@ def not_its_branch(s, before=True):
             changed.remove(page)
     if changed:
         return "its folder has changes in no commit: %s" % ", ".join(changed[:3])
-    loose = [p for p in _loose(s) if before or p.endswith(".py")]
+    loose = [os.path.join(sub, p) for sub, _, those, _ in got for p in those if before or p.endswith(".py")]
     return "its folder has files in no commit, which its repository does not ignore: %s" % ", ".join(loose[:3]) if loose else None
 
 

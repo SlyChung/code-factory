@@ -519,7 +519,9 @@ class TheSuites(K.Base):
         put(at, "lib/local.py", "")
         self.assertEqual((takein.not_its_branch(s), takein.ignored_code(s)), (None, ["lib/local.py"]))
         put(at, "lib/new_store.py", "")
-        self.assertIn("lib", takein.not_its_branch(s) or "")
+        for value in "normal", "no":
+            git(os.path.join(at, "lib"), "config", "status.showUntrackedFiles", value)
+            self.assertIn("does not ignore: lib/new_store.py", takein.not_its_branch(s) or "")
         os.unlink(os.path.join(at, "lib/new_store.py"))
         for how in "--skip-worktree", "--assume-unchanged":
             for where in "", "lib/":
@@ -528,8 +530,24 @@ class TheSuites(K.Base):
                     self.assertIsNone(takein.not_its_branch(s))
                     put(at, where + "conf.py", "2\n")
                     self.assertIn("changes in no commit: %sconf.py" % where, takein.not_its_branch(s) or "")
+                    os.unlink(os.path.join(at, where + "conf.py"))
+                    self.assertIn("changes in no commit: %sconf.py" % where, takein.not_its_branch(s) or "")
                     put(at, where + "conf.py", "1\n")
                     git(os.path.join(at, where), "update-index", how.replace("--", "--no-"), "conf.py")
+
+    def test_a_submodule_whose_repository_is_gone(self):
+        at, lib = (self.repo(os.path.join(self.root, *p), {"conf.py": "1\n"}) for p in (("shop", "store"), ("lib",)))
+        git(at, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", lib, "lib")
+        git(at, "commit", "-qm", "its part")
+        s = {"dir": at, "branch": "main"}
+        os.rename(os.path.join(at, ".git", "modules"), os.path.join(self.root, "away"))
+        self.assertIn("git cannot say what ", takein.not_its_branch(s) or "")
+        self.assertIn("git cannot say what ", takein.ignored_code(s)[0])
+        os.unlink(os.path.join(at, "lib", ".git"))
+        self.assertIn("changes in no commit: lib", takein.not_its_branch(s) or "")
+        shutil.rmtree(os.path.join(at, "lib"))
+        os.makedirs(os.path.join(at, "lib"))
+        self.assertIsNone(takein.not_its_branch(s), "as a clone has it")
 
     def test_code_its_repository_ignores_is_named(self):
         self.older(**self.BUILT)

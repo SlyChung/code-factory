@@ -553,3 +553,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   no suite; a repository or a linked folder that is ignored is named; a test left out counts against the vault's own check too; an unfinished task of a section that a finished one worked on, and does not say of which requirement, goes to the planner.
 - 2027-01-01 part 6, K3, joint review 44: 4 findings, all fixed, tests failing on the code before. A finished task says what it built of a section only where it names a requirement of it, and a task that names one of a section so worked on goes to the planner wherever it
   builds; a suite is held for a change inside a submodule, and for one that git was told not to look at.
+- 2027-01-01 part 6, K3, joint review 45: 4 findings, all fixed, tests failing on the code before. Four ways in which git keeps quiet about a changed folder: one rule in their place. The disk is held against the commit with a list of git's made for it, in the folder and in
+  each submodule, and a suite is held where git cannot say.
