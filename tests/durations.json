@@ -501,6 +501,7 @@
  "bin:bin/tests/test_v2_0_0_push_scan.py": 16.0,
  "bin:bin/tests/test_v2_0_0_push_tries.py": 12.0,
  "bin:bin/tests/test_v2_0_0_pushing.py": 16.0,
+ "bin:bin/tests/test_v2_0_0_room_down.py": 18.7,
  "bin:bin/tests/test_v2_0_0_short_orders.py": 0.7,
  "bin:bin/tests/test_v2_0_0_spaces.py": 4.1,
  "bin:bin/tests/test_v2_0_0_spec_old_tags.py": 8.6,

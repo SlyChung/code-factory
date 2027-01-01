@@ -120,7 +120,7 @@ def build(agents, active=None, tasks=None, roster=None, work_packages=(), inbox=
 
     def named(a):
         """v2.0.0 (part 4, K7): (task, order) of the order a subagent's description names: its room may have several in work."""
-        said = {naming.number_in("orders", w) for w in re.findall(r"\bwo\d+\b", str((a.get("task") or {}).get("title") or ""))}
+        said = {naming.number_in("orders", w) for w in re.findall(r"[\w-]+", str((a.get("task") or {}).get("title") or ""))} - {None}
         return next(((tid, o) for tid, t in tasks.items() for o in t.get("orders") or [] if naming.number_in("orders", o) in said), None)
 
     def own(a):

@@ -60,7 +60,7 @@ class Travels(V.Several):
                 {"stem": "smiths", "order": said(one), "type": "builder", "since": NOW + 1, "agent": "a2"},
                 {"stem": "smiths", "order": None, "type": "scout", "since": NOW, "agent": "a3"},
                 {"stem": "readers", "order": said(two), "type": "reader", "since": NOW, "agent": "a4"}]
-        with mock.patch("seats.running", return_value=runs):
+        with mock.patch("seats.counted", return_value=(runs, [], None)):
             view = self.places.lanes_view(self.config(), self.board.load(self.vault), now=NOW)
         self.assertEqual({o["order"]: o["subagents"] for o in view["agents"]["smiths"]}, {one: ["builder", "scout"], two: []})
 

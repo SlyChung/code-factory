@@ -30,9 +30,9 @@ test("Lanes: a subagent's model is of the order it names", () => {
   const two = { places: { max: 3, agents: { builders: [{ order: 'wo' + 1, status: 'picked' }, { order: 'wo' + 2, status: 'picked' }] } },
     orders: [{ id: 'wo' + 1, cost: { parts: [{ own: true }, { name: 'scout', model: 'Haiku' }] } },
       { id: 'wo' + 2, cost: { parts: [{ own: true }, { name: 'scout', model: 'Sonnet' }] } }] };
-  const label = (title) => W.subagentLabel({ kind: 'subagent', name: 'scout', parent: 'builders', task: { title: title } }, two);
-  assert.equal(label('wo' + 2 + ' where the clock is read'), 'subagent of builders · Sonnet');
-  assert.equal(label('where the clock is read'), 'subagent of builders · Haiku');
+  const label = (wo) => W.subagentLabel({ kind: 'subagent', name: 'scout', parent: 'builders', on: { wo: wo } }, two);
+  assert.equal(label('wo' + 2), 'subagent of builders · Sonnet');
+  assert.equal(label(null), 'subagent of builders · Haiku');
 });
 
 test('Lanes: the places line', () => {

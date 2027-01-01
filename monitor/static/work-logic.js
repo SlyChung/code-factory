@@ -1010,9 +1010,8 @@
     if (!a || a.kind !== "subagent") return null;
     var model = null, picked = laneOrder(w, a.parent);
     if (picked) {
-      // v2.0.0 (part 4, K7): of the order its description names, as its room may have several in work
-      var said = String((a.task && a.task.title) || "").match(/\bwo\d+\b/);
-      var mine = said && (picked.orders || []).filter(function (x) { return new RegExp("\\b" + said[0] + "\\b").test(x.order); })[0];
+      // v2.0.0 (part 4, K7): of the order the server says it is on (lane_line.py), as its room may have several in work
+      var mine = a.on && (picked.orders || []).filter(function (x) { return x.order === a.on.wo; })[0];
       var o = ((w && w.orders) || []).filter(function (x) { return x.id === (mine || picked).order; })[0];
       orderParts(o).forEach(function (p) { if (!p.own && p.name === a.name && p.model) model = p.model; });
     }
