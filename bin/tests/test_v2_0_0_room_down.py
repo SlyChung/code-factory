@@ -101,6 +101,8 @@ class Dead(Rooms):
         self.assertEqual((len(self.restarts()), has(), has(HOUR)), (1, True, False), "and not while it takes no look")
         self.rw.shut(self.config(), self.now + HOUR)
         self.assertTrue(has(HOUR + MIN), "a shut gate: it has it once that opens")
+        self.minutes(48 * 60, 48 * 60)
+        self.assertEqual((has(MIN), has(HOUR)), (True, False), "the first look after two days has no such pace")
         import fleetfresh
 
         def breaks(*a, **k):

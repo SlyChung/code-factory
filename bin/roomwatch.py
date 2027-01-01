@@ -97,10 +97,12 @@ def given_up(config, stem):
 def has_it(config, stem, now):
     """Whether this starts a room that is down again, or tells of it: not one it never saw up, nor one it cannot start for now, nor while it does
     not look at the rooms at all (room_pass), as where a pass before it fails."""
+    import places
     state = read(config)
     e, last = state.get(stem), state.get(PASS) or {}
     looked = max(last.get("t") or 0, last.get("shut") or 0)
-    return e is not None and not e.get("waits") and halt.elapsed(config, looked, now) <= max(STEADY, 2 * (last.get("pace") or 0))
+    return e is not None and not e.get("waits") and halt.elapsed(config, looked, now) <= max(
+        STEADY, 2 * min(last.get("pace") or 0, places.GAP))        # the first pass after a shut gate has all that time for its pace
 
 
 def subagents(config, stem, now):
