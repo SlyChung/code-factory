@@ -398,8 +398,11 @@ DEFAULTS = {
         "wait_minutes": 60,              # a notice the desk has not worded by then goes out in the kit's own words
         "session_minutes": 15,           # a desk's session still up after this is stopped
     },
-    "repair": {                          # v20.5: the millwright's repair of the installed kit
-        "window_minutes": 60,            # a repair window `factory repair open` opens without --minutes closes after this
+    "repair": {                          # v2.0.0 (part 6, K1): what the kit does for the millwright, without waiting
+        "tries": 2,                      # how often one fault is repaired, or one thing started again, before the owner is
+        "tries_days": 7,                 # told instead; counted by its cause over this many days
+        "settle_minutes": 30,            # a restart of the whole factory lets the turns under way end for this long
+        "old_days": 14,                  # a repair no release has replaced by then is told to the owner
     },
     "room": {
         "log_lines": 200,
@@ -584,6 +587,7 @@ SUBAGENTS_BY_TYPE = {"room": ("test-maker", "implementation", "review", "triage"
                      "planner": ("spec-reader", "second-reader", "diff-reader", "task-drafter", "code-scout",
                                  "order-writer"),
                      # v19.4 (K1): the inspector rules from what its three return; the scout stays
+                     "millwright": ("repair-reader",),        # v2.0.0 (part 6, K1): a repair's second reader
                      "inspector": ("scout", "test-inspector", "test-runner", "code-checker",
                                    "order-inspector",                       # v22.2 (K1): one for each report
                                    "phase-checker")}                        # v22.3 (K6): one for each item of a check
@@ -1039,9 +1043,10 @@ class Config:
         self.halt = self.section(data, "halt")               # V20, the halt addendum (H3)
         if type(self.halt.get("grace_minutes")) is not int or self.halt["grace_minutes"] < 0:
             raise ConfigError("%s: halt.grace_minutes is a whole number, 0 or more" % self.path)
-        self.repair = self.section(data, "repair")           # v20.5: the repair window
-        if type(self.repair.get("window_minutes")) is not int or self.repair["window_minutes"] <= 0:
-            raise ConfigError("%s: repair.window_minutes is a whole number above 0" % self.path)
+        self.repair = self.section(data, "repair")           # v2.0.0 (part 6, K1)
+        for key in ("tries", "tries_days", "settle_minutes", "old_days"):
+            if type(self.repair.get(key)) is not int or self.repair[key] <= 0:
+                raise ConfigError("%s: repair.%s is a whole number above 0" % (self.path, key))
         self.board = self.section(data, "board")             # v19.1 (K3)
         if "extra_places_max" in self.board:                 # v2.0.0 (part 4, K3): a limit that stopped working is never passed over
             raise ConfigError("%s: board.extra_places_max is gone: a place is one running subagent now, and places.most is the most there ever are "
@@ -1619,6 +1624,12 @@ class Config:
     def on_demand(self):
         """v18.2 (K7): the agents the floor pass starts and stops (not standing), while the pass is on."""
         return [s for s, a in self.agents.items() if not a.get("standing", True)] if self.floor.get("enabled") else []
+
+    def for_one_job(self):
+        """v2.0.0: the agents no bare start brings up and nothing keeps up: those the floor pass starts and stops, while it is on, and the desk
+        always, which has nothing to do but its jobs. With the pass off any other is one that `factory up` starts."""
+        mine = self.on_demand()
+        return [s for s, a in self.agents.items() if s in mine or a["type"] == "desk"]
 
     def session(self, stem):
         """The tmux session (and `claude -n` name) of an agent: launcher.session_prefix + stem."""

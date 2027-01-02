@@ -33,6 +33,8 @@ import subprocess
 import sys
 import time
 
+BEGAN = time.time()             # before any file of the kit is read (restarts.read_whole)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [p for p in (HERE, os.path.join(os.path.dirname(HERE), "hooks")) if p not in sys.path]
 import copies  # noqa: E402
@@ -1047,6 +1049,8 @@ def merging_pass(config, now, start=start_work):
     import floor
     import halt
     import housekeep
+    import repair
+    import restarts
     out = []
     RUNNING[:] = [p for p in RUNNING if p.poll() is None]
     if not board.exists(config.vault_dir):
@@ -1069,6 +1073,7 @@ def merging_pass(config, now, start=start_work):
             floor.find(config, "merging", "what housekeeping committed in %s (%s) waits to be merged into %s, which is no space of factory.toml now: put its entry back" % (
                 repo, run["branch"], run["space"]), now, cause={"kind": "merging", "space": run["space"], "order": run["branch"]})
     _full(config, rec, now)
+    restarts.tell_not_read(config, now)
     for space in config.spaces:
         todo, stopped = waiting(rec, space), read_state(config, space).get("waits") or {}
         todo = todo or [housekeep.as_order(run) for _, run in housekeep.to_merge(config, space)]
@@ -1086,7 +1091,7 @@ def merging_pass(config, now, start=start_work):
                 continue
         with only_one(config, space) as mine:
             pass
-        if mine:
+        if mine and not repair.not_whole(config):
             start(config, space)
             out.append((todo[0]["id"], "its merge is begun"))
     return out + copies.tidy(config, rec)
@@ -1103,6 +1108,11 @@ def main(argv):
         print("merging.py: refused: a merge is the kit's to make: %s" % why, file=sys.stderr)
         return 2
     config = fleetlib.config()
+    import restarts
+    why = restarts.read_whole(config, "merging", BEGAN)
+    if why:
+        print("merging.py: not begun: %s; the watcher begins it again" % why, flush=True)
+        return 0
     with copies.cleaned_up():
         for oid, what in work(config, argv[1]):
             print("%s: %s" % (oid, what), flush=True)

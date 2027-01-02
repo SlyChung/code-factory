@@ -494,6 +494,59 @@ K3, a space's page:
 
 Until decided: as built.
 
+### Q45 · Choices made building v2.0.0's part 6 (2026-12-29, for the owner to check)
+
+K1, what the millwright may do:
+
+- **What one fault is.** For a repair, the function its diff changes (`bin/x.py:name`), or the file where it changes none; for a
+  restart, what is started again. Twice in 7 days for one, repairs that were taken back included; then the kit stops and the
+  owner has one letter. `factory repair again <cause>`, his alone, starts the count again. `[repair]` holds both numbers.
+- **What no repair may touch, past the brief's list:** the watcher's whole file, as it holds the usage limits and runs the
+  millwright's requests; whatever starts an agent or says who the owner is; the installer; the tracker's way out; what judges a
+  repair (`run_tests.py`). In any other file a change is refused inside a function that asks the limits, the halt or who
+  the owner is, one that acts in the owner's name (it says "owner", or writes a letter by itself)
+  included. So are the dashboard's pages, whole, as they run in the owner's own browser, signed in as them,
+  and what takes the owner's word there (`monitor/collector/collector.py`). A fault there is told to kit development. A repair takes no line out of a test there already.
+- **The second reader is a subagent of the millwright's,** `repair-reader`, on opus. It is given the repair's number and nothing
+  else, and files its own answer: the fence lets nobody else file it, the session that wrote the repair least of all.
+- **A repair's `undo` command is the owner's.** The millwright's way back is `factory repair report --not-fixed`, for a repair just
+  applied.
+- **A restart of the whole factory waits 30 minutes at most** (`repair.settle_minutes`) for the turns under way, telling nobody a new
+  order meanwhile. A session still in a turn then is ended, and named. The monitor is left running, unless it is down.
+  With the monitor down nobody can say whose turn is over, so every session gets the whole 30 minutes.
+- **A request asked for before the owner's `factory down` ends with it,** also when they have started the factory again since. One
+  a halt meets waits for the resume, and costs one try in all.
+- **Only the millwright and the watcher are started again unasked.** Any other agent down for 5 minutes is a letter to the
+  millwright, who asks for the restart.
+- **The timer is a line of the owner's crontab,** not a unit of systemd: it runs as him, needs no root and works on a Mac too. K2's
+  one command puts it in. It never acts before the owner first started the factory.
+- **A report to kit development waits on the disk** until the tracker has a place for it (part 5's `[tracker.kit]`); a word the
+  public kit itself uses is not taken for a name.
+- **A repair makes no new folder,** and no file under the name of a module there already. A new test, or a new file beside others, it
+  may.
+- **Limits:** the kit's checks read a diff's text, so a repair could still reach a limit, or act in the owner's name, by a
+  road no name on its list shows: the list stops the plain ways, and the second reader looks for the rest. The fence reads command text, so a program of the millwright's own that wrote the kit's files would be
+  named on Health as a change with no record, not stopped. On a Mac a repair's test that leaves its parents is found only by its
+  own words. The second reader's
+  answer rests on a note the write fence leaves in the factory's own folder: a program that forged the note would pass too.
+- **A report to kit development is refused for the project's own names for its work** (a goal's, a task's, an order's, a requirement's, a letter's
+  file). One written with no hyphen (`wo27/pelts`, `ledger_r2`) is not seen; the second reader and part 5's own scan stand behind it.
+  Nor is a row of somebody's data written as code, a path glued to a flag (`-I/opt/x`), or a file told by its name alone: the second reader reads the diff for what the public may not see.
+  The names looked for are those that the settings, the list of versions, the board and the frozen mailboxes hold; one that stands nowhere there (a customer's,
+  a person's) the kit cannot know, and the second reader is what stops it.
+- **After the machine's start the kit builds an environment with pip's and conda's own settings files,** not with what a shell's variables said
+  (`PIP_INDEX_URL`), which may hold a password and so are kept nowhere: say them in `pip.conf` and `.condarc`. A proxy and the certificates' files are
+  kept, as the spaces' suites need them, but for a proxy with a password in it: set that one where the machine starts.
+- **No merge and no push begins while the kit's files change** (a repair being tested, an install, a restart), and each reads all of the kit it could use as it begins. One under way goes on as it began: neither a repair nor an
+  install waits for it.
+- **`bin/inspections.py` and `bin/housekeep.py` are off limits to a repair whole,** as part of what lets a commit into a space's branch with no inspection is in them.
+- **What brings the factory back after the machine's start keeps the variables that a path of `factory.toml` begins with, or is** (`$WORK/envs`, `$VAULT`), and no other of
+  the settings': one in a command may be a password. `layout.tools_dir`, where they are kept, has to be written out: the timer's log says so if not.
+- **An agent whose room has no environment is not started, and its session is not ended:** its restart waits for the build, the owner is told once
+  when that fails, and no try is counted.
+
+Until decided: as built.
+
 ### Q46 · Choices made building v2.0.0's part 3 (2026-12-30, for the owner to check)
 
 K1 and K2, own copies and the merge:

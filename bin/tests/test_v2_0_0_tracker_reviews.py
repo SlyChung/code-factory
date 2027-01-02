@@ -1213,6 +1213,8 @@ class TheTwelfthReview(Base):
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(
                 fleetlib, "claude_ancestor", lambda *a, **k: "claude, process 7"):
             self.assertEqual(tracker.main(["pass"], err=io.StringIO()), 2)
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(fleetlib, "in_repair_tests", lambda *a, **k: True):
+            self.assertEqual(tracker.main(["afresh"], err=io.StringIO()), 2, "a repair's tests are not the owner")
         self.assertEqual(self.far.asked, [])
 
 

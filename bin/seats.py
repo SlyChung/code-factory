@@ -26,6 +26,21 @@ def counted(config):
         return [], [], str(problem)
 
 
+def live(config, now, silent=False):
+    """The agents with a subagent that runs by the count, each looked at again as the sweep would (count.sweep): the watcher's turn, which frees
+    one that is over, may not have come by. silent: one that has only said nothing for long is among them."""
+    runs = counted(config)[0]
+    known = {r.get("agent") for r in runs}
+
+    def over(r):
+        why = count.gone(r, now, config.places["silent_minutes"])
+        agent = why == "never started" and count.started_as(r, known)
+        if agent:                                 # it started, and its SubagentStart was not heard
+            why = count.gone(dict(r, agent=agent), now, config.places["silent_minutes"])
+        return why and not (silent and why.startswith("silent"))
+    return {r["stem"] for r in runs if not over(r)}
+
+
 def running(config):
     """The subagents that run, or [] where the count cannot be read: the hook then lends nothing, and Health says so (turn)."""
     return counted(config)[0]

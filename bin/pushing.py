@@ -28,6 +28,8 @@ import subprocess
 import sys
 import time
 
+BEGAN = time.time()             # before any file of the kit is read (restarts.read_whole)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [p for p in (HERE, os.path.join(os.path.dirname(HERE), "hooks")) if p not in sys.path]
 import copies  # noqa: E402
@@ -527,6 +529,8 @@ def pushing_pass(config, now, start=None):
     import floor
     import halt
     import merging
+    import repair
+    import restarts
     RUNNING[:] = [p for p in RUNNING if p.poll() is None]
     for name in config.spaces:
         with only_one(config, name) as mine:
@@ -542,7 +546,8 @@ def pushing_pass(config, now, start=None):
         return out
     for which, red, what in lines(config, now, state):
         floor.find(config, "push " + which, what, now, cause={"kind": "push red" if red else "push", "of": which})
-    for name, _, _ in due(config, now, state) if not halt.door(config) else ():
+    restarts.tell_not_read(config, now)
+    for name, _, _ in due(config, now, state) if not halt.door(config) and not repair.not_whole(config) else ():
         with only_one(config, name) as mine:
             pass
         if mine:
@@ -720,6 +725,11 @@ def main(argv):
         return 2
     config = _lib().config()
     if argv[1] not in wanted(config):
+        return 0
+    import restarts
+    why = restarts.read_whole(config, "pushing", BEGAN)
+    if why:
+        print("pushing.py: not begun: %s; the watcher begins it again" % why, flush=True)
         return 0
     for name, what in work(config, only=argv[1]):
         print("%s %s: %s" % (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), name, what), flush=True)

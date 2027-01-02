@@ -731,6 +731,41 @@ class TheLimit(Factory):
             self.assertIsNone(self.ask("builders"))
         self.assertFalse(os.path.exists(count.state_path(self.config)))
 
+    def test_nothing_starts_while_the_kit_waits_to_start_the_whole_factory_again(self):
+        """v2.0.0 (part 6, K1): what started now would be cut short; what runs comes to its end."""
+        self.watcher(5)
+        self.start("builders", "a1", "wo1")
+        at, marks = os.path.join(self.root, "_tools", "repair"), os.path.join(self.root, "_tools", "launch")
+        os.makedirs(at)
+        os.makedirs(marks)
+        for phase, refused in (("settle", True), ("start", False)):
+            with open(os.path.join(at, "restart.json"), "w") as h:
+                json.dump({"phase": phase, "agents": ["builders"], "asked": "", "at": time.time()}, h)
+            got = self.ask("weavers")
+            self.assertEqual("starts the whole factory again" in (got or ""), refused, got)
+        with open(os.path.join(at, "restart.json"), "w") as h:
+            json.dump({"phase": "settle", "agents": ["builders"], "asked": "", "at": time.time()}, h)
+        self.assertIsNone(self.ask("builders", "wo1", parent="a1"), "without its helper the one that runs could not finish")
+        most = self.config.places["most"]
+        self.settle("most = 0")
+        told_again = os.path.join(at, "put-off", "weavers.json")
+        if os.path.exists(told_again):
+            os.remove(told_again)
+        self.assertIn("starts the whole factory again", self.ask("weavers") or "", "nothing is counted")
+        self.assertTrue(os.path.exists(told_again), "it is told of its work again after the restart")
+        folder = os.path.join(self.sb, "projects", "weavers", "s-weavers", "subagents")
+        os.makedirs(folder, exist_ok=True)
+        for finished in (True, False):
+            with open(os.path.join(folder, "agent-w1.meta.json"), "w") as h:
+                json.dump({"finished": finished}, h)
+            got = self.hook("weavers", "PreToolUse", tool_name="SendMessage", tool_use_id="m1", tool_input={"to": "w1", "message": "go on"})
+            self.assertEqual("starts the whole factory again" in (got or ""), finished, "one that ended is not set to work again")
+        self.assertIsNone(self.ask("builders", "wo1", parent="a1"))
+        self.settle("most = %d" % most)
+        with open(os.path.join(marks, "+all.owner"), "w") as h:
+            h.write("%d-1-1" % time.time())
+        self.assertIsNone(self.ask("dyers"), "the owner's down ended it")
+
     def test_a_hold_starts_nothing_and_stops_nothing(self):
         self.watcher(5)
         self.start("builders", "a1")

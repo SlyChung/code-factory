@@ -193,6 +193,32 @@ class FactoryMonitor(unittest.TestCase):
         self.assertEqual(len(self.login_lines(out)), 1)
         self.assertEqual(self.starts(), 2)
 
+    def flaky_tmux(self, times):
+        """A tmux that is told `server exited unexpectedly` for its first `times` new sessions: the server ends with its last
+        session, and a start that meets it ending is refused."""
+        tried, at = os.path.join(self.tmp, "tried"), os.path.join(self.tmp, "path")
+        os.mkdir(at)
+        with open(os.path.join(at, "tmux"), "w") as f:
+            f.write('#!/bin/bash\nif [[ " $* " == *" new-session "* ]]; then printf x >> "%s"\n'
+                    '  if [ "$(wc -c < "%s")" -le %d ]; then echo "server exited unexpectedly" >&2; exit 1; fi\nfi\nexec %s "$@"\n'
+                    % (tried, tried, times, shutil.which("tmux")))
+        os.chmod(os.path.join(at, "tmux"), 0o755)
+        self.env["PATH"] = at + os.pathsep + self.env.get("PATH", os.defpath)
+        return lambda: os.path.getsize(tried)
+
+    def test_a_start_that_meets_the_server_ending_is_tried_again(self):
+        self.stub("time.sleep(60)")
+        tried = self.flaky_tmux(2)
+        rc, out = self.run_script()
+        self.assertEqual((rc, tried(), self.starts()), (0, 3, 1), out)
+
+    def test_a_start_that_goes_on_failing_is_given_up(self):
+        self.stub("time.sleep(60)")
+        tried = self.flaky_tmux(9)
+        rc, out = self.run_script()
+        self.assertEqual((rc, tried(), self.starts()), (1, 3, 0), out)
+        self.assertIn("could not start tmux session", out)
+
     def test_non_terminal_stdout_refused(self):
         self.stub("time.sleep(60)")
         for kind in ("pipe", "file"):

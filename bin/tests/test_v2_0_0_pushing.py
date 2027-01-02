@@ -260,7 +260,7 @@ class ThePush(Pushing):
 
     def test_a_shut_gate_does_not_stop_it(self):
         import fleetwatch as F
-        lib = type("L", (), {"config": staticmethod(self.config)})
+        lib = type("L", (), {"in_repair_tests": staticmethod(lambda: False), "config": staticmethod(self.config)})
         stands = dict(lib=lambda: lib, gate_is_shut=lambda *a: True, take_config=lambda now: self.config())
         stands.update({n: lambda *a, **k: [] for n in ("monitor_pass", "repair_pass", "desk_pass", "tracker_pass")})
         stands.update({n: lambda *a, **k: None for n in ("shut_letter", "offers_back", "status_written", "beat", "mark_loop_started", "keep_line")})

@@ -107,7 +107,7 @@ nothing and writes nothing for it, and its folder and mailbox stay.
 | `aliases` | `[]` | old names the monitor folds in (`vault_agent`, `memory_trunk`, ...) |
 | `fork_subagents` | `false` | v19.2: in the `[agents]` table itself, for every agent. `false`: every type's settings turn Claude Code's fork mode off (env `CLAUDE_CODE_FORK_SUBAGENT=0`), so a subagent starts without its parent's conversation. `true` leaves Claude Code's default (fork mode on). |
 | `start_size_warn` | unset | v19.4 (K6): in the `[agents]` table itself. A whole number of tokens: a bare `factory check` warns of each agent whose own session, and each subagent type whose run, started larger than this within the last 7 days (the monitor's history, read-only), with the count and the largest. Unset: no warning, until the owner sets one from a month of figures (`efficiency(group_by="order")` gives them) |
-| `standing` | `false` for the planner and the desk, `true` for every other agent (v18.2; v19.3) | the planner runs on demand: the floor pass starts it fresh for one job a session and stops it once its work is filed; a bare `factory up` leaves it, and `factory status` shows it `on demand`. `true` is refused for both. Read only while `floor.enabled` is on | none |
+| `standing` | `false` for the planner and the desk, `true` for every other agent (v18.2; v19.3) | the planner runs on demand: the floor pass starts it fresh for one job a session and stops it once its work is filed; a bare `factory up` leaves it, and `factory status` shows it `on demand`. `true` is refused for both. Read only while `floor.enabled` is on: with it off a bare `factory up` starts the planner as any other, and still not the desk, which has nothing to do but its jobs | none |
 | `allow` | `[]` | extra permission allow rules for this agent's settings (ELIOT's inspector: `Edit(<correspondence>/vault/*)`) |
 | `deny` | `[]` | extra deny rules, added to `vault.deny_pages` |
 
@@ -142,6 +142,7 @@ definitions.
 | inspector | `code-checker` | sonnet |
 | inspector | `order-inspector` | inherit |
 | inspector | `phase-checker` | inherit |
+| millwright | `repair-reader` | opus |
 
 The millwright and the desk have none. A phase check's security items are given the strongest model any agent or subagent of the
 factory has (v22.3).
@@ -640,15 +641,17 @@ started for a job, the CLI is not run, until `factory resume`. Its record is `<t
 | --- | --- | --- |
 | `grace_minutes` | 10 | A turn under way when the factory halts finishes: nothing interrupts it, `--now` included (the CLI's interrupt leaves a session's background subagents running, so the kit does not send it). Past this many minutes the watcher names each session still working, once, in its log and its output. A whole number, 0 or more. |
 
-## `[repair]` (v20.5, the owner's repair window)
+## `[repair]` (v2.0.0, what the kit does for the millwright)
 
-`factory repair open <proposal>` lets one filed fix of the millwright's into the installed kit, through
-`factory repair apply`, until the millwright reports, the owner closes it, or this limit. Its record is
-`<tools_dir>/repair/`.
+The millwright files a repair of the installed kit, or asks for a restart of what is down, and the kit does it within these
+limits, without waiting for the owner. Its record is `<tools_dir>/repair/`; `factory repair status` reads it.
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `window_minutes` | 60 | How long a repair window stays open when `--minutes` is not given. A whole number above 0. At the limit a repair the millwright had begun and not reported has the files it replaced put back. |
+| `tries` | 2 | How often the kit repairs one fault, or starts one thing again, before it stops and tells the owner. A fault is told by its cause (the function the diff changes, or what is started again), not by its words. A whole number above 0. |
+| `tries_days` | 7 | The days those tries are counted over. `factory repair again <cause>`, the owner's, starts the count again at once. A whole number above 0. |
+| `settle_minutes` | 30 | A restart of the whole factory tells nobody a new order, and waits this long for the turns under way to end before it ends the sessions. A whole number above 0. |
+| `old_days` | 14 | A repair is temporary: one that no release has replaced after this many days is told to the owner, once. A whole number above 0. |
 
 ## `[tracker]` (v2.0.0, the owner's tracker)
 

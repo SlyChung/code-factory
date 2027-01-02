@@ -151,7 +151,8 @@ def _why(st, holding):
 
 
 def stopped(config, st, log, now):
-    """Why the watcher's turns move no place now, though it runs: "halt" (the owner's), "gate" (the usage gate is shut)
+    """Why the watcher's turns move no place now, though it runs: "halt" (the owner's), "gate" (the usage gate is shut),
+    "restart" (the kit is starting the whole factory again),
     "resumed" (a halt has ended, and its first turn after it is to come) or None. All but the halt by the watcher's own
     word (note_stop): the monitor's settings are those of its own start. Only while it beats: one that died is a fault."""
     import fleetwatch
@@ -163,7 +164,7 @@ def stopped(config, st, log, now):
     try:
         with open(fleetwatch.log_path(config, fleetwatch.LAST_PASS), encoding="utf-8") as h:
             beats = places.turning(json.load(h), now)
-        return {"gate": "gate", "halt": "resumed"}.get(log["stopped"]) if beats else None
+        return {"gate": "gate", "restart": "restart", "halt": "resumed"}.get(log["stopped"]) if beats else None
     except (OSError, ValueError):
         return None
 

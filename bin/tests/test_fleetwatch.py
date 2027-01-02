@@ -416,7 +416,7 @@ class OncePass(Watch):
         fleetwatch.mail_pass = lambda config, now, **kw: ran.append(("mail", False)) or []
         fleetwatch.open_pass = lambda config, now, **kw: ran.append(("open", False)) or []
         config = self.config()
-        fleetwatch.lib = lambda: type("L", (), {"config": staticmethod(lambda: config)})
+        fleetwatch.lib = lambda: type("L", (), {"in_repair_tests": staticmethod(lambda: False), "config": staticmethod(lambda: config)})
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = fleetwatch.main(list(args))
@@ -447,10 +447,10 @@ class OncePass(Watch):
                     clock[0] += 90
                     state[0] = {"at": now} if comes else None
                     return []
-                fakes = {"monitor_pass": lambda c, now: [], "repair_pass": lambda c, now: [], "tracker_pass": lambda c, now: [], "desk_pass": desk,
+                fakes = {"monitor_pass": lambda c, now: [], "repair_pass": lambda c, now, **k: [], "tracker_pass": lambda c, now: [], "desk_pass": desk,
                          "turn": lambda c, now: seen.append(("turn", now)) or [], "check_pass": lambda c, now: seen.append(("check", now)) or ([], False),
                          "take_config": lambda now: fleetwatch.lib().config(), "status_written": lambda *a: None, "beat": lambda *a: None,
-                         "mark_loop_started": lambda *a: None}
+                         "mark_loop_started": lambda *a: None, "the_one_watcher": lambda say: (fleetwatch.lib().config(), True)}
                 with self.subTest(args=args, comes=comes), mock.patch.multiple(fleetwatch, **fakes), \
                         mock.patch.object(halt, "read", lambda c: state[0]), \
                         mock.patch.object(fleetwatch.time, "time", lambda: clock[0]), mock.patch.object(fleetwatch.time, "sleep", side_effect=Over()):

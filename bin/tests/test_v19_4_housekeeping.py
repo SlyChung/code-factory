@@ -125,6 +125,17 @@ class TheWeek(Housekeeping):
         self.assertIsNone(repo)
         self.assertIn("open", why)
 
+    def test_none_starts_while_the_kit_starts_the_whole_factory_again(self):
+        """v2.0.0 (part 6, K1): its housekeeper would be refused, its run stay open and the week count as tidied."""
+        import restarts
+        restarts.begin(self.config(), "settle", ["builders"])
+        repo, why = self.start()
+        self.assertIsNone(repo)
+        self.assertIn("starting the whole factory again", why)
+        self.assertEqual(self.hk.last_runs(self.config()), {})
+        os.remove(restarts.restart_path(self.config()))
+        self.assertEqual(self.start()[0], self.repos["builders"])
+
     def test_no_place_free_opens_no_run_and_uses_up_no_week(self):
         """v2.0.0 (part 4, K3), the seventeenth review: its housekeeper was refused, its 20 minutes went by, and the week counted as tidied."""
         import places

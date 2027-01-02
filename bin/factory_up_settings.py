@@ -72,7 +72,7 @@ def settings(config):
         # v16.7 (K3), v16.8 (K1): `factory up` starts `factory watch` when any of its passes is on
         ("WATCH", "1" if (config.fresh["enabled"] or config.watch["mail_enabled"] or config.watch["open_enabled"])
          else "0"),
-        ("ON_DEMAND", " ".join(config.on_demand())),      # v18.2 (K7): started per task by the floor pass
+        ("ON_DEMAND", " ".join(config.for_one_job())),      # v18.2 (K7): started per task by the floor pass
         # v18.7 (K1): the factory's MCP server, which `factory up` starts as it starts the watcher
         ("MCP", "1" if config.mcp["enabled"] else "0"),
         ("MCP_SESSION", config.mcp["tmux_session"]),
@@ -126,6 +126,10 @@ def main(argv):
         return 1
     try:
         config = factory_config.load()
+        if argv == ["settings"]:                  # the first thing every factory-up reads: v2.0.0 (part 6, K1)
+            import fleetlib
+            if fleetlib.in_repair_tests():
+                raise ValueError("a repair's tests start and stop nothing of the factory")
         if argv == ["listening"]:
             return 0 if listening(config) else 1
         if argv[0] == "activity":

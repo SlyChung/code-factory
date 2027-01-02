@@ -1295,9 +1295,9 @@ class ReviewSeventeen(Fill):
         self.assertIn("builders", theloop.read_state(self.config())["places_told"])
         F, config = self.fleetwatch, self.config()
         import fleetlib
-        lib = type("L", (), {"config": staticmethod(lambda: config), "letter_date": staticmethod(fleetlib.letter_date)})
+        lib = type("L", (), {"in_repair_tests": staticmethod(lambda: False), "config": staticmethod(lambda: config), "letter_date": staticmethod(fleetlib.letter_date)})
         for name, stand in (("lib", lambda: lib), ("gate_is_shut", lambda *a: True), ("shut_letter", lambda *a: None),
-                            ("monitor_pass", lambda *a: []), ("repair_pass", lambda *a: [])):
+                            ("monitor_pass", lambda *a: []), ("repair_pass", lambda *a, **k: [])):
             self.addCleanup(setattr, F, name, getattr(F, name))
             setattr(F, name, stand)
         import contextlib

@@ -35,6 +35,7 @@ The registry (factories.json) maps each factory's slug to its root, its factory.
 or updates its own entry and copies every other entry as it found it. It refuses a second factory with the same slug,
 a root that overlaps another's, and a seal command another factory installed.
 """
+import contextlib
 import io
 import json
 import os
@@ -55,6 +56,7 @@ if HOOKS_DIR not in sys.path:
 import importline  # noqa: E402  v18.1 (K2): one reading of an import line, the whole kit's
 # v16 (K1): run handed over, this code is the target release's, exported from its tag to a temporary folder; the kit
 # it installs, and every path a setting or a manifest names, is still the checkout it was handed over from
+HOLD_SECONDS = 60                # an install waits this long for a repair's tests to stop
 HANDOVER, CHECKOUT = "FACTORY_KIT_HANDOVER", "FACTORY_KIT_CHECKOUT"
 KIT = os.environ[CHECKOUT] if os.environ.get(HANDOVER) and os.environ.get(CHECKOUT) else os.path.dirname(BIN)
 # v2.0.0 (K6): a release is vN.N.N, always three numbers of 1 to 4 digits, none with a zero before it; \Z, so a name
@@ -1222,6 +1224,59 @@ def pace_install(config, release, now):
 
 
 def apply_release(argv, ctx, config):
+    """The install, the one hand on the installed kit while it writes: from the owner's yes on (hold_kit), the kit's own worker
+    applies no repair beside it, and starts nothing again on a kit half checked out. Not while the plan is read: a watcher
+    that dies meanwhile is started again."""
+    with contextlib.ExitStack() as held:
+        return install_release(argv, ctx, config, held)
+
+
+def kits_state(config, broken=False):
+    """What an install's plan says of the kit's files and work: none of it may be another once the owner has said yes."""
+    import repair
+    import restarts
+    half = repair.half_applied(config)
+    if half and not broken:
+        lib().refuse("%s: nothing has been written; run this again when it is off" % half)
+    if os.path.lexists(repair.applying_path(config)) and not broken or restarts.quiet(config) and not restarts.held_up(config):
+        lib().refuse("the kit is applying a repair or starting the factory again (factory repair status): nothing has been written; "
+                     "run this again when it is done")
+    return {rel: repair.sha(os.path.join(KIT, rel)) for rel in (repair.changed_files(KIT) or []) + repair.added_files(config, KIT)}
+
+
+def hold_kit(config, held, planned, broken):
+    import repair
+    import restarts
+    if os.path.isdir(repair.folder(config)):     # else no worker ever ran here
+        held.enter_context(restarts.worker(config, "install", wait=5))   # a repair's suites end at once for it (repair.held)
+        if repair.testing(config):
+            print("the kit is testing a repair: it stops for this install, and goes on after it")
+            sys.stdout.flush()
+        for kind in ("repairs", "restarts"):
+            if not held.enter_context(restarts.worker(config, kind, wait=HOLD_SECONDS if repair.testing(config) else 5)):
+                lib().refuse("the kit is applying a repair or starting something again (factory repair status): nothing has been "
+                             "written; run this again when it is done")
+    if kits_state(config, broken) != planned:
+        lib().refuse("the kit's files changed while you read the plan (a repair was applied or taken out): nothing has been "
+                     "written; run this again")
+
+
+def repaired_by(entry, changed=()):
+    """What another factory's own record says of repairs in the kit it runs on, or None."""
+    import factory_config
+    import repair
+    try:
+        theirs = factory_config.load(entry["config"])
+    except (factory_config.ConfigError, OSError, KeyError, TypeError, ValueError):
+        # its settings are its own trouble, unless files of this checkout are changed: they may be repairs of its own
+        return "has settings that cannot be read, so whether %s is a repair of its own cannot be told" % ", ".join(changed) if changed else None
+    if os.path.lexists(repair.applying_path(theirs)):
+        return "is applying a repair to it"
+    live = [r.get("proposal") for r in repair.repairs(theirs)]
+    return "has repair %s in it" % ", ".join(str(p) for p in live) if live else None
+
+
+def install_release(argv, ctx, config, held):
     refuse = lib().refuse
     yes, downgrade = "--yes" in argv, "--downgrade" in argv
     args = [a for a in argv if a not in ("--yes", "--downgrade")]
@@ -1245,9 +1300,11 @@ def apply_release(argv, ctx, config):
         refuse("the kit at %s is not a git checkout" % KIT)
     kit_changed = []                         # v20.5 (K4): a repaired or hand-changed kit is named, kept and replaced
     import repair
-    if repair.window(config):
-        refuse("a repair window is open (factory repair close first): nothing has been written")
-    if status.stdout.strip():
+    import restarts
+    broken = repair.not_whole(config)        # a half-applied repair nothing can put back: this install is what mends it
+    planned = kits_state(config, broken)
+    kit_added = repair.added_files(config, KIT)      # v2.0.0: a repair's own new files, its test most often, go with it
+    if status.stdout.strip() or kit_added:
         kit_changed = repair.changed_files(KIT) or []
         live, unrecorded = repair.differences(config, KIT)
         for r in live:
@@ -1265,6 +1322,11 @@ def apply_release(argv, ctx, config):
                    "under it; run the factory command of the kit this factory is meant to run on (a rehearsal: its "
                    "clone's bin/factory, by its path); nothing has been written" % (
                        slug, os.path.realpath(KIT), entry.get("release"), release))
+        if slug != config.slug and isinstance(theirs, str) and os.path.realpath(theirs) == os.path.realpath(KIT):
+            its = repaired_by(entry, kit_changed + kit_added)             # v2.0.0 (part 6): one checkout, one factory's repairs in it
+            if its:
+                refuse("factory %s runs on this kit's checkout (%s) and %s: this install would take it out from under that factory; "
+                       "nothing has been written" % (slug, os.path.realpath(KIT), its))
     tag = git_ok("rev-parse", "--verify", "--quiet", "refs/tags/%s^{commit}" % release)
     if tag.returncode != 0:
         refuse("the kit has no release %s (no tag)" % release)
@@ -1504,6 +1566,7 @@ def apply_release(argv, ctx, config):
                          % (len(stuck), "" if len(stuck) == 1 else "s"))
         confirm(False, "Go on, with those checks failing until the edit is resolved?")
     confirm(yes, "Install %s?" % release)
+    hold_kit(config, held, planned, broken)
     # V20 (K5): the way back, before anything changes; each step after it is marked (wayback.step)
     root_files = [(dispatcher_path, "0644"), (registry_path(config), "0644"), (managed_path, "0644"),
                   (config.ops["seal_bin"], "0755")] + (
@@ -1511,9 +1574,11 @@ def apply_release(argv, ctx, config):
     root_dirs = [lib_dir] + ([os.path.dirname(trigger_dir(config)), trigger_dir(config)] if trigger is not None else [])
     try:
         way, way_made = wayback.make_point(config, release, KIT, repos, root_files, root_dirs, hooks_path_of,
-                                           kit_changed=kit_changed)
+                                           kit_changed=kit_changed + kit_added)
     except (RuntimeError, OSError) as problem:
         raise lib().Failed("the way back could not be made (%s); nothing has been written" % problem)
+    if not way_made and (kit_changed or kit_added):      # one from before these changed: it holds no copy of them
+        print("what this install replaces is in %s" % wayback.keep_beside(KIT, kit_changed + kit_added, way))
     print("the way back, should this stop part way or be undone: %s (%s)" % (
         wayback.command(way), "made now" if way_made else "kept from the run that stopped"))
     sys.stdout.flush()
@@ -1521,14 +1586,22 @@ def apply_release(argv, ctx, config):
 
     # 4. check out, 5. the pin, 6. root parts (the registry before the settings that send sessions to it),
     # 7. the release line, 8. the window
+    ended = restarts.let_go(config)          # v2.0.0 (part 6): a restart the halt holds goes no further on another release
+    if ended:
+        print(ended)
     if kit_changed:                          # v20.5 (K4): kept in the way back; the release lands clean
         out = git_ok("checkout", "--quiet", "--", *kit_changed)
         if out.returncode != 0:
             raise lib().Failed("the kit's changed files could not be put back to %s: %s" % (
                 config.kit_release, out.stderr.strip()))
+    for rel in kit_added:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(os.path.join(KIT, rel))
     out = git_ok("checkout", "--quiet", "--detach", release)
     if out.returncode != 0:
         raise lib().Failed("git checkout %s failed: %s" % (release, out.stderr.strip()))
+    if broken:
+        repair.made_whole(config)
     wayback.step("checkout")
     if pin_due:
         pin_hooks(pin, hooks)
@@ -1631,7 +1704,7 @@ def apply_release(argv, ctx, config):
     pages = rerender_pages(config, release)
     wayback.step("pages")
     # V20 (K1): the installed release applied again with nothing due changes nothing, the record included
-    idle = (not upgrade and not older and not changes and not pages and not (
+    idle = (not upgrade and not older and not changes and not pages and not kit_changed and not kit_added and not (
         pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved or helper is not None)
         and not any(st["state"] == "toml" for st in plan_settings))
     # v15.3 (K1): the install is pending until a read-back passes; only then does the record take its line
@@ -1652,6 +1725,7 @@ def apply_release(argv, ctx, config):
         finally:                               # v21.8: its job is a letter when it did not start: the install has ended
             wayback.step("window")
             wayback.stamp_installed(config)    # the rulings of 2026-12-05: the install's end, for the way back's list
+            repairs_replaced(config, release, closes)
         print("window open until %s. When the millwright reports, run: kit verify" % time.strftime("%Y-%m-%d %H:%M", time.localtime(window["expires_at"])))
     else:
         print("installed %s; reading it back" % release)
@@ -1667,8 +1741,8 @@ def apply_release(argv, ctx, config):
 
 def repairs_replaced(config, release, closes):
     """v20.5 (K4): after an install, every repair it replaced leaves the record (kept in the way back), and one the
-    release does not carry (its report's slug, `repair-<proposal>`, not in the walked releases' closes) is named in the
-    install's last lines, so the owner knows to bless it again or leave it."""
+    release does not carry (its report's slug, repair.report_key, not in the walked releases' closes) is named in the
+    install's last lines."""
     import repair
     rec = repair.read_json(repair.record_path(config), {"repairs": []})
     changed = False
@@ -1676,12 +1750,11 @@ def repairs_replaced(config, release, closes):
         if r.get("state") != "applied":
             continue
         r["state"], r["replaced_by"], changed = "replaced", release, True
-        if "repair-%s" % r["proposal"] in closes:
+        if repair.report_key(r) in closes:
             print("repair %s: %s carries it" % (r["proposal"], release))
         else:
-            print("repair %s (%s) is not carried by %s: the release replaced it; bless it again (factory repair open "
-                  "%s, once its proposal applies to %s) or leave it" % (r["proposal"], r.get("fault"), release,
-                                                                       r["proposal"], release))
+            print("repair %s (%s) is not carried by %s: the release replaced it; where the fault is still there the millwright "
+                  "files it again" % (r["proposal"], r.get("fault"), release))
     if changed:
         repair.write_json(repair.record_path(config), rec)
 

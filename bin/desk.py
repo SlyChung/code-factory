@@ -645,8 +645,9 @@ def desk_pass(config, now, **with_):
     return out
 
 
-def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=None, end=_end, holds=None):
-    """The watcher's, every turn, gated or not (the gate holds the desk's session, never a notice). -> [(who, a line)]"""
+def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=None, end=_end, holds=None, starts=True):
+    """The watcher's, every turn, gated or not (the gate holds the desk's session, never a notice). starts: whether a session may
+    be started now; one that is up is ended all the same. -> [(who, a line)]"""
     import fleetwatch
     gate_shut = gate_shut or (lambda: fleetwatch.starts_held(config, now))
     out, stem = keep_up(config, now, broke, gate_shut), getattr(config, "desk_stem", None)
@@ -689,7 +690,7 @@ def _pass(config, now, broke, running=None, start=None, stop=None, gate_shut=Non
     if not waits or not tracker.is_set(config):
         return out
     if max(halt.elapsed(config, t, now) for _, t in waits) < config.desk["settle_minutes"] * 60 or (
-            got.get("left") and halt.elapsed(config, got["left"], now) < AGAIN) or gate_shut() or running(stem):
+            got.get("left") and halt.elapsed(config, got["left"], now) < AGAIN) or not starts or gate_shut() or running(stem):
         return out                                # running, and not for a job: a session of the owner's own
     with record(config) as r:                     # before it is up: a watcher that ends meanwhile leaves none that nobody stops
         r["session"] = {"since": now, "name": config.session(stem)}

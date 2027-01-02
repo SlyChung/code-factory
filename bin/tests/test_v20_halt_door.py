@@ -49,7 +49,7 @@ TYPISTS = {
     ("bin/factory-up", "start_watch"): "the watcher's session",
     ("bin/fleetkit.py", "spawn_millwright"): "the millwright started for an install's window, its job its first line",
     ("bin/fleetkit.py", "hand_closes"): "the millwright started for the issues a release closes",
-    ("bin/repair.py", "start"): "v20.5: the millwright started with a repair window's order, its first prompt",
+    ("bin/restarts.py", "start_agent"): "v2.0.0: an agent the millwright asked for, told the order it still has",
     ("bin/usagecheck.py", "type_line"): "v21.6: the usage check's one line, and the clear after it",
 }
 # Found by the scan, and why each need not ask.
@@ -57,7 +57,6 @@ EXEMPT = {
     ("bin/factory-up", "stop_one"): "factory down is unchanged: Escape and /exit end a session, they start no work",
     ("bin/factory-up", "start_mcp"): "the factory's MCP server is no model session; its tools ask the door to poke",
     ("bin/floor.py", "session_stop"): "factory-up close: a session ended, no work started",
-    ("bin/repair.py", "stop"): "v20.5: factory-up close before the millwright is started with its order: no work started",
     ("bin/usagecheck.py", "start"): ("v21.6: factory up's usage check session, started with no prompt: it asks nothing until "
                                      "type_line types its line, which asks the door"),
     ("bin/fleetmodels.py", "restart"): ("a trial's restart (factory-up restart: Escape and /exit typed into the old "
@@ -81,8 +80,7 @@ EXEMPT = {
 POKE_CALLERS = {"bin/floor.py", "bin/fleetkit.py", "bin/fleetruns.py", "bin/presence.py", "bin/fleetwatch.py",
                 "bin/fleetagent.py", "monitor/collector/collector.py",
                 "bin/merging.py",         # v2.0.0: the vault's letter of what a scan found
-                "bin/pushing.py",         # v2.0.0: the same, before a push
-                "bin/repair.py"}          # v20.5: a repair window's order, poked through the poke's door
+                "bin/pushing.py"}         # v2.0.0: the same, before a push
 
 
 SCANNED = ("bin", "factory_mcp", "hooks", "monitor")

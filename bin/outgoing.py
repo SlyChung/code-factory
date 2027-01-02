@@ -176,7 +176,7 @@ def _values(path, named=False):
                     yield urllib.parse.unquote(inside.group(1))
 
 
-def _rows(text):
+def rows(text):
     """Three lines running that read as rows of data: the same three or more separators in each, and a digit."""
     for mark in "|\t;,":
         run, last = 0, None
@@ -234,31 +234,33 @@ def _known(config):
     return found
 
 
-def refusal(config, text):
+def refusal(config, text, code=False):
+    """code: the text is the kit's code, or about it, for bin/kitreport.py, which reads addresses, of mail or of a host, and paths itself, by what
+    the public kit may say: 127.0.0.1, or ~/.claude. There three lines of arguments are no rows either."""
     for path, values in _known(config):
         if values is not None and any(value in text for value in values):
             return "a value kept in one of the factory's secret files"
         if values is None:
             return Unread("what may be a secret, as one of the factory's secret files cannot be read (%s)"
                           % os.path.relpath(path, config.root))
-    if EMAIL_RE.search(text):
+    if not code and EMAIL_RE.search(text):
         return "an email address"
     if closing.reads_as_secret(text):
         return "something that reads as a key, a token or a password"
-    if IPV4_RE.search(text) or _ipv6(text):
+    if not code and (IPV4_RE.search(text) or _ipv6(text)):
         return "a host's address"
-    for host in [config.monitor.get("public_host")] + list(config.mcp.get("public_hosts") or ()):
+    for host in [] if code else [config.monitor.get("public_host")] + list(config.mcp.get("public_hosts") or ()):       # kitreport.names has them
         host = re.sub(r":(?:\d+|\*)$", "", host) if isinstance(host, str) else ""
-        if host and host.lower() in text.lower():
+        if host and (host.lower() in text.lower() if "." in host else re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(host), text, re.I)):
             return "the address of one of the factory's own servers"
     if PHONE_RE.search(text):
         return "a phone number"
     folders = {config.root, os.path.realpath(config.root), config.at_root(config.data_dir),
                os.path.realpath(config.at_root(config.data_dir)), os.path.expanduser("~")}
     data = os.path.relpath(os.path.realpath(config.at_root(config.data_dir)), os.path.realpath(config.root))
-    if HOME_RE.search(text) or any(len(f) > 3 and f in text for f in folders) or not data.startswith("..") and data != "." and (
+    if not code and HOME_RE.search(text) or any(len(f) > 3 and f in text for f in folders) or not data.startswith("..") and data != "." and (
             re.search(r"(?:(?<![\w./-])|(?<![\w.])\./)%s/[\w.-]" % re.escape(data), text)):       # as the project's own paths go
         return "a path into this machine's folders"
-    if _rows(text):
+    if not code and rows(text):
         return "rows of data"
     return None

@@ -444,6 +444,27 @@ def watched(config, now):
         return None
 
 
+STARTING_AGAIN = "the kit starts the whole factory again once the work under way ends, and no subagent starts before that"
+
+
+def settling(config):
+    """Whether the kit waits for the work under way to end, to start the whole factory again (bin/restarts.py): what started now would be cut short."""
+    if not os.path.lexists(config.at_root(os.path.join(config.layout["tools_dir"], "repair", "restart.json"))):
+        return False
+    at = os.path.join(os.path.dirname(os.path.dirname(HERE)), "bin")
+    sys.path[:0] = [p for p in (at,) if p not in sys.path]
+    import restarts
+    return restarts.settling(config)
+
+
+def put_off(config, stem, line):
+    """The line, and where it refuses for that restart, the agent is told of its work again once it is over, however it ended (bin/theloop.py)."""
+    if line and STARTING_AGAIN in line:
+        import restarts                           # settling has loaded it
+        restarts.put_off(config, stem)
+    return line
+
+
 def worth(claim, st):
     """Goal work first, then an order denied and back in work, then the higher score, then the longest wait: the lowest is the first. An
     order's rank is the watcher's of now (seats.ranks)."""
@@ -666,7 +687,8 @@ def ask(config, stem, payload, now):
             new = entry(payload, stem, now, state["running"], before)
             if again is not None:
                 new["call"], new["id"], new["again"] = new["id"], "again-%s-%f" % (again, now), again
-            why, waits = may_start(config, state, stem, new, st) or (None, False)
+            why, waits = ((STARTING_AGAIN, True) if adds(state["running"], stem, new) > 0 and settling(config) else None) or may_start(
+                config, state, stem, new, st) or (None, False)
             same = [c for c in state["waiting"] if c["stem"] == stem and c.get("order") == new["order"]]
             # the same start tried again is one start, however it is worded: by its type; the checkers of one phase, by their item
             what = str(again or (payload.get("tool_input") or {}).get("description") or "")
@@ -700,7 +722,8 @@ def ask(config, stem, payload, now):
             write(config, state, events + [{"event": "refused", "stem": stem, "order": new["order"], "type": new["type"], "why": why}], now)
             return refusal(stem, new, why, waits)
     except (Unreadable, OSError) as problem:
-        return by_baseline(config, stem, payload, now, problem, bool((st or {}).get("holding")))
+        return by_baseline(config, stem, payload, now, problem, STARTING_AGAIN if settling(config) else "the factory holds at its pace line" if (
+            st or {}).get("holding") else None)
 
 
 def from_folders(where, now, silent):
@@ -746,8 +769,8 @@ def let_start(new, now):
     return mark, [{"stem": "", "agent": None, "parent": b.get("parent")} for b in before if b.get("id") not in calls]
 
 
-def by_baseline(config, stem, payload, now, problem, holding=False):
-    """The count cannot be read or written: the agent's own subagents, by its session's folder, up to its baseline; none more in a hold."""
+def by_baseline(config, stem, payload, now, problem, holding=None):
+    """The count cannot be read or written: the agent's own subagents, by its session's folder, up to its baseline; none more in a hold (holding: why)."""
     new = entry(payload, stem, now, [])
     try:
         if not new["folder"]:
@@ -764,7 +787,7 @@ def by_baseline(config, stem, payload, now, problem, holding=False):
             os.remove(mark)                       # refused: it holds nothing up
         except OSError:
             pass
-        why = "the factory holds at its pace line" if holding else "%d of its own %d run" % (mine, config.baseline(stem))
+        why = holding if holding else "%d of its own %d run" % (mine, config.baseline(stem))
     except Unreadable as more:
         why = str(more)
     return refusal(stem, new, "%s, and the count of the factory's cannot be read (%s)" % (why, problem), False)
@@ -827,11 +850,18 @@ def main(argv, text, now=None):
     import factory_config
     config = factory_config.load(argv[1])
     stem = argv[2]
-    if not config.places["most"] or (config.agents.get(stem) or {}).get("type") not in ("room", "inspector"):
+    if (config.agents.get(stem) or {}).get("type") not in ("room", "inspector"):
+        return None
+    if not config.places["most"]:                 # nothing is counted; a helper is let start, as the one that runs could not finish without it
+        new = entry(payload, stem, now, [])
+        if payload.get("hook_event_name") == "PreToolUse" and not new["helper"] and (
+                payload.get("tool_name") in STARTS or payload.get("tool_name") == "SendMessage" and new["folder"]
+                and ended_in(new["folder"], str((payload.get("tool_input") or {}).get("to") or ""))) and settling(config):
+            return put_off(config, stem, refusal(stem, new, STARTING_AGAIN, False))
         return None
     if payload.get("hook_event_name") == "PreToolUse":
         if payload.get("tool_name") in STARTS + ("SendMessage",):
-            return ask(config, stem, payload, now)
+            return put_off(config, stem, ask(config, stem, payload, now))
         return None
     try:
         follow(config, stem, payload, now)

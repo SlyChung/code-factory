@@ -205,7 +205,6 @@ class NotUp(Real):
         # the review: its session held an editor, the start was refused, and the install's job was nowhere
         import fleetagent
         import fleetkit
-        import repair
         from unittest import mock
         self.shell_session("toy-millwright", "sleep", "300")
         letters = []
@@ -216,10 +215,7 @@ class NotUp(Real):
             self.assertIn("/mail/install kit v9.2", str(raised.exception))
             with self.assertRaises(Exception):
                 fleetkit.hand_closes(self.config(), "millwright", "v9.2", ["a-letter"])
-            with mock.patch.object(repair, "order_text", lambda w, p: "the order"):
-                said = repair.give_order(self.config(), {"proposal": "r-1"}, {})
-        self.assertIn("did not start", said[0])
-        self.assertEqual(letters, ["install kit v9.2", "close kit v9.2 issues", "repair r-1"])
+        self.assertEqual(letters, ["install kit v9.2", "close kit v9.2 issues"])
 
     def test_an_install_run_again_names_the_letter_of_its_first_try(self):
         import fleetkit
@@ -342,13 +338,13 @@ class Again(Real):
 
     def test_a_job_for_a_session_already_up_is_said_not_to_be_given(self):
         import floor
-        import repair
+        import restarts
         self.run_up("up", "store")
         code, out, err = self.run_up("up", "store", CLAUDE_ARGS="'the job'")
         self.assertEqual(code, 3)
         self.assertIn("was not given to it", err)
         self.assertEqual(self.run_up("up", "store")[0], 0)
-        self.assertEqual(repair.start(self.config(), "store", "the job"), repair.ALREADY_UP)
+        self.assertIsNone(restarts.start_agent(self.config(), "store", ""))
         self.assertEqual(floor.session_start(self.config(), "store", "the job"), floor.ALREADY_UP)
         self.assertEqual(floor.findings(self.config()), [])
         self.assertEqual(len(self.seen()), 1)
@@ -486,6 +482,12 @@ class Failed(Real):
         self.assertEqual(code, 0, err)
         self.assertEqual(self.state(), "up")
 
+    def test_the_watcher_s_start_too(self):
+        asks = self.ending_server(1)
+        code, out, err = self.run_up("begin", "watch")
+        with open(asks) as h:
+            self.assertEqual((code, h.read()), (0, "x\nx\n"), err)
+
     def test_a_down_while_a_start_has_no_session_yet_ends_the_start(self):
         # v21.9: it said "already down", and the agent came up after it
         self.ending_server(1, meanwhile="bash %s down store >&2" % shlex.quote(FACTORY_UP))
@@ -601,6 +603,18 @@ class Failed(Real):
         self.assertIn("store: not started: factory down closed it meanwhile", err)
         self.assertEqual((code, self.state("store")), (1, "down"))
 
+    def test_a_down_that_cannot_be_written_down_is_said(self):
+        # v2.0.0 (part 6, K1): the kit's timer starts what the owner stopped by no mark of theirs
+        folder = os.path.join(self.config().at_root(self.config().layout["tools_dir"]), "launch")
+        self.assertEqual(self.run_up("down")[0], 0)
+        self.assertTrue(os.path.exists(os.path.join(folder, "+all.owner")), "a factory never started has no folder yet")
+        shutil.rmtree(folder)
+        with open(folder, "w"):
+            pass
+        code, out, err = self.run_up("down")
+        self.assertEqual(code, 1)
+        self.assertIn("the kit may start it again", err)
+
     def test_a_down_during_a_restart_is_not_undone_by_it(self):
         # the second review of v21.10: the restart read which downs came before it only once its own was over
         self.assertEqual(self.run_up("up", "store")[0], 0)
@@ -657,13 +671,12 @@ class Failed(Real):
         self.assertTrue(held.closed)
         self.assertEqual(self.state("store"), "down")
 
-    def test_a_down_between_the_stop_and_the_start_of_a_repairs_order_is_kept(self):
-        import repair
-        import agentup
-        asked = agentup.asked(self.config(), "store")
+    def test_a_down_between_the_stop_and_the_start_of_a_restart_asked_for_is_kept(self):
+        import restarts
+        asked = restarts.asked(self.config())
         self.assertEqual(self.run_up("up", "store")[0], 0)
         self.run_up("down", "store")
-        self.assertIn("exit 5", repair.start(self.config(), "store", "the order", asked))
+        self.assertIn("factory down closed it", restarts.start_agent(self.config(), "store", asked))
         self.assertEqual(self.state("store"), "down")
 
     def test_a_start_too_slow_that_a_down_ends_leaves_no_session(self):

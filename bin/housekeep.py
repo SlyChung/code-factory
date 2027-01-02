@@ -112,6 +112,9 @@ def start(config, stem, now):
         return None, "no housekeeper: " + refused
     if fleetwatch.pace_holds(config, now):        # v19.6 (K1): no housekeeping starts in a hold
         return None, "no housekeeper: the factory holds to its pace; housekeeping waits until the hold lifts"
+    import restarts
+    if restarts.quiet(config):                    # v2.0.0 (part 6, K1): its housekeeper would be refused, and its run's clock go by
+        return None, "no housekeeper: the kit is starting the whole factory again; housekeeping waits until it is up"
     if open_run(config, stem):
         raise Refused("housekeep start: %s has a run open; `factory housekeep done` first" % open_run(config, stem)[0])
     import board

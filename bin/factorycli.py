@@ -93,10 +93,10 @@ USAGE = """usage: factory <command> [arguments]
   here [minutes] | here --end        the owner is at the console: every agent with work in flight is told once to file
                                     now what it will need him for (runs.here_minutes); a second call extends, --end closes
   poke <agent>                      one agent gets the kit's line to read its mailbox; once a minute; asks if the gate is shut
-  repair file|show|scout|open|apply|report|close|undo|status ...
-                                    v20.5: a repair of the installed kit, inside a window the owner opens for one
-                                    proposal (factory repair, with no command, lists the forms); open, close, undo
-                                    and scout are the owner's; apply and report the millwright's
+  repair file|read|report|tell|restart|show|status|scout|undo|again ...
+                                    v2.0.0: the millwright files a repair of the installed kit, or asks for a restart of
+                                    what is down, and the kit does it within its limits; status shows all of it; scout,
+                                    undo and again are the owner's
   window check                      the millwright's read-back of the open update window: every listed change, ok
                                     or FAIL with whose fix it is; changes nothing (verify stays the owner's)
   mail sweep [--apply] [--days N] | mail sweep --old-names [--apply]
@@ -250,7 +250,7 @@ def run(command, argv, prog=None):
         import presence
         return fleetagent.main(prog or "factory " + command, presence.here_body if command == "here" else presence.poke_body,
                                argv)
-    if command == "repair":              # v20.5: a repair window, the owner's; the millwright applies and reports
+    if command == "repair":              # v2.0.0 (part 6, K1): the millwright asks, the kit does; undo, scout, again are the owner's
         import repair
         return fleetagent.main(prog or "factory repair", repair.body, argv, agents_run_it=("millwright",))
     if command == "window":              # v18.1 (K4): the millwright's read-back of the open update window

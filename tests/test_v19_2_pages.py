@@ -25,7 +25,7 @@ LIST_TYPES = ("room", "inspector", "vault", "millwright")
 # holds the new words).
 WHY = ("the loop", "the forms", "two orders", "clean starts", "mail without status", "the job list", "the board",
        "to code (v19.7)", "dropped (v19.7)", "corrected (v19.7)", "the repair window (v20.5)", "the names (v2.0.0)",
-       "the server only reads (v2.0.0)", "the spec's requirements (v2.0.0)", "own copies (v2.0.0)")
+       "the kit's repair (v2.0.0)", "the server only reads (v2.0.0)", "the spec's requirements (v2.0.0)", "own copies (v2.0.0)")
 REMOVED = {
     "mail/PROTOCOL.md": {
         'Design sessions and the owner send decisions and goals to the vault under any stem but `a work package`, `an inspection` or `an emergency`;':

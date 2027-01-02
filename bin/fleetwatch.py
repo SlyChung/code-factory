@@ -1375,14 +1375,18 @@ def own_failure(part, problem=None):
         FAILING[part] = type(problem).__name__
 
 
-def repair_pass(config, now):
-    """v20.5: a repair window past its time limit closes (a diff half applied put back), and Health names every repair
-    on the installed release and every file of it changed with no repair on record. Halted or not: it types nothing.
-    -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
+def repair_pass(config, now, loop=True):
+    """v2.0.0 (part 6, K1): Health names every repair on the installed release and every file of it changed with no repair on
+    record, and the owner is told of a repair no release has replaced; then the kit's part of what the millwright asks for
+    (restarts.watch_over). Halted or not: it types nothing. -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
     try:
         import repair
-        out = [("repair", line) for line in repair.sweep(config, now)]
-        repair.health(config, now)
+        import restarts
+        out = [("repair", line) for line in restarts.watch_over(config, now, loop=loop)]      # first: a letter that cannot be written
+        old = repair.health(config, now)          # holds up no start and no repair
+        if old:
+            with restarts.worker(config) as got:          # it writes the record the worker writes
+                out += [("repair", line) for line in repair.tell_old(config, old, now)] if got else []
         own_failure("repair")
         return out
     except Exception as problem:
@@ -1420,11 +1424,12 @@ def tracker_pass(config, now):
 def desk_pass(config, now):
     """v2.0.0 (part 5, K2): what waits on the owner, and the line of progress, brought up to the board as it is; the desk
     started for what is to be worded. Gated or not: the gate holds the desk's session, never a notice. Not in a halt.
+    While the kit starts the whole factory again the desk is ended as ever, which that waits for, and none is started (settling).
     -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
     try:
         import desk
         import tracker
-        out = desk.desk_pass(config, now)
+        out = desk.desk_pass(config, now, starts=not settling(config))
         own_failure("desk")
         with contextlib.suppress(OSError, ValueError):
             tracker.desk_fault(config, None, now)
@@ -1465,6 +1470,13 @@ def places_stop(config, now, why):
         print("watch: the places' record: %s" % type(problem).__name__, file=sys.stderr, flush=True)
 
 
+def settling(config):
+    """v2.0.0 (part 6, K1): whether the kit is starting the whole factory again: nobody is told or started by a pass until it
+    is done, so the work under way comes to its end."""
+    import restarts
+    return restarts.quiet(config)
+
+
 def pushes(config, now):
     """v2.0.0 (part 3, K3): what was merged is pushed, whatever the usage gate says; a halt stops it, as it stops the turn."""
     try:                                  # v2.0.0 (part 3, K3): what was merged is pushed
@@ -1495,6 +1507,9 @@ def turn(config, now):
     if gate_is_shut(config, now):
         shut_letter(config, now)          # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
         offers_back(config, now)
+        return
+    if settling(config):
+        offers_back(config, now, "restart")
         return
     try:                                  # v19.6 (K1): the pace, kept once a turn; its line in the turn's record,
         got = pace_now(config, now, write=True)       # said when a hold starts or lifts ("not:" lines are not printed)
@@ -1628,6 +1643,19 @@ def turns_every(every):
     places.GAP = max(places.GAP, 2 * every)
 
 
+def the_one_watcher(say):
+    """v2.0.0 (part 6): (the settings, the lock held until this process ends), or (.., None): another watcher runs. No pass runs
+    before that is known."""
+    import restarts
+    while True:
+        try:
+            config = lib().config()
+            return config, restarts.one_watcher(config)
+        except Exception as problem:
+            say("watch: waits, as it cannot tell whether another watcher runs: %s" % type(problem).__name__)
+            time.sleep(30)
+
+
 def gated(config, now):
     """One turn while the usage gate is shut."""
     print("the usage gate is shut: no pass runs")
@@ -1639,6 +1667,9 @@ def gated(config, now):
 
 
 def main(argv):
+    if lib().in_repair_tests():
+        print("factory watch: refused: a repair's tests start and stop nothing of the factory", file=sys.stderr)
+        return 2
     args = list(argv)
     dry = "--dry-run" in args
     every = MAIL_EVERY
@@ -1651,10 +1682,10 @@ def main(argv):
         if not dry:                       # K1 (first-day faults): the monitor's pass, halted or gated or not
             for stem, outcome in monitor_pass(config, now):
                 print("%-6s %-14s %s" % ("monitor", stem, outcome))
-            for stem, outcome in repair_pass(config, now):       # v20.5: halted or not
+            for stem, outcome in repair_pass(config, now, loop=False):       # v20.5: halted or not
                 print("%-6s %-14s %s" % ("repair", stem, outcome))
         halted = not dry and halt.read(config) is not None    # V20, the halt (H2): no pass, the fresh pass included
-        for stem, outcome in desk_pass(config, now) + tracker_pass(config, now) if not (dry or halted) else ():      # v2.0.0: gated or not
+        for stem, outcome in desk_pass(config, now) + tracker_pass(config, now) if not (dry or halted) else ():      # v2.0.0
             print("%-6s %-14s %s" % ("notice", stem, outcome))
         if not (dry or halted):           # a desk's start, and the tracker, are waited for
             now, halted = time.time(), halt.read(config) is not None
@@ -1673,7 +1704,8 @@ def main(argv):
         if lines and gate_is_shut(config, now):      # what the check read may shut it
             gated(config, now)
             return 0
-        done = [] if halted else fresh().pass_once(config, now, dry_run=dry, silent=silent_agents(config, now))
+        done = [] if halted or not dry and settling(config) else fresh().pass_once(
+            config, now, dry_run=dry, silent=silent_agents(config, now))
         for stem, outcome in done:
             print("%-6s %-14s %s" % ("fresh", stem, outcome))
         now = time.time() if done else now    # v21.8: a restart waits for its note and for claude
@@ -1698,8 +1730,13 @@ def main(argv):
         for stem, outcome in done:
             if every_line or not outcome.startswith("not:"):
                 say("%s %s %-14s %s" % (time.strftime("%H:%M"), name, stem, outcome))
+    import restarts
+    config, alone = the_one_watcher(lambda line: say(line, err=True))
+    if alone is None:
+        say("watch: another watcher runs: in its own session (tmux session %s), or in a shell of yours; end that one first"
+            % restarts.watcher_session(config), err=True)
+        return 2
     try:                                  # the review of #41: the idle count starts from this loop's start
-        config = lib().config()
         mark_loop_started(config, time.time())
     except Exception as problem:
         say("watch: cannot record the loop's start: %s" % type(problem).__name__, err=True)
@@ -1707,39 +1744,40 @@ def main(argv):
         try:
             now = time.time()
             config = take_config(now)
-            beat(config, now, FRESH_EVERY)
-            said("monitor", monitor_pass(config, now))           # K1 (first-day faults): halted or not
-            said("repair", repair_pass(config, now), every_line=True)     # v20.5: a repair window's limit, halted or not
-            halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
-            if not halted:
-                said("notice", desk_pass(config, now) + tracker_pass(config, now))        # v2.0.0: gated or not
-                now, halted = time.time(), halt.read(config) is not None      # a desk's start, and the tracker, are waited for
-            wait = False
-            if not halted and not gate_is_shut(config, now):         # v21.6 (K1): a hold due to lift is checked first
-                lines, wait = check_pass(config, now)
-                said("usage", lines)
-                if lines:                    # a check takes up to gate.check_wait_seconds: the turn goes on from now
-                    now, halted = time.time(), halt.read(config) is not None
-            if wait:
-                pass
-            elif not halted and gate_is_shut(config, now):
-                shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
-                offers_back(config, now)
-                if now - last_mail >= every:      # what was merged costs no tokens to push
-                    last_mail = now
-                    for name, done in pushes(config, now):
-                        said(name, done)
-                failed = None
-            else:
+            with restarts.worker(config, "turn", wait=60):      # v2.0.0 (part 6): the kit ends no watcher in the middle of a turn
+                beat(config, now, FRESH_EVERY)
+                said("monitor", monitor_pass(config, now))           # K1 (first-day faults): halted or not
+                said("repair", repair_pass(config, now), every_line=True)     # v20.5, v2.0.0: halted or not
+                halted = halt.read(config) is not None    # V20, the halt (H2): no pass runs, the fresh pass included
                 if not halted:
-                    done = fresh().pass_once(config, now, silent=silent_agents(config, now))
-                    said("fresh", done)
-                    now = time.time() if done else now    # v21.8: a restart waits for its note and for claude
-                if now - last_mail >= every:      # halted, turn() runs the halt's own pass alone
-                    last_mail = now
-                    for name, done in turn(config, now):
-                        said(name, done)
-                    failed = None         # every pass ran: a failure stands until then
+                    said("notice", desk_pass(config, now) + tracker_pass(config, now))        # v2.0.0: gated or not
+                    now, halted = time.time(), halt.read(config) is not None      # a desk's start, and the tracker, are waited for
+                wait = False
+                if not halted and not gate_is_shut(config, now):         # v21.6 (K1): a hold due to lift is checked first
+                    lines, wait = check_pass(config, now)
+                    said("usage", lines)
+                    if lines:                    # a check takes up to gate.check_wait_seconds: the turn goes on from now
+                        now, halted = time.time(), halt.read(config) is not None
+                if wait:
+                    pass
+                elif not halted and gate_is_shut(config, now):
+                    shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
+                    offers_back(config, now)
+                    if now - last_mail >= every:      # what was merged costs no tokens to push
+                        last_mail = now
+                        for name, done in pushes(config, now):
+                            said(name, done)
+                    failed = None
+                else:
+                    if not halted and not settling(config):
+                        done = fresh().pass_once(config, now, silent=silent_agents(config, now))
+                        said("fresh", done)
+                        now = time.time() if done else now    # v21.8: a restart waits for its note and for claude
+                    if now - last_mail >= every:      # halted, turn() runs the halt's own pass alone
+                        last_mail = now
+                        for name, done in turn(config, now):
+                            said(name, done)
+                        failed = None         # every pass ran: a failure stands until then
         except Exception as problem:          # a pass that fails is said, and the watcher carries on
             failed = type(problem).__name__
             say("%s watch: a pass failed: %s" % (time.strftime("%H:%M"), type(problem).__name__), err=True)

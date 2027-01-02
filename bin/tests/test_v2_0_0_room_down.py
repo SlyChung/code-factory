@@ -6,6 +6,7 @@ a minute apart. The stand-in tmux says which sessions are up; the starts are rec
 """
 import os
 import sys
+import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,7 +26,7 @@ class Rooms(V.Several):
         import fleetfresh
         import floor
         import roomwatch
-        self.rw, self.floor = roomwatch, floor
+        self.rw, self.floor, self.fleetagent = roomwatch, floor, fleetagent
         old = (agentup.commands, fleetagent.tmux_created, floor.session_start, floor.session_stop, roomwatch.looked_at, fleetfresh.no_environment)
         self.addCleanup(lambda: [setattr(m, n, v) for (m, n), v in zip((
             (agentup, "commands"), (fleetagent, "tmux_created"), (floor, "session_start"), (floor, "session_stop"), (roomwatch, "looked_at"),
@@ -86,6 +87,232 @@ class Dead(Rooms):
         rec = board.load(self.vault)
         rec.orders[self.wo] = dict(rec.orders[self.wo], copy={"space": "alpha", "name": self.wo, "at_once": 2})
         self.assertIn(os.path.join("alpha", self.wo), self.rw.line(self.config(), rec, "builders", "x"))
+
+    def test_one_it_cannot_start_is_the_millwright_s_to_hear_of(self):
+        self.assertFalse(self.rw.has_it(self.config(), "builders", self.now), "never seen up")
+        self.minutes(0, 1)
+        self.goes()
+        self.no_env = "its environment is being built"
+        self.minutes(2, 5)
+        self.assertEqual((self.restarts(), self.rw.has_it(self.config(), "builders", self.now)), ([], False))
+        self.no_env = None
+        self.minutes(6, 7)
+        has = lambda after=0: self.rw.has_it(self.config(), "builders", self.now + after)          # noqa: E731
+        self.assertEqual((len(self.restarts()), has(), has(HOUR)), (1, True, False), "and not while it takes no look")
+        self.rw.shut(self.config(), self.now + HOUR)
+        self.assertTrue(has(HOUR + MIN), "a shut gate: it has it once that opens")
+        self.minutes(48 * 60, 48 * 60)
+        self.assertEqual((has(MIN), has(HOUR)), (True, False), "the first look after two days has no such pace")
+        import fleetfresh
+
+        def breaks(*a, **k):
+            raise ValueError("no record")
+        fleetfresh.no_environment = breaks
+        self.goes()
+        self.minutes(8, 10)
+        self.assertFalse(has(), "its look fails")
+
+    def test_a_look_that_failed_once_makes_no_idle_room_the_millwright_s(self):
+        import fleetfresh
+        import theloop
+        self.up = ["builders"]
+        self.minutes(0, 1)
+        self.goes()
+        self.minutes(2, 2)
+        c = self.config()
+        was, fleetfresh.no_environment = fleetfresh.no_environment, lambda *a, **k: 1 / 0
+        self.minutes(5, 5)
+        self.assertFalse(self.rw.has_it(c, "builders", self.now))
+        fleetfresh.no_environment = was
+        for n, v in (("work_on_list", lambda *a: []), ("read_state", lambda c: {"idle": {"builders": {}}})):
+            self.addCleanup(setattr, theloop, n, getattr(theloop, n))
+            setattr(theloop, n, v)
+        import places
+        self.addCleanup(setattr, places, "busy", places.busy)
+        places.busy = lambda *a: []
+        self.rw.room_pass(c, self.now + MIN)
+        self.assertTrue(self.rw.has_it(c, "builders", self.now + MIN))
+
+    def test_one_down_with_a_terminal_left_open_on_it_is_the_millwright_s_to_hear_of(self):
+        self.up = ["builders"]
+        self.minutes(0, 1)
+        self.goes()
+        self.watched_by = True
+        self.minutes(2, 8)
+        self.assertEqual((self.restarts(), self.rw.has_it(self.config(), "builders", self.now)), ([], False))
+
+    def test_one_given_up_on_that_works_is_not_down_to_the_millwright(self):
+        import agentup
+        import restarts
+        import theloop
+        c = self.config()
+        session = c.session("builders")
+        for m, n, v in ((agentup, "states", lambda: {session: agentup.CLAUDE}), (self.fleetagent, "tmux_sessions", lambda: {session}), (theloop, "turn_worked", lambda c, s: self.worked)):
+            self.addCleanup(setattr, m, n, getattr(m, n))
+            setattr(m, n, v)
+        self.worked = NOW - HOUR
+        claude, agentup.states = agentup.states, lambda: {session: agentup.IDLE}
+        for self.watched_by in (True, False):
+            self.assertEqual(restarts.agent_down(c, "builders", NOW), ("no claude runs in its session", self.watched_by))
+        agentup.states = claude
+        self.rw._write(c, {"builders": {"up": NOW - HOUR, "failing": NOW - 10 * MIN}})
+        down = ("the watcher started it again, and that did not take", False)
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), down)
+        for self.began, is_down in ((NOW - 5 * MIN, (None, False)), (NOW - 11 * MIN, down)):
+            self.assertEqual(restarts.agent_down(c, "builders", NOW), is_down, "a later try brought it up")
+        self.began = NOW - HOUR
+        self.worked = NOW - MIN
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), (None, False))
+        self.worked = NOW - HOUR
+        self.watched_by = True
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), (down[0], True), "its owner reads it")
+        self.watched_by, self.command = False, True
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), down, "a server it left running")
+        self.worked, ended = NOW - MIN, NOW - 30
+        self.addCleanup(setattr, theloop, "turn_ended", theloop.turn_ended)
+        theloop.turn_ended = lambda c, s: ended
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), down, "its turn is over since")
+        ended = NOW - HOUR
+        self.addCleanup(setattr, theloop, "read_state", theloop.read_state)
+        theloop.read_state = lambda c: {"stopped_found": {"builders": self.wo}, "stopped_looked": NOW - 20}
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), down, "the loop found it stopped since")
+        self.worked = NOW - 10
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), (None, False))
+        self.worked = NOW - HOUR
+        theloop.read_state = lambda c: {}
+        self.addCleanup(setattr, restarts, "lanes_now", restarts.lanes_now)
+        restarts.lanes_now = lambda c, now: {"builders": {"state": "working", "session": "x", "in_call": self.call, "last_call": self.called}}
+        self.rw._write(c, {"builders": {"up": NOW - HOUR, "failing": NOW - 50 * MIN}})
+        for self.call, self.called, is_down in ((True, NOW - 20 * MIN, (None, False)), (False, NOW - 20 * MIN, down), (True, NOW - 55 * MIN, down)):
+            self.assertEqual(restarts.agent_down(c, "builders", NOW), is_down, "a call under way")
+        was, restarts.lanes_now = restarts.lanes_now, lambda c, now: {"builders": {"state": "offline", "session": None, "in_call": False, "last_call": NOW - 35 * MIN}}
+        for call, is_down in ((True, (None, False)), (False, down)):
+            self.rw._write(c, {"builders": {"up": NOW - HOUR, "failing": NOW - 50 * MIN, "still": {"sig": ["x", NOW - 35 * MIN, None], "since": NOW - 35 * MIN, "call": call}}})
+            self.assertEqual(restarts.agent_down(c, "builders", NOW), is_down, "a call the monitor has forgotten")
+        restarts.lanes_now = was
+        import typist
+        self.addCleanup(setattr, typist, "at_prompt", typist.at_prompt)
+        typist.at_prompt = lambda c, s: True
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), (down[0], True), "a prompt is its owner's to answer")
+        typist.at_prompt = lambda c, s: False
+        seats = self.seats()
+        seats.counted = lambda config: ([], [], "no count")
+        self.assertEqual(restarts.agent_down(c, "builders", NOW), down, "a count nobody can read says nothing")
+        import fleetwatch
+        self.addCleanup(setattr, fleetwatch, "silent_agents", fleetwatch.silent_agents)
+        restarts.lanes_now = lambda c, now: {"builders": {"state": "idle", "session": "x", "last_call": self.worked}}
+        ended = NOW - 20 * MIN
+        for tidy, since, silent, is_down in ((False, NOW - 21 * MIN, (), (None, False)), (True, NOW - 21 * MIN, (), down), (False, NOW - 19 * MIN, (), down), (False, NOW - 21 * MIN, ("builders",), down)):
+            seats.counted = lambda config: ([], [{"stem": "builders", "order": None, "since": since, "tidy": tidy}], None)
+            fleetwatch.silent_agents = lambda config, now: silent
+            self.assertEqual(restarts.agent_down(c, "builders", NOW), is_down, "it stands in line for a place")
+        seats.counted = lambda config: ([], [], None)
+        self.rw._write(c, {"builders": {"up": NOW - HOUR}})
+        for silent, found, why in ((("builders",), {}, "it does not answer"), ((), {"builders": self.wo}, "it stopped in the middle of an order")):
+            fleetwatch.silent_agents = lambda config, now: silent
+            theloop.read_state = lambda c: {"stopped_found": found}
+            for self.watched_by in (True, False):
+                self.assertEqual(restarts.agent_down(c, "builders", NOW), (why, self.watched_by), "its owner has it open")
+        fleetwatch.silent_agents = lambda config, now: ()
+        c.agents["inspector"] = dict(c.agents["readers"], type="inspector")
+        self.fleetagent.tmux_sessions = lambda: {c.session("inspector")}
+        agentup.states = lambda: {c.session("inspector"): agentup.CLAUDE}
+        theloop.read_state = lambda c: {"stopped_found": {"inspector": self.wo}}
+        restarts.lanes_now = lambda c, now: {"inspector": {"state": "idle", "session": "x", "last_call": NOW - HOUR}}
+        for runs, is_down in (([], ("it stopped in the middle of an order", False)), ([{"stem": "inspector", "agent": "a1", "since": NOW - 20 * MIN}], (None, False))):
+            seats.counted = lambda config: (runs, [{"stem": "inspector", "order": None, "since": NOW - HOUR}], None)
+            self.assertEqual(restarts.agent_down(c, "inspector", NOW), is_down, "a checker of the inspector's in a long suite")
+        seats.counted = lambda config: ([], [], "no count")
+        for self.command, is_down in ((True, (None, False)), (False, ("it stopped in the middle of an order", False))):
+            self.assertEqual(restarts.agent_down(c, "inspector", NOW), is_down, "no count, and a command runs")
+        self.fleetagent.tmux_sessions = lambda: {session}
+        agentup.states = claude
+        for ago in (MIN, 50 * MIN):
+            seats.counted = lambda config: ([{"stem": "builders", "agent": "a1", "since": NOW - ago}], [], None)
+            self.assertEqual(restarts.agent_down(c, "builders", NOW), (None, False), "one in a long command of its own too")
+
+    def seats(self):
+        import seats
+        self.addCleanup(setattr, seats, "counted", seats.counted)
+        return seats
+
+    def test_a_whole_restart_waits_for_a_subagent_the_monitor_forgot(self):
+        import halt
+        import restarts
+        seats = self.seats()
+        self.lane("builders", state="idle", ctx=20000)
+        for m, n, v in ((restarts, "lanes_now", lambda c, now: {s: {"state": "idle", "session": "x", "t": now} for s in c.agents}), (restarts, "up_now", lambda: {self.config().session("builders")}),
+                        (self.rw, "just_ended", lambda *a: False), (halt, "sessions", lambda *a: {"idle": ["builders"], "working": [], "down": []})):
+            self.addCleanup(setattr, m, n, getattr(m, n))
+            setattr(m, n, v)
+        runs = []
+        seats.counted = lambda config: (runs, [], None)
+        self.assertNotIn("builders", restarts.working_now(self.config())[0])
+        now = time.time()
+        runs.append({"stem": "builders", "agent": "a1", "since": now - 2 * HOUR})
+        self.assertIn("builders", restarts.working_now(self.config())[0], "silent for long")
+        runs[:] = [{"stem": "builders", "id": "i1", "agent": None, "since": now - 900}]
+        self.assertNotIn("builders", restarts.working_now(self.config())[0], "one that never started")
+        folder = os.path.join(self.root, "subagents")
+        os.makedirs(folder)
+        for finished, known in ((False, True), (True, False)):
+            with open(os.path.join(folder, "agent-a7.meta.json"), "w") as h:
+                h.write('{"toolUseId": "i1", "finished": %s}' % str(finished).lower())
+            runs[:] = [{"stem": "builders", "id": "i1", "agent": None, "since": now - 900, "folder": folder}]
+            self.assertEqual("builders" in restarts.working_now(self.config())[0], known, "one whose start was not heard")
+        runs.clear()
+        self.command = True
+        self.assertIn("builders", restarts.working_now(self.config())[0], "a command of its own")
+        self.command, seats.counted = False, lambda config: ([], [], "no count")
+        self.assertIn("builders", restarts.working_now(self.config())[0], "what cannot be read runs")
+        import places
+        self.addCleanup(setattr, places, "enabled", places.enabled)
+        places.enabled = lambda config: False
+        self.assertIn("builders", restarts.working_now(self.config())[0], "nor is what is not counted over")
+        self.addCleanup(setattr, places, "busy", places.busy)
+        places.busy = lambda rec, stem: []
+        self.assertNotIn("builders", restarts.working_now(self.config())[0], "it has nothing in work")
+
+    def test_an_agent_whose_pick_a_whole_restart_refused_is_told_of_it_again_however_that_ended(self):
+        import restarts
+        import theloop
+        c = self.config()
+        restarts.begin(c, "settle", ["builders"])
+        self.assertIn("starting the whole factory", theloop.pick_refused(c, "builders", self.wo))
+        os.remove(restarts.restart_path(c))        # nothing was closed: the owner was typing somewhere
+        state = dict(theloop.read_state(c), told={"builders": ["%s@1" % self.wo], "readers": ["x"]}, told_session={"builders": "s1"})
+        theloop.write_state(c, state)
+        seen = []
+        self.addCleanup(setattr, theloop, "resolve_runs", theloop.resolve_runs)
+        theloop.resolve_runs = lambda *a: seen.append(theloop.read_state(c))
+        for _ in range(2):
+            self.goes()
+            self.turn(NOW)
+        self.assertEqual((seen[0]["told"], seen[0]["told_session"]), ({"readers": ["x"]}, {}))
+        self.assertEqual(os.listdir(restarts.at(c, "put-off")), [])
+
+    def test_a_whole_restart_waits_for_the_second_reader_of_a_repair(self):
+        import repair
+        import restarts
+        c, now = self.config(), time.time()
+        for m, n, v in ((restarts, "up_now", lambda: {c.session("wright")}), (repair, "filed", lambda config: self.filed)):
+            self.addCleanup(setattr, m, n, getattr(m, n))
+            setattr(m, n, v)
+        for state, at, waits in (("filed", now - MIN, ["wright"]), ("read", now - MIN, []), ("filed", now - 24 * HOUR, [])):
+            self.filed = [{"id": "p1", "state": state, "filed_at": at}]
+            self.assertEqual(restarts.subagents_of(c, now), waits, state)
+
+    def test_a_restart_by_the_kit_says_where_each_order_s_work_is(self):
+        import board
+        import restarts
+        rec = board.load(self.vault)
+        rec.orders[self.wo] = dict(rec.orders[self.wo], copy={"space": "alpha", "name": self.wo, "at_once": 2})
+        self.addCleanup(setattr, board, "load", board.load)
+        board.load = lambda vault: rec
+        said = restarts.go_on_prompt(self.config(), "builders")
+        self.assertIn(os.path.join("alpha", self.wo), said)
+        self.assertIn("The subagents you had are gone", said)
+        self.assertNotIn("working copy", said)
 
     def test_the_owner_s_down_is_left_alone(self):
         self.minutes(0, 1)
@@ -184,6 +411,24 @@ class Stuck(Rooms):
         self.minutes(4, 4)
         self.assertEqual(([s for s in self.ended if s == "builders"], len(self.restarts())), (["builders"], 1))
         self.assertIn("did not go on when it was told", self.restarts()[0])
+
+    def test_one_the_millwright_had_started_again_meanwhile_is_not_ended_by_the_old_session_s_lane(self):
+        self.minutes(0, 0)
+        self.lane("builders", ctx=20000, session="s1", session_t0=NOW - HOUR)
+        self.minutes(2, 2)
+        self.began = NOW + 4 * MIN - 20
+        self.minutes(4, 4)
+        self.assertEqual(([s for s in self.ended if s == "builders"], self.restarts()), ([], []))
+
+    def test_nor_by_how_long_the_old_session_stood_still(self):
+        self.lane("builders", state="working", ctx=20000, session="s1", session_t0=NOW - HOUR, last_call=NOW)
+        self.lanes["builders"]["in_call"] = False
+        self.minutes(0, 14, 2)
+        self.began = NOW + 16 * MIN - 20
+        self.minutes(16, 16)
+        self.assertEqual(([s for s in self.ended if s == "builders"], self.restarts()), ([], []))
+        self.minutes(18, 34, 2)
+        self.assertEqual(len(self.restarts()), 1, "its own standing still")
 
     def test_one_that_goes_on_is_left_alone_and_told_again_when_it_stops_later(self):
         self.minutes(0, 0)

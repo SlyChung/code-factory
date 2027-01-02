@@ -532,8 +532,15 @@ def _say(config, session, key, post, now):
 
 def _put_up(config, session, key, post, clock):
     import outgoing
-    want = digest(post)
-    why = outgoing.refusal(config, "%s\n%s" % (post["title"], post["text"])) or outgoing.refusal(config, post.get("uncut") or "")     # each as it stands
+    want, whole = digest(post), "%s\n%s" % (post["title"], post["text"])
+    if post.get("to") == "kit":                   # part 6: a report's own reading, stricter, which knows the kit's own lines in a diff
+        import kitreport
+        try:
+            why = kitreport.refusal(config, whole)
+        except kitreport.CannotTell as problem:
+            raise Refused("not sent: %s" % problem) from None
+    else:
+        why = outgoing.refusal(config, whole) or outgoing.refusal(config, post.get("uncut") or "")     # each as it stands
     if isinstance(why, outgoing.Unread):
         raise Refused("not sent: it may hold %s" % why)
     op, given = _op(config, post), {"key": secrets.token_hex(6), "title": post["title"], "text": post["text"]}
@@ -1194,7 +1201,8 @@ def main(argv, out=None, err=None, ask_key=None):
         print(USAGE, file=err)
         return 2
     try:                                          # the pass too: it uses the key, by whatever settings it is given
-        caller = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else fleetlib.claude_ancestor()
+        caller = "CLAUDECODE is set" if "CLAUDECODE" in os.environ else (
+            "a repair's tests" if fleetlib.in_repair_tests() else fleetlib.claude_ancestor())
     except fleetlib.AncestryUnknown as problem:
         caller = "this command's parents cannot be read (%s)" % problem
     if caller:

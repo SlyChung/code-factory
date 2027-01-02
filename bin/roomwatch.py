@@ -94,6 +94,52 @@ def given_up(config, stem):
     return bool((read(config).get(stem) or {}).get("failing"))
 
 
+def tried_again(config, stem, now):
+    """Whether a room given up on is in a session begun since, by a later try, that has not had STEADY yet to show what it does."""
+    import fleetagent
+    failing, began = (read(config).get(stem) or {}).get("failing"), fleetagent.tmux_created().get(config.session(stem))
+    return bool(failing and began) and began > failing and halt.elapsed(config, began, now) < STEADY
+
+
+def has_it(config, stem, now):
+    """Whether this starts a room that is down again, or tells of it: not one it never saw up, nor one it cannot start for now, nor while it does
+    not look at the rooms at all (room_pass), as where a pass before it fails."""
+    import places
+    state = read(config)
+    e, last = state.get(stem), state.get(PASS) or {}
+    looked = max(last.get("t") or 0, last.get("shut") or 0)
+    return e is not None and not e.get("waits") and halt.elapsed(config, looked, now) <= max(
+        STEADY, 2 * min(last.get("pace") or 0, places.GAP))        # the first pass after a shut gate has all that time for its pace
+
+
+def subagents(config, stem, now):
+    """Whether a subagent of a room's or an inspector's runs by the count, or is silent for less than an hour. No where the count cannot be read."""
+    import places
+    import seats
+    return places.enabled(config) and seats.counted(config)[2] is None and (stem in seats.live(config, now, silent=True) or freed(config, stem, now))
+
+
+def rests_in_line(config, stem):
+    """Whether a room stands in line for a place and ended its turn since, as it is told to: one whose turn hangs stands there too."""
+    import seats
+    import theloop
+    ended = theloop.turn_ended(config, stem) or 0
+    return any(w["stem"] == stem and not w.get("tidy") and ended >= w["since"] for w in seats.waiting(config))
+
+
+def goes_on(config, stem, now, lane=None):
+    """Whether a room the kit could not bring back, or that stopped, works after all, with no subagent of its (subagents). By the rooms' pass's own
+    rules (silent): a call is under way, or it used a tool lately; since that was found, its turn not over since. Not by what is no sign of it: a
+    command it left running, or a count nobody can read."""
+    import theloop
+    st, e, lane = theloop.read_state(config), read(config).get(stem) or {}, lane or {}
+    found = max((st.get("stopped_looked") or now) if stem in (st.get("stopped_found") or {}) else 0, e.get("failing") or 0, theloop.turn_ended(config, stem) or 0)
+    still, most = e.get("still") or {}, config.watch["room_silent_minutes"] * 60
+    call = lane.get("in_call") or lane.get("session") is None and still.get("call")      # the monitor forgets a session after half an hour
+    called = call and (lane.get("last_call") or (still.get("sig") or [None, None])[1]) or 0
+    return any(t > found and halt.elapsed(config, t, now) < long for t, long in ((theloop.turn_worked(config, stem) or 0, most), (called, most * IN_A_CALL)))
+
+
 def owner_took_it_down(config, stem, began):
     """Whether the owner's `factory down` came after this session began (factory-up's mark: <seconds>-<pid>-<a number>), and no start they asked for
     after it has undone it (<agent>.undone holds the mark then)."""
@@ -287,8 +333,12 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             lanes, made = theloop.read_lanes(config, now + time.monotonic() - t0), False
             rec = board.load(config.vault_dir) if rec is not None else None
         if up:
-            e = dict(e, up=began(stem) or e.get("up") or now)
+            was, e = e.get("up"), dict(e, up=began(stem) or e.get("up") or now)
+            if was and e["up"] != was:                 # another session: how the one before it stood says nothing of this one
+                e.pop("still", None)
+                e.pop("rested", None)
             e.pop("down", None)
+            e.pop("waits", None)
             if "kits" in e and began(stem):
                 if e["kits"] is None:
                     e["kits"] = e["up"]                # it could not be read when it was started
@@ -304,6 +354,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
                            lambda: turn_is_over(config, e, stem, lane, worked), busy)
             unbegun = not_begun(config, e, stem, lane, now, worked)
             worked = max(worked or 0, lane.get("last_call") or 0)
+            if held and held.get("since", now) < e["up"]:
+                held = None                            # a turn of the session before this one, which the monitor's lane may still show
             if held and worked <= held.get("at", now) and lane and held.get("session") == lane.get("session") and fleetwatch.turn_over(lane) and busy:
                 why = "its turn was over with %s picked, and it did not go on when it was told" % held["order"]
             elif still:
@@ -337,6 +389,7 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             if stem in (loop.get("idle") or {}) and not (rec is not None and places.busy(rec, stem)):
                 told = (loop.get("told") or {}).get(stem) or []
                 if rec is None or not any(theloop.told_key(o) in told for o in theloop.work_on_list(config, rec, stem, now)):
+                    state[stem].pop("waits", None)     # a look at it that failed is over too
                     return None                        # it had nothing to do: the loop starts it when something comes it was not told of
             first = "down" not in e
             e.pop("still", None)
@@ -350,14 +403,17 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
             why = "its session was gone"
             if halt.elapsed(config, e["down"], now) < GONE:
                 return None
-            wait = ("somebody has its session open" if looked(stem)
-                    else "something else is open in its session (on Health)" if floor.session_holds(config, stem) == agentup.OTHER
+            long = ("somebody has its session open" if looked(stem) else "something else is open in its session (on Health)" if floor.session_holds(config, stem) == agentup.OTHER
                     else "its housekeeping run is open: it ends, or is put back, first" if housekeep.open_run(config, stem)
-                    else "the factory holds to its pace, and it had nothing in work"
+                    else fleetfresh.no_environment(config, stem))
+            e.pop("waits", None)
+            if long:                                   # nothing this does ends that, a terminal left open on it too: the millwright has a letter (has_it, restarts.tell_down)
+                e["waits"] = long
+            state[stem] = dict(e, tries=tries)
+            wait = (long if long else "the factory holds to its pace, and it had nothing in work"
                     if holding() and not (rec is not None and places.busy(rec, stem))
                     else "another room's start has just failed" if broke else
-                    "its last start failed minutes ago (on Health)" if not tries and floor.start_failed(config, stem, now)
-                    else fleetfresh.no_environment(config, stem))
+                    "its last start failed minutes ago (on Health)" if not tries and floor.start_failed(config, stem, now) else None)
             if wait:
                 out.append((stem, "not: down, not started again: %s" % wait))
                 return None
@@ -425,6 +481,8 @@ def room_pass(config, now, lanes=None, running=None, start=None, stop=None, bega
         except Exception as problem:                   # one room's: the others are looked at, and what is known is kept
             failed_at.append(problem)
             out.append((stem, "not: the look at it failed: %s" % type(problem).__name__))
+            if stem in state:
+                state[stem] = dict(state[stem], waits="the look at it failed")
     if json.dumps(state, sort_keys=True) != was:
         _write(config, state)
     return out

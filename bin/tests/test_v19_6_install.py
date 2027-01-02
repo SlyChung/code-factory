@@ -41,7 +41,7 @@ class Anchor(Wd.Watched):
     def test_apply_release_takes_it_before_the_release_is_recorded(self):
         import inspect
         import fleetkit
-        src = inspect.getsource(fleetkit.apply_release)
+        src = inspect.getsource(fleetkit.install_release)
         self.assertLess(src.index("pace_install(config, release"), src.index("set_release(config, release)"))
 
 

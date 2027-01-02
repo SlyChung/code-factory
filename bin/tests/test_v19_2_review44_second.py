@@ -53,7 +53,7 @@ class F1TheWatcherRunsTheLoop(Wd.Watched):
         fw = self.fleetwatch
         saved = fw.lib
         self.addCleanup(setattr, fw, "lib", saved)
-        fw.lib = lambda: type("L", (), {"config": staticmethod(lambda: config), "letter_date": saved().letter_date})
+        fw.lib = lambda: type("L", (), {"in_repair_tests": staticmethod(lambda: False), "config": staticmethod(lambda: config), "letter_date": saved().letter_date})
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(fw.main(["--once"]), 0)

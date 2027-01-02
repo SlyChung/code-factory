@@ -417,6 +417,15 @@ class ForACallerThatWaits(Base):
             self.assertTrue(tracker.notice(self.config, "f1", "A fault", text, to="kit", now=NOW))
         self.assertEqual([t["labels"] for t in self.far.tasks], [["kit"]])
 
+    def test_a_report_with_its_diff_is_read_as_a_report(self):
+        """Part 6: what the kit's own files say in public, and its code's own forms, leave; the project's own name for its work does not."""
+        self.settings(rest='\n[tracker.kit]\ntool = "add_task"\nargs = { title = "{title}", notes = "{text}" }\n')
+        with open(os.path.join(os.path.dirname(BIN), "docs", "fleet-ops.md")) as h:
+            line = " " + next(ln for ln in h.read().split("\n") if "`~/" in ln)
+        diff = "- **At:** bin/fleetkit.py:1\n\n```diff\n--- a/docs/fleet-ops.md\n+++ b/docs/fleet-ops.md\n@@ -1,2 +1,2 @@\n%s\n+    rows = x[1::2]\n```" % line
+        self.assertTrue(tracker.notice(self.config, "r1", "A repair", diff, to="kit", now=NOW))
+        self.assertFalse(tracker.notice(self.config, "r2", "A repair", "+    # p3-" + "quillwort-inks waits", to="kit", now=NOW))
+
     def test_a_secret_is_refused_it_too(self):
         self.assertFalse(tracker.notice(self.config, "d1", "t", "write to ann@example.invalid", now=NOW))
         self.assertEqual(self.far.tasks, [])

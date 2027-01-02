@@ -135,6 +135,7 @@
     if (d.uncounted) return { bad: true, text: "The running subagents cannot be counted (" + d.uncounted + "): each agent has its own places and no more." };
     if (d.stopped === "halt") return { bad: false, text: "The factory is halted by the owner: no place moves, and nothing is measured until it resumes." };
     if (d.stopped === "gate") return { bad: false, text: "The usage gate is shut: no place moves, and nothing is measured until it opens." };
+    if (d.stopped === "restart") return { bad: false, text: "The kit is starting the whole factory again: no place moves, and nothing is measured until it is up." };
     if (d.stopped === "resumed") return { bad: false, text: "The halt has ended: places move again from the watcher's next turn." };
     return d.turning ? null : { bad: true, text: "The watcher has not turned in the last 10 minutes, so each agent has its own places and none is lent." };
   }

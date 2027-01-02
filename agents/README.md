@@ -8,7 +8,7 @@ One base per agent type. A project's agent is the base plus a short overlay the 
 | `planner/` | planner | one per factory, started for one job a session (v19.3) | charter, `settings.template.json`, `CLAUDE.md`, its six subagents `spec-reader.md`, `second-reader.md`, `diff-reader.md`, `task-drafter.md`, `code-scout.md`, `order-writer.md`, and three skills |
 | `inspector/` | inspector | one per factory | charter, `settings.template.json`, `CLAUDE.md`, its subagents `order-inspector.md` (inspects one report and proposes the verdict), `test-inspector.md`, `test-runner.md`, `code-checker.md`, `phase-checker.md` (one item of a phase's check, v22.3), and its skills; it is installed with the room's `scout.md` too |
 | `room/` | room | one per crew: the repositories it answers for, one or several | charter, `settings.template.json`, `CLAUDE.md`, its seven subagents `test-maker.md`, `implementation.md`, `review.md`, `triage.md`, `scout.md`, `log-reader.md`, `housekeeper.md`, and its skills |
-| `millwright/` | millwright | a standing session, idle until a letter in `issues` (v14) | charter, `settings.template.json`, `CLAUDE.md` |
+| `millwright/` | millwright | a standing session, idle until a letter in `issues` (v14) | charter, `settings.template.json`, `CLAUDE.md`, its subagent `repair-reader.md` (a repair's second reader, v2.0.0) |
 | `desk/` | desk | one at most, when `factory.toml` names it; started for its jobs and stopped after (v2.0.0, `docs/tracker.md`) | charter, `settings.template.json`, `CLAUDE.md` |
 | `component/` | repository | one per repository in a room's crew | `CLAUDE.md` only: the repository's own description |
 | `overlay.md` | — | one per agent, kept in the vault | the overlay template |

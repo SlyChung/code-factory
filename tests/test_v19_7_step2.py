@@ -295,7 +295,7 @@ LATER_WORDS.setdefault("method/vault-layout.md", []).append(("v22.3", 27))
 # Files a later release adds to the three folders
 ADDED_FILES = {"agents/desk/CLAUDE.md": "v2.0.0", "agents/desk/charter.md": "v2.0.0", "agents/desk/settings.template.json": "v2.0.0",
                "agents/inspector/order-inspector.md": "v22.2", "agents/inspector/phase-checker.md": "v22.3",
-               "method/closing-a-phase.md": "v22.3"}
+               "method/closing-a-phase.md": "v22.3", "agents/millwright/repair-reader.md": "v2.0.0"}
 # v21.11 (K2, K3): a question put to the planner is a job, and what comes first in its list; the pending list's names
 LATER_WORDS["method/planning.md"].append(("v21.11", 81))
 # v2.0.0 (part 1, K2 and K3): every name on one page, and the pages that point there
@@ -308,6 +308,10 @@ LATER_WORDS.setdefault("method/testing.md", []).append(("v21.11", 44))
 LATER_WORDS["method/inspection.md"].append(("v21.11", 13))
 LATER_WORDS.setdefault("agents/inspector/test-runner.md", []).append(("v21.11", 17))
 # v2.0.0 (part 1, K1): the orders of a chore of the owner's whose run an agent asks for
+# v2.0.0 (part 6, K1): the millwright's repairs and restarts, asked for and done by the kit
+LATER_WORDS["agents/millwright/charter.md"].append(("v2.0.0", 5))
+LATER_WORDS.setdefault("method/foundations.md", []).append(("v2.0.0", 21))
+LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 16))
 LATER_WORDS["method/planning.md"].append(("v2.0.0", 152))
 # v2.0.0 (part 1, K4 and K5): a task lists the spec's requirements by their IDs, and the tests carry them
 for _f, _n in {
@@ -873,8 +877,9 @@ RELEASED = {
     # v2.0.0 (part 3, K1): a run in an order's copy is proved by what is on the path before it
     "R1415": ("v2.0.0", "PYTHONPATH={{kit}}/testing:$PYTHONPATH python -m pytest -p factory_req."),
     "R0110": ("v20.5", "**You have five jobs, and only these:**"),
-    "R0111": ("v20.5", "**You never author a change to the kit outside a repair window,**"),
-    "R0148": ("v20.5", "never made outside a repair window."),
+    # v2.0.0 (part 6, K1): the millwright files a repair and the kit applies it, with no window
+    "R0111": ("v2.0.0", "**You never author a change to the kit by hand,**"),
+    "R0148": ("v2.0.0", "**What it refuses is reported, not made:**"),
     "R0150": ("v20.5", "**Edit the kit by hand, or push to its repository.**"),
     # v22.2: the order-inspector proposes and the kit files its answer (bin/tests/test_v22_2_inspections.py)
     "R0014": ("v22.2", "**You rule on the board, `factory board rule <wo> --answer <file>`,"),

@@ -470,6 +470,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "uncounted",       # v2.0.0 (part 4, K3): the running subagents cannot be counted; red
                 "config", "unfilled", "not taken",     # v21.5: a factory.toml not taken up; places no room fills; red
                 "push red",        # v2.0.0 (part 3, K3): a space not pushed for a day, or held by the scan; a key that is over
+                "kit not read",    # v2.0.0 (part 6, K1): a kit no merge and no push can begin on; red
                 "grounding", "planner repeat", "planner up", "derive", "write", "note", "holds", "resolutions", "openings held",
                 "versions", "behind", "planner wait", "planner gap", "escalated", "task", "order", "budget", "met wait", "met failing",
                 "merge wait", "merging", "housekeeping", "retired letters", "elsewhere",
@@ -478,7 +479,7 @@ FINDING_RANK = ("board", "no lanes", "unreadable", "stopped", "untold", "unsent"
                 "clear held",      # v21.4 (K6): an idle clear a letter not read holds; not red
                 "punch list", "lists failing",   # v22.3: a list that holds its phase and does not shrink; not red
                 "repair")          # v20.5: a repair on the kit, or a kit file changed with no record; not red
-RED_FINDINGS = FINDING_RANK[:18]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
+RED_FINDINGS = FINDING_RANK[:19]      # v21.8: no claude; v21.5: config, unfilled, not taken; v20.6: hooks; the fourth review of #48 (2): a start refused, red; first-day faults (K3): untold;
 #                                       v20.3 (K1): a line the kit typed that has not gone in
 
 
@@ -529,6 +530,9 @@ def cause_stands(config, f, now=None):
             return True                                        # nothing to look at: it stands, as before
         return os.path.exists(os.path.join(config.correspondence, legacy_orchestrator(config), f["letter"]))
     kind = c.get("kind")
+    if kind == "kit not read":                                 # v2.0.0 (part 6, K1)
+        import restarts
+        return restarts.not_read(config) is not None
     if kind in ("push", "push red"):                           # v2.0.0 (part 3, K3)
         import pushing
         return pushing.stands(config, c, time.time() if now is None else now)

@@ -495,6 +495,9 @@ ONE_A_SESSION = ("pick: one order a session (method/the-loop.md): %s; stop now, 
 HALT_REFUSED = ("pick: the factory is %s: stop now; nothing is picked until the owner runs factory resume, and %s "
                 "stays open on your job list (V20, the halt)")
 
+RESTART_REFUSED = ("pick: the kit is starting the whole factory again, once each turn is over: end yours now; %s stays open on "
+                   "your job list, and the session started after it is told of it (v2.0.0, part 6)")
+
 PACE_REFUSED = ("the factory holds to its pace (%s); an order picked before the hold goes on, a new one "
                 "waits; picking resumes at %s, or when the reading is under the line (gate.pace_resume)")
 
@@ -551,6 +554,10 @@ def pick_refused(config, stem, oid, now=None):
     import board
     if halt.read(config) is not None:
         return HALT_REFUSED % (halt.words(config), oid)
+    import restarts
+    if restarts.quiet(config):
+        restarts.put_off(config, stem)
+        return RESTART_REFUSED % oid
     paced = pace_refused(config, oid, now)
     if paced:
         return paced
@@ -1733,6 +1740,16 @@ def loop_pass(config, now=None, send=None, running=None, start=None, gate_shut=N
         board.unpick_reported(vault, now)         # took is reported again, where a ruling reaches it
         state0["v20_3_unpicked"] = now
         write_state(config, state0)
+
+    def forget(stems):                            # v2.0.0 (part 6, K1): told of an order whose pick a restart of the whole factory refused
+        for stem in stems:
+            for part in ("told", "told_session", "told_at", "several_told"):
+                (state0.get(part) or {}).pop(stem, None)
+            tells_end(state0, ((state0.get("told_orders") or {}).pop(stem, None) or {}).get("orders") or [], now)
+            offers_end(state0, now, stem=stem)
+        write_state(config, state0)
+    import restarts
+    restarts.tell_again(config, forget)
     spec_said = None
     try:
         board.unmeet(vault, now)                  # v2.0.0 (K4): what the spec says otherwise now is met no more

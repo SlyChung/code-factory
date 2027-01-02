@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import unittest
 from unittest import mock
 
@@ -139,6 +140,81 @@ class Settings(Space):
                 contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(self.merging.main(["work", "store"]), 2)
         work.assert_not_called()
+
+    def test_neither_a_merge_nor_a_push_begins_while_the_kit_s_files_change(self):
+        import pushing
+        import repair
+        import restarts
+        import versions
+        config, at = self.config(), time.time() + 3600
+        for module in (self.merging, pushing):
+            def begun(*lock, now=None):
+                with mock.patch.dict(os.environ, FACTORY_TOML=config.path), mock.patch.object(versions, "in_a_session", return_value=None), \
+                        mock.patch.object(module, "work", return_value=[]) as work, \
+                        mock.patch.object(pushing, "wanted", return_value={"store": {}}), contextlib.redirect_stdout(io.StringIO()) as out, \
+                        mock.patch.object(module, "BEGAN", at), mock.patch.object(restarts.time, "time", return_value=now or at + 20), mock.patch.object(restarts.agentup, "lock", *lock or [restarts.agentup.lock]):
+                    self.assertEqual(module.main(["work", "store"]), 0)
+                self.assertEqual("not begun" in out.getvalue(), not work.called)
+                return work.called
+            with self.subTest(module.__name__):
+                self.assertTrue(begun())
+                self.assertFalse(begun(lambda fd, wait: False), "a repair, a restart or an install has the lock")
+                repair.write_json(repair.applying_path(config), {"repair": "x"})
+                self.assertFalse(begun(), "one stopped half way")
+                os.remove(repair.applying_path(config))
+                at = os.stat(module.__file__).st_ctime - 9
+                self.assertFalse(begun(), "a file changed since the process began, which had read some of them by the time it came here")
+                at = 0.0
+                self.assertTrue(begun(now=20.0), "the machine's clock was put back")
+                at = time.time() + 3600
+
+    def test_a_kit_that_cannot_be_made_whole_is_on_health_for_the_merges_and_the_pushes(self):
+        import floor
+        import pushing
+        import repair
+        import restarts
+        self.confirmed(self.picked(), {"notes.txt": "two\n"})
+        config, begun, tip = self.config(), [], self.main()
+        whole = [repair.applying_path(config), repair.not_whole_path(config)]
+
+        def passes():
+            begun.clear()
+            with mock.patch.object(pushing, "wanted", return_value={"store": {}}), mock.patch.object(pushing, "due", return_value=[("store", tip, {})]), \
+                    mock.patch.object(pushing, "lines", return_value=[]):
+                self.merging.merging_pass(config, time.time(), start=lambda *w: begun.append("merge"))
+                pushing.pushing_pass(config, time.time(), start=lambda *w: begun.append("push"))
+            floor.clear_findings(config, time.time(), only="push")          # as under a shut gate, where no other pass clears any
+            return list(begun), [f["what"] for f in floor.findings(config) if f["letter"] == "pushes and merges"]
+        for path in whole:
+            repair.write_json(path, {"repair": "x"})
+        got, [said] = passes()
+        self.assertEqual((got, said[:63]), ([], "nothing is merged or pushed: the installed kit is not whole: a "))
+        self.assertEqual(pushing.read_state(config).get("spaces") or {}, {}, "it is no push that failed: once the kit is whole each goes at once")
+        for path in whole:
+            os.remove(path)
+        self.assertEqual(passes(), (["merge", "push"], []), "the owner installed the release again")
+        with mock.patch.object(restarts, "_read_whole", side_effect=MemoryError()):
+            self.assertEqual(restarts.read_whole(config, "merging", time.time()), "MemoryError: ", "one with no words is no leave to begin")
+        self.assertEqual(passes(), (["merge", "push"], ["nothing is merged or pushed: MemoryError: "]), "it is tried at each pass, and said")
+        with mock.patch.object(restarts, "_read_whole", return_value=None):
+            restarts.read_whole(config, "merging", time.time())
+        self.assertEqual(passes()[1], [])
+
+    def test_what_a_merge_and_a_push_run_on_is_all_read_as_they_begin(self):
+        import glob
+        import restarts
+        files = [p for top in ("bin", "hooks", "hooks/*", "monitor/collector") for p in glob.glob(os.path.join(restarts.repair.KIT, top, "*.py"))]
+        names = [os.path.basename(p) for p in files]
+        self.assertEqual({n for n in names if names.count(n) > 1} - {"hook.py", "record.py"}, set(), "a module's name is one file's alone")
+        for name in ("merging", "pushing"):
+            got = subprocess.run([sys.executable, "-c", "import sys, time; sys.path[:0] = %r; import restarts; import fleetlib\n"
+                                  "print(restarts.read_whole(fleetlib.config(), %r, time.time() + 3600)); had = set(sys.modules)\n"
+                                  "import board, closing, floor, halt, housekeep, inspections, merging, pushing, theloop, versions; import fleetwatch, taskholds, places, theloop, statusfile\n"
+                                  "sys.path += [%r + x for x in ('/hooks/usage_gate', '/hooks/drain_inbox', '/hooks/capcheck', '/monitor/collector')]\n"
+                                  "import usage_gate, readings, drain_settings, reqform, letters_source, factory_site, health_source; print(sorted(set(sys.modules) - had))" % (
+                                      [os.path.join(restarts.repair.KIT, "bin"), os.path.join(restarts.repair.KIT, "hooks")], name, restarts.repair.KIT)],
+                                 capture_output=True, text=True, env=dict(os.environ, FACTORY_TOML=self.config().path))
+            self.assertEqual((got.stdout, got.stderr), ("None\n[]\n", ""))
 
     def test_a_change_of_version_waits_for_a_merge_and_goes_before_the_next(self):
         import threading

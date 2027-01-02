@@ -71,6 +71,19 @@ CLOCKS = {
 TIMER = ("a timer that starts work: what comes due in a halt is told once after the resume (ruling 3), never once "
          "for each time it was missed")
 WALL = {
+    # v2.0.0 (part 6, K1): what is down is told by real time, and nothing of these is started or told in a halt
+    ("bin/lookout.py", "looked", "now - max(st.get('starts') or [0])"): "an hour with no start of the watcher: a new spell",
+    ("bin/lookout.py", "looked", "now - st.setdefault('stuck', now)"): "two looks at a watcher that looks stuck, not one",
+    ("bin/lookout.py", "looked", "now - starts[-1]"): "the spacing of the watcher's starts, which are none in a halt",
+    ("bin/lookout.py", "looked", "now - t"): "the watcher's starts of the last hour: a count, not a wait",
+    ("bin/repair.py", "health", "now - (r.get('at') or now)"): "a repair's age on the calendar: a release is due, halt or not",
+    ("bin/repair.py", "refuse_tried", "now - told[-1]['t']"): "the days the tries are counted over",
+    ("bin/repair.py", "tried", "now - e['t']"): "the days the tries are counted over",
+    ("bin/restarts.py", "go_on", "time.time() - first"): "how long the starts of a whole restart took; a halt ends the look before the next one",
+    ("bin/restarts.py", "keep_millwright", "now - last"): "the spacing of the millwright's starts, which are none in a halt",
+    ("bin/restarts.py", "monitor_down", "now - beat"): "whether the monitor's collector runs now",
+    ("bin/restarts.py", "watcher_down", "now - beat"): "whether the watcher turns, which it does in a halt too",
+    ("bin/restarts.py", "with_desk", "now - t"): "how long the desk's pane has printed nothing: whether its turn is over now",
     # v22.1 (K3): how long ago a file was written, against the file system's own clock; nothing waits on it
     ("bin/board.py", "_read_kept", "now - SETTLED_NS"): "a file written just now is read again at the next look",
     # v2.0.0 (part 2, K2)
@@ -82,6 +95,7 @@ WALL = {
     # v21.4 (K3, K5): records and freshness, no wait
     ("bin/fleetwatch.py", "keep_line", "now - (LINES_DAYS - 1) * DAY"): "the days the watcher's own lines are kept",
     ("bin/statusfile.py", "_collectors", "now - float(meta.get('beat') or 0)"): "whether the monitor's collector runs now",
+    ("bin/repair.py", "readers_own", "now - (note.get('t') or 0)"): "how old the fence's note of a second reader's call is",
     # v2.0.0 (part 5, K1): the owner's tracker, a service outside: the spacing of calls to it; a notice's wait reads halt.elapsed
     ("bin/tracker.py", "_next", "now - (post.get('tried') or 0)"): "the spacing of two tries of one call",
     ("bin/tracker.py", "_next", "now - card['t']"): "how long a post whose answer was lost may still be landing",

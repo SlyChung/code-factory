@@ -10,6 +10,7 @@
       "{{correspondence}}"
     ],
     "allow": [
+      "Agent(repair-reader)",
       "{{allow}}"
     ],
     "deny": [

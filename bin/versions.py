@@ -1624,16 +1624,27 @@ def no_session(rule):
         lib().refuse("%s: %s" % (rule, why))
 
 
-def env_for_start(config, stem):
-    """factory-up's: the environment a session is started on, built if the room has none. -> its folder."""
+def there_for(config, stem):
+    """The environment a session would be started on, its folder, or None: there is none yet for its room."""
     if config.agents[stem]["env"] != "auto":
         return prefix(config, config.env_name(stem))
-    import board
-    rec = board.load(config.vault_dir) if board.exists(config.vault_dir) else None
+    try:
+        import board
+        rec = board.load(config.vault_dir) if board.exists(config.vault_dir) else None
+    except Exception:                                         # a board that cannot be read keeps no agent down: on what it ran on, order or not
+        rec, last = None, session_env(config, stem)
+        if last and os.path.isfile(python(config, last)):
+            return prefix(config, last)
     for o in sorted(rec.orders.values(), key=lambda o: o.get("picked_at") or 0) if rec else ():
         if o.get("agent") == stem and o.get("env") and begun(o) and os.path.isfile(python(config, o["env"])):
             return prefix(config, o["env"])                   # an order under way ends on the environment it began on
-    if not has_its_own(config, stem):
+    return prefix(config, config.env_name(stem)) if has_its_own(config, stem) else None
+
+
+def env_for_start(config, stem):
+    """factory-up's: the environment a session is started on, built if the room has none. -> its folder."""
+    there = there_for(config, stem)
+    if not there:
         why = in_a_session()
         if why:
             raise Red("refused: %s: only the owner and the kit have one built" % why)
@@ -1649,7 +1660,7 @@ def env_for_start(config, stem):
             print("a merge's suite is running: %s's environment is built after it" % stem, file=sys.stderr)
         with only_one(config, wait=True, merges="wait"):      # a change under way ends first
             first(config, stem, lambda line: print(line, file=sys.stderr))
-    return prefix(config, config.env_name(stem))
+    return there or prefix(config, config.env_name(stem))
 
 
 def show(config, out=print):
