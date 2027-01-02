@@ -457,3 +457,8 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-02 part 6, K2: K1 as merged and parts 3 and 4 taken in from `v2-dev`. The folder of the orders' own copies is one of the factory's own parts: no closed path and no other factory's folder may
   hold it. A plan's space may say all a space in `factory.toml` may (`own_copies`, `source`, `relies_on`, `scan_allows`, `remote`), and a test holds the two lists together (3 tests shown failing first).
   The fence's suite: 4,275 checks.
+- 2027-01-02 part 6, K2: the first review of that merge, 7 findings, all where K2 meets parts 3 and 4. A page the list writes in a space is committed there, that page alone; a clone brings its
+  submodules (`together.submodules`), and nothing of them leads back to a closed path; a repository whose folder is not on its branch, or holds changes nobody committed, is refused in the plan and in
+  the step `spaces` (`merging.not_as_committed`); the owner's command sets up the push of a space with a `remote` and asks for its key, and the list reads it back; a remote in a closed path or in
+  another factory is refused and reported, and two hosts are; `factory check reach` reads the orders' copies, and the test command from one; no proxy with a password is kept (`restarts.env_now`).
+  14 tests, each shown failing first (11 failures and 5 errors, subtests counted).

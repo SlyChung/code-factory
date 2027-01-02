@@ -339,13 +339,19 @@ def _ready(config, space):
     why = spaces.why_not(config, space)
     if why:
         raise Waits(why)
+    why = not_as_committed(s)
+    if why:
+        raise Waits(why)
+    return s
+
+
+def not_as_committed(s):
+    """Why a space's own folder takes no merge as it stands, or None: it is on its branch, as that was committed."""
     on = copies.git(s["dir"], "symbolic-ref", "--quiet", "HEAD").stdout.strip()
     if on != "refs/heads/" + s["branch"]:
-        raise Waits("%s, its own folder, is not on its branch %s: check it out there, `git -C %s switch %s`" % (s["dir"], s["branch"], s["dir"], s["branch"]))
+        return "%s, its own folder, is not on its branch %s: check it out there, `git -C %s switch %s`" % (s["dir"], s["branch"], s["dir"], s["branch"])
     dirty = copies.dirty(s["dir"], "--untracked-files=no", "--ignore-submodules=all").split("\n")[0]
-    if dirty.strip():
-        raise Waits("%s, its own folder, has changes nobody committed (%s): only the kit writes there; commit or undo them" % (s["dir"], dirty.strip()))
-    return s
+    return "%s, its own folder, has changes nobody committed (%s): only the kit writes there; commit or undo them" % (s["dir"], dirty.strip()) if dirty.strip() else None
 
 
 def _no_lock(at, young=HALF_SECONDS):

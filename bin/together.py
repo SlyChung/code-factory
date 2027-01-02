@@ -411,7 +411,9 @@ def release_refusals(release, kit=KIT):
 
 def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
     """Everything that stands against a plan nothing has been done of yet. -> [why]."""
+    import copies
     import fleetagent
+    import pushing
     import reach
     import rehearsal
     config, out = plan.config, []
@@ -471,6 +473,13 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
                 if held:
                     out.append("%s, %s, is in %s" % (what, p, held))
                 out += ["%s, %s, has %s in it" % (what, p, w) for q, w in closed.paths if q in closed.theirs and q != p and reach.under(q, p)]
+        for n, s in config.spaces.items():       # where the kit itself pushes what is merged
+            held = s["remote"] and s["remote"].startswith("/") and (closed.holding(s["remote"]) or closed.holding(os.path.realpath(s["remote"])))
+            if held:
+                out.append("the remote of the space %s, %s, is in %s" % (n, s["remote"], held))
+        hosts = pushing.hosts(config)
+        if len(hosts) > 1:
+            out.append("the spaces' remotes are on %s: there is one key, and it is shown to one host only" % " and ".join(hosts))
         theirs = others_names(config)
         there = set(fleetagent.conda_envs() if envs is None else envs)
     except (OSError, ValueError) as problem:
@@ -499,7 +508,7 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
                 out.append("port %d is in use: give the plan another for %s" % (port, "the monitor" if service == "monitor" else "mcp"))
             ports[port] = service
     for name, s in config.spaces.items():
-        out += space_refusals(name, s, plan.sources().get(name))
+        out += space_refusals(name, s, plan.sources().get(name), copies.on(config, name))
     out += source_refusals(plan)
     if config.mcp["enabled"]:
         python = os.path.expanduser(config.mcp["python"])
@@ -611,8 +620,9 @@ def source_refusals(plan, config=None, was=None):
     return out
 
 
-def space_refusals(name, s, source):
+def space_refusals(name, s, source, own_copies=True):
     import fleetkit
+    import merging
     import spaces
     path = s["dir"]
     if not PLAIN.match(path):
@@ -627,6 +637,9 @@ def space_refusals(name, s, source):
         return ["the space %s: a repository is at %s already: take its `from` out to use that one" % (name, path)]
     if not spaces.has_branch(path, s["branch"]):
         return ["the space %s: the repository at %s has no branch %s" % (name, path, s["branch"])]
+    why = own_copies and merging.not_as_committed(s)
+    if why:                                       # no order would ever be merged there
+        return ["the space %s: %s" % (name, why)]
     hooks = fleetkit.hooks_path_of(path)
     own = os.path.join(path, ".git", "hooks")
     planted = sorted(n for n in os.listdir(own) if not n.endswith(".sample")) if os.path.isdir(own) else []
@@ -697,6 +710,29 @@ def vault_repository(config):
         empty_commit(config, vault, "the vault, begun by `factory put-together`")
 
 
+def submodules(at, source, closed):
+    """The submodules of a clone, and theirs, in the owner's terminal: an order's copy takes them from here, and asks no network. From the
+    source's own checkout where it has one; and nothing of them leads back to a closed path either."""
+    import copies
+    from urllib.parse import quote, unquote
+    for path, key, asked in copies._submodules_of(at):
+        lib, have = os.path.join(at, path), os.path.join(source, path) if source else None
+        have = have if have and os.path.exists(os.path.join(have, ".git")) and copies.commit(have, asked) else None
+        run(["git", "-C", at, "submodule", "-q", "init", "--", path])
+        said = subprocess.run(["git", "-C", at, "config", key + "url"], capture_output=True, text=True).stdout.strip()
+        url = have or said
+        run(["git", "-C", at, "-c", "protocol.file.allow=always", "-c", "%surl=%s" % (key, "file://" + quote(url) if os.path.isabs(url) else url),       # file://: no file is shared
+             "submodule", "update", "-q", "--checkout", "--", path], env=dict(os.environ, GIT_TEMPLATE_DIR=""), quiet=False)
+        if copies.commit(lib) != asked:
+            raise Wrong("git submodule update left %s at another commit than %s" % (path, asked))
+        run(["git", "-C", lib, "remote", "set-url", "origin", said])              # its own are written from there
+        there = unquote(said[len("file://"):]) if said.startswith("file:///") else said if os.path.isabs(said) else None
+        submodules(lib, have or there, closed)
+        if there and (closed.holding(os.path.normpath(there)) or closed.holding(os.path.realpath(there))):
+            run(["git", "-C", lib, "remote", "remove", "origin"])
+            run(["git", "-C", at, "config", "--unset-all", key + "url"])
+
+
 def make_spaces(config, sources, kit=KIT):
     """Each space's repository: the one there, a clone, or a new one. -> lines."""
     import reach
@@ -716,7 +752,9 @@ def make_spaces(config, sources, kit=KIT):
             os.makedirs(folder(config), mode=0o700, exist_ok=True)
             shutil.rmtree(part, ignore_errors=True)
             run(["git", "clone", "-q", "--template=", "--origin", "origin", "--no-hardlinks", "--dissociate", "-b", s["branch"], "--", source, part], quiet=False)
-            if os.path.isabs(source) and any(reach.of(config, kit).holding(p) for p in (source, os.path.realpath(source))):
+            closed = reach.of(config, kit)
+            submodules(part, source if os.path.isabs(source) else None, closed)        # before its origin goes: an address may be written from there
+            if os.path.isabs(source) and any(closed.holding(p) for p in (source, os.path.realpath(source))):
                 run(["git", "-C", part, "remote", "remove", "origin"])        # nothing leads back to a closed path
             if os.path.isdir(path):
                 os.rmdir(path)
@@ -803,6 +841,16 @@ def tracker_key(config):
         quiet=False)
 
 
+def push_setup(config):
+    """What pushes the merged work of a space with a remote: the helper, root's, and the key its remote takes, asked of the owner."""
+    import pushing
+    want = pushing.wanted(config)
+    if set(pushing.set_up(config)) == set(want):
+        return                                    # or no space has one
+    run([sys.executable, os.path.join(BIN, "factory"), "push", "key" if pushing.keyless(config) else "setup"], cwd=config.root,
+        env=dict(os.environ, FACTORY_TOML=config.path), quiet=False)
+
+
 def mcp_secret(config):
     """The MCP server's secret, made once, the owner's alone to read: the server starts with none but this."""
     if not config.mcp["enabled"]:
@@ -858,7 +906,7 @@ def parts(plan, config, yes, out):
 
     def begin():
         now = time.time()
-        env = {k: os.environ[k] for k in restarts.env_kept(config) if os.environ.get(k)}
+        env = restarts.env_now(config)
         write_state(config, dict(read_state(config) or {}, begun=st.get("begun") or now, env=env, release=plan.release))
 
     def the_spaces():
@@ -868,6 +916,7 @@ def parts(plan, config, yes, out):
             ("the spaces' repositories", the_spaces),
             ("release %s of the kit, with its parts that need root" % plan.release, lambda: install(config, plan.release, yes)),
             ("the tracker's key", lambda: tracker_key(config)),
+            ("what pushes the merged work of a space with a remote, and its key", lambda: push_setup(config)),
             ("the MCP server's secret, in a file only you read", lambda: mcp_secret(config)),
             ("the timer that looks at the watcher each minute, a line of your crontab", lambda: set_timer(config)),
             ("the record of what is left to do", begin),
@@ -978,6 +1027,25 @@ def step_folders(config):
     return ["%d made" % len(steps) if steps else "all there"]
 
 
+def commit_page(config, page):
+    """A page this list wrote in a space's repository, committed on its branch, and nothing else there: an order's copy has what is
+    committed, and no order is merged where something is not. One its owner has git ignore stays as it is."""
+    for s in config.spaces.values():
+        top = os.path.realpath(s["dir"])
+        name = os.path.relpath(os.path.realpath(page), top)
+        if name.startswith("..") or not os.path.isfile(page) or os.path.islink(page):
+            continue
+
+        def git(*args):
+            return subprocess.run(["git", "-C", top, *args], capture_output=True, text=True).stdout.strip()
+        if git("rev-parse", "--show-toplevel") != top or git("symbolic-ref", "--quiet", "HEAD") != "refs/heads/" + s["branch"] or git("check-ignore", "--", name) or not git(
+                "status", "--porcelain", "--untracked-files=all", "--", name):
+            continue
+        git_as(config, top, "add", "--", name)
+        git_as(config, top, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m",
+               "%s: the page an agent reads first" % name, "--only", "--", name)
+
+
 def step_agents(config):
     """Each agent's folder, and a page in each space that has none, as `factory new` gives them."""
     import fleetagent
@@ -994,6 +1062,7 @@ def step_agents(config):
             text = fleetagent.fill_text(fleetagent.template("component", "CLAUDE.md"), dict(values, component=name))
             with open(page, "x", encoding="utf-8", newline="\n") as h:
                 h.write(text)
+        commit_page(config, page)
     kept = []
     for stem, a in config.agents.items():         # a page that came with the folder loads no rules without the import on top
         page = os.path.join(config.at_root(a["dir"]), "CLAUDE.md")
@@ -1009,6 +1078,7 @@ def step_agents(config):
                 h.write(first + "\n\n" + text)
             os.replace(page + ".new", page)
             kept.append(page)
+        commit_page(config, page)
     for stem, a in config.agents.items():
         local = os.path.join(config.at_root(a["dir"]), ".claude", "settings.local.json")
         # it came with a space cloned into the room's own folder; the millwright's, which runs, holds what the owner answered it
@@ -1096,7 +1166,10 @@ def step_environments(config):
 
 
 def step_spaces(config):
+    import copies
     import fleetkit
+    import merging
+    import pushing
     import spaces
     for name, s in config.spaces.items():
         why = spaces.why_not(config, name)
@@ -1106,6 +1179,13 @@ def step_spaces(config):
             raise Wrong("the space %s has no branch %s" % (name, s["branch"]))
         if fleetkit.hooks_path_of(s["dir"]) != fleetkit.trigger_dir(config):
             raise Wrong("the merge trigger is not on the space %s: the owner runs `factory apply kit %s`" % (name, config.kit_release))
+        why = copies.on(config, name) and merging.not_as_committed(s)
+        if why:
+            raise Wrong("no order can be merged in the space %s: %s" % (name, why))
+    unset = sorted(set(pushing.wanted(config)) - set(pushing.set_up(config)))
+    if unset:
+        raise Wrong("nothing of %s can be pushed to its remote yet: the owner runs `factory push %s" % (
+            ", ".join(unset), "key` with a key for its host" if pushing.keyless(config) else "setup`"))
     stray = spaces.unlisted(config)
     untested = [n for n, s in config.spaces.items() if s["test"] is None]
     return ["%d" % len(config.spaces)] + (["no test command yet: %s" % ", ".join(untested)] if untested else []) + (

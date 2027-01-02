@@ -175,6 +175,16 @@ def _keyed(root, remote):
     return _host(remote) in (None, (((root or {}).get("key")) or {}).get("host"))
 
 
+def hosts(config):
+    """The hosts the spaces' remotes take a key on: one may have it."""
+    return sorted({_host(s["remote"]) for s in wanted(config).values()} - {None})
+
+
+def keyless(config):
+    """Those of them that what is installed has no key for."""
+    return [h for h in hosts(config) if h != (((installed(config) or {}).get("key")) or {}).get("host")]
+
+
 def helper_text(config):
     with open(os.path.join(HERE, "fleet-push"), encoding="utf-8") as h:
         text = h.read()
@@ -596,12 +606,12 @@ def setup(config, key=None):
         _lib().refuse(_no_remote(config) + "; what is installed stays as it is")
     if not want:
         return _taken_away(config)
-    hosts = sorted({_host(s["remote"]) for s in want.values()} - {None})
-    if len(hosts) > 1:
-        _lib().refuse("the spaces' remotes are on %s: there is one key, and it is shown to one host only" % " and ".join(hosts))
-    if key and not hosts:
+    keyed = hosts(config)
+    if len(keyed) > 1:
+        _lib().refuse("the spaces' remotes are on %s: there is one key, and it is shown to one host only" % " and ".join(keyed))
+    if key and not keyed:
         _lib().refuse("no space's remote takes a key: each is a folder, and `factory push setup` is enough")
-    key = dict(key, host=hosts[0]) if key else None
+    key = dict(key, host=keyed[0]) if key else None
     kept = had.get("key") if (had.get("key") or {}).get("host") in {_host(s["remote"]) for s in config.spaces.values() if s["remote"]} else None
     user = getpass.getuser()
     if user == "root":

@@ -1,0 +1,243 @@
+"""v2.0.0 (part 6, K2): a factory put together from a plan, where its orders work in copies of their own and what is merged is pushed."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+for p in (os.path.join(KIT, "bin"), os.path.join(KIT, "hooks"), os.path.join(KIT, "bin", "tests")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import copies  # noqa: E402
+import merging  # noqa: E402
+import pushing  # noqa: E402
+import reachcheck  # noqa: E402
+import restarts  # noqa: E402
+import together  # noqa: E402
+
+AS = ("-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "protocol.file.allow=always")
+
+
+def git(folder, *args):
+    r = subprocess.run(["git", "-C", folder, *AS, *args], capture_output=True, text=True)
+    if r.returncode:
+        raise AssertionError(r.stderr)
+    return r.stdout.strip()
+
+
+def repository(folder, files, *more):
+    os.makedirs(folder)
+    git(folder, "init", "-q", "-b", "main")
+    for name, text in files.items():
+        with open(os.path.join(folder, name), "w") as h:
+            h.write(text)
+    for args in more:
+        git(folder, *args)
+    git(folder, "add", ".")
+    git(folder, "commit", "-q", "-m", "x")
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="together-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.root, self.closed, self.lib = (os.path.join(self.tmp, n) for n in ("toyworks", "old", "lib"))
+        for d in (self.root, self.closed, self.lib):
+            os.makedirs(d)
+        self.store = os.path.join(self.root, "shop", "store")
+
+    def plan(self, store="", more="", dir_="shop/store"):
+        path = os.path.join(self.root, "plan.toml")
+        with open(path, "w") as h:
+            h.write('release = "v2.0.0"\n[project]\nname = "Toyworks"\n[owner]\nname = "Owner"\n[rooms.shop]\n[rooms.dock]\n'
+                    '[spaces.store]\nroom = "shop"\ndir = "%s"\ntest = "true"\n%s\n[closed]\npaths = %s\n%s[settings.ops]\ndispatch_dir = "%s"\n'
+                    'push_bin = "%s/fleet-push-toyworks"\n' % (dir_, store, json.dumps([self.closed]), more, self.lib, self.lib))
+        plan = together.Plan(path)
+        self.assertEqual(plan.wrong, [])
+        return plan
+
+    def refusals(self, **kw):
+        return " ".join(together.refusals(self.plan(**kw), sessions=set(), free=lambda port: True, envs=set()))
+
+
+class Pages(Base):
+    def test_a_page_this_list_writes_is_committed(self):
+        """The room's own folder is the space, and came with a page; the other space has none."""
+        config = self.plan(dir_="shop", more='[spaces.pier]\nroom = "dock"\ndir = "dock/pier"\n').config
+        shop, pier = os.path.join(self.root, "shop"), os.path.join(self.root, "dock", "pier")
+        repository(shop, {"CLAUDE.md": "# the shop\n", "goods.txt": "3\n"})
+        repository(pier, {"goods.txt": "3\n"})
+        with open(os.path.join(pier, "mine.txt"), "w") as h:
+            h.write("not committed\n")
+        together.step_folders(config)
+        together.step_agents(config)
+        for name, folder in (("store", shop), ("pier", pier)):
+            self.assertIsNone(merging.not_as_committed(config.spaces[name]))
+            with open(os.path.join(folder, "CLAUDE.md")) as h:
+                self.assertEqual(git(folder, "show", "main:CLAUDE.md"), h.read().strip())
+            self.assertEqual(git(folder, "show", "--name-only", "--format=", "main"), "CLAUDE.md")
+        self.assertIn("?? mine.txt", git(pier, "status", "--porcelain"))
+        at = git(shop, "rev-parse", "main")
+        together.step_agents(config)
+        self.assertEqual(git(shop, "rev-parse", "main"), at, "once")
+
+    def test_one_the_owner_has_git_ignore_stays(self):
+        config = self.plan().config
+        repository(self.store, {".gitignore": "CLAUDE.md\n"})
+        together.step_folders(config)
+        together.step_agents(config)
+        self.assertEqual(git(self.store, "rev-list", "--count", "main"), "1")
+
+
+class Repositories(Base):
+    def test_one_no_order_can_be_merged_in(self):
+        repository(self.store, {"goods.txt": "3\n"})
+        self.assertNotIn("the space store", self.refusals())
+        git(self.store, "switch", "-q", "-c", "other")
+        self.assertIn("is not on its branch main", self.refusals())
+        self.assertNotIn("the space store", self.refusals(store="own_copies = false\n"))
+        git(self.store, "switch", "-q", "main")
+        with open(os.path.join(self.store, "goods.txt"), "w") as h:
+            h.write("4\n")
+        self.assertIn("has changes nobody committed", self.refusals())
+        import fleetkit
+        config = self.plan().config
+        with mock.patch.object(fleetkit, "hooks_path_of", lambda d: fleetkit.trigger_dir(config)), \
+                self.assertRaisesRegex(together.Wrong, "has changes nobody committed"):
+            together.step_spaces(config)
+
+    def submodules(self, closed):
+        """A source with a library in it, whose address is written from the source's own, and one in that."""
+        there = self.closed if closed else os.path.join(self.tmp, "there")
+        deep, lib, app = (os.path.join(there, n) for n in ("deep", "lib 1", "app"))
+        repository(deep, {"d.py": "D = 1\n"})
+        repository(lib, {"l.py": "L = 1\n"}, ["submodule", "-q", "add", "../deep", "deep"])
+        repository(app, {"a.py": "A = 1\n"}, ["submodule", "-q", "add", "../lib 1", "lib"])
+        return app
+
+    def of_the_source(self, app, closed):
+        config = self.plan(store='from = "%s"\n' % app).config
+        together.make_spaces(config, {"store": app})
+        for name in ("a.py", "lib/l.py", "lib/deep/d.py"):
+            self.assertTrue(os.path.exists(os.path.join(self.store, name)), name)
+        self.assertEqual(git(self.store, "status", "--porcelain"), "")
+        linked = [p for d, _, files in os.walk(os.path.join(self.store, ".git")) for p in (os.path.join(d, f) for f in files) if os.stat(p).st_nlink > 1]
+        self.assertEqual(linked, [], "no file is shared with the source")
+        order = {"copy": {"space": "store", "name": "p1-t2-wo7", "base": copies.commit(self.store)}}
+        copies._add(config.spaces["store"], copies.path(config, order), order["copy"])
+        self.assertTrue(os.path.exists(os.path.join(copies.path(config, order), "lib", "deep", "d.py")))
+        led = [x for x in reachcheck.look(config, cron=lambda: [])[0]]
+        self.assertEqual(led, [])
+        got = subprocess.run(["grep", "-rlF", "--exclude-dir=logs", self.closed if closed else "file://", os.path.join(self.store, ".git")], capture_output=True, text=True).stdout
+        self.assertEqual(got, "", "no way back, and no address of the kit's own")
+
+    def test_a_closed_source_s_submodules_come_too(self):
+        self.of_the_source(self.submodules(True), True)
+
+    def test_an_open_one_s(self):
+        app = self.submodules(False)
+        self.of_the_source(app, False)
+        self.assertEqual(git(os.path.join(self.store, "lib"), "remote", "get-url", "origin"), os.path.join(os.path.dirname(app), "lib 1"))
+
+    def test_of_a_source_with_a_checkout_of_its_own(self):
+        """What it is at may be nowhere else."""
+        app = self.submodules(True)
+        git(app, "submodule", "update", "-q", "--init", "--recursive")
+        lib = os.path.join(app, "lib")
+        with open(os.path.join(lib, "l.py"), "w") as h:
+            h.write("L = 2\n")
+        git(lib, "commit", "-qam", "here alone")
+        git(app, "commit", "-qam", "newer lib")
+        self.of_the_source(app, True)
+        with open(os.path.join(self.store, "lib", "l.py")) as h:
+            self.assertEqual(h.read(), "L = 2\n")
+
+
+class Pushes(Base):
+    def test_remotes_a_plan_cannot_have(self):
+        two = '[spaces.pier]\nroom = "dock"\nremote = "https://%s.invalid/y.git"\n'
+        one = 'remote = "https://b.invalid/x.git"\n'
+        self.assertNotIn("remote", self.refusals(store=one, more=two % "b"))
+        self.assertIn("remotes are on b.invalid and c.invalid", self.refusals(store=one, more=two % "c"))
+        self.assertNotIn("remote", self.refusals(store='remote = "%s/out/x.git"\n' % self.tmp))
+        self.assertIn("the remote of the space store, %s/x.git, is in " % self.closed, self.refusals(store='remote = "%s/x.git"\n' % self.closed))
+
+    def test_a_remote_of_another_factory_s(self):
+        other, out = os.path.join(self.tmp, "other"), os.path.join(self.tmp, "out", "x.git")
+        os.makedirs(other)
+        with open(os.path.join(other, "factory.toml"), "w") as h:
+            h.write('[project]\nname = "Other"\nroot = "."\n[spaces.x]\nroom = "x"\nremote = "%s"\n' % out)
+        with open(os.path.join(self.lib, "factories.json"), "w") as h:
+            json.dump({"factories": {"other": {"root": other, "config": os.path.join(other, "factory.toml")}}}, h)
+        self.assertIn("the remote of the space store, %s, is in " % out, self.refusals(store='remote = "%s"\n' % out))
+
+    def test_the_owner_s_command_sets_it_up(self):
+        ran = []
+        for remote, there, asked in (("", {}, None), ("/srv/x.git", {}, "setup"), ("https://b.invalid/x.git", {}, "key"),
+                                     ("https://b.invalid/x.git", {"key": {"host": "b.invalid"}}, "setup")):
+            plan = self.plan(store='remote = "%s"\n' % remote if remote else "")
+            del ran[:]
+            with self.subTest(remote=remote, there=there), mock.patch.object(together, "run", lambda argv, **k: ran.append(argv[1:])), \
+                    mock.patch.object(pushing, "installed", lambda c: there):
+                do = {what: f for what, f in together.parts(plan, plan.config, True, print)}
+                [f for what, f in do.items() if what.startswith("what pushes")][0]()
+                self.assertEqual(ran, [[os.path.join(together.BIN, "factory"), "push", asked]] if asked else [])
+                there_now = {"spaces": pushing.wanted(plan.config), "key": {"host": "b.invalid"}}
+                del ran[:]
+                with mock.patch.object(pushing, "installed", lambda c: there_now):
+                    together.push_setup(plan.config)
+                self.assertEqual(ran, [], "once")
+
+    def test_the_list_reads_it_back(self):
+        import fleetkit
+        repository(self.store, {"goods.txt": "3\n"})
+        config = self.plan(store='remote = "https://b.invalid/x.git"\n').config
+        with mock.patch.object(fleetkit, "hooks_path_of", lambda d: fleetkit.trigger_dir(config)):
+            with self.assertRaisesRegex(together.Wrong, "nothing of store can be pushed .* `factory push key` with"):
+                together.step_spaces(config)
+            with mock.patch.object(pushing, "installed", lambda c: {"spaces": pushing.wanted(config), "key": {"host": "b.invalid"}}):
+                together.step_spaces(config)
+
+
+class Reach(Base):
+    def test_a_copy_that_leads_to_a_closed_path(self):
+        config = self.plan().config
+        os.makedirs(self.store)
+        copy = os.path.join(copies.top(config), "store", "p1-t2-wo7")
+        os.makedirs(copy)
+        self.assertEqual(reachcheck.look(config, cron=lambda: [])[0], [])
+        os.symlink(self.closed, os.path.join(copy, "data"))
+        with open(os.path.join(copy, "run.sh"), "w") as h:
+            h.write("cat %s/goods.txt\n" % self.closed)
+        led = reachcheck.look(config, cron=lambda: [])[0]
+        self.assertTrue(any("the link %s/data" % copy in x for x in led) and any("%s/run.sh:1 names" % copy in x for x in led), led)
+
+    def test_a_test_command_from_a_copy_s_folder(self):
+        config = self.plan().config
+        os.makedirs(self.store)
+        up = os.path.relpath(self.closed, os.path.join(copies.top(config), "store", "order"))
+        config.spaces["store"]["test"] = "sh %s/run.sh" % up
+        self.assertTrue([x for x in reachcheck.look(config, cron=lambda: [])[0] if "its test command" in x])
+
+    def test_a_remote_in_a_closed_path(self):
+        config = self.plan(store='remote = "%s/x.git"\n' % self.closed).config
+        self.assertIn("is pushed to its remote %s/x.git" % self.closed, " ".join(reachcheck.look(config, cron=lambda: [])[0]))
+
+
+class Kept(Base):
+    def test_no_proxy_with_a_password_in_it(self):
+        plan = self.plan()
+        with mock.patch.dict(os.environ, {"HTTPS_PROXY": "http://me:" + "word@proxy.invalid:3128", "HTTP_PROXY": "http://proxy.invalid:3128"}):
+            dict(together.parts(plan, plan.config, True, print))["the record of what is left to do"]()
+        env = together.read_state(plan.config)["env"]
+        self.assertEqual((env.get("HTTP_PROXY"), env.get("HTTPS_PROXY")), ("http://proxy.invalid:3128", None))
+        self.assertTrue(set(env) <= set(restarts.env_kept(plan.config)))
+
+
+if __name__ == "__main__":
+    unittest.main()

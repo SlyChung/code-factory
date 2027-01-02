@@ -81,6 +81,11 @@ def env_kept(config):
     return ENV_KEPT + tuple(sorted({a or b for a, b in begun(config.raw)}))
 
 
+def env_now(config):
+    """Those of them this process has, to be kept in a file: no proxy with a password in its address."""
+    return {k: os.environ[k] for k in env_kept(config) if os.environ.get(k) and not (k.upper().endswith("_PROXY") and "@" in os.environ[k])}
+
+
 def at(config, *names):
     return os.path.join(repair.folder(config), *names)
 
@@ -249,8 +254,7 @@ def note_running(config, now, sessions=None, loop=True):
     before = was_running(config) or {}
     want = {s for s in config.agents if config.session(s) in sessions} | set(before.get("agents") or [])
     want = sorted(s for s in want if s in config.agents and s not in config.for_one_job() and not stopped(config, s))
-    now_env = {k: os.environ[k] for k in env_kept(config) if os.environ.get(k) and not (k.upper().endswith("_PROXY") and "@" in os.environ[k])}      # a password: a file holds these
-    new = {"agents": want, "boot": boot_id(), "env": now_env, "pid": os.getpid()}
+    new = {"agents": want, "boot": boot_id(), "env": env_now(config), "pid": os.getpid()}
     if loop and {k: before.get(k) for k in new} != new:
         repair.write_json(running_path(config), dict(new, since=now))
     return want

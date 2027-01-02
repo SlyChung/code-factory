@@ -298,6 +298,7 @@ def named_folders(data):
         for a in (a for a in table(data, name).values() if isinstance(a, dict)):
             also = a.get("also_dirs") if isinstance(a.get("also_dirs"), list) else []
             folders += [d for d in [a.get("dir")] + also if isinstance(d, str)]
+            folders += [a["remote"]] if isinstance(a.get("remote"), str) and a["remote"].startswith("/") else []        # where its kit pushes
     return folders
 
 
