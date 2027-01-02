@@ -41,6 +41,8 @@ def _red(done):
             out.append(("%s has no test command: nothing of it is proven here" % name, "%s: give it its test command (`[spaces.%s] test`)" % (name, name)))
         elif got.get("held"):
             out.append(("%s: its suite proves nothing here, as %s" % (name, got["held"]), "%s: what held its suite; mended, `factory step suites` runs it" % name))
+        elif got.get("blind"):
+            out.append(("%s: %s%s%s" % (name, takein.BLIND % (got["exit"], name), WORDS, got.get("log") or "none"), None))
         elif not takein.told(got):
             out.append(("%s: its suite did not come to its end (%s)%s%s" % (
                 name, "stopped at its limit" if got["exit"] is None else "exit %d" % got["exit"], WORDS, got.get("log") or "none"), None))

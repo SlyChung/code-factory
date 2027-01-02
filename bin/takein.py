@@ -1693,6 +1693,10 @@ def _own(test):
     return path, re.split(r"[\[@]", name)[0]
 
 
+BLIND = "its command ends with exit %s, and the kit saw no pytest of it, so no test could be told apart (one that sets PYTHONPATH keeps what is there, " \
+    "PYTHONPATH=<folder>:$PYTHONPATH, in spaces.%s.test or what it calls)"
+
+
 def told(got):
     """Whether a suite ran to its end, and each of its tests said how it went."""
     return bool(got.get("empty")) or bool(got["tests"]) and got.get("ended", got["exit"] in (0, 1)) and not any(got.get(k) for k in ("held", "blind", "none"))
@@ -1731,8 +1735,7 @@ def judge(config, done):
         elif got.get("held"):
             why = "its suite proves nothing here: %s" % got["held"]
         elif got.get("blind"):
-            why = "its command ends with exit %s, and the kit saw no pytest of it, so no test could be told apart (one that sets PYTHONPATH keeps what is " \
-                "there, PYTHONPATH=<folder>:$PYTHONPATH, in spaces.%s.test or what it calls)%s" % (got["exit"], name, says)
+            why = BLIND % (got["exit"], name) + says
         elif got["exit"] is None:
             why = "its suite was stopped at its time limit, %d tests done%s" % (len(got["tests"]), says)
         elif not got["tests"]:

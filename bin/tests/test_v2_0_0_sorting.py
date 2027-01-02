@@ -566,14 +566,14 @@ class TheOnePage(Sorted):
         done = takein.read(self.vault)
         one = {"commit": "a", "exit": 1, "ended": True, "tagged": {}, "unread": []}
         done["suites"] = {"store": dict(one, tests={"t.py::a": {"how": "failed", "tags": []}, "t.py::b": {"how": "passed", "tags": []}}),
-                          "ledger": dict(one, exit=None, tests={}, none=True), "desk": dict(one, exit=4, tests={}, log="/x/desk.log"),
+                          "ledger": dict(one, exit=None, tests={}, none=True), "chime": dict(one, exit=0, tests={}, blind=True, log="/x/chime.log"), "desk": dict(one, exit=4, tests={}, log="/x/desk.log"),
                           "bell": dict(one, tests={"t.py::a": {"how": "passed", "tags": []}}, log="/x/bell.log", unread=["t.py", "u.py"])}
         done["judged"] = 1.0
         put(self.vault, takein.BEFORE, done)
         got = self.page()
         self.assertEqual(got["Red"], ["bell: no test of it fails, and its command ends with exit 1. Its log: /x/bell.log",
                                       "bell: files whose tags are no plain text were not run: u.py",
-                                      "desk: its suite did not come to its end (exit 4). Its log: /x/desk.log",
+                                      "chime: %s. Its log: /x/chime.log" % (takein.BLIND % (0, "chime")), "desk: its suite did not come to its end (exit 4). Its log: /x/desk.log",
                                       "ledger has no test command: nothing of it is proven here", "store: 1 of its 2 tests failed: t.py::a"])
         self.assertIn("ledger: give it its test command", "\n".join(got["Yours to do"]))
 
