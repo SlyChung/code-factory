@@ -244,6 +244,21 @@ class Repositories(Base):
                     together.step_spaces(config)
         self.assertNotIn("the space store", self.refusals(store="own_copies = false\n"))
 
+    def test_the_command_for_one_by_each_origin(self):
+        app = self.submodules(False)
+        os.makedirs(os.path.dirname(self.store))
+        for origin in (app, "file://" + app):
+            with self.subTest(origin=origin):
+                shutil.rmtree(self.store, ignore_errors=True)
+                git(self.tmp, "clone", "-q", origin, self.store)
+                self.as_printed(self.refusals())
+                self.assertNotIn("the space store", self.refusals())
+        for origin in ("https://b.invalid/o/app.git", "git@b.invalid:o/app.git"):
+            shutil.rmtree(self.store)
+            git(self.tmp, "clone", "-q", app, self.store)
+            git(self.store, "remote", "set-url", "origin", origin)
+            self.assertIn("`git -C %s submodule update" % self.store, self.refusals(), "git's own rule stays for a hosted one")
+
     def test_a_folder_only_the_repository_names(self):
         """A hosted repository's author writes its .gitmodules: a folder of this machine in there is no address of the owner's."""
         import reach

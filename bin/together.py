@@ -649,7 +649,7 @@ def no_submodule(at):
             lib = os.path.join(top, path)
             if not os.path.exists(os.path.join(lib, ".git")) or copies.commit(lib, asked) is None:
                 said = [copies.git(top, "config", *at_).stdout.strip() for at_ in (("--file", os.path.join(top, ".gitmodules"), key + "url"), ("remote.origin.url",))]
-                return lib, said[0].startswith(("/", "file:")) or said[0].startswith(".") and not re.match(r"(?!file:)[\w+.-]+://|[^/]+:", said[1])
+                return lib, said[0].startswith(("/", "file:")) or said[0].startswith(".") and not re.match(r"(?!file:)(?:[\w+.-]+://|[^/]+:)", said[1])
             deeper = lacks(lib)
             if deeper:
                 return deeper
