@@ -11,12 +11,18 @@ import sys
 
 def _start():
     told, names = os.environ.get("COPY_WITNESS"), set(filter(None, os.environ.get("COPY_MODULES", "").split(",")))
-    if not told or not names:
+    if not told:
         return
     try:
         open(told, "a").close()                      # that it was here at all
     except Exception:
         pass
+    if os.environ.get("KIT_OUTCOMES"):               # a run whose tests are written down one by one: whatever plugins its command names
+        plugins = [p for p in os.environ.get("PYTEST_PLUGINS", "").split(",") if p]
+        if "factory_outcomes" not in plugins:
+            os.environ["PYTEST_PLUGINS"] = ",".join(["factory_outcomes"] + plugins)
+    if not names:
+        return
     said = set()
 
     def say(name, *at):

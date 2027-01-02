@@ -590,8 +590,9 @@ def has_python(folder):
 class Run:
     """What one run of a space's tests said: its exit code, and whether it counts (why: None) as one on the copy."""
 
-    def __init__(self, code, why, unset=False, full=False):
+    def __init__(self, code, why, unset=False, full=False, seen=True):
         self.code, self.why, self.full = code, why, full         # full: the disk was, as it failed
+        self.seen = seen                         # a Python of the run had the kit's path
         self.unset = unset or NONE_LOADED in (why or "")         # the owner's setting is wanted, which no room can write
 
     @property
@@ -678,18 +679,18 @@ def judged(told, trees, must=True):
     return None
 
 
-def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), of=None):
+def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), of=None, wait=None):
     """Run a space's tests in a copy, and prove what they ran on. test: the command; base: the process environment; out: an open file for
     what it says; others: [(space, folder)] whose modules must come from these folders too; of: the space whose suite it is, where it is
-    not the copy's own. -> Run"""
+    not the copy's own; wait: what waits for it in place of the minutes: its exit code, or None, stopped. -> Run"""
     trees = [(n, f, set().union(*(modules(r, deep=r != f or config.spaces[n]["source"] is not None) for r in roots)) if roots else set(), roots) for n, f, roots in (
         (n, f, sources(f, config.spaces[n]["source"])) for n, f in [(of or c["space"], folder)] + list(others))]
     trees[1:] = [(n, f, names - trees[0][2], roots) for n, f, names, roots in trees[1:]]       # a name both have is the suite's own
     with scratch_folder("copy", c) as scratch:
-        return _tests(c, scratch, folder, test, base, out, minutes, args, trees)
+        return _tests(c, scratch, folder, test, base, out, minutes, args, trees, wait)
 
 
-def _tests(c, scratch, folder, test, base, out, minutes, args, trees):
+def _tests(c, scratch, folder, test, base, out, minutes, args, trees, wait=None):
     held, slot = ports(c["slot"])
     c = dict(c, slot=slot)
     try:
@@ -705,7 +706,8 @@ def _tests(c, scratch, folder, test, base, out, minutes, args, trees):
         p = subprocess.Popen([sys.executable, "-I", versions.SPACECODE, "bash", "-c", line], stdin=subprocess.DEVNULL, stdout=out,
                              stderr=subprocess.STDOUT, cwd=folder, env=env, start_new_session=True)
         try:
-            code = p.wait(None if minutes is None else minutes * 60)
+            code = p.wait(None if minutes is None else minutes * 60) if wait is None else wait(p)
+            code = 124 if code is None else code
         except subprocess.TimeoutExpired:
             out.write("stopped after %d minutes\n" % minutes)
             code = 124
@@ -714,7 +716,7 @@ def _tests(c, scratch, folder, test, base, out, minutes, args, trees):
         full = bool(code) and versions.is_full(scratch, folder)          # before the scratch folder goes, and the room it took is there again
         mine = trees[0]
         lost = not mine[2] and bool(mine[3]) and has_python(folder)
-        return Run(code, judged(told, [(mine[0], mine[1], None if lost else mine[2], mine[3])] + trees[1:]), unset=lost, full=full)
+        return Run(code, judged(told, [(mine[0], mine[1], None if lost else mine[2], mine[3])] + trees[1:]), unset=lost, full=full, seen=os.path.exists(told))
     finally:
         held.close()
 

@@ -668,3 +668,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   skipped. `README.md` is cut, and the choices of these reviews are in OPEN Q45. The next full run's counts are in the pull request.
 - 2027-01-02 part 6, K3 and K4: K2 as it stands in its pull request taken in, and with it parts 1, 3 and 4. One rule says which `factory` command only reads (`reads_only`), `method/planning.md` is cut back
   under its cap, and an older task's name is read by `hooks/names.py` (`OLDER_TASK`).  No repair may touch what is taken in or sorted (`bin/takein.py`, `bin/sorting.py`). The fence's suite: 4,291 checks. A run of every suite: 13,482 run, 1 failed (a list of the modules `bin/board.py` may ask, which lacked these two; mended), 5 skipped.
+- 2027-01-02 part 6, K3 and K4, first review since K2 was taken in: 3 findings, all in how a space's suite is run once, all fixed; 6 new tests, each failing on the code before. A suite now runs as a merge
+  runs it (`copies.tests`, in a clone of the branch's newest commit), so a `src/` layout is found, an installed copy of the space proves nothing, and a suite that writes over a file leaves the space's folder
+  as it was. That made what held the folder against its commit needless, and it is gone (11 tests of it too). The plugin that writes down each test is loaded by the witness of a run, whatever plugins the command
+  names. A space that holds only its page is no item. An environment of the owner's own is found where conda keeps it, for a merge too.

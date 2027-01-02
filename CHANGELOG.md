@@ -589,7 +589,7 @@ anywhere else.
 - **Every requirement comes in with its state:** proven or not, by which tests, at which commit. What an unfinished task tells of something
   built is not proven, whatever the older record says. Each old test tag is listed beside the requirement it proves (`Board/Old tags.md`).
 - **Everything is counted by what became of it.** One thing with no fate stops the plan before anything is written.
-- **Then each space's suite is run once.** What passes with a proving tag is proven; what fails is the planner's to sort. It is a starting line, not a
+- **Then each space's suite is run once,** on a fresh checkout of its branch, as a merge runs it. What passes with a proving tag is proven; what fails is the planner's to sort. It is a starting line, not a
   gate.
 - **`factory board before [<older name>]`** reads what stayed there: tasks, orders, questions, pages.
 - **Limits.** Only a vault with a board record (v19.1 to v21) and its own git repository. Tests are told one by one through pytest only. The defaults

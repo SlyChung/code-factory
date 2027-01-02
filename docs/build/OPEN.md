@@ -603,9 +603,10 @@ K3, taking in a project under way:
 - **A goal that says no phase stops the plan** until `[take_in.phases]` says it. 8.5 becomes 8b, 0.5 becomes 0b.
 - **A requirement with no spec requirement goes to the vault's list,** except one the vault's own check proved, or one that was replaced.
 - **Each suite has an hour,** and runs in its room's environment once nothing in the rooms leads to a closed path. A test that is skipped, or on
-  the pending list, proves nothing here. A suite that did not run is one thing for the planner, not one for each requirement. So is one whose folder is not on
-  its branch as committed: it is not run, as what passes there may be in no commit. Any file that no commit has and its repository does not ignore counts, past what the suite itself leaves;
-  Python that the repository ignores is named for the planner.
+  the pending list, proves nothing here. A suite that did not run is one thing for the planner, not one for each requirement.
+- **A suite runs as a merge runs it:** in a fresh checkout of the branch's newest commit, in the room's environment, with the modules found where
+  `spaces.<name>.source` says. So what stands in the space's folder in no commit proves nothing and changes nothing, and a run that no merge would count (it loaded
+  none of the space's modules, or another copy of them) proves nothing here either: the planner's line says which setting mends it. A space that holds only its page is no item.
 - **A requirement of a goal signed off there counts as met here,** unless a test of it fails or its record says otherwise.
 - **Each older test that proved a requirement is asked for here,** in whatever language: one whose tag no test that ran here carries leaves it not proven, for the planner. A failure of a
   finished task is settled by no other task's proof, however late; and one that finished with no result of a requirement is asked about.
@@ -613,8 +614,8 @@ K3, taking in a project under way:
 - **A requirement is proven here only once every test tagged with it was run and passed.** One the command leaves out (`-m "not slow"`) is named under its
   suite, for the planner.
 - **A run that breaks off is one thing for the planner too,** with every requirement whose tests it did not come to.
-- **A command that sets `PYTHONPATH` where the kit's plugin cannot be found** is run once more without it. Its tests cannot be told apart then, so it proves
-  nothing, and the planner's line says how to mend it.
+- **A command that sets `PYTHONPATH` and drops what is there** hides the kit's plugin, as it hides the witness of a merge. Its tests cannot be told apart, so it
+  proves nothing, and the planner's line says how to mend it.
 - **A change of the spec that waits to be built,** with no unfinished task about it, goes to the planner, and what it touches comes in not proven.
 - **`factory board before` shows the record's items and the vault's pages, never an agent's own page** (a folder whose name begins with `_`).
 - **An unfinished task whose words name what is built** (a requirement, a section, or an older requirement, task or goal, by its ID) goes to the planner,

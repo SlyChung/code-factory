@@ -500,7 +500,11 @@ def _surroundings(config, space):
     """The process environment of a space's suite: its room's libraries as they are now."""
     import versions
     room = config.spaces[space]["room"]
-    env = ((versions.read_state(config).get("now") or {}).get("rooms") or {}).get(room) if config.agents[room]["env"] == "auto" else config.env_name(room)
+    env = ((versions.read_state(config).get("now") or {}).get("rooms") or {}).get(room) if config.agents[room]["env"] == "auto" else None
+    env = env or config.env_name(room)
+    if env and not os.path.isdir(versions.prefix(config, env)):          # one of the owner's own, wherever conda keeps it
+        import fleetagent
+        env = fleetagent.conda_folders().get(env)
     if env and os.path.isdir(versions.prefix(config, env)):
         return versions.surroundings(config, env)
     return dict({k: v for k, v in os.environ.items() if k != "PYTHONPATH"}, PYTHONNOUSERSITE="1")

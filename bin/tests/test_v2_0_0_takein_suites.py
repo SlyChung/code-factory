@@ -52,7 +52,7 @@ class SuiteBase(K.Base):
 
 class TheSuites(SuiteBase):
     def test_a_test_that_puts_its_own_open_and_an_at_in_a_folder(self):
-        config = self.config("")
+        config = self.config('[spaces.store]\nroom = "shop"\n')
         s = {"dir": self.repo(os.path.join(self.root, "shop", "store"), {
             "pkg@1/test_x.py": "import builtins, os, pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_a(monkeypatch):\n    def no(*a, **k): raise OSError('disk full')\n"
                                "    monkeypatch.setattr(builtins, 'open', no); monkeypatch.setattr(os, 'open', no); monkeypatch.setattr(os, 'write', no)\n"
@@ -166,7 +166,7 @@ class TheSuites(SuiteBase):
         lines = "".join("echo '%s' >> $KIT_OUTCOMES.%d; " % (json.dumps({"root": store + at, "test": "t.py::" + t, "tags": tags, "how": how}), n)
                         for n, at, t, tags, how in rows) + "echo '{\"root\": ' >> $KIT_OUTCOMES.3"
         self.repo(store, {"x": "x"})
-        config.spaces["store"]["test"] = lines
+        config.spaces["store"]["test"] = lines.replace(store, "'\"$PWD\"'")
         got = takein.run_suite(config, "store", config.spaces["store"])
         self.assertEqual(got["tests"], {"t.py::a": {"tags": ["a"], "how": "failed"}, "t.py::c": {"tags": [], "how": "passed"}, "x/t.py::a": {"tags": ["b"], "how": "passed"}})
         inner = os.path.join(self.root, "shop", "inner")
@@ -193,7 +193,7 @@ class TheSuites(SuiteBase):
         self.assertEqual(got["requirements"]["clock-store-r1"]["state"], "not proven")
 
     def test_a_command_with_a_path_of_its_own_and_one_that_fails_past_its_tests(self):
-        _, said, got = self.ran(command="PYTHONPATH=src:lib %s -m pytest -q; exit 7" % sys.executable)
+        _, said, got = self.ran(command="PYTHONPATH=src:$PYTHONPATH %s -m pytest -q; exit 7" % sys.executable)
         self.assertIn("store: 3 passed, 0 failed", said[0])
         self.assertEqual([p["id"] for p in got["pile"]], ["suite of store"])
         self.assertIn("ends with exit 7", got["pile"][0]["why"])
@@ -443,7 +443,7 @@ class TheSuites(SuiteBase):
         self.assertEqual((got["exit"], got["tests"]), (None, {"test_x.py::test_a": {"tags": [], "how": "passed"}}))
 
     def test_a_command_with_options_and_plugins_of_its_own(self):
-        config = self.config('[spaces.store]\nroom = "shop"\ntest = "PYTEST_ADDOPTS=-q PYTEST_PLUGINS=mine PYTHONPATH=. %s -m pytest"\n' % sys.executable)
+        config = self.config('[spaces.store]\nroom = "shop"\ntest = "PYTEST_ADDOPTS=-q PYTEST_PLUGINS=mine PYTHONPATH=.:$PYTHONPATH %s -m pytest"\n' % sys.executable)
         self.repo(os.path.join(self.root, "shop", "store"), {"test_x.py": "def test_a(there): assert there\n",
                                                              "mine.py": "import pytest\n@pytest.fixture\ndef there(): return 1\n"})
         self.assertEqual(list(takein.run_suite(config, "store", config.spaces["store"])["tests"]), ["test_x.py::test_a"])
@@ -451,11 +451,11 @@ class TheSuites(SuiteBase):
     def test_a_path_set_where_the_kit_cannot_reach(self):
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "sh run.sh"\n')
         at = self.repo(os.path.join(self.root, "shop", "store"), {"test_x.py": "def test_a(): pass\n", "run.sh": "PYTHONPATH=src %s -m pytest -q\n" % sys.executable})
-        self.assertEqual(list(takein.run_suite(config, "store", config.spaces["store"])["tests"]), ["test_x.py::test_a"])
-        put(at, "run.sh", "PYTHONNOUSERSITE=1 PYTHONPATH=src %s -m pytest -q\n" % sys.executable)
-        git(at, "commit", "-qam", "x")
-        got = takein.run_suite(config, "store", config.spaces["store"])
-        self.assertEqual((got["tests"], got["exit"], got["blind"]), ({}, 0, True))
+        for path, seen in (("src", False), ("src:$PYTHONPATH", True)):
+            put(at, "run.sh", "PYTHONPATH=%s %s -m pytest -q\n" % (path, sys.executable))
+            git(at, "commit", "-qam", "x", "--allow-empty")
+            got = takein.run_suite(config, "store", config.spaces["store"])
+            self.assertEqual((list(got["tests"]), got["exit"], got.get("blind", False)), (["test_x.py::test_a"] if seen else [], 0, not seen))
 
     def test_a_detached_process_that_a_test_stops_is_gone(self):
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "%s -m pytest -q"\n' % sys.executable)
