@@ -475,3 +475,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-02 part 6, K2: the merge's fifth review, 2 findings. The command a refusal names for a submodule is the one that works (a folder of this machine, a bare source), and a test runs it as the owner
   would; a space without copies gets every submodule that can be had, and each that cannot is named.
 - 2027-01-02 part 6, K2: the merge's sixth review, 1 finding. The command for a missing submodule works for a repository cloned from a `file://` address too (1 test, shown failing first).
+- 2027-01-02 part 6, K2: the merge's seventh review is clear: 24 findings over the six before it. The full run's counts are in the pull request.
