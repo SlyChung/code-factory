@@ -43,6 +43,7 @@ class TheFolders(S.SuiteBase):
     def test_a_pytest_begun_with_a_path_of_its_own_runs_as_at_a_merge(self):
         """The kit's plugin is not found there, and is not asked for: green, with no test told apart."""
         for command, run in (("%s run.py" % sys.executable, "import os, subprocess, sys\nsys.exit(subprocess.run([sys.executable, '-m', 'pytest', '-q'], env=dict(os.environ, PYTHONPATH='src')).returncode)\n"),
+                             ("%s run.py" % sys.executable, "import os, pytest, subprocess, sys\nsys.exit(subprocess.run([sys.executable, '-m', 'pytest', '-q'], env=dict(os.environ, PYTHONPATH='src')).returncode)\n"),
                              ("%s -c 1 && PYTHONPATH=src %s -m pytest -q" % (sys.executable, sys.executable), "")):
             with self.subTest(command=command):
                 shutil.rmtree(os.path.join(self.root, "shop"), ignore_errors=True)
@@ -73,7 +74,8 @@ class TheFolders(S.SuiteBase):
         import copies
         self.older(**self.BUILT)
         word = "hunter" + "2"
-        for files in {"test_x.py": "def test_a():\n    v = open('.env').read()\n    assert v == 'x'\n"}, {"conftest.py": "raise RuntimeError(open('.env').read())\n"}:
+        for files in {"test_x.py": "def test_a():\n    v = open('.env').read()\n    assert v == 'x'\n"}, {
+                "test_x.py": "import pytest\nV = open('.env').read().strip()\n@pytest.mark.req('clock-t2-r1')\n@pytest.mark.parametrize('v', [V, V + '[a]::b', 'c'])\ndef test_a(v): assert 'c' == v\n"}, {"conftest.py": "raise RuntimeError(open('.env').read())\n"}:
             with self.subTest(files=sorted(files)):
                 shutil.rmtree(self.root, ignore_errors=True)
                 config, at = self.space(dict(files, **{".gitignore": ".env\n"}))
@@ -84,6 +86,22 @@ class TheFolders(S.SuiteBase):
                     self.assertIn(word, h.read())
                 self.assertNotIn(word, str(said) + str(takein.read(config.vault_dir)) + git(config.vault_dir, "log", "-p"))
         self.assertEqual(takein.read(config.vault_dir)["pile"][0]["why"], "its suite did not run (exit 4), as %s says" % copies.suite_log(config, "store"))
+
+    def test_a_run_and_then_another_with_a_path_of_its_own(self):
+        config, _ = self.space({"a/test_x.py": "def test_a(): pass\n", "b/test_y.py": "def test_b(): pass\n", "run.py": "import os, pytest, subprocess, sys\npytest.main(['-q', 'a'])\n"
+                                "sys.exit(subprocess.run([sys.executable, '-m', 'pytest', '-q', 'b'], env=dict(os.environ, PYTHONPATH='src')).returncode)\n"}, test="%s run.py" % sys.executable, more="source = []\n")
+        got = self.run_it(config)
+        self.assertEqual((got["exit"], list(got["tests"])), (0, ["a/test_x.py::test_a"]))
+
+    def test_a_pytest_that_a_test_runs_in_its_own_process(self):
+        config, _ = self.space({"conftest.py": "pytest_plugins = 'pytester'\n", "test_x.py": (
+            "def test_a(pytester):\n    pytester.makepyfile('def test_in(): assert 0\\nimport nothing_of_that_name')\n    assert pytester.runpytest_inprocess().ret == 2\ndef test_b(): pass\n")})
+        got = self.run_it(config)
+        self.assertEqual(({n: t["how"] for n, t in got["tests"].items()}, got["ended"]), ({"test_x.py::test_a": "passed", "test_x.py::test_b": "passed"}, True))
+
+    def test_what_a_test_was_given_is_a_number_in_its_name(self):
+        config, _ = self.space({"test_x.py": "import pytest\n@pytest.mark.parametrize('v', ['b', 'a'])\ndef test_a(v): assert v == 'a'\n"})
+        self.assertEqual({n: t["how"] for n, t in self.run_it(config)["tests"].items()}, {"test_x.py::test_a[1]": "passed", "test_x.py::test_a[2]": "failed"})
 
     def test_a_command_that_asks_pytest_its_version_first(self):
         config, _ = self.space({"test_x.py": "def test_a(): pass\n"}, test="%s -m pytest --version && %s" % (sys.executable, self.PYTEST))

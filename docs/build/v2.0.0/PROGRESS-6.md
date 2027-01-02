@@ -678,3 +678,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-02 part 6, K3 and K4, third review since K2 was taken in: 1 finding, fixed, its test failing on the code before. Which tests carry a tag is read at the commit whose suite ran, as the branch may move on meanwhile.
 - 2027-01-02 part 6, K3 and K4, fourth review since K2 was taken in: 1 finding, fixed, its test failing on the code before. What a suite printed is in a log beside the orders' copies, and the board, in git, says where:
   a failing test may print a password. The check before the start names the log too, in place of its last words.
+- 2027-01-02 part 6, K3 and K4, fifth review since K2 was taken in: 2 findings, both fixed, tests failing on the code before. What a parametrized test was given is a number in its name on the board, as it may be a password.
+  The witness adds the kit's plugin to those pytest has by itself, in the one process: no variable names it, so no pytest that is begun from there asks for it.

@@ -39,18 +39,28 @@ def _start():
             return [spec.origin]
         return list(spec.submodule_search_locations or ())
 
-    def one_by_one():
-        """Pytest itself is loaded here: the kit's plugin beside whatever plugins the command names. It takes its name away again as it is
-        loaded, as a pytest begun from here with a path of its own would not find it."""
-        plugins = [p for p in os.environ.get("PYTEST_PLUGINS", "").split(",") if p]
-        if "factory_outcomes" not in plugins:
-            os.environ["PYTEST_PLUGINS"] = ",".join(["factory_outcomes"] + plugins)
+    def one_by_one(spec):
+        """Pytest itself is loaded: the kit's plugin is one of those it has by itself, in this process alone. Named in the environment, a pytest
+        begun from here with a path of its own would ask for it and not find it."""
+        load = spec.loader.exec_module
+
+        def and_the_kits(module):
+            load(module)
+            try:
+                module.default_plugins = tuple(module.default_plugins) + ("factory_outcomes",)
+            except Exception:
+                pass
+        spec.loader.exec_module = and_the_kits
+        return spec
 
     class Witness:
         @staticmethod
         def find_spec(name, path=None, target=None):
-            if outcomes and name == "_pytest" and path is None and os.environ.get("KIT_OUTCOMES"):
-                one_by_one()
+            if outcomes and name == "_pytest.config":
+                for finder in list(sys.meta_path):
+                    spec = finder is not Witness and hasattr(finder, "find_spec") and finder.find_spec(name, path, target)
+                    if spec:
+                        return one_by_one(spec) if hasattr(spec.loader, "exec_module") else spec
             if name in names and path is None:
                 for finder in list(sys.meta_path):
                     look = getattr(finder, "find_spec", None)

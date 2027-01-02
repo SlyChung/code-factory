@@ -1635,6 +1635,14 @@ def _outcomes(folder, here):
                         was["at"] = at
                 was["tags"] = sorted(set(was["tags"]) | set(t["tags"]))
                 was["how"] = max(was["how"], t["how"], key=WORST.index)
+    numbers, by = {}, {}                          # what a test was given stands in its name, and may be a password: a number in its place, as the board is in git
+    for n in sorted(tests):
+        whose = "%s::%s" % _own(n)
+        if n.partition("::")[2] != _own(n)[1]:
+            numbers[whose] = numbers.get(whose, 0) + 1
+            whose += "[%d]" % numbers[whose]
+        by[whose] = tests[n]
+    tests = by
     left = {n: tests.pop(n)["tags"] for n in [n for n, t in tests.items() if t["how"] == "left"]}         # tagged, found, and never run
     return tests, left, bool(ends) and all(ends)
 
