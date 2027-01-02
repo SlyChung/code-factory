@@ -63,8 +63,8 @@ happens on site, the [architecture](docs/architecture.md) how the parts fit.
 ## A factory
 
 A factory lives in your project, never in the kit. `factory put-together <plan.toml>` makes a whole one from a plan
-(`factory put-together --example` prints one): it does what needs root, and the millwright the rest. By hand, `factory init`
-asks seven questions and writes `factory/factory.toml` and the core agents. The settings:
+(`--example` prints one): it does what needs root, the millwright the rest. By hand, `factory init`
+asks seven questions and writes `factory/factory.toml` and the core agents. Settings:
 [docs/build/factory.toml.md](docs/build/factory.toml.md).
 
 | `factory ...` | What it does |
@@ -76,8 +76,8 @@ asks seven questions and writes `factory/factory.toml` and the core agents. The 
 | `up`, `down`, `restart`, `status`, `envs`, `attach <agent>` | the agents' tmux sessions |
 | `apply kit vN`, `verify`, `window check` | install a kit release and the fence; read it back |
 | `repair` | millwright fixes, restarts |
-| `runs`, `run <id>`, `deny <id> "<reason>"` | commands agents asked you to run: read, run or deny one |
-| `run <number> --chain`, `run --batch <name>` | a request with what follows, or a batch |
+| `runs`, `run <id>`, `deny <id> "<reason>"` | what agents asked you to run: read, run or deny |
+| `run <number> --chain`, `run --batch <name>` | several in one go |
 | `watch`, `fresh` | the loop `factory up` starts: the floor, each agent's list, mail |
 | `board <command>` | the board: read it; each change is one command |
 | `check vault` | check the spec and the board; read-only |

@@ -558,6 +558,11 @@ K2, putting a factory together:
 - **A list that lies still 15 minutes is a letter to the millwright,** its line typed again each hour, eight times in all, so one that ran into
   a usage limit goes on after it. The second time the owner is told too.
 - **A clone of a closed path keeps no way back to it:** its `origin` is taken out.
+- **The owner's command sets up the push of a space with a `remote`** and asks for its key; the plan is refused where two hosts would need one.
+- **A repository no order could be merged in, or copied from, is refused in the plan:** one not on its branch, with changes or a `CLAUDE.md` nobody committed, with a
+  submodule not checked out. So is an address with a password in it, in a `from` or in a repository's own settings: the room's agent could read it.
+- **A page the list writes in a space is committed there, unasked, that page alone:** no order's copy would have it otherwise.
+- **A proxy with a password in it is written down nowhere.** The command says so, and a step that needs the network is then run from the owner's own terminal.
 - **The plan is fixed once its command has begun,** except where a space is cloned from; `factory.toml` is what is edited then.
 - **The first install opens no update window** (`factory apply kit <release> --first`): there is nothing yet to change over.
 - **A desk is made only where the plan has a tracker.**
