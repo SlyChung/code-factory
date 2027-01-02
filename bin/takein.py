@@ -1436,15 +1436,15 @@ def has(vault, sha):
     return subprocess.run(["git", "-C", vault, "cat-file", "-e", sha + "^{commit}"], capture_output=True).returncode == 0
 
 
-def _tags(config, only=None):
-    """{a tag: [each test that has it, file::name]} of the spaces, or of one."""
+def _tags(config, only=None, at=None):
+    """{a tag: [each test that has it, file::name]} of the spaces, or of one; at: as that commit has them, and not its branch now."""
     import spaces
     import testtags
     out = {}
     for name, s in spaces.found(config):
         if only not in (None, name):
             continue
-        found = testtags.tagged(s["dir"], "refs/heads/" + s["branch"])
+        found = testtags.tagged(s["dir"], at or "refs/heads/" + s["branch"])
         for x in (found or ([],))[0]:
             for t in x.tags:
                 out.setdefault(t[0], []).append(x.where)
@@ -1459,12 +1459,12 @@ def _read(path):
         return None
 
 
-def _unread(config, only):
+def _unread(config, only, at=None):
     """The files of a space with a tag that is no plain text there: which requirement it proves is known once it is run, and not before."""
     import spaces
     import testtags
     s = dict(spaces.found(config)).get(only)
-    tests, files = (testtags.tagged(s["dir"], "refs/heads/" + s["branch"]) if s else None) or ([], [])
+    tests, files = (testtags.tagged(s["dir"], at or "refs/heads/" + s["branch"]) if s else None) or ([], [])
     return sorted(set(files) | {x.where.split("::")[0] for x in tests for t in x.tags if t[0] == testtags.UNREAD})
 
 
@@ -1656,7 +1656,7 @@ def suites(config, now=None, run=run_suite):
         if why:
             raise Wrong("%s: the suites go on after it, from %s" % (why, name))
         got = run(config, name, s) if s["test"] or versions.unwritten(s) else {"commit": None, "exit": None, "tests": {}, "said": "", "none": True}
-        got["tagged"], got["unread"] = _tags(config, name), _unread(config, name)
+        got["tagged"], got["unread"] = (read_(config, name, got["commit"]) for read_ in (_tags, _unread))          # of what ran: the branch may have moved on
         with board.locked(new):
             done = read(new)                         # as it is now: an hour may have gone
             ran = done.setdefault("suites", {})

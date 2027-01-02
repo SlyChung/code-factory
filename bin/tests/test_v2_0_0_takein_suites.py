@@ -87,7 +87,7 @@ class TheSuites(SuiteBase):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
         takein.take(config, self.old)
-        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1": ["t.py::a", "t.py::b"]}):
+        with mock.patch.object(takein, "_tags", lambda c, only=None, at=None: {"clock-t2-r1": ["t.py::a", "t.py::b"]}):
             takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
         got = takein.read(config.vault_dir)
         self.assertEqual(got["requirements"]["clock-store-r1"]["why"], "not every test of it was run")
@@ -208,13 +208,13 @@ class TheSuites(SuiteBase):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
         takein.take(config, self.old)
-        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1": ["t.py::a", "t.py::b"]}):
+        with mock.patch.object(takein, "_tags", lambda c, only=None, at=None: {"clock-t2-r1": ["t.py::a", "t.py::b"]}):
             takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 139, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "failed"}}})
         self.assertIn("ends with exit 139", takein.read(config.vault_dir)["pile"][0]["why"])
         shutil.rmtree(self.root)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
         takein.take(config, self.old)
-        with mock.patch.object(takein, "_tags", lambda c, only=None: {"clock-t2-r1": ["t"]}):
+        with mock.patch.object(takein, "_tags", lambda c, only=None, at=None: {"clock-t2-r1": ["t"]}):
             takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "skipped"}}})
         self.assertEqual({(p["kind"], p["why"]) for p in takein.read(config.vault_dir)["pile"]}, {("requirement", "a test of it waits for the owner's run, or is skipped")})
 

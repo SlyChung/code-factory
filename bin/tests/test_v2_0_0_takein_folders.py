@@ -53,6 +53,21 @@ class TheFolders(S.SuiteBase):
                 takein.judge(config, done)
                 self.assertIn("PYTHONPATH=<folder>:$PYTHONPATH", done["pile"][0]["why"])
 
+    def test_a_test_that_came_while_the_suite_ran_is_none_of_that_run(self):
+        self.older(**self.BUILT)
+        config, at = self.space({"test_x.py": "import pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_a(): pass\n"})
+        takein.take(config, self.old)
+
+        def run(c, name, s):
+            got = takein.run_suite(c, name, s)
+            put(at, "test_y.py", "import pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_b(): pass\nID = 'x'\n@pytest.mark.req(ID)\ndef test_c(): pass\n")
+            git(at, "add", "test_y.py")
+            git(at, "commit", "-qm", "merged meanwhile")
+            return got
+        takein.suites(config, run=run)
+        got = takein.read(config.vault_dir)
+        self.assertEqual((got["requirements"]["clock-store-r1"]["state"], [x for x in got["pile"] if x["kind"] == "suite"]), ("proven", []))
+
     def test_a_reason_is_the_same_each_time(self):
         config, at = self.space({"store.py": "", "test_x.py": "import os, sys\nhere = os.environ['TMPDIR']\nopen(here + '/store.py', 'w').close()\nsys.path.insert(0, here)\nimport store\ndef test_a(): pass\n"})
         first = self.run_it(config)["held"]
@@ -195,7 +210,7 @@ class HowASuiteEnds(S.SuiteBase):
                         ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r%d" % i, "t.py::x", "passing", "abc1234") for i in (1, 2)]))])
                 config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
                 takein.take(config, self.old)
-                with mock.patch.object(takein, "_tags", lambda c, only=None: {t: ["t.py::a"] for t in tagged}):
+                with mock.patch.object(takein, "_tags", lambda c, only=None, at=None: {t: ["t.py::a"] for t in tagged}):
                     takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": code, "said": "", "tests": {
                         "t": {"tags": ["clock-t2-r1"], "how": "passed"}, "u": {"tags": [], "how": "failed"}}})
                 pile = takein.read(config.vault_dir)["pile"]
