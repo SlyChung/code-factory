@@ -227,7 +227,7 @@ NOT isolation between processes of the same user, and it does not encrypt anythi
 
   The sender is the longest known name (roster, the owner, old names, mailbox names) the part after the date starts with,
   else the text up to the next `-`; old names are mapped. A name that is neither on the roster nor the owner is a design
-  session. A distinct letter is one (date, sender, slug). Groups: vault, orchestrator, inspector, trades (the `trade` agents),
+  session. A distinct letter is one (date, sender, slug). Groups: vault, orchestrator, inspector, rooms (the `room` agents),
   daemons (every other agent), design, the owner's mailbox; the frozen and broadcast folders count in every total
   but have no routing column. A working day is a complete day with at least `monitor.working_day_files` (20) letter files; today never is.
   **Refresh:** the mail figures are recomputed at start and nightly at 03:00 local time (`recomputed_at`); the open items
@@ -298,7 +298,7 @@ history of the board and the conformance notes as each stood; letters by stem, s
 in total and by sender (from each letter's size, as Health: none is opened), the digest; inspections asked, tests
 accepted and rejected, done accepted and not, merges rerun (one per commit the inspector first read rows at, other than an
 accepted one: approximate, since a ruling on a task also writes rows at a commit); work orders issued, their tests and
-code stages released, reported done (the trade's first letter about the task back after its code stage); run requests
+code stages released, reported done (the room's first letter about the task back after its code stage); run requests
 filed, run, failed and denied and the seconds they waited; commits and reverts per crew repository; session starts per
 agent; the kit's release in force and its days on it (the `factory:` lines, not proposed); the meter's readings and its
 share at the day's end; and the store's own size),
@@ -363,7 +363,7 @@ reset falls inside the window two points are written at the reset, the old week'
 `reset`. `burn_pts`: per bin, the sum of the rises between consecutive readings that end in it (a reset is a
 drop, not a burn; the reading before the window anchors the first bin). `used_pts`: their sum. `burn_pct_per_h_3h`: the
 slope of the current week's readings in the last 3 h. Each `agents[]` and `specialists[]` row has `usage_pts` = `used_pts`
-× its weighted tokens / all rows' weighted tokens (a trade's own row covers the trade only; its specialist types report
+× its weighted tokens / all rows' weighted tokens (a room's own row covers the room only; its specialist types report
 their own); with no token figure in the span the share is by tool calls instead and `share_basis` is `"calls"` (else
 `"tokens"`).
 
@@ -416,7 +416,7 @@ release" row and its agents with `undercounted`: the share of calls in a clock h
 type's) with no tokens, null for none. Nothing is backfilled.
 
 Roster (the collector alone decides kind, parent, order): the `[agents.*]` tables in table order, the millwright left
-out; types vault, orchestrator and inspector are `core`, else the agent's `kind` (default: its type: `trade`; a
+out; types vault, orchestrator and inspector are `core`, else the agent's `kind` (default: its type: `room`; a
 specialist sets `daemon` or `memory`). A `hello` for a name off the roster is refused (400) and gets no row.
 `snapshot.factory` = `{name, title, owner: {name, mailbox}, roster: [{name, kind}], outside: [{name, kind, mailbox}],
 mailboxes: {mailbox: name}, waiting_stale_days}`, for the page's labels and order. v16.1: `outside` names the agents
@@ -493,7 +493,7 @@ parent's activity (throttled to one event per 10 s) so the page does not mark it
 - A lane's line (v16.6, K2): each agent in the snapshot and in its `agent` events carries `on`: `{task, wo, stage,
   activity, activity_since, activity_last, letter: {slug, sender}, run: {number}, idle_since}` (each null when it does
   not apply), rebuilt after each board build (`collector/lane_line.py`), an `agent` event sent for each agent whose line
-  changed. Most specific first: a trade's, the orchestrator's or the vault's active task at now (the Efficiency
+  changed. Most specific first: a room's, the orchestrator's or the vault's active task at now (the Efficiency
   source's spans, `efficiency_records.task_at`), the inspector's the task of its newest conformance note on a task not
   done; the task's newest order (its last `orders:` entry); the stage, `tests` or `code`, from the newest work package
   about the task in the agent's mailbox (the board holds no stage). With no task, the oldest letter still in its
@@ -585,12 +585,13 @@ no slug, ask line, body, Decision Log text or path in `/api/health`, stdout, std
 `GET /api/places` (`places_source.py`, from `bin/placelog.py`) is the Places screen's document, built off the request and
 kept 10 seconds (the history, 60). Times are epoch seconds; `now_iso` carries the factory's offset.
 
-- `counts`: `open`, `own`, `extra`, `working`, `lent`, `could`, `free` (the last four sum to `open`), `could_since`,
-  `could_stripe`; `ceiling` 0 when extra places are off; `why` and `next` in words; `turning` false once the watcher has
-  not turned for 10 minutes; `stopped` is `halt` or `gate` while the owner's halt or the shut gate keeps it still.
-- `pool` and `own`: one entry a place, `{state, order, agent, mark, stripe}`. `trades`: `{agent, holds, could, more, rows}`,
-  a row's `state` one of `working`, `lent`, `denied`, `could`, `waits`. `folded`: the trades with nothing.
-- `inspector`: `slots`, `queue`, `limit`, `ruling`, `longest_since`. A slot's `mark` is its lent place's.
+- `counts`: `open`, `running`, `own`, `borrowed`, `kept`, `free` (the last four sum to `open`), `baseline` (the rooms' and the
+  inspection's own places together), `lent` (those of them others run on), `in_line`, `waiting_since`. `most` is 0 where subagents are
+  not counted; `why` and `next` in words; `uncounted` why the count cannot be read (the counts of what runs and waits are then null); `turning` false once the watcher has not turned
+  for 10 minutes; `stopped` is `halt` or `gate` while the owner's halt or the shut gate keeps it still.
+- `agents`: each room and the inspection with a subagent, a claim or an order in work: `{agent, baseline, own, borrowed, rows, waiting,
+  picked}`; a row is a running subagent, `{order, task, repo, type, since, helper, waits}`. `folded`: the others, and their places.
+- `reports`: `ruling`, `queued`, `why`, `longest_since`.
 - `ranges`: `24h` and `14d`, each `{unit, columns, events, totals}`. A column whose `places` is `null` was not measured.
 
 `GET /api/places-record?from=&to=` (days, inclusive; the last 14 without them) serves `events` and `hours` as columns and

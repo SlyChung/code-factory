@@ -32,7 +32,7 @@ EVERY = {
                                                               {"order": "p1-t1501-wo4-store-the-piece", "agent": "readers", "why": "held 30 h"}]},
               "stuck": [{"order": "p1-t1502-wo5-store-the-piece", "task": "p1-t2-builders", "stage": "picked", "since": AT, "waits_on": "readers"},
                         {"order": "p1-t1503-wo6-store-the-piece", "task": "p1-t3-builders", "stage": "held", "since": AT, "waits_on": None}],
-              "idle_free": [{"trade": "builders", "free": "p1-t1504-wo8-store-the-piece", "hours": 30}],
+              "idle_free": [{"room": "builders", "free": "p1-t1504-wo8-store-the-piece", "hours": 30}],
               "held": [{"order": "p1-t1301-wo9-store-the-piece", "task": "p1-t4-builders", "stage": "held", "since": AT, "who": "owner"}]},
     "not_counted": [{"agent": "readers", "sub": None, "calls": 12, "last_usage": "2027-01-15T08:01"},
                     {"agent": "readers", "sub": "tester", "calls": 3, "last_usage": "2027-01-14T08:01"},

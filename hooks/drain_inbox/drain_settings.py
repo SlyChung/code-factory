@@ -32,11 +32,11 @@ def today(config):
 
 
 def several(config, agent):
-    """v21.5: whether a trade holds its orders as several: under a ceiling of extra places, or given under one since
+    """v21.5: whether a room holds its orders as several: where its subagents are counted (places.most), or given so and since
     taken away and followed by the loop until they end (bin/theloop.py, winding_down)."""
-    if config.agents.get(agent, {}).get("type") != "trade":
+    if config.agents.get(agent, {}).get("type") != "room":
         return False
-    if config.board.get("extra_places_max"):
+    if config.places["most"]:
         return True
     try:
         with open(config.at_root(os.path.join(config.layout["tools_dir"], "floor", "loop.json")), encoding="utf-8") as h:
@@ -79,10 +79,24 @@ def settings(config, agent):
         # v17.1 (K4): the letters at the top of the inbox it may file at once: about a closed task (the board), or a
         # notice older than drain.notice_days
         "VAULT": config.vault_dir,
-        # v21.5: a trade with extra places hands its orders to background subagents and ends its turn
+        # v21.5: a room that may hold several hands its orders to background subagents and ends its turn
         "SEVERAL": 1 if several(config, agent) else 0,
+        "IN_LINE": " ".join(in_line(config, agent)),        # v2.0.0 (part 4)
+        "RULES": "rules" if kind == "inspector" else "",
         "NOTICE_DAYS": float(drain["notice_days"]),
     }
+
+
+def in_line(config, agent):
+    """What each subagent of the agent's in line for a place (hooks/place_count) is for, `-` for no order. A count that cannot be read says
+    none: it is asked for its endings."""
+    if not config.places["most"]:
+        return []
+    try:
+        with open(config.at_root(os.path.join(config.layout["tools_dir"], "floor", "subagents.json")), encoding="utf-8") as h:
+            return [str(c.get("order") or "-") for c in json.load(h)["waiting"] if c["stem"] == agent and not c.get("tidy")]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
 
 
 def main(argv):

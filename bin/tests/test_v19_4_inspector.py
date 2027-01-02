@@ -6,7 +6,7 @@
   tests; runs them in a throwaway copy, changes nothing; returns pass or fail for each with the failing lines, the
   command and the commit. code-checker (sonnet): one requirement and the commit; returns whether the code matches it.
   Each definition is at most 500 words, and none is read by the inspector's own session. The three models are the
-  defaults, each settable in agents.<stem>.subagent_models, which refuses them for a trade.
+  defaults, each settable in agents.<stem>.subagent_models, which refuses them for a room.
 
     python3 -m unittest discover -s bin/tests -p 'test_v19_4_inspector.py'
 """
@@ -81,7 +81,7 @@ class Definitions(unittest.TestCase):
         self.assertEqual(factory_config.subagents_of("inspector"), ("scout",) + tuple(THREE) + ("order-inspector", "phase-checker"))
         for name in THREE:
             self.assertEqual(factory_config.subagent_source("inspector", name), "inspector/%s.md" % name)
-            self.assertNotIn(name, factory_config.subagents_of("trade"))
+            self.assertNotIn(name, factory_config.subagents_of("room"))
 
 
 class TheOrderInspector(unittest.TestCase):
@@ -103,14 +103,14 @@ class Settings(unittest.TestCase):
     setUp, write_toml, env, factory, P, config, hash = (M.Models.setUp, M.Models.write_toml, M.Models.env,
                                                         M.Models.factory, M.Models.P, M.Models.config, M.Models.hash)
 
-    def test_subagent_models_takes_the_three_for_an_inspector_and_refuses_them_for_a_trade(self):
+    def test_subagent_models_takes_the_three_for_an_inspector_and_refuses_them_for_a_room(self):
         self.write_toml('\n[agents.checker]\ntype = "inspector"\ndir = "checker"\n'
                         'subagent_models = { test-inspector = "sonnet", test-runner = "haiku", code-checker = "opus" }\n')
         self.assertEqual(self.config().agents["checker"]["subagent_models"],
                          {"test-inspector": "sonnet", "test-runner": "haiku", "code-checker": "opus"})
         for name in THREE:
             with self.subTest(name=name):
-                self.write_toml('\n[agents.fitters]\ntype = "trade"\ndir = "fitters"\nsubagent_models = { %s = "haiku" }\n'
+                self.write_toml('\n[agents.fitters]\ntype = "room"\ndir = "fitters"\nsubagent_models = { %s = "haiku" }\n'
                                 % name)
                 with self.assertRaises(Exception) as got:
                     self.config()

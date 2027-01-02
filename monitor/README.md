@@ -155,7 +155,7 @@ first hold; then the planned phases along `after:`. A phase opens to its spec co
 Each `/events` connection gets its own replay: quiet for one interval, then one scripted step per interval,
 forever, plus a `: ping` comment every 15 s. Steps, in order: a `tool_call` + `agent` changing a tool; `task.done`
 +1; `context_pct` crossing 70; a working -> waiting -> working state change; a subagent appearing under
-the sample's first trade; its progress; a `usage` update; a new `mail` message; `agent_removed` for the subagent; then a reset
+the sample's first room; its progress; a `usage` update; a new `mail` message; `agent_removed` for the subagent; then a reset
 step that puts the touched agents and usage back to the sample and re-stamps `last_update` on the agents that
 were working (age-only changes, so nothing flashes and the board does not drift stale). Each loop starts from the
 sample's state. Timestamps are `sample.now` plus seconds since the connection opened, so they agree with the
@@ -171,7 +171,7 @@ Stopping the server (or the connection) in the browser's network panel shows `re
     python3 tools/serve_sample.py --scenario context       # every agent's context as tokens / limit (protocol v1.3)
 
 Each scenario feeds wire lines to the real collector `Fleet` (`collector/agent_ingest.py`) under a fake clock and
-streams what it emits, once per `/events` connection. `long-tool`: the sample's second trade started `Bash` 130 s before the page
+streams what it emits, once per `/events` connection. `long-tool`: the sample's second room started `Bash` 130 s before the page
 opened and has sent nothing since, so it reads `running Bash 2m 10s` and stays Working (the sample's `pdf_extract`
 beside it is still `stale 1m 34s`); 20 s in, the call ends and it goes idle.
 
@@ -212,10 +212,10 @@ returns toward now`) and the legend. Rows share one time axis (`230px | 1fr | 22
   points), `N of M hours above pace rate`.
 - **Axis**: hours as on Lanes, days (`Tue 06`) for 7 d, or the reset day to the next for This week (`Thu 08` … `Thu 15`);
   `now` only when following live, under the now edge on This week.
-- **Heatmap**: Core, Trades, Daemons, Memory; a cell's level is `√(calls / max)` against the busiest cell on screen (open
-  type rows included), with waited-on-you and went-stale stripes and an offline dashed line. A trade's toggle (`209 runs`,
+- **Heatmap**: Core, Rooms, Daemons, Memory; a cell's level is `√(calls / max)` against the busiest cell on screen (open
+  type rows included), with waited-on-you and went-stale stripes and an offline dashed line. A room's toggle (`209 runs`,
   `aria-expanded`) shows its specialist types by run count (remembered as `fleet.historyExpanded`). Right: the share of
-  the span's used points (a trade's includes its types) and the call count; `SHARE OF CALLS` when the collector had no
+  the span's used points (a room's includes its types) and the call count; `SHARE OF CALLS` when the collector had no
   token figures.
 - **The highlighted column**: the peak-burn bin, with a card (`+1.18 pts (2.3× pace) · busiest vault, 101 calls`); the
   pointer (or a tap) moves it and the card shows the bin's used % at its end, burn and ×pace, and the three busiest
@@ -235,7 +235,7 @@ readings, or why there is no fit yet), tokens per task done beside it; **where t
 activity (rework in the danger colour), 4 weeks (‹ › step four weeks) or All, with the phases as bands and the kit's
 releases, trials and model changes as ticks; **agents**, one row each (model, tasks done and requirements proven,
 tokens per requirement with per task on hover, rework share, mistakes per 10 tasks with the kinds on hover, overhead
-share, a sparkline by week), sortable by any column, a trade opening to its subagents; **model changes and trials**,
+share, a sparkline by week), sortable by any column, a room opening to its subagents; **model changes and trials**,
 each with its weeks before and after (`not enough to judge yet` under 10 requirements a side); **startup** per session
 start; **outside the fleet**, the residual by week. The foot names the weights in use and what is approximate. History
 gains **4 weeks** and **All** at daily bins and the same timeline; the Roadmap's planned and working cards read what the
@@ -385,9 +385,9 @@ codes void the code outstanding.
 
 ## Places (v21.7, `GET /api/places`)
 
-The tab after Lanes: how many places are open, who holds each and on which order, which are lent to the inspector, which
-could be filled now, and the last 24 hours or 14 days. Purple is working, a purple outline is lent, and red stripes are a
-place that has stood empty 10 minutes with an order ready for it. `tools/places_sample.py --write` writes its sample.
+The tab after Lanes: how many places are open, each running subagent with its order, whose places are lent, who waits in line, and
+the last 24 hours or 14 days. A place is one running subagent. Purple is one on its room's own place, a purple outline a borrowed
+one, a dashed square one kept for the next in line. `tools/places_sample.py --write` writes its sample.
 
 ## Behind your sign-in proxy (v21.1)
 

@@ -18,7 +18,7 @@ SKILLS = {
     ("vault", "gap-hunt"): ("method/gap-hunt.md", ["The steps"],
                             "The gap hunt's nine steps for one goal before it opens. Use when reading a goal for its "
                             "design gaps, to find each one and its kind."),
-    ("trade", "tests-stage"): ("method/testing.md", ["The tests order", "The pending list"],
+    ("room", "tests-stage"): ("method/testing.md", ["The tests order", "The pending list"],
                                "How a tests order is written: tagging, adopting, retiring, the pending list, and what "
                                "the inspector refuses. Use when writing a tests order's tests."),
 }

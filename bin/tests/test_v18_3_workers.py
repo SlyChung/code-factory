@@ -36,7 +36,7 @@ def kit_definitions():
     sys.path.insert(0, os.path.join(KIT, "hooks"))
     import factory_config
     out = set()
-    for kind in ("vault", "trade", "inspector"):
+    for kind in ("vault", "room", "inspector"):
         for name in factory_config.subagents_of(kind):
             out.add(os.path.join(KIT, "agents", factory_config.subagent_source(kind, name)))
     return sorted(out)

@@ -50,7 +50,7 @@ test("each order confirmed is one mark by its tokens, on one scale, with the mid
   assert.deepEqual(c.marks.map((m) => [m.order, m.x]), [["p1-t1-wo1-store-the-piece", 441000 / 789000], ["p1-t1-wo2-store-the-piece", 1], ["p1-t1501-wo3-store-the-piece-tests", 334500 / 789000]]);
   assert.equal(c.marks[0].label, "p1-t1-wo1-store-the-piece · builders · 441k weighted · 1 part");
   assert.deepEqual([c.median.text, c.median.x, c.p85.text], ["middle order 441k", 441000 / 789000, "85 of 100 under 789k"]);
-  assert.deepEqual(c.byType, [{ type: "trade", orders: "3 orders", median: "441k", p85: "789k" }]);
+  assert.deepEqual(c.byType, [{ type: "room", orders: "3 orders", median: "441k", p85: "789k" }]);
 });
 
 test("agents this week, largest first, own session beside subagents, with tokens per requirement and rework", () => {
@@ -69,16 +69,31 @@ test("the figures the series was built to move", () => {
   assert.deepEqual(f.map((x) => x.label), ["Tokens for each order, by agent type",
     "Opus's share of all the week's weighted tokens", "Each Opus seat's share of all the week's weighted tokens",
     "Tests orders and code orders this week, in weighted tokens",
-    "Denied orders this week, first pass and second, in weighted tokens", "Verdicts denied this week", "Start sizes",
+    "Denied orders this week, first pass and second, in weighted tokens", "Verdicts denied this week",
+    "Days for each requirement done, from the first pick to the last confirm", "Subagents for each order",
+    "Rooms near their context's cap this week, taking no new order", "Start sizes",
     "Days the ledger holds incomplete"]);
-  assert.equal(f[0].text, "trade 441k");
+  assert.equal(f[0].text, "room 441k");
   assert.equal(f[1].text, "70% of 1.62M (Sonnet 27%, Haiku 3%)");
   assert.equal(f[2].text, "the vault's own session 16% (255k) · the planner's spec and phase jobs 29% (470k) · " +
     "the test-inspector subagent 9% (150k) · the rest of the week 46% (742.5k)");
   assert.equal(f[4].text, "p1-t1302-wo10-store-the-piece (gauges) 170.1k, then 130.5k");      // #49 first (10c): not "no order denied"
   assert.equal(f[5].text, "2 of 3 (67%)");
-  assert.equal(f[6].text, "inspector 25k own · trade 40k own; subagents review 30k, scout 20k");
-  assert.match(f[7].text, /^2026-11-16: /);
+  assert.equal(f[9].text, "inspector 25k own · room 40k own; subagents review 30k, scout 20k");
+  assert.match(f[10].text, /^2026-11-16: /);
+});
+
+test("what short orders change: days, subagents and time near the cap, each beside its usual (v2.0.0, part 4)", () => {
+  const d = doc(), text = (i) => W.spendView(d).figures[i].text;
+  Object.assign(d.spend.figures, { requirement_days: { count: 3, median: 0.25, most: 2.04, of: 9, usual: 1.5 },
+    subagents_each: { count: 0, median: null, most: null, of: 4, usual: 3 }, near_cap: { gauges: 600, builders: 11160 } });
+  assert.equal(text(6), "6 hours, the most 2 days (3 requirements); the last four weeks 1.5 days");
+  assert.equal(text(7), "no order done this week; the last four weeks 3");
+  assert.equal(text(8), "builders 3 of 168 hours · gauges under 1 of 168 hours");
+  Object.assign(d.spend.figures, { requirement_days: { count: 0, of: 0 }, near_cap: {} });
+  assert.deepEqual([text(6), text(8)], ["no requirement done yet", "none this week"]);
+  d.spend.figures.near_cap = null;
+  assert.equal(text(8), "not recorded");
 });
 
 test("an order with three subagents shows four parts", () => {

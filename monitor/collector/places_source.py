@@ -3,7 +3,7 @@
 Read only, and kept between requests as v21's screens are (kept.Kept): a request never waits on a full read of the
 board. The history is read again only when a minute has passed: its columns are hours and days. Standard library only.
 
-  {now, tz, ceiling, counts, why, next, pool, own, trades, folded, inspector, ranges: {24h, 14d}, offsets}
+  {now, tz, ceiling, counts, why, next, pool, own, rooms, folded, inspector, ranges: {24h, 14d}, offsets}
 """
 import datetime
 import time

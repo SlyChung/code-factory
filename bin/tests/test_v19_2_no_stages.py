@@ -21,7 +21,7 @@ HOUR = 3600
 class NoStages(V.Orders):
     def setUp(self):
         super().setUp()
-        self.write_config(V.TS.F.INSPECTOR + '\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait"]\n'
+        self.write_config(V.TS.F.INSPECTOR + '\n[board.may]\nroom = ["pick", "done", "stuck", "ask", "run", "wait"]\n'
                           'inspector = ["rule"]\n')
 
     def picked(self):
@@ -70,7 +70,7 @@ class CarriedHolds(NoStages):
     link when its request leaves the queue; the order is freed on the pass after."""
 
     def held_on(self, n, held):
-        o = dict(self.record(n), stage="tests out", trade="builders", held=dict(held, since=NOW))
+        o = dict(self.record(n), stage="tests out", room="builders", held=dict(held, since=NOW))
         self.board.put_floor_orders(self.vault, {n: o}, NOW)
         self.assertEqual(self.record(n)["status"], "held")
 

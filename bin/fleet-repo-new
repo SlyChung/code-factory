@@ -18,7 +18,7 @@ import fleetlib as lib  # noqa: E402
 def check(config, room, names, folder, in_git=False):
     """-> the folder the repositories go in, every refusal made."""
     import spaces
-    rooms = [s for s, a in config.agents.items() if a["type"] == "trade"]
+    rooms = [s for s, a in config.agents.items() if a["type"] == "room"]
     if room not in rooms:
         lib.refuse("%r is no room of this factory (%s)" % (room, ", ".join(rooms) or "it has none"))
     top = os.path.realpath(config.at_root(config.agents[room]["dir"]))
@@ -103,7 +103,7 @@ def body(argv, ctx):
             factory_config.Config(tomllib.loads(with_entries(handle.read())), config.path)
     except (factory_config.ConfigError, tomllib.TOMLDecodeError) as problem:
         lib.refuse(str(problem))
-    values = fleetagent.values_for(config, args.room, "trade", room, "", 0)
+    values = fleetagent.values_for(config, args.room, "room", room, "", 0)
     if args.test:
         values["test_command"] = args.test
     template = fleetagent.template("component", "CLAUDE.md")
@@ -118,7 +118,7 @@ def body(argv, ctx):
                 shutil.rmtree(made.pop(), ignore_errors=True)
             raise lib.Failed("%s (already created in this call: %s)" % (failure, ", ".join(made) or "none"))
         print("created %s, [spaces.%s] in %s" % (made[-1], name, config.path))
-    print("fill in each one's page, its CLAUDE.md: `factory check` names one with the template's blanks in it")
+    print("fill in each one's page, its CLAUDE.md: `factory check` names one with the template's blanks in it, or not committed")
     if os.path.isdir(fleetkit.trigger_dir(config)):
         print("its merges are seen once the merge trigger is on it: factory apply kit %s" % (config.kit_release or "<release>"))
 

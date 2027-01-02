@@ -2,7 +2,7 @@
 """The third review of #45 (v19.3), through the watcher's own turn().
 
 - Blocking 1, the owner's ruling (2026-12-04): a task whose every requirement is already met (`met::`) needs no order
-  of a trade, but it still reaches done through the inspector. On the floor's pass the kit writes it one check order
+  of a room, but it still reaches done through the inspector. On the floor's pass the kit writes it one check order
   (`kind: met`), reported, on the inspector's list: the task is proposed done. Confirmed, the task is done and its goal
   can reach review; denied, the order is stuck by denials at once, and the planner writes its replacement.
 - Blocking 2: a planner turn that ends without `factory board idle` (its lane idle board.stopped_minutes, nothing
@@ -456,7 +456,7 @@ class WorkStamp(P5.TheHook):
         return r.returncode, r.stdout, r.stderr
 
     def test_a_tool_call_and_a_prompt_stamp_the_work_and_a_session_start_takes_it_away(self):
-        stem = self.stem_of("trade")                         # every agent's hook stamps; the loop reads the millwright's
+        stem = self.stem_of("room")                         # every agent's hook stamps; the loop reads the millwright's
         ran = dict(self.COMMON, hook_event_name="PostToolUse", tool_name="Bash", tool_input={}, tool_response={})
         self.assertEqual(self.hook(stem, ran)[:2], (0, ""))
         self.assertTrue(os.path.exists(self.stamp(stem)))

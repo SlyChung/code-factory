@@ -64,7 +64,7 @@ class Caller(Fm.Forms):
         import board
         env = {"CLAUDECODE": "1", "CLAUDE_PROJECT_DIR": os.path.join(self.root, "readers")}
         self.assertEqual(board.caller(self.config(), env=env, session=(4242, os.path.join(self.root, "builders"))),
-                         ("builders", "trade"))
+                         ("builders", "room"))
 
     def test_the_fence_and_the_command_name_the_same_agent(self):
         import board

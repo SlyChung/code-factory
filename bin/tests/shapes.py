@@ -37,9 +37,12 @@ def _same(value):
 
 
 def _key(test, setup, owner):
-    """What the setUp can depend on: every name its own class and that one's parents define, as this test has it; what
-    the test was given before it; and the environment."""
+    """What the setUp can depend on: every name its own class and that one's parents define, as this test has it; every
+    value a class below them adds, since a method it overrides can read one; what the test was given before it; and
+    the environment."""
     names = {n for c in owner.__mro__ if c.__module__ != "unittest.case" and c is not object for n in vars(c)}
+    names |= {n for c in type(test).__mro__ if c.__module__ != "unittest.case" and c is not object
+              for n, v in vars(c).items() if not callable(v) and not isinstance(v, (property, staticmethod, classmethod))}
     given = tuple((n, _same(v)) for n, v in sorted(vars(test).items()) if n not in _OF_UNITTEST)
     return (id(setup), given, repr(sorted(os.environ.items()))) + tuple((n, _same(inspect.getattr_static(type(test), n))) for n in sorted(names)
                                 if not n.startswith(("test", "__")) and n not in ("runTest", "setUp"))
@@ -60,7 +63,13 @@ def _plain(value):
 
 def _copy(src, dest):
     # cp -a keeps times, modes and links; nothing in a shape is owned by anyone else
-    subprocess.run(["cp", "-a", src, dest], check=True, stdin=subprocess.DEVNULL)
+    for last in (False, True):
+        try:
+            return subprocess.run(["cp", "-a", src, dest], check=True, stdin=subprocess.DEVNULL)
+        except subprocess.CalledProcessError:
+            if last:
+                raise
+            shutil.rmtree(dest, ignore_errors=True)        # a process the test before left behind wrote there as it was copied
 
 
 def _forget():

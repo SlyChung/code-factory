@@ -218,7 +218,7 @@ class TheCheck(C.Checking):
         self.no("must finish: a confirmed order ends it", "keeper", "set", "p5-t1306-keeper", "state=done")
 
     def test_the_line_to_an_inspector_that_stopped_names_the_check_s_own_ending(self):
-        """Told `done` or `stuck`, as for a trade's order, it would file the check stuck, and its answers be refused."""
+        """Told `done` or `stuck`, as for a room's order, it would file the check stuck, and its answers be refused."""
         import theloop
         oid, sent = self.under_way(), []
         send = lambda stem, line: sent.append(line) or "sent"                                # noqa: E731

@@ -249,6 +249,20 @@ class APieceThatFails(Fixture):
 
 
 class TheirTemporaryFiles(Fixture):
+    def test_a_folder_a_test_left_read_only_goes_with_the_run(self):
+        """v2.0.0 (part 3): a built version is read-only, and every full run left 5 GB of them behind."""
+        self.write("tests/test_one.py", "import os, tempfile, unittest\n\n\nclass Fine(unittest.TestCase):\n    def test_one(self):\n"
+                   "        at = tempfile.mkdtemp()\n        os.makedirs(at + '/envs/one/bin')\n        open(at + '/envs/one/bin/x', 'w').close()\n"
+                   "        os.symlink(%r, at + '/envs/one/out')\n"
+                   "        for d in ('/envs/one/bin', '/envs/one', '/envs'):\n            os.chmod(at + d, 0o500)\n" % self.root)
+        os.chmod(self.root, 0o750)
+        scratch = tempfile.mkdtemp(prefix="rt", dir="/tmp")
+        self.addCleanup(subprocess.run, ["sh", "-c", "chmod -R u+w %s; rm -rf %s" % (scratch, scratch)])
+        r = self.run_tests("--suite", "kit", env=dict(os.environ, TMPDIR=scratch))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(os.listdir(scratch), [])
+        self.assertEqual(os.stat(self.root).st_mode & 0o777, 0o750)      # what a link in it leads to is left as it is
+
     def test_two_workers_writing_one_name_do_not_meet(self):
         for n in (1, 2):
             self.write("tests/test_t%d.py" % n, """

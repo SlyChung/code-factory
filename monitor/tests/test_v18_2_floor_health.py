@@ -40,7 +40,7 @@ class FloorHealth(Base):
         return src.document()[1]["floor"]
 
     def order(self, task, stage, waits_on, hours_ago):
-        return {"task": task, "stage": stage, "waits_on": waits_on, "moved_at": NOON - hours_ago * HOUR, "trade": "builders"}
+        return {"task": task, "stage": stage, "waits_on": waits_on, "moved_at": NOON - hours_ago * HOUR, "room": "builders"}
 
     def test_an_order_two_windows_at_one_stage_is_stuck(self):
         self.write("orders.json", {"orders": {
@@ -68,7 +68,7 @@ class FloorHealth(Base):
         self.assertEqual([f["letter"] for f in self.doc()["findings"]], ["2026-10-12-inspector-t9-tests-accepted.md"])
 
     def test_no_floor_no_lines(self):
-        self.assertEqual(self.doc(), {"stuck": [], "held": [], "idle_free": [], "trades_today": {}, "waiting": [], "days": [],
+        self.assertEqual(self.doc(), {"stuck": [], "held": [], "idle_free": [], "rooms_today": {}, "waiting": [], "days": [],
                                       "findings": [], "board": None})   # waiting: the review of #41; board: v19.1
 
 

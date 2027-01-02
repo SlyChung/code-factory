@@ -4,6 +4,7 @@
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_versions_ninth.py'
 """
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -106,7 +107,8 @@ class ReviewTen(Made):
         self.asked("clock==2.0", "--why", "a")
         [(_, said)] = versions.work(self.config(), NOW)
         self.assertIn("stuck: store: its suite failed", said)
-        self.assertIn("ermission", said)
+        with open(re.search(r"the whole of it: (\S+)\)", said).group(1)) as h:
+            self.assertIn("ermission", h.read())
 
     def test_a_first_environment_that_waited(self):
         with mock.patch.object(versions, "change", side_effect=versions.Waits("the index is away")):

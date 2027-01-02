@@ -36,7 +36,7 @@ class CapCase(unittest.TestCase):
                     '[vault]\nrules_page = "01 Method/rules.md"\nindex_page = "00 Meta/Index.md"\n\n'
                     '[caps]\nsession_start = 100\ncombined = 150\nlive_page = 200\nspec_page = 500\nletter = 40\n'
                     'spec_tier = "02 Specs"\nexempt_top = ["99 Archive"]\ncombined_extra = ["_roots/STYLE.md"]\n%s\n'
-                    '[agents.builders]\ntype = "trade"\n' % (self.root, caps))
+                    '[agents.builders]\ntype = "room"\n' % (self.root, caps))
 
     def page(self, rel, n, base=None):
         path = os.path.join(base or self.vault, rel)

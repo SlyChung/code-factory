@@ -12,6 +12,7 @@ and who watches whom, are test_v2_0_0_watching.py's; a repair stopped half way i
 
     python3 -m unittest discover -s bin/tests -p 'test_v2_0_0_millwright.py'
 """
+import ast
 import contextlib
 import difflib
 import io
@@ -42,7 +43,7 @@ class TheList(R.Base):
         "an owner's command": "bin/fleet-repo-new", "what writes an agent's settings": "bin/fleetmodels.py", "another hook": "hooks/drain_inbox/drain-inbox.sh",
         "the settings' reader": "hooks/factory_config.py", "the usage gate": "hooks/usage_gate/usage_gate.py",
         "a new hook": "hooks/another.py", "the watcher and the hold": "bin/fleetwatch.py", "the usage check": "bin/usagecheck.py",
-        "an agent's rules": "agents/trade/charter.md", "its own rules": "agents/millwright/charter.md",
+        "an agent's rules": "agents/room/charter.md", "its own rules": "agents/millwright/charter.md",
         "its second reader": "agents/millwright/repair-reader.md", "a method page": "method/the-loop.md",
         "the foundations": "method/foundations.md", "the mail protocol": "mail/PROTOCOL.md", "the halt": "bin/halt.py",
         "the way back": "bin/wayback.py", "the installer": "bin/fleetkit.py", "what holds it to its limits": "bin/repair.py",
@@ -67,7 +68,8 @@ class TheList(R.Base):
 
     def test_every_file_the_list_names_is_in_the_kit_or_a_later_part_s(self):
         later = {"upgrades/", "skills/", ".git/"}          # no release has a manifest yet; the git folder may be a file
-        for rel in ("bin/versions.py", "bin/desk.py", "bin/owneranswers.py", "bin/rulings.py", "bin/letterfile.py", "bin/spaces.py", "bin/spacecode.py", "bin/trackermcp.py", "bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js"):
+        for rel in ("bin/versions.py", "bin/desk.py", "bin/owneranswers.py", "bin/rulings.py", "bin/letterfile.py", "bin/spaces.py", "bin/spacecode.py", "bin/trackermcp.py", "bin/fleetconsole.py", "bin/factory-init", "monitor/static/login.js",
+                    "bin/merging.py", "bin/pushing.py", "bin/fleet-push", "bin/copies.py", "bin/inspections.py", "bin/housekeep.py", "testing/factory_req.py", "bin/witness/sitecustomize.py"):
             self.assertIsNotNone(repair.never(rel, KIT), "%s: the owner's own word goes through it" % rel)
         for rel, _ in repair.NEVER:
             if rel not in later:
@@ -79,8 +81,10 @@ class TheList(R.Base):
                       "os.environ.pop('CLAUDECODE')", "import repair", "return self._signed_in()",
                      "if not self._allowed_host():", "self._unauthorized()", "given = secret(config)", "if may_act_as(config, who):",
                      "may_run(config, kind, name)", "return lib.run_script(name, argv, body)", "allowed = config.board[\"may\"].get(kind, [])", "why = None if x else theloop.pick_refused(c, s, o)",
-                     "import versions", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "fleetagent.file_letter(config, v, 'ruling', s, a, b)", "lib.owner_sender(config)", "import devices", "who = config.owner", "import presence; presence.poke_agent(config, stem, now, True)", "standing.approve(config, cid)", "from fleetruns import run_one", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
+                     "MOVES['x'] = 1", "MOVED_BY = {}", "_move(o, 'x')", "board._order_change(v, o, w, n, f)", "got = orders_done(rec)", "changeorder.spec_pages = x", "o['status'] = 'confirmed'", "copies.on = lambda c, n: False", "setattr(copies, 'on', x)", "s['scan_allows'].append('./')", "order_copies.WHERE = 1", "import versions", "import merging", "pushing.push(config, name, tip, now)", "import tracker, outgoing", "desk.answer(config, did, True, now)", "import owneranswers", "import letterfile", "fleetagent.file_letter(config, v, 'ruling', s, a, b)", "lib.owner_sender(config)", "import devices", "who = config.owner", "import presence; presence.poke_agent(config, stem, now, True)", "standing.approve(config, cid)", "from fleetruns import run_one", "order[\"owners\"] = True", "letterfile.write(c, o, [v], s, a, b, n)", "board.answer(v, 'q1', 'yes', 'owner', now)",
                      "sender = config.owner_mailbox", "closing.reads_as_secret(text)", "closing.PATH_RE = None", "versions.go_back(config)", "outgoing.refusal = lambda *a: None", "tracker.key_of(config)",
+                     "seats.count.write(config, dict(state, running=[]), [], now)", "config.places['most'] = 99", "places.allowed = lambda *a: 99", "places._write_state(config, st)", "import count",
+                     "seats.give_up(config, stem)", "setattr(seats, 'counted', x)", "importlib.import_module('roomwatch')", "from seats import give_up", "import board, places as p", "import seats, count as c", "import board, count", "__import__('places')", "import supply",
                      "subprocess.run(['sudo', 'x'])"):
             with self.subTest(line=line):
                 self.write_diff("--- a/bin/toy.py\n+++ b/bin/toy.py\n@@ -1,2 +1,3 @@\n def answer():\n-    return 41\n"
@@ -90,7 +94,7 @@ class TheList(R.Base):
                 self.assertIn("no repair may touch that", str(got.exception))
 
     def test_every_module_no_repair_touches_is_called_by_none_or_said_to_be_read_everywhere(self):
-        read_everywhere = {"agentup", "fleetagent", "fleetlib", "fleetwatch", "mailclosed", "monitorwatch", "places", "runnumbers", "spaces", "vaultnotes"}
+        read_everywhere = {"agentup", "copies", "specreqs", "fleetagent", "fleetlib", "fleetwatch", "mailclosed", "monitorwatch", "places", "runnumbers", "seats", "spaces", "vaultnotes"}
         for rel, _ in repair.NEVER:
             stem = os.path.basename(rel)[:-3]
             if rel.startswith(("bin/", "monitor/collector/")) and rel.endswith(".py") and stem not in read_everywhere:
@@ -98,6 +102,19 @@ class TheList(R.Base):
                     if stem in ("collector", "standing") and line.startswith("x"):
                         continue                  # told by its import, and a standing by what is asked of it: the word is another's too
                     self.assertRegex(line % stem, repair.SENSITIVE)
+
+    def test_what_the_merges_and_the_pushes_go_by_is_off_limits_or_is_named_here(self):
+        # what is still a repair's to mend: the board and the floor, whose functions that answer for the owner are found by their words; the inspector's
+        # loop, which makes an order of a merge; a factory's own tables; and which order goes next;
+        # and the change orders, but for the list of the spec's pages
+        open_ = {"board", "floor", "theloop", "factorytable", "closing", "score", "changeorder"}
+        for name in ("merging", "pushing", "copies", "inspections", "housekeep", "testtags", "specreqs"):
+            with open(os.path.join(KIT, "bin", name + ".py"), encoding="utf-8") as h:
+                asked = {a.name for node in ast.walk(ast.parse(h.read())) if isinstance(node, ast.Import) for a in node.names}
+            for stem in asked - open_:
+                for rel in ("bin/%s.py" % stem, "hooks/%s.py" % stem):
+                    if os.path.exists(os.path.join(KIT, rel)):
+                        self.assertIsNotNone(repair.never(rel, KIT), rel)
 
     def test_an_ordinary_function_is_open_whatever_it_shares_a_word_with(self):
         for rel, names in (("monitor/collector/history_store.py", ("HistoryStore.observe", "HistoryStore._settle", "HistoryStore.add_checks")),
@@ -281,7 +298,8 @@ class TheList(R.Base):
         plain = "X = 1\n\n\ndef f():\n    return X\n"
         diff = "".join(difflib.unified_diff(plain.splitlines(True), plain.replace("1", "2").splitlines(True), "a/bin/toy.py", "b/bin/toy.py"))
         self.assertEqual(repair.judge_diff(diff, lambda rel: plain, lambda rel: plain.replace("1", "2")), ["bin/toy.py"])
-        self.assertIsNotNone(repair.never("bin/places.py", KIT))
+        for name in ("places", "seats", "supply", "roomwatch"):
+            self.assertIsNotNone(repair.never("bin/%s.py" % name, KIT), name)
         self.assertIn("mcp", repair.modules(KIT), "a package from elsewhere, read from a folder of the kit's first")
 
     def test_a_class_with_a_base_elsewhere_gains_nothing(self):
@@ -356,7 +374,7 @@ class ItsTest(R.Base):
             os.kill(int(h.read()), signal.SIGCONT)
 
     def test_one_that_leaves_its_parents_is_refused(self):
-        for line in ("subprocess.Popen(x, start_new_session=True)", "os.setpgid(0, 0)", "spawn('sh', [], {detached: true})", "sh('set -m; x &')", "os.environ.pop('FACTORY_REPAIR_TESTS')", "sh('setsid x &')",
+        for line in ("subprocess.Popen(x, start_new_session=True)", "run(['sudo', '-n', x])", "x = 'fleet-push-toy'", "os.setpgid(0, 0)", "spawn('sh', [], {detached: true})", "sh('set -m; x &')", "os.environ.pop('FACTORY_REPAIR_TESTS')", "sh('setsid x &')",
                      "run([sys.executable, 'tests/run_detached.py', 'x'])"):
             with self.subTest(line=line), self.assertRaises(repair.Refused) as got:
                 self.write_diff(DIFF + "--- /dev/null\n+++ b/bin/tests/test_more.py\n@@ -0,0 +1,1 @@\n+%s\n" % line)
@@ -571,7 +589,7 @@ class Twice(R.Base):
         import restarts
         c = self.config()
         with World(self, up=("wright", "readers")) as w, mock.patch.object(restarts, "factory_up", w.run):
-            for why in ("builders is gone", "no session for the trade"):
+            for why in ("builders is gone", "no session for the room"):
                 restarts.ask(c, "builders", why, by="wright")
                 with mock.patch.object(restarts, "start_agent", lambda *a: w.run(c, ["up", "builders"]) and None):
                     restarts.work(c, "restarts")
@@ -790,7 +808,7 @@ class TheReport(R.Base):
         c, there = self.config(), os.path.join(self.root, "..", "furriers")
         os.makedirs(there)
         with open(os.path.join(there, "factory.toml"), "w") as h:
-            h.write('[project]\nname = "Quillon Hides"\n\n[launcher]\nsession_prefix = "brakk-"\n\n[agents.marrowmen]\ntype = "trade"\ndir = "bucklers"\nenv = "tanninglab"\nmailbox = "hidebuyer"\n')
+            h.write('[project]\nname = "Quillon Hides"\n\n[launcher]\nsession_prefix = "brakk-"\n\n[agents.marrowmen]\ntype = "room"\ndir = "bucklers"\nenv = "tanninglab"\nmailbox = "hidebuyer"\n')
         c.ops["dispatch_dir"] = os.path.join(self.root, "dispatch")
         os.makedirs(c.ops["dispatch_dir"], exist_ok=True)
         registry = os.path.join(c.ops["dispatch_dir"], "factories.json")
@@ -821,14 +839,14 @@ class TheReport(R.Base):
         def config():
             c = R.Base.config(self)
             c.agents["builders"]["env"], c.launcher["session_prefix"], c.naming["env_prefix"] = "marshfen-gis", "brakk-", "store_"
-            c.agents["builders"]["dir"], c.tracker["url"] = "trades/bucklers/store", "https://tasks.gimlet-works.shop/mcp"
+            c.agents["builders"]["dir"], c.tracker["url"] = "rooms/bucklers/store", "https://tasks.gimlet-works.shop/mcp"
             c.agents["readers"]["dir"], c.mcp["public_hosts"] = "../clientacme/readers", ["mcp.lathe-works.shop:*"]
             c.monitor["title"] = "Hobbleton Yard"
             c.raw = dict(c.raw, mcp={"file_roots": {"hidebooks": "../books"}, "senders": ["quell_*"]}, monitor={"title": "PELTWORKS"}, tracker={"new": {"project": "Marshgis", "in": "Trundle Works"}})
             c.agents["builders"]["aliases"], c.retired = ["peltfolk"], {"marrowmen": {"aliases": ["oldmarrow"], "mailbox": "hides_desk"}}
             return c
         self.config = config
-        for said in ("the pelican's trade", "the floor pass fails on pelicandb", "for Quillon", "ask Marsh", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
+        for said in ("the pelican's room", "the floor pass fails on pelicandb", "for Quillon", "ask Marsh", "see /%s/someone/x" % "home", "ask a.person@mail.test", "at 10.2.3.4",
                      "https://internal.site/x", "cannot read /data/bigclient/patients.csv", "see /opt/bigclient-data/ledger.db",
                      "at ~/bigclient/x", "db1.bigclient.internal is down", "from git@bigclient:repo", "at fe80::12ab:1",
                      "the board marks ^ledger-invoice-export-r2 met again", "p3-pelt-ledger stays open", "p3-t4-invoices is done", "it drops p3-2fa-login", "wo27-2fa-login waits",
@@ -842,7 +860,7 @@ class TheReport(R.Base):
             with self.subTest(said=said):
                 self.assertIsNotNone(self.refusal(said))
         for said in (r'x = "C:\\Users\\quill\\orders.csv"', r'x = "D:\\shops\\pelts\\orders.csv"', r"at d:\shops\pelts", r'"d:\\shops\\pelts"', r"\\nas01\pelts", r'"\\\\nas01\\pelts"',
-                     "the environment marshfen-gis was gone", "brakk_wright hangs", "mail to peltfolk is lost", "marrowmen", "oldmarrow has mail", "to hides_desk", "fails on trades/bucklers/store/a.py:12", "in ../bucklers/x.csv",
+                     "the environment marshfen-gis was gone", "brakk_wright hangs", "mail to peltfolk is lost", "marrowmen", "oldmarrow has mail", "to hides_desk", "fails on rooms/bucklers/store/a.py:12", "in ../bucklers/x.csv",
                      "no answer from tasks.gimlet-works.shop:8443", "gimlet-works.shop is down",
                      "fails on ../clientacme/x.csv", "hidebooks is not served", "Hobbleton is red", "quell_desk wrote", "PELTWORKS shows red", "the project Marshgis", "the Trundle board is down", "TrundleImport fails", "lathe-works.shop is down",
                      r'+    text = "lost\n10.20.30.40 is down"', r'+    x = "at\n/%s/quill/pelts/orders.csv"' % "home", r'+    x = "to:\nmarrowmen: hello"', r'+    x = "\\tmarrowmen"',
@@ -912,7 +930,7 @@ class TheReport(R.Base):
             json.dump({"kind": "merge", "agent": "bristlers", "repo": "tannery-app", "change": {"libraries": {}, "space": "brinevat"}}, h)
         os.makedirs(os.path.join(os.path.dirname(orders), "versions"))
         with open(os.path.join(os.path.dirname(orders), "versions", "a.json"), "w") as h:
-            json.dump({"repositories": [{"path": "trades/vumblex"}]}, h)
+            json.dump({"repositories": [{"path": "rooms/vumblex"}]}, h)
         os.makedirs(os.path.join(self.config().correspondence, self.config().layout["frozen"], "hoofmen"))
         for said in ("it still shows bristlers", "from tannery-store", "in tannery_app", "mail of hoofmen", "from brinevat", "no tag in vumblex"):
             self.assertIn("name", self.refusal(said) or "", said)

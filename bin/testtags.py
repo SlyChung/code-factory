@@ -10,7 +10,6 @@ import ast
 import collections
 import copy
 import re
-import subprocess
 
 # where: path::Class::name. tags: {(requirement, existing, run)}. body: what the test does, its tags apart. line: its first.
 # A class has the tests it runs, its own and those it takes from a class of its file. For a taken one, origin: where it is written,
@@ -271,7 +270,8 @@ def _tags_in(body, of):
 
 
 def _run(repo, *args):
-    got = subprocess.run(["git", "-C", repo] + list(args), capture_output=True)
+    import copies
+    got = copies.raw(repo, *args)
     return got.stdout if got.returncode == 0 else None
 
 
@@ -437,8 +437,8 @@ def tagged(repo, ref):
     None when git cannot tell."""
     if _git(repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}") is None:
         return None
-    found = subprocess.run(["git", "-C", repo, "-c", "color.ui=false", "-c", "color.grep=false", "-c", "grep.fullName=true", "grep", "-lz", "-w",
-                            "-e", "req", ref, "--", "*.py"], capture_output=True)
+    import copies
+    found = copies.raw(repo, "-c", "color.ui=false", "-c", "color.grep=false", "-c", "grep.fullName=true", "grep", "-lz", "-w", "-e", "req", ref, "--", "*.py")
     if found.returncode not in (0, 1):                        # 1: no file says it
         return None
     files = [p.split(":", 1)[1] for p in found.stdout.decode("utf-8", "surrogateescape").split("\0") if ":" in p]

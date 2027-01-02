@@ -1,5 +1,5 @@
 // v15 K5: the Efficiency screen's logic (static/efficiency-logic.js), without a browser, on a constructed
-// /api/efficiency document: the headline, the bars by activity per day, the agents' table and its sorting, a trade's
+// /api/efficiency document: the headline, the bars by activity per day, the agents' table and its sorting, a room's
 // subagents, model changes and trials, startup, the residual, the weights and the approximations.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -56,7 +56,7 @@ test("where the tokens went: one bar a day, shares by activity in a fixed order,
   assert.deepEqual(E.ACTIVITIES.slice(0, 3), ["code", "tests", "review"]);
 });
 
-test("the agents' table sorts by any column, and a trade opens to its subagents", () => {
+test("the agents' table sorts by any column, and a room opens to its subagents", () => {
   let s = E.initial();
   assert.deepEqual(E.rows(doc(), s).map((r) => r.name), ["builders", "vault"], "by weighted tokens, most first");
   s = E.sortBy(s, "agent");

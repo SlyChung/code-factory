@@ -13,7 +13,7 @@
 //   orientation  reads of a crew repository's files (the collector moves a turn's orientation to code or tests when
 //                an edit lands in the same turn)
 //   other        anything else, counted
-// review (the inspector's work, a trade's review subagent) and startup (until the first call that is not a read of
+// review (the inspector's work, a room's review subagent) and startup (until the first call that is not a read of
 // the agent's own rules) depend on who calls and when: the controller decides them, from `rules` here.
 
 const READS = new Set(['Read', 'Grep', 'Glob', 'LS', 'NotebookRead']);
@@ -68,7 +68,7 @@ function ofPath(p, write, m) {
   for (const r of m.repos) {
     if (under(p, r)) return write ? (isTestPath(p, r) ? 'tests' : 'code') : 'orientation';
   }
-  // a read of a folder that holds a repository (a trade's own folder, Glob or Grep with no path)
+  // a read of a folder that holds a repository (a room's own folder, Glob or Grep with no path)
   if (!write && m.repos.some((r) => under(r, p))) return 'orientation';
   return 'other';
 }

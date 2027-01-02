@@ -3,10 +3,11 @@
 
 The fence holds what an agent types. What a room's own files do when they run it cannot see, so they are read here:
 
-  its folder       each link in it, and each file that runs or that a program is set up by, for a closed path in its text
+  its folder       each link in it, and each file that runs or that a program is set up by, for a closed path in its text; so in
+                   each order's own copy of a space of its
   its environment  each link in it, what puts a folder on its path (.pth, .egg-link, direct_url.json, an editable install's
                    finder), its settings, what it runs when it is entered, and the scripts of its bin/
-  its tests        each space's test command
+  its tests        each space's test command, from the space's folder and from a copy's; and where the kit pushes what is merged
   its programs     its agent's settings and MCP servers (they are in its folder), and the owner's cron lines that name the room
 
 -> (what leads there, what cannot be proved). The second list is never empty: a program can work a path out as it runs.
@@ -24,6 +25,7 @@ for _p in (BIN, os.path.join(os.path.dirname(BIN), "hooks"), os.path.join(os.pat
         sys.path.insert(0, _p)
 
 import bash_scan  # noqa: E402
+import order_copies  # noqa: E402
 import reach as reaching  # noqa: E402
 
 WALK = 400000                            # files looked at in one folder
@@ -299,16 +301,23 @@ def look(config, kit=None, home=None, cron=cron_lines):
     kit = kit or os.path.dirname(BIN)
     home = home or os.path.expanduser("~")
     seen = Seen(reaching.of(config, kit), home)
-    rooms = [s for s, a in config.agents.items() if a["type"] == "trade"]
+    rooms = [s for s, a in config.agents.items() if a["type"] == "room"]
     lines = cron()
     if lines is None:
         seen.blind.append("the owner's cron lines cannot be read")
     seen.own = [os.path.realpath(config.at_root(d)) for s in rooms for d in [config.agents[s]["dir"]] + config.agents[s]["also_dirs"]]
+    copies = {s: [] for s in rooms}                       # each order's own copy, where its work and its tests are
+    for name, s in config.spaces.items():
+        top = os.path.join(order_copies.top(config), name)
+        copies.setdefault(s["room"], []).extend(sorted(e.path for e in os.scandir(top) if e.is_dir(follow_symlinks=False)) if os.path.isdir(top) else [])
+    seen.own += [c for some in copies.values() for c in some]
     done = set()
     for stem in rooms:
         a = config.agents[stem]
         tops = [os.path.realpath(config.at_root(d)) for d in [a["dir"]] + a["also_dirs"]]
         for top in [t for t in tops if os.path.isdir(t)]:
+            seen.folder("the room %s" % stem, top, runs)
+        for top in copies[stem]:
             seen.folder("the room %s" % stem, top, runs)
         env = config.env_name(stem)
         if env and env not in done:
@@ -337,14 +346,18 @@ def look(config, kit=None, home=None, cron=cron_lines):
                 if why:
                     (seen.blind if reaching.UNSURE.search(why) else seen.leads).append("the room %s: line %d of the owner's cron lines: %s" % (stem, n, why))
     for name, s in config.spaces.items():
+        what = s["remote"] and s["remote"].startswith("/") and (seen.found.holding(s["remote"]) or seen.found.holding(os.path.realpath(s["remote"])))
+        if what:
+            seen.leads.append("the space %s: what is merged is pushed to its remote %s, in %s" % (name, s["remote"], what))
         if s["test"] is None:
             seen.blind.append("the space %s has no test command: nobody can say what its tests open" % name)
             continue
         if not seen.found.paths and not seen.found.ports:
             continue
-        why = reaching.text_refusal(seen.found, s["test"], [s["dir"]], home, scanner(s["dir"], home), bash_scan.brace_expand)
-        if why:                                        # one only the shell can tell is not proved to lead there
-            (seen.blind if reaching.UNSURE.search(why) else seen.leads).append("the space %s: its test command: %s" % (name, why))
+        for at in [s["dir"]] + ([os.path.join(order_copies.top(config), name, "order")] if order_copies.on(config, name) else []):      # any copy's: one is as deep as another
+            why = reaching.text_refusal(seen.found, s["test"], [at], home, scanner(at, home), bash_scan.brace_expand)
+            if why:                                    # one only the shell can tell is not proved to lead there
+                (seen.blind if reaching.UNSURE.search(why) else seen.leads).append("the space %s: its test command: %s" % (name, why))
     seen.blind.append("a path or an address a program works out as it runs, or gets from the network, from a database or from the "
                       "environment it is started in, is on no disk to be read")
     return list(dict.fromkeys(seen.leads)), list(dict.fromkeys(seen.blind))

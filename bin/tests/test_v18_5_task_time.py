@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """v18.5 (K7): a task's time, by what it waited on. Per task and summed per goal, the hours spent waiting to start, in
-grounding (the orchestrator's: grounding, and between orders), with the trade, with the inspector, held on a design
+grounding (the orchestrator's: grounding, and between orders), with the room, with the inspector, held on a design
 session, held on the owner, held on another agent. Read from the floor's log (<tools_dir>/floor/floor.jsonl): from
 v18.5 every change of a task's state is a line there, a hold with whom it waits on; the orders' issues and moves and
 the orchestrator's starts and hands were there already. Counts and times only.
@@ -31,14 +31,14 @@ def task(t, state, on=None, name="p1-t2-builders"):
     return e
 
 
-# opened at 0; started at 2; order issued at 3 (with the trade); held on the owner 5-6; tests with the inspector at 7;
-# tests returned (the trade) at 8; held on a design session 9-11, then the trade again; code done at 12; proposed done (the inspector) at 12;
+# opened at 0; started at 2; order issued at 3 (with the room); held on the owner 5-6; tests with the inspector at 7;
+# tests returned (the room) at 8; held on a design session 9-11, then the room again; code done at 12; proposed done (the inspector) at 12;
 # done at 13. And another task's lines, which do not count.
 RECORD = [
     task(0, "open"),
     {"kind": "start", "agent": "orchestrator", "for": "p1-t2-builders", "t": at(2)},
     task(2, "claimed"),
-    {"kind": "issue", "order": "job-1", "task": "p1-t2-builders", "trade": "builders", "t": at(3)},
+    {"kind": "issue", "order": "job-1", "task": "p1-t2-builders", "room": "builders", "t": at(3)},
     task(5, "held", on=["owner"]),
     task(6, "claimed"),
     {"kind": "move", "order": "job-1", "from": "issued", "to": "tests with the inspector", "t": at(7)},
@@ -49,7 +49,7 @@ RECORD = [
     task(12, "proposed done"),
     task(13, "done"),
     task(1, "open", name="p1-t9-builders"),
-    {"kind": "issue", "order": "job-2", "task": "p1-t9-builders", "trade": "builders", "t": at(4)},
+    {"kind": "issue", "order": "job-2", "task": "p1-t9-builders", "room": "builders", "t": at(4)},
 ]
 
 
@@ -60,7 +60,7 @@ class Buckets(unittest.TestCase):
 
     def test_each_bucket_from_a_sample_record(self):
         got = self.times()
-        self.assertEqual(got["hours"], {"waiting": 2.0, "grounding": 1.0, "trade": 5.0, "inspector": 2.0,
+        self.assertEqual(got["hours"], {"waiting": 2.0, "grounding": 1.0, "room": 5.0, "inspector": 2.0,
                                         "design": 2.0, "owner": 1.0, "agent": 0.0})
 
     def test_the_buckets_sum_to_the_span(self):
@@ -73,7 +73,7 @@ class Buckets(unittest.TestCase):
     def test_a_task_not_done_runs_to_now(self):
         got = self.times(record=RECORD[:6], now=at(7))
         self.assertEqual(got["span"], 7.0)
-        self.assertEqual(got["hours"]["trade"], 3.0)        # 3-5 and 6-7
+        self.assertEqual(got["hours"]["room"], 3.0)        # 3-5 and 6-7
         self.assertFalse(got["done"])
 
     def test_another_agent_s_hold(self):
@@ -98,7 +98,7 @@ class Buckets(unittest.TestCase):
         import tasktime
         got = tasktime.of_goal(RECORD, ["p1-t2-builders", "p1-t9-builders", "p1-t5-builders"], at(20))
         self.assertEqual(got["tasks"], 2)
-        self.assertEqual(got["hours"]["trade"], 5.0 + 16.0)
+        self.assertEqual(got["hours"]["room"], 5.0 + 16.0)
         self.assertEqual(got["hours"]["waiting"], 2.0 + 3.0)
         self.assertEqual(got["unknown"], 1, "p1-t5-builders has no line in the record")
 

@@ -8,7 +8,7 @@
              its notices for watch.notice_minutes after the restart: its new session reads its inbox after its note
   the page   method/handoff.md: "no letter that asks anything is waiting"
 
-v19.2 (K6): the vault, the inspector and a trade work from their job lists and are no longer restarted (the kit clears
+v19.2 (K6): the vault, the inspector and a room work from their job lists and are no longer restarted (the kit clears
 their sessions at each order's end), so these rows ran on the standing orchestrator, the one type the pass restarted.
 v19.3 (K1, K10): the orchestrator retired and the planner is never the fresh pass's, so no agent is restarted fresh: the
 rows that needed a restart (a notice waiting does not stop one, an asking letter or one with no asking line does, the
@@ -84,8 +84,8 @@ class OnePass(W.Watch):
     def big(self):
         return {"context_tokens": 130000, "last_call": W.NOW - 20 * 60, "state": "idle", "subs_running": 0}
 
-    def test_a_trade_due_both_gets_no_fresh_start(self):
-        # v19.2 (K6): a trade works from its job list and is not restarted; v19.3 (K10): the standing orchestrator's
+    def test_a_room_due_both_gets_no_fresh_start(self):
+        # v19.2 (K6): a room works from its job list and is not restarted; v19.3 (K10): the standing orchestrator's
         # fresh start, and the batch held after it, retired with it
         self.letter("builders", "release-out", 90, sender="keeper", ask=NOTICE)
         fresh, restarted, _ = self.turn({"builders": self.big()})
@@ -97,7 +97,7 @@ class OnePass(W.Watch):
         src = whole.split("def main(", 1)[1]
         for part in src.split("while True:"):                 # the second review of #44 (F1): the passes after the
             self.assertLess(part.index("pass_once("), part.index("turn("))      # fresh pass are turn()'s, mail among them
-        self.assertIn('PASSES = ("runs", "floor", "loop", "mail", "open", "morning")', whole)
+        self.assertIn('PASSES = ("runs", "floor", "loop", "rooms", "mail", "open", "morning")', whole)
 
 
 class ThePage(unittest.TestCase):

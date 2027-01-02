@@ -2,7 +2,7 @@
 
 Every value that differs between factories comes from the factory's factory.toml, read through the kit's
 hooks/factory_config.py ($FACTORY_TOML, else factory.toml beside the kit): the root, the registry, the run
-log, the trade folders, the interpreters. A factory.toml that cannot be read stops a command before any
+log, the room folders, the interpreters. A factory.toml that cannot be read stops a command before any
 work, with exit 1.
 
 The seal command does NOT import this file: it runs as root, and a root process must not import code from a
@@ -239,7 +239,7 @@ def _is_claude(comm, argv):
 
 def _of_a_space(argv):
     """Raises AncestryUnknown for the process the kit runs a space's own code under (v2.0.0, part 2, K2: spacecode.py)."""
-    if "spacecode.py" in {os.path.basename(a) for a in argv[:2]}:
+    if "spacecode.py" in {os.path.basename(a) for a in argv[:3]}:
         raise AncestryUnknown("a space's own code, run by the kit, is among them")
 
 
@@ -283,7 +283,7 @@ def _ps_entry(pid, ps):
         r = subprocess.run([ps, "-o", "ppid=,uid=,comm=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
         a = subprocess.run([ps, "-o", "args=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
         ppid, uid, comm = r.stdout.strip().split(None, 2)
-        return int(ppid), comm, a.stdout.split()[:2], int(uid)
+        return int(ppid), comm, a.stdout.split()[:3], int(uid)          # three: python -I spacecode.py
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
 

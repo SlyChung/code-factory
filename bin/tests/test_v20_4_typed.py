@@ -34,7 +34,7 @@ class BlindBase(T.Pane):
     def conf(self, launcher=""):
         self.write_config(
             '\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'
-            '\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n'
+            '\n[board.may]\nroom = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n'
             '\n[launcher]\nenter_pause_seconds = %s\nclear_seen_seconds = 5\nturn_seen_seconds = 3\n%s'
             '\n[drain]\nstate_dir = "%s/drain"\n' % (T.PAUSE, launcher, self.root))
 
@@ -266,7 +266,7 @@ class Poke(unittest.TestCase):
         import typist
         import fleetagent
         cfg = mock.Mock()
-        cfg.agents = {"builders": {"type": "trade"}}
+        cfg.agents = {"builders": {"type": "room"}}
         cfg.session = lambda stem: "s-" + stem
         cases = [(typist.SUBMITTED, "", "builders: sent: it went in"),
                  (typist.SUBMITTED, "no box to read: a tool call stamped by its hook says a turn started after it",

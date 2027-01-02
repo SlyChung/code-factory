@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v18.4 (K6, K7): "I'm here" and the poke.
 
-  here      `factory here [minutes]` tells every agent with work in flight (an order not finished: its trade, and
+  here      `factory here [minutes]` tells every agent with work in flight (an order not finished: its room, and
             whoever it waits on) one fixed line, once per window: the owner is at the console until a time, file now
             what you will need him for. A second call extends the time and tells nobody. `--end` closes it. With the
             usage gate shut nobody is told and no window opens. Counted: how many were told, how many requests filed
@@ -37,8 +37,8 @@ class Presence(T.Console):
         config = self.config()
         os.makedirs(os.path.dirname(floor.record_path(config)), exist_ok=True)
         with open(floor.record_path(config), "w") as h:
-            json.dump({"orders": {str(n): {"task": task, "trade": trade, "stage": stage}
-                                  for n, task, trade, stage in rows}, "next": 9}, h)
+            json.dump({"orders": {str(n): {"task": task, "room": room, "stage": stage}
+                                  for n, task, room, stage in rows}, "next": 9}, h)
 
     def poke(self, stem, line):
         self.poked.append((stem, line))

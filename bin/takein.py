@@ -42,7 +42,7 @@ KINDS = {"phases": "phases", "goals": "goals", "tasks": "tasks", "orders": "orde
          "gaps": "gaps"}
 SPEC_LINE_RE = re.compile(r"^\s*spec::\s*(.*)$")
 SPEC_ID_RE = re.compile(r"(?<![a-z0-9-])\^?([a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+)(?![a-z0-9-])")
-MERGED_RE = re.compile(r"^\s*(?:-\s+)?(?:[0-9][0-9:T.-]*\s+)*(?:·\s*)?merged into (?:\[\[)?([a-z0-9]+(?:-[a-z0-9]+)*-t[0-9]+)", re.I)     # a line that says so of its own task
+MERGED_RE = re.compile(r"^\s*(?:-\s+)?(?:[0-9][0-9:T.-]*\s+)*(?:·\s*)?merged into (?:\[\[)?(" + naming.OLDER_TASK + r")", re.I)     # a line that says so of its own task
 CARRIED_RE = re.compile(r"^\s*(?:-\s+)?carried forward::\s*\[\[([^\]|#]+)(?:\|[^\]]*)?\]\]\s*-?\s*(?:`((?:[a-z0-9]+(?:-[a-z0-9]+)*-)?r[0-9]+)`)?")
 SAID_RE = re.compile(r"^\s*(?:-\s+)?[0-9][0-9-]*\s+(open|claimed|picked|done not accepted|proposed done|done|accepted)\b(:?)")          # a line of an older task's log
 TO_RE = re.compile(r"·\s*to\s+\[\[([^\]|#]+)")

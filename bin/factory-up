@@ -625,7 +625,12 @@ cmd_restart() {
   local c=(); if [ "$1" = "-c" ]; then c=(-c); shift; fi    # for the up alone
   [ "$#" -gt 0 ] || die "restart needs agent names"
   read_asked "$@"                                          # v21.10: a down that comes during it ends its start
-  OWNERS_DOWN=""; cmd_down "$@"; sleep 1; cmd_up ${c[@]+"${c[@]}"} "$@"
+  local a rc=0                                             # v2.0.0 (part 4, K6): the kit starts none of them itself meanwhile
+  local each; each="$(selected "$@" 2>/dev/null | cut -f1)"
+  for a in $each; do [ ! -d "$LAUNCH_DIR" ] || put "$LAUNCH_DIR/$a.restarting" "$(date +%s)-$$"; done
+  OWNERS_DOWN=""; cmd_down "$@"; sleep 1; cmd_up ${c[@]+"${c[@]}"} "$@" || rc=$?
+  for a in $each; do rm -f "$LAUNCH_DIR/$a.restarting"; done
+  return "$rc"
 }
 
 cmd_status() {

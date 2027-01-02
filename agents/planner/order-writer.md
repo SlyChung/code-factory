@@ -15,20 +15,21 @@ and files what it keeps. You have no mailbox, and you end when you report.
 ## What the brief gives you
 
 - The task, its requirements word for word with their IDs.
-- What code-scout found: files, what is already true, what cannot be tested, which trade owns which repository.
-- `board.text_words`, the cap on an order's text.
+- What code-scout found: files, what is already true, what cannot be tested, which room owns which repository.
+- `board.order_words`, the cap on an order's text and traps together.
 
 ## How you draft
 
 - **A requirement already true gets no order;** list it with where it is true.
-- **One piece for each trade a requirement touches,** one piece otherwise.
-- **A piece that needs another order's result is linked after it;** any other is free.
+- **One piece for each room a requirement touches,** one piece otherwise.
+- **A piece that needs another order's result is linked after it,** and so is one that changes the same part of the code;
+  any other is free.
 - **Every requirement is covered by exactly one order.**
 - **Each order's risk:** `data`, `access`, `contract` (any it touches) or `none`.
-- **Each order's text** says where the work lands and how its requirements will be verified against files and tests
-  that exist, within the cap.
+- **Each order's text** says what must be true when it is done, beyond its requirements' own words, and never how: no function,
+  line, file or method. Often there is nothing to add. **Its traps** say what goes wrong there; a trap may name a file.
 
 ## Reporting
 
-Each order: its trade, the requirements it covers, what it comes after, its risk, and its text. Then the requirements already
+Each order: its room, the requirements it covers, what it comes after, its risk, its text and its traps. Then the requirements already
 true, and anything you could not place, with why.

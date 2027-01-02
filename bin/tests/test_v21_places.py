@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""v21 (K1): a moving limit. Each trade and the inspector may have one order in work; on top of that the factory has
-extra places, moved each watcher turn between 0 and board.extra_places_max from where the week will land: one for each
-board.place_step points by which the landing falls short of the pace's ceiling. Up by one a turn, only once the
-shortfall has held board.shortfall_minutes; down at once; no memory of a past shortfall. Unset, nothing changes.
+"""v21 (K1), v2.0.0 (part 4): a moving limit. Each room and the inspection has a baseline of places; past them the factory's places
+move by one, never past places.most (bin/supply.py; test_v2_0_0_supply has its rule). Here: where the week lands, what stands when the watcher
+does not turn, a hold, the record. places.most = 0: nothing is counted, and each agent has one order in work.
 
     python3 -m unittest discover -s bin/tests -p 'test_v21_places.py'
 """
@@ -10,6 +9,7 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -28,30 +28,37 @@ def write_meter(config, used, now, resets=RESETS):
         json.dump(dict(week, limits={"seven_day": week}), h)
 
 
-def land(landing, used=20.0, line=55.5, ceiling=87.0, holding=False):
-    return {"used": used, "line": line, "ceiling": ceiling, "holding": holding, "burn": 0.1, "landing": landing,
-            "hours_left": 84}
+OWN = 4                               # the toy factory's baselines: two rooms' one, and the inspection's two
 
 
 class Places(Wd.Watched):
+    """The figures here are the places past the baselines (OWN)."""
     ceiling = 3
 
     def setUp(self):
         super().setUp()
         import places
+        import supply
         self.places = places
+        busy = mock.patch.object(supply, "in_use", return_value=99)      # an estimate goes up only while every place is used; the move is the matter here
+        busy.start()
+        self.addCleanup(busy.stop)
         if self.ceiling is not None:
-            self.write_config(Wd.CONFIG + "\n[board]\nextra_places_max = %d\n" % self.ceiling)
+            self.most(self.ceiling)
+            self.assertEqual(places.baselines(self.config()), OWN)
 
-    def config_with(self, extra):
-        self.write_config(Wd.CONFIG + "\n[board]\n" + extra)
+    def most(self, extra, board=""):
+        self.write_config(Wd.CONFIG + "\n[places]\nmost = %d\n\n[board]\n%s" % (OWN + extra, board))
         return self.config()
+
+    def past(self, config, now=None):
+        return self.places.allowed(config, now) - OWN
 
     def step(self, used, now):
         config = self.config()
         write_meter(config, used, now)
         self.places.step(config, now)
-        return self.places.read_state(config).get("places")
+        return self.places.read_state(config)["places"] - OWN
 
     def a_slow_week(self, start=NOW - 2 * HOUR, until=NOW, used=20.0, per_hour=0.25):
         """Readings every ten minutes from `start`, burning per_hour points: the landing low, three places' worth."""
@@ -62,18 +69,6 @@ class Places(Wd.Watched):
 
 
 class TheLanding(Places):
-    def test_the_places_at_each_landing(self):
-        config = self.config()
-        got = {x: self.places.target(config, land(x)) for x in (100, 87, 80, 77.5, 67, 60, 40, 10)}
-        self.assertEqual(got, {100: 0, 87: 0, 80: 0, 77.5: 0, 67: 2, 60: 2, 40: 3, 10: 3})
-        self.assertEqual(self.places.target(config, land(76.9)), 1, "one for each 10 points short")
-
-    def test_none_at_or_over_the_line_none_in_a_hold_none_without_a_landing(self):
-        config = self.config()
-        self.assertEqual(self.places.target(config, land(30, used=56, line=55.5)), 0)
-        self.assertEqual(self.places.target(config, land(30, holding=True)), 0)
-        self.assertEqual(self.places.target(config, None), 0)
-
     def test_the_landing_is_the_reading_plus_the_burn_to_the_reset(self):
         config = self.config()
         self.a_slow_week()
@@ -90,86 +85,32 @@ class TheLanding(Places):
         got, why = self.places.landing(config, NOW + 20 * MIN)
         self.assertIsNone(got)
         self.assertIn("no burn", why)
-        self.assertEqual(self.places.read_state(config)["places"], 0)
-
-
-class TheMove(Places):
-    def test_up_by_one_a_turn_and_only_after_the_set_time(self):
-        self.a_slow_week()                     # two hours of readings, the target 3 from the first hour on
-        config = self.config()
-        lines = self.places.read_lines(self.places.record_path(config))
-        self.assertEqual([l["places"] for l in lines], [1, 2, 3], lines)
-        first = lines[0]["t"]
-        self.assertEqual(first, NOW - HOUR + 30 * MIN, "the target stood from the hour's reading; 30 min after it")
-        self.assertEqual([l["t"] - first for l in lines], [0, 10 * MIN, 20 * MIN], "one a turn, never two")
-        for k in ("used", "line", "ceiling", "burn", "landing", "why"):
-            self.assertIn(k, lines[0])
-
-    def test_down_at_once(self):
-        self.a_slow_week()
-        self.assertEqual(self.step(70, NOW + 10 * MIN), 0, "a burn that lands past the ceiling: none, at once")
-        lines = self.places.read_lines(self.places.record_path(self.config()))
-        self.assertEqual((lines[-1]["was"], lines[-1]["places"]), (3, 0))
-
-    def test_never_over_the_ceiling_of_places(self):
-        self.write_config(Wd.CONFIG + "\n[board]\nextra_places_max = 1\n")
-        self.a_slow_week()
-        self.assertEqual(self.places.read_state(self.config())["places"], 1)
-
-    def test_an_empty_list_for_a_day_builds_no_claim(self):
-        """A day of readings that never move (nothing to work), then work: the places the landing gives now, no
-        more; the integral a PID loop would have wound up is not there."""
-        self.write_config(Wd.CONFIG + "\n[board]\nextra_places_max = 9\n")
-        self.a_slow_week(start=NOW - 26 * HOUR, until=NOW - 2 * HOUR, used=20.0, per_hour=0.0)
-        config = self.config()
-        self.assertEqual(self.places.read_state(config)["places"], 6, "a landing at 20: 67 short, six places")
-        self.a_slow_week(start=NOW - 2 * HOUR + 10 * MIN, until=NOW + 2 * HOUR, used=20.0, per_hour=0.5)
-        got, _ = self.places.landing(config, NOW + 2 * HOUR)
-        self.assertEqual(self.places.read_state(config)["places"], self.places.target(config, got))
-        self.assertEqual(self.places.target(config, got), int((87 - got["landing"]) // 10))
-
-
-class AHalt(Places):
-    def test_the_shortfall_clock_leaves_a_halt_out(self):
-        """The rulings of 2026-12-10 evening, 2: a clock that waits reads halt.elapsed. A shortfall that stood 30 minutes,
-        20 of them inside a halt, has stood 10: no place yet."""
-        import json as _json
-        import halt
-        config = self.config()
-        self.a_slow_week(start=NOW - 2 * HOUR, until=NOW - HOUR)     # an hour of readings: the burn, and the target
-        st = self.places.read_state(config)
-        st.update(places=0, short_since=None)
-        self.places._write_state(config, st)
-        os.makedirs(halt.folder(config), exist_ok=True)
-        with open(halt.path(config, halt.SPANS), "a") as h:
-            h.write(_json.dumps({"halted": halt.iso(NOW - HOUR + 5 * MIN), "resumed": halt.iso(NOW - HOUR + 25 * MIN),
-                                 "why": None, "now": False}) + "\n")
-        self.step(20.0 + 0.25, NOW - HOUR)                           # the shortfall starts its clock
-        self.assertEqual(self.step(20.0 + 0.25, NOW - HOUR + 30 * MIN), 0, "10 minutes outside the halt: not yet")
-        self.assertEqual(self.step(20.0 + 0.25, NOW - HOUR + 50 * MIN), 1, "30 minutes outside it: one place")
 
 
 class FailsClosed(Places):
-    """Review 1 of #57 (2): places the watcher has not worked out lately are none (enforcement fails closed)."""
+    """Review 1 of #57 (2): with places the watcher has not worked out lately each agent has its own, and none is lent (enforcement
+    fails closed)."""
 
-    def test_places_older_than_the_bound_are_none(self):
+    def test_places_older_than_the_bound_are_the_baselines(self):
         config = self.config()
-        self.places._write_state(config, {"places": 2, "t": NOW})
+        self.places._write_state(config, {"own": {}, "places": 2, "t": NOW})
         self.assertEqual(self.places.allowed(config, NOW + 60), 2)
-        self.assertEqual(self.places.allowed(config, NOW + self.places.STATE_STALE + 1), 0)
-        self.places._write_state(config, {"places": 2})
-        self.assertEqual(self.places.allowed(config, NOW), 0, "a state that says no time")
+        self.assertTrue(self.places.lends(config, NOW + 60))
+        self.assertEqual(self.places.allowed(config, NOW + self.places.STATE_STALE + 1), OWN)
+        self.assertFalse(self.places.lends(config, NOW + self.places.STATE_STALE + 1))
+        self.places._write_state(config, {"own": {}, "places": 2})
+        self.assertEqual(self.places.allowed(config, NOW), OWN, "a state that says no time")
 
     def test_the_caller_s_clock_decides_not_the_wall_clock(self):
         """Review 2 of #57 (1): the Lanes view and the share read the places at the time they are given."""
         config = self.config()
-        self.places._write_state(config, {"places": 2, "t": 1000.0})
+        self.places._write_state(config, {"own": {}, "places": 2, "t": 1000.0})
         self.assertEqual(self.places.lanes_view(config, None, 1060.0)["places"], 2)
         self.assertEqual(self.places.share(config, self.board.load(self.vault), now=1060.0)["places"], 2)
 
-    def test_a_step_that_raises_leaves_no_place(self):
+    def test_a_step_that_raises_leaves_the_baselines(self):
         config = self.config()
-        self.places._write_state(config, {"places": 3, "t": NOW})
+        self.places._write_state(config, {"own": {}, "places": 7, "t": NOW})
         old = self.places.step
         self.addCleanup(lambda: setattr(self.places, "step", old))
 
@@ -180,21 +121,23 @@ class FailsClosed(Places):
             if name == "places":
                 self.assertIn("cannot be worked out", lines[0][1])
                 break
-        self.assertEqual(self.places.allowed(config, NOW + 60), 0)
+        self.assertEqual(self.places.allowed(config, NOW + 60), OWN)
 
 
 class Unset(Places):
     ceiling = None
 
-    def test_unset_the_places_stay_none_and_the_settings_have_their_defaults(self):
+    def test_with_none_counted_the_places_stay_none_and_the_settings_have_their_defaults(self):
+        import factory_config
         config = self.config()
-        self.assertEqual((config.board["extra_places_max"], config.board["place_step"], config.board["burn_hours"],
-                          config.board["shortfall_minutes"]), (None, 10, 6, 30))
+        self.assertEqual((config.places["most"], config.places["move_minutes"], config.board["burn_hours"]), (0, 10, 6))
+        self.assertEqual({k: factory_config.DEFAULTS["places"][k] for k in ("most", "room", "inspection")},
+                         {"most": 24, "room": 1, "inspection": 2}, "what a factory that says nothing has")
         self.a_slow_week()
         self.assertEqual(self.places.allowed(config, NOW), 0)
         self.assertFalse(self.places.multi(config, "builders"))
 
-    def test_unset_a_second_pick_is_refused_as_in_v20_6(self):
+    def test_with_none_counted_a_second_pick_is_refused_as_in_v20_6(self):
         r = self.add_order(task="p1-t1301-builders", stem="builders")
         gauge = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
@@ -207,9 +150,9 @@ class Unset(Places):
 
     def test_a_bad_setting_is_refused(self):
         import factory_config
-        for extra, words in (("extra_places_max = -1\n", "extra_places_max"), ('place_step = "ten"\n', "place_step"),
-                             ("burn_hours = 0\n", "burn_hours"), ("shortfall_minutes = 1.5\n", "shortfall_minutes")):
-            self.write_config(Wd.CONFIG + "\n[board]\n" + extra)
+        for extra, words in (("[board]\nburn_hours = 0\n", "burn_hours"), ("[places]\nmove_minutes = 1.5\n", "move_minutes"),
+                             ("[places]\nmove_minutes = 0\n", "move_minutes")):
+            self.write_config(Wd.CONFIG + "\n" + extra)
             with self.assertRaises(factory_config.ConfigError) as e:
                 self.config()
             self.assertIn(words, str(e.exception))
@@ -219,10 +162,10 @@ class AHold(Places):
     def test_a_hold_still_holds(self):
         self.a_slow_week()
         config = self.config()
-        self.assertEqual(self.places.allowed(config, NOW), 3)
+        self.assertEqual(self.past(config, NOW), 3)
         write_meter(config, 60, NOW + 10 * MIN)     # over the line: the pace holds
         self.places.step(config, NOW + 10 * MIN)
-        self.assertEqual(self.places.allowed(config, NOW + 10 * MIN), 0)
+        self.assertEqual(self.past(config, NOW + 10 * MIN), 2, "one less, and nothing starts")
         r = self.add_order(task="p1-t1301-builders", stem="builders")
         gauge = r.stdout.split()[0]
         self.board.settle(self.vault, NOW)
@@ -255,24 +198,24 @@ class TheMeasure(Places):
         self.b("stuck", self.wo, "--where", "the build", "--why", "nothing to name")
         self.places.step(self.config(), NOW + MIN)
         last = self.lines()[-1]
-        self.assertEqual((last["allowed"], last["in_use"], last["working"]), (3, 0, []))
+        self.assertEqual((last["allowed"], last["in_use"], last["working"]), (OWN + 3, 0, []))
         self.assertIn("builders", last["idle_with_work"] + last["idle_without"])
 
     def test_status_says_it_in_one_line(self):
         self.a_slow_week()
         line = self.places.status_line(self.config(), now=NOW)
         self.assertNotIn("\n", line)
-        self.assertRegex(line, r"^places: 3 extra of 3 allowed, 0 in use, the week lands at [0-9.]+ of 87")   # v21.2
+        self.assertRegex(line, r"^places: 7 of 7 at most, 0 subagents running, 0 on a borrowed place, 0 in line, the week lands at [0-9.]+ of 87")
         self.write_config(Wd.CONFIG)
-        self.assertIn("unset", self.places.status_line(self.config()))
+        self.assertIn("not counted", self.places.status_line(self.config()))
 
     def test_the_watcher_s_turn_moves_the_places_and_says_a_change(self):
-        config = self.config_with("extra_places_max = 3\nshortfall_minutes = 0\n")
+        config = self.most(3)
         write_meter(config, 20, NOW - 2 * HOUR)
         self.turn(NOW - 2 * HOUR)
         write_meter(config, 20.5, NOW)
         got = self.turn(NOW)
-        self.assertTrue(any("extra places 0 -> 1" in w for _, w in got.get("places", [])), got)
+        self.assertTrue(any("places 5 -> 6" in w for _, w in got.get("places", [])), got)
 
 
 if __name__ == "__main__":

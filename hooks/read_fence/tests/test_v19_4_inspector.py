@@ -1,7 +1,7 @@
 """v19.4 (K2): the inspector reads no repository's code or tests in its own session; its subagents do.
 
 A tool call made inside a subagent carries agent_id in the hook's input (the CLI's hooks documentation); one from the
-inspector's own session carries none. In its own session the read hook refuses a read of a file in any trade's crew,
+inspector's own session carries none. In its own session the read hook refuses a read of a file in any room's crew,
 a search over one, and a command run in one or naming one, and names the subagent to brief (INSPECTOR_OWN). A listing
 of a crew's names, `git log` and its kind (what changed, never the code), and the kit's own `factory` commands are
 allowed. The same reads from a subagent (agent_id set) are allowed. What a script opens without naming it is not seen:
@@ -64,6 +64,20 @@ class ItsOwnSession(Inspector):
                         "factory board show wo%d" % 7):
             with self.subTest(command=command):
                 self.allowed("inspector", "Bash", {"command": command})
+
+    def test_an_order_s_own_copy_is_a_crew_s(self):
+        """v2.0.0 (part 3, K1): the work is in <copies_dir>/<space>/<order>, outside every room's folder."""
+        with open(self.toml, "a") as h:
+            h.write('\n[spaces.shop]\nroom = "shop"\ndir = "shop"\n')
+        at = "_copies/shop/p1-t2-wo7-keep-old-store/app.py"
+        os.makedirs(os.path.dirname(self.P(at)))
+        with open(self.P(at), "w") as h:
+            h.write("x = 1\n")
+        self.refused("inspector", "Read", {"file_path": self.P(at)}, "INSPECTOR_OWN")
+        self.refused("inspector", "Bash", {"command": "cat " + self.P(at)}, "INSPECTOR_OWN")
+        self.refused("vault", "Read", {"file_path": self.P(at)}, "CODE_BLIND")
+        self.allowed("inspector", "Read", {"file_path": self.P(at)}, extra=SUB)
+        self.allowed("shop", "Read", {"file_path": self.P(at)})
 
     def test_unreadable_text_naming_a_crew_is_refused(self):
         self.refused("inspector", "Bash", {"command": "cat %s/app.py | (" % self.P("shop")}, "INSPECTOR_OWN")

@@ -154,7 +154,7 @@ class TheCharter(unittest.TestCase):
         for rule in RETIRED:
             with self.subTest(retired=rule[:60]):
                 self.assertIn("retired by v19.4", removed_by_v19_4("agents/inspector/charter.md", rule))
-        self.assertIsNone(removed_by_v19_4("agents/trade/charter.md", "Run them."))
+        self.assertIsNone(removed_by_v19_4("agents/room/charter.md", "Run them."))
 
     def test_the_page_is_not_read_at_start(self):
         for page in ("agents/inspector/charter.md", "agents/inspector/CLAUDE.md"):

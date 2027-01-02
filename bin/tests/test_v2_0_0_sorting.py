@@ -348,7 +348,7 @@ class WhatBecomesOfTheTask(Sorted):
         self.run_("set", self.t, "state=done", "why=no fault", who="owner")
         self.assertEqual(state(), ("proven", False))
         rec = board.load(self.vault)
-        board.put_floor_orders(self.vault, {board.naming.order(board.next_number(rec, "orders"), "code", self.t): {"task": self.t, "trade": "shop", "stage": "issued"}}, 5800.0)
+        board.put_floor_orders(self.vault, {board.naming.order(board.next_number(rec, "orders"), "code", self.t): {"task": self.t, "room": "shop", "stage": "issued"}}, 5800.0)
         self.assertEqual(state(), ("not proven", True))
 
     def test_one_closed_as_it_is_given_to_another_agent_holds_nothing_either(self):

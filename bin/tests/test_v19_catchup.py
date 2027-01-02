@@ -47,7 +47,7 @@ class Install(C.Factory):
         for stem, rel in (("keeper", "vault/.claude/agents/scribe.md"), ("keeper", "vault/.claude/agents/mail-clerk.md"),
                           ("keeper", "vault/.claude/skills/gap-hunt/SKILL.md")):
             self.assertIn((stem, rel), window, "the vault's workers (v2.18.3) and its skill (v2.18.4): %s" % rel)
-        for stem in C.TRADES:
+        for stem in C.ROOMS:
             self.assertIn((stem, "%s/.claude/agents/implementation.md" % stem), window, "v2.18.4's subagent: " + stem)
         self.assertFalse([p for s, p in window if p.endswith("settings.json")], "no settings in the window: (3)")
 
@@ -177,7 +177,7 @@ class AfterInstall(C.Running):
         got = self.floor_pass(self.now + 60)
         self.assertEqual(self.stages(), before, "a report or verdict from before the install moves no stage: %s" % got)
         self.assertEqual([(s, l) for s, l in self.pokes if " is free: take it up" not in l], [],
-                         "no trade poked about a report or a verdict (the free order's line is item 9's)")
+                         "no room poked about a report or a verdict (the free order's line is item 9's)")
         self.assertEqual(self.sent_by_the_kit(), [], "no inspection asked for")
         self.assertIn("2026-11-26-assessor-t21-tests-accepted.md", self.box("conductor"), "left where it was")
 
@@ -242,7 +242,7 @@ class AfterInstall(C.Running):
         self.assertNotIn("p1-t30-builders", [w["task"] for w in waiting], "the owner's chore is listed as his, not here")
 
     def test_7_the_owner_s_chores_are_his(self):
-        """The kit never claims or hands out a chore that is not a trade's (the owner's, as the vault's), nor a task that
+        """The kit never claims or hands out a chore that is not a room's (the owner's, as the vault's), nor a task that
         waits on a task not done; such a chore blocks no grounding, and Health lists the owner's open chores as his."""
         import floor
         starts = []
@@ -302,7 +302,7 @@ class AfterInstall(C.Running):
 
     # ------------------------------------------------------------ (9, 13) held orders; the script's letters
     def test_9_held_orders_and_13_the_script_s_letters(self):
-        """v19.2 (K4, K7): retargeted. The install converted the board with its holds as kit links (the trade's question,
+        """v19.2 (K4, K7): retargeted. The install converted the board with its holds as kit links (the room's question,
         the waiting rerun), which the loop resolves (test_v19_2_no_stages.CarriedHolds); no letter adds a hold since (the
         script's letter holds nothing), nobody is told a free order by a poke, and a stall is Health's, read from the
         status, never a poke. The script's letters move no stage."""
@@ -312,7 +312,7 @@ class AfterInstall(C.Running):
         rec = board.load(self.config.vault_dir)
         kit = lambda n: [(l["kind"], l.get("by")) for l in rec.find(wo(n))[1].get("links") or []]     # noqa: E731
         self.assertEqual((rec.find(wo(565))[1]["status"], kit(565)), ("held", [("question", "kit")]),
-                         "converted held on the trade's question: a kit link, resolved when its letter is filed")
+                         "converted held on the room's question: a kit link, resolved when its letter is filed")
         self.assertEqual((rec.find(wo(566))[1]["status"], kit(566)), ("held", [("run", "kit")]),
                          "converted held on the waiting rerun: resolved when it leaves the queue")
         self.assertNotEqual(rec.find(wo(561))[1]["status"], "held", "the script's letter naming it holds nothing")
@@ -568,12 +568,12 @@ class FirstPasses(C.Running):
             self.assertEqual([o for o in got[name] if not o[1].startswith("not:")], [], name)
         import floor
         self.assertEqual(floor.read(self.config).get("idle_free") or {}, {},
-                         "no trade counted idle with free work while its session starts and reads its orders")
+                         "no room counted idle with free work while its session starts and reads its orders")
 
     def test_15_the_first_pass_and_16_the_second_an_hour_later_are_quiet(self):
         packages = sorted(n for n in os.listdir(self.P("correspondence/assessor")) if not n.endswith(".md"))
         before, floor_before = len(self.records()), len(self.floor_log())
-        got = self.turn(self.now, starting=C.TRADES)       # the trades' sessions still starting
+        got = self.turn(self.now, starting=C.ROOMS)       # the rooms' sessions still starting
         self.assert_quiet(got, before, floor_before)
         notices = [(s, l) for s, l in self.poked if "notice" in l]
         self.assertEqual(len(notices), len({s for s, _ in notices}), notices)

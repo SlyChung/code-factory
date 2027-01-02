@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v15.2 (K6): the millwright may file a run request: `batch: fix` only, with no task or work order, naming the
 `issues` letter the job came from (`letter:`). The console shows the letter in the task column, and the result letter
-goes to the millwright's inbox, `issues`. A trade's request is unchanged.
+goes to the millwright's inbox, `issues`. A room's request is unchanged.
 
     python3 -m unittest discover -s bin/tests -p 'test_fleetruns_millwright.py'
 """
@@ -79,7 +79,7 @@ class Millwright(T.Console):
         self.assertEqual(code, 2, out)
         self.assertIn("not in issues", out)
 
-    def test_a_trade_s_request_is_unchanged(self):
+    def test_a_room_s_request_is_unchanged(self):
         rid, _ = self.file(T.request(cwd=self.P("builders"), user=self.user))
         code, out = self.factory("run", rid, answers="y\n")
         self.assertEqual(code, 0, out)

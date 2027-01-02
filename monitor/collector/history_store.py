@@ -404,11 +404,12 @@ class HistoryStore:
                 if "effort" not in {r[1] for r in self.db.execute("PRAGMA table_info(%s)" % table).fetchall()}:
                     self.db.execute("ALTER TABLE %s ADD COLUMN effort TEXT NOT NULL DEFAULT ''" % table)
             if "about" not in {r[1] for r in self.db.execute("PRAGMA table_info(subagent_runs)").fetchall()}:
-                # v22.2 (K5): the order a run's description names, whoever holds it (an inspector's names a trade's)
+                # v22.2 (K5): the order a run's description names, whoever holds it (an inspector's names a room's)
                 self.db.execute("ALTER TABLE subagent_runs ADD COLUMN about TEXT NOT NULL DEFAULT ''")
             lanes = {r[1] for r in self.db.execute("PRAGMA table_info(lanes_now)").fetchall()}
             for col, kind in (("session", "TEXT"), ("session_t0", "REAL"),        # v19.2 (A6): the lane's session
-                              ("own_state", "TEXT")):                             # v21.5: its own loop's state
+                              ("own_state", "TEXT"),                              # v21.5: its own loop's state
+                              ("in_call", "INTEGER")):                            # v2.0.0 (part 4, K6): a tool call is under way
                 if col not in lanes:
                     self.db.execute("ALTER TABLE lanes_now ADD COLUMN %s %s" % (col, kind))
             if self.db.execute("SELECT 1 FROM meta WHERE k = 'ledger_w_filled'").fetchone() is None:
@@ -586,12 +587,13 @@ class HistoryStore:
         ctx = a.get("context_tokens") if isinstance(a.get("context_tokens"), int) else None
         sid = a.get("session") if isinstance(a.get("session"), str) else None
         own = a.get("own_state") if a.get("own_state") in ("working", "waiting", "idle") else None     # v21.5
-        self.ops.append(("INSERT INTO lanes_now(id, kind, parent, state, context_tokens, t, session, session_t0, own_state) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        self.ops.append(("INSERT INTO lanes_now(id, kind, parent, state, context_tokens, t, session, session_t0, own_state, in_call) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                          "ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, parent = excluded.parent, state = excluded.state, "
                          "context_tokens = excluded.context_tokens, t = excluded.t, session = excluded.session, "
-                         "session_t0 = excluded.session_t0, own_state = excluded.own_state",
-                         (aid, a.get("kind"), a.get("parent"), display_state(a, now), ctx, now, sid, _ts(a.get("session_t0")), own)))
+                         "session_t0 = excluded.session_t0, own_state = excluded.own_state, in_call = excluded.in_call",
+                         (aid, a.get("kind"), a.get("parent"), display_state(a, now), ctx, now, sid, _ts(a.get("session_t0")), own,
+                          int(bool(a.get("tool_running"))))))
         if a.get("kind") != "subagent" and ctx is not None and sid in self.started:
             self.started.discard(sid)    # v19.2 (A5): a new session's first reading, after its first call: its start size
             self.sess_ops.append(("UPDATE sessions SET start_size = ? WHERE session = ?", (ctx, sid)))
@@ -1658,8 +1660,8 @@ class HistoryStore:
 
         # Weekly usage in the window (stage 4): points with their source, the reset drop, burn per bin, the span's total.
         usage = self._usage(sample_rows, last3, frm, to, n, size)
-        # usage_pts: each row's share of the points used in the span, by weighted tokens; a trade's own
-        # row covers the trade only, its specialists report their own. With no token figure at all: by tool calls.
+        # usage_pts: each row's share of the points used in the span, by weighted tokens; a room's own
+        # row covers the room only, its specialists report their own. With no token figure at all: by tool calls.
         for g in specialists:
             g["weighted_tokens"] = sum(weight_by.get(i, 0) for i in groups[(g["parent"], g["name"])]["ids"])
         rows_w = [a["weighted_tokens"] for a in agents] + [g["weighted_tokens"] for g in specialists]

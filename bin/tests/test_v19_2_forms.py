@@ -25,7 +25,7 @@ class Forms(C.Board):
     @shapes.built_once("root")
     def setUp(self):
         super().setUp()
-        self.write_config('\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\n')
+        self.write_config('\n[board.may]\nroom = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\n')
         r = self.add_order("--covers", "t2-r1", stem="builders")
         self.wo = r.stdout.split()[0]
         r = self.add_order(stem="builders")
@@ -113,7 +113,7 @@ class Ask(Forms):
 
 class WhereStopped(Forms):
     def test_past_the_words_it_warns_and_accepts(self):
-        self.write_config('\n[board]\nwhere_stopped_words = 5\n\n[board.may]\ntrade = ["pick", "stuck"]\n')
+        self.write_config('\n[board]\nwhere_stopped_words = 5\n\n[board.may]\nroom = ["pick", "stuck"]\n')
         r = self.form("stuck", self.wo, "--where", "one two three four five six", "--why", "nothing to name")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("6 words, over board.where_stopped_words (5)", r.stdout)

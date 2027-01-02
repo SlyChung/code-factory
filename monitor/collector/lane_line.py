@@ -2,7 +2,7 @@
 
 One line per agent, most specific first:
 
-  task, wo, stage   a trade's, the orchestrator's or the vault's active task at now (efficiency_records.task_at over
+  task, wo, stage   a room's, the orchestrator's or the vault's active task at now (efficiency_records.task_at over
                     the records' spans); the inspector's, the task of its newest conformance note on a task not done;
                     the task's newest order on the board (its last `orders:` entry); the stage, `tests` or `code`, from
                     the newest work package about the task in the agent's mailbox ("Asking for: a work package: the
@@ -20,6 +20,7 @@ command: the plugin sends none, and the line carries only IDs, words and times.
 """
 import json
 import os
+import re
 import sys
 
 import factory_site as site  # noqa: E402
@@ -33,7 +34,7 @@ import names as naming  # noqa: E402
 
 KEYS = ("task", "wo", "stage", "activity", "activity_since", "activity_last", "letter", "run", "idle_since", "fresh")
 FRESH_SECONDS = 3600.0          # v16.7 (K3): a lane restarted fresh within this long says so
-TASK_KINDS = ("trade", "orchestrator", "vault")
+TASK_KINDS = ("room", "orchestrator", "vault")
 IDLE_STATES = ("idle", "offline")       # the states "idle since" is said of
 LEDGER_SECONDS = 6 * 3600.0     # how far back the ledger is read for an agent's last active minute
 RUN_GAP = 5                     # minutes: a pause longer than this ends an activity's run
@@ -112,6 +113,17 @@ def build(agents, active=None, tasks=None, roster=None, work_packages=(), inbox=
             return max(notes)[1] if notes else None
         return None
 
+    def stage_of(name, tid):
+        wps = [w for w in work_packages if w.get("box") == name and tid in (w.get("tasks") or ())
+               and (w.get("ask") or "").lower().startswith("a work package")]
+        return _stage(max(wps, key=lambda w: w.get("t") or 0).get("ask")) if wps else None
+
+    def named(a):
+        """v2.0.0 (part 4, K7): (task, order) of the order a subagent's description names: its room may have several in work."""
+        by = {naming.number_in("orders", o): (tid, o) for tid, t in tasks.items() for o in t.get("orders") or []}
+        words = re.findall(r"[\w-]+", str((a.get("task") or {}).get("title") or ""))
+        return next((by[n] for n in (naming.number_in("orders", w) for w in words) if n is not None and n in by), None)     # the first, as the count
+
     def own(a):
         name = a.get("name")
         line = dict.fromkeys(KEYS)
@@ -120,10 +132,7 @@ def build(agents, active=None, tasks=None, roster=None, work_packages=(), inbox=
             line["task"] = tid
             orders = (tasks.get(tid) or {}).get("orders") or []
             line["wo"] = orders[-1] if orders else None
-            wps = [w for w in work_packages if w.get("box") == name and tid in (w.get("tasks") or ())
-                   and (w.get("ask") or "").lower().startswith("a work package")]
-            if wps:
-                line["stage"] = _stage(max(wps, key=lambda w: w.get("t") or 0).get("ask"))
+            line["stage"] = stage_of(name, tid)
             return line
         mine = sorted(i["name"] for i in inbox if i.get("box") == name and i.get("name"))
         letters = [x for x in (_letter(n) for n in mine) if x]
@@ -147,7 +156,10 @@ def build(agents, active=None, tasks=None, roster=None, work_packages=(), inbox=
         if a.get("kind") == "subagent":
             parent = tops.get(a.get("parent"))
             line = dict.fromkeys(KEYS)      # its parent's task line only: never its parent's letter, run or idle time
-            if parent:
+            order = named(a)
+            if order:
+                line.update(task=order[0], wo=order[1], stage=stage_of(a.get("parent"), order[0]))
+            elif parent:
                 mine = own(parent)
                 for k in ("task", "wo", "stage"):
                     line[k] = mine[k]

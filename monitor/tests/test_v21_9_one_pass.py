@@ -41,8 +41,8 @@ class Names(Toy):
         known = names.Known(goals=["p1-clock", "p1-clock-face"], tasks=["p1-t1-builders", "p1-t11-work_room"],
                             orders=["p1-t11-wo7-store-the-piece"])
         for n, slug in enumerate(("t1-tests-ready", "t11-tests-ready", "wo7-tests-ready", "p1-clock-face-is-done", "t-1-and-wo-%d" % 7)):
-            self.letter("trade", 20 + n, "orchestrator", slug, "a reply")
-        self.assertEqual([L["tasks"] for L in R.read_letters(self.mail, known) if L["box"] == "trade"],
+            self.letter("room", 20 + n, "orchestrator", slug, "a reply")
+        self.assertEqual([L["tasks"] for L in R.read_letters(self.mail, known) if L["box"] == "room"],
                          [["p1-t1-builders"], ["p1-t11-work_room"], ["p1-t11-work_room"], ["p1-clock-face"], []])
 
 

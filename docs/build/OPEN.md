@@ -535,7 +535,11 @@ K1, what the millwright may do:
   The names looked for are those that the settings, the list of versions, the board and the frozen mailboxes hold; one that stands nowhere there (a customer's,
   a person's) the kit cannot know, and the second reader is what stops it.
 - **After the machine's start the kit builds an environment with pip's and conda's own settings files,** not with what a shell's variables said
-  (`PIP_INDEX_URL`, a proxy), which may hold a password and so are kept nowhere: say them in `pip.conf` and `.condarc`.
+  (`PIP_INDEX_URL`), which may hold a password and so are kept nowhere: say them in `pip.conf` and `.condarc`. A proxy and the certificates' files are
+  kept, as the spaces' suites need them, but for a proxy with a password in it: set that one where the machine starts.
+- **No merge and no push begins while the kit's files change** (a repair being tested, an install, a restart), and each reads all of the kit it could use as it begins. One under way goes on as it began: neither a repair nor an
+  install waits for it.
+- **`bin/inspections.py` and `bin/housekeep.py` are off limits to a repair whole,** as part of what lets a commit into a space's branch with no inspection is in them.
 - **What brings the factory back after the machine's start keeps the variables that a path of `factory.toml` begins with, or is** (`$WORK/envs`, `$VAULT`), and no other of
   the settings': one in a command may be a password. `layout.tools_dir`, where they are kept, has to be written out: the timer's log says so if not.
 - **An agent whose room has no environment is not started, and its session is not ended:** its restart waits for the build, the owner is told once
@@ -554,6 +558,11 @@ K2, putting a factory together:
 - **A list that lies still 15 minutes is a letter to the millwright,** its line typed again each hour, eight times in all, so one that ran into
   a usage limit goes on after it. The second time the owner is told too.
 - **A clone of a closed path keeps no way back to it:** its `origin` is taken out.
+- **The owner's command sets up the push of a space with a `remote`** and asks for its key; the plan is refused where two hosts would need one.
+- **A repository no order could be merged in, or copied from, is refused in the plan:** one not on its branch, with changes or a `CLAUDE.md` nobody committed, with a
+  submodule not checked out. So is an address with a password in it, in a `from` or in a repository's own settings: the room's agent could read it.
+- **A page the list writes in a space is committed there, unasked, that page alone:** no order's copy would have it otherwise.
+- **A proxy with a password in it is written down nowhere.** The command says so, and a step that needs the network is then run from the owner's own terminal.
 - **The plan is fixed once its command has begun,** except where a space is cloned from; `factory.toml` is what is edited then.
 - **The first install opens no update window** (`factory apply kit <release> --first`): there is nothing yet to change over.
 - **A desk is made only where the plan has a tracker.**
@@ -561,6 +570,8 @@ K2, putting a factory together:
   the rule for the rest, and `factory check reach` reads what is on the disk.
 - **The fence refuses a command that names a folder above something closed, and a variable or `$(...)` with it.** It cannot tell where the
   two lead together. An agent writes the path out, or starts from a folder with nothing closed in it.
+- **A closed path may hold no folder an agent works in,** the orders' own copies (`layout.copies_dir`) among them. The folders only the kit's own hand uses (the push helper's,
+  its key's and the sudoers folder) are not looked at: no agent's command goes there, and a closed path above one stops nothing the kit does.
 - **A closed path is written out, with no variable an agent's session may lack.** So is a neighbouring factory's folder: a new factory is not put beside one whose
   `factory.toml` names a folder by a variable, and the fence lets nothing through where it meets one.
 - **A folder two factories both name in their settings is closed to neither.** Listing it in `[reach] closed` closes it.
@@ -640,6 +651,113 @@ K4, the sorting and the check:
   tracker its short form.
 
 Until decided: as built.
+
+### Q46 · Choices made building v2.0.0's part 3 (2026-12-30, for the owner to check)
+
+K1 and K2, own copies and the merge:
+
+- **A tests order merges before its code order,** and a clean merge with a green suite is not inspected again (the brief's own two).
+- **An order picked before this release ends as it began:** in its space's folder. Everything goes by the order's own `copy` field.
+- **The millwright still writes a space's `CLAUDE.md` in its own folder,** the one agent's write there, as its rules-edit job needs it.
+- **A merge with nothing to test waits.** A space with no test command keeps its confirmed orders waiting, and Health says so; the
+  brief says the branch is never red, and nothing would show it.
+- **What the scan finds makes the order stuck, not sent back:** whether a found key is real is the owner's to say.
+- **The scan reads every commit of the order's branch,** not only the end: what one adds and the next takes out is pushed too.
+- **A trade's housekeeper has a copy as well,** though the brief speaks of orders: the space's folder is written only by the kit.
+- **A housekeeping commit that conflicts or is red is not put back to the trade.** It stays on its branch, Health names it, and the
+  next housekeeping starts afresh: it is tidying, and nobody waits for it.
+- **The witness of what a run loaded is for Python.** Another language's suite counts by its exit code (`source = []`).
+
+K3 and K4, the push and two at once:
+
+- **The push helper is a new root-owned piece** (the brief's own third choice), with one sudoers line that asks for no password. It is not
+  installed by `factory apply kit`: only `factory push key`, or `setup`, puts it there, and later installs renew it.
+- **The key is a fine-grained token,** not a deploy key (one repository each) nor a GitHub App (an hour's tokens, and a key to mint them
+  with). You say its last day, as the kit cannot read it.
+- **Remotes are https addresses or folders.** An ssh address is refused: the key would be another kind.
+- **A remote that is a folder needs no key,** and is written as you, not as root.
+- **A halt stops the pushes too.**
+- **The first push of a space scans its whole history.** An old key in it stops the push until you allow its place, once.
+- **What an ended order left on a branch before copies were on is pushed with it.** A punch-list order denied for good has no order after it
+  to wait for, and all later work stands on what it left.
+- **The push helper connects directly,** with no proxy and only the system's own certificates.
+- **A space that uses Git LFS is not pushed by the kit;** Health says so.
+- **A space with `own_copies` off is not pushed by the kit.** Its trades commit on its branch itself, so what is there may be unconfirmed;
+  Health says so and you push it yourself.
+- **A submodule's own commits are not pushed to its own remote.** The push sends the space's branch; what a submodule points at has to be on
+  its remote by its own space's push.
+- **The board never quotes what a program printed,** as it is in git and a failing test may print a password: it says how a suite or a
+  build ended and where its log is. Part 2's reasons, which quoted the last lines, changed with it.
+- **A red branch blames no order, and takes in only what makes it green.** Where a commit made by hand broke the branch, what is confirmed
+  waits. An order of tests alone does go in: the code order that repairs the branch begins from its tests.
+
+### Q47 · Choices made building v2.0.0's part 4 (2026-12-31, for the owner to check)
+
+K1 and K2, the room and short orders:
+
+- **An order that names a function or a line is refused,** not only discouraged (the brief's own choice). A trap that names one is refused
+  too; a trap may name a file, and a text may not.
+- **An order of a chore of the owner's may name files in its text:** it says what he is to run.
+- **A generated file in an order's package is named in its traps,** as its room has to install it unchanged.
+- **The room's own session writes one file in a copy, the pending list,** which its page has it keep. Everything else is a subagent's.
+- **Which subagent wrote the tests is held by the fence only within an order of two phases** (`board.tests_and_code = "one"`). A tests order and a
+  code order are two copies already, and a subagent is held to one.
+- **A room may start any kind of subagent,** Claude Code's own among them. The fence holds each as it holds the kit's.
+- **The signed table's rows for the old page are answered by `ROOM-RULES.md`,** rule by rule, not row by row: the page is written anew.
+
+K3 and K4, places:
+
+- **A subagent lends its place to one helper,** one it started in the background too: the hook cannot tell whether it waits.
+- **A place is free again** when Claude Code says the subagent ended, when its session's process is gone, when its transcript has been silent
+  30 minutes, or when it never began within a minute of being let through.
+- **A place told as free is kept 5 minutes** for the agent it was told to, then goes to the next in line. One lent is kept from other borrowers of
+  its list only: must-finish work, and an agent whose own place it is, still go before it, and it is told again.
+- **A room is in line once for an order and a type of subagent,** however often it asks: a second try is mostly the first in other words. Two of
+  one type for one order, refused together, are told of one place; the room asks again for the other. The inspector's checkers count by item.
+- **Must-finish work goes before the punch list even where the place is another room's own** (the brief: "wherever the place came from"); within one
+  list the owner goes first. The inspection's own places are for its reports of either list.
+- **The places may be fewer than all the baselines together only where `places.most` is set lower.**
+- **With the watcher silent nothing is lent:** each agent has its own places, as when the count cannot be read.
+- **A message that starts an ended subagent again asks for a place,** as a new one does.
+- **A room's subagents may start their own, one level down,** as the inspector's could; Claude Code's own limit in a session is twice `places.most`, as it counts a waiting parent too.
+- **The old record of which order sat on which place is not carried over:** a day recorded before is "not measured".
+- **In a pace hold no new subagent starts, an order's in work neither** (the brief: "no new subagent starts past a hold"). What runs goes on, and so
+  does a parent's first helper, on its parent's place. An order picked before the hold therefore waits where its next subagent would start, and is told
+  when the hold lifts. The other way, orders in work go on to their end, is `may_start` in `hooks/place_count/count.py`.
+- **With two lists, a place past the baselines opens for must-finish work only when no other agent's own place stands unused:** those are lent first.
+- **Where neither the count nor a note of a start can be written** (a full disk), an agent still has its own places, by what Claude Code says has
+  started: several asked for in one message may then pass it by a few.
+- **A `/clear` ends no background subagent:** Claude Code lets them run on, so they keep their places until they end or fall silent.
+
+K5, how many places:
+
+- **The replay is of an invented week,** made hour by hour with the shapes a real one has: no real factory's figures belong in this repository.
+- **A place's cost takes seven days of the factory's own record,** five points of the week used in them, and is read over the newest 48 place-hours.
+- **An estimate moves by one each 10 minutes,** up behind the pace line and down when not; with the pace off, an even week is its line. Up only while all it has are in use.
+- **A silent ledger, or a week's meter an hour old, keeps the number as it is** rather than fall to the baselines; a ledger silent for a day is none, and a meter silent for a day is no reading.
+- **With no weekly reading the places go down to the baselines one each 10 minutes,** as every move does; the old rule went there at once.
+- **What the sessions use while no subagent runs is in no place's cost:** it would halve the places after a quiet weekend.
+- **A cost is read over the hours the ledger covers alone.** An hour or more without a row, and a minute marked as wrong, count for neither side.
+
+K6, a room that is down:
+
+- **Only a room is started again this way.** The inspector's and the vault's sessions are as before: Health, and part 6's letter to the millwright.
+- **"Stuck" is the kit's to see from outside:** the turn over with an order picked and nothing running, or for 15 minutes inside a turn no tool call,
+  command or subagent seen. With the monitor down nothing is taken as stuck. A room that works on the wrong thing is not seen.
+- **A call under way that is no command,** to an MCP server say, has an hour: four times the 15 minutes. So has a room whose claude hangs in such a call.
+- **A shell that began within ten seconds of its claude is taken for an MCP server's,** not a command: a command begun that soon may be cut short after
+  the 15 minutes. A server connected again later is taken for a command: a room with one is told after `board.stopped_minutes`, as before, and not
+  started again while it lives.
+- **A subagent freed as silent (`places.silent_minutes`) is waited for half an hour more** before its room counts as having nothing running.
+- **Words waiting unsent in a room's box keep it from a restart:** they are the owner's, as at a new version's restart.
+- **With `places.most` 0 only a dead room is started again:** no subagent is counted then, so a live one may still have work running.
+- **A room with a subagent in line is not started again,** even with another order of its standing still: it is told after `board.stopped_minutes`, as before.
+- **A second fault within an hour of a restart counts as one that did not take.** A room up for ten minutes after it was given up has come back.
+- **One that goes on when told and stops again is told again,** three times at most in a row, before it is started again.
+- **Rooms that fail in one way are one letter and one alarm:** their starts fail, or they stand still again, or their sessions go again; the others
+  within the hour are on Health alone. An outage that ended sooner is found at the next try, two hours on at most.
+- **A room that takes no line is started again too,** unless the words in its box are the owner's.
+- **A room that had registered idle and had nothing in work is left down:** the loop starts it when something comes, as before.
 
 ## Closed
 

@@ -32,6 +32,7 @@ WHERE = r"(?:p" + PHASE + r"-(?:t" + NUMBER + r"-)?)?"            # what a name 
 ORDER = WHERE + r"wo" + NUMBER + r"-" + WORDS
 BESIDE = WHERE + r"(?:q|run|gap)" + NUMBER
 ANY = r"(?:%s|%s|%s|%s)" % (TASK, ORDER, BESIDE, GOAL)
+OLDER_TASK = r"[a-z0-9]+(?:-[a-z0-9]+)*-t[0-9]+"                    # as factories of v21 and before named one (bin/takein.py reads theirs)
 REQUIREMENT = r"(?:t" + NUMBER + r"|" + GOAL + r")-r" + NUMBER
 
 PHASE_RE = re.compile(r"p(%s)" % PHASE)

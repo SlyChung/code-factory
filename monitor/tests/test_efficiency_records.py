@@ -6,10 +6,10 @@
             proven when its task was done); an owner run row once it passes; a vault chore's check:: vault to the vault
   Mistakes  tests rejected (the inspector's letter), done not accepted (the board), run failed and run denied (the
             queue's verdicts), corrections (Supersedes, or a correction or withdrawal in the name), reverts (git log of a
-            crew repository); a trade's tests rejected to its test-maker, done not accepted to its implementation; design
+            crew repository); a room's tests rejected to its test-maker, done not accepted to its implementation; design
             sessions' corrections and the kit's `review:` fixes on a row of their own
   Rework    a task's first rework event: the first tests rejected, done not accepted, or resume after parking
-  Active    a trade's task from the work package it received to the report it sent; the inspector's from the inspection
+  Active    a room's task from the work package it received to the report it sent; the inspector's from the inspection
             to its answer; the vault's chore from claimed to done
   Privacy   counts, names and IDs only: no subject, path or body in what is returned
 """
@@ -130,7 +130,7 @@ class Toy(unittest.TestCase):
             self.write("kit/k%d.txt" % i, msg)
             git(self.kit, "add", "-A")
             git(self.kit, "commit", "-q", "-m", msg, when=T0 + 8 * DAY + i * 60)
-        self.roster = {"vault": "vault", "orchestrator": "orchestrator", "inspector": "inspector", "builders": "trade"}
+        self.roster = {"vault": "vault", "orchestrator": "orchestrator", "inspector": "inspector", "builders": "room"}
         self.rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                           owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC)
 
@@ -189,7 +189,7 @@ class Proven(Toy):
 
 class GivenAway(Toy):
     def test_a_task_s_work_is_its_agent_s_whatever_its_component(self):
-        roster = dict(self.roster, pipes="trade")
+        roster = dict(self.roster, pipes="room")
         from unittest import mock
         with mock.patch.object(R.naming, "owner", lambda tid: "pipes" if tid == "p1-t1-builders" else "builders"):
             rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=roster, owner="amelia",
@@ -223,7 +223,7 @@ class Rework(Toy):
 
 
 class Active(Toy):
-    def test_a_trade_s_task_from_its_work_package_to_its_report(self):
+    def test_a_room_s_task_from_its_work_package_to_its_report(self):
         self.assertEqual(self.rec["active"]["builders"], [(T0 + (2 + 10 / 24) * DAY, T0 + (3 + 9 / 24) * DAY, "p1-t1-builders")])
         self.assertEqual(R.task_at(self.rec["active"], "builders", T0 + 3 * DAY), "p1-t1-builders")
         self.assertIsNone(R.task_at(self.rec["active"], "builders", T0 + 4 * DAY), "overhead between tasks")
@@ -242,8 +242,8 @@ class Active(Toy):
 
 
 class ActiveEndsAtDone(Toy):
-    """v17.6 (K6): a row's task is the one the agent holds when the call is made; never a finished task. A trade's span
-    ran from its work package to its next letter about the task, so a trade that wrote none kept the task for weeks
+    """v17.6 (K6): a row's task is the one the agent holds when the call is made; never a finished task. A room's span
+    ran from its work package to its next letter about the task, so a room that wrote none kept the task for weeks
     and the ledger filed later work (11-15's subagent rows) under it. Every span now ends, at the latest, when its task
     is done; a work package after that opens none."""
 
@@ -256,7 +256,7 @@ class ActiveEndsAtDone(Toy):
         self.rec = R.read(vault=self.vault, mail=self.mail, runs=os.path.join(self.mail, "runs"), roster=self.roster,
                           owner="amelia", crew={self.store: "builders"}, kit=self.kit, tz=UTC)
 
-    def test_a_trade_s_span_ends_when_its_task_is_done(self):
+    def test_a_room_s_span_ends_when_its_task_is_done(self):
         spans = [s for s in self.rec["active"]["builders"] if s[2] == "p1-t2-builders"]
         self.assertEqual(spans, [(T0 + 8.6 * DAY, T0 + 9.5 * DAY, "p1-t2-builders")])
         self.assertEqual(R.task_at(self.rec["active"], "builders", T0 + 9 * DAY), "p1-t2-builders")

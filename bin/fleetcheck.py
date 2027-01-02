@@ -699,7 +699,7 @@ class Check:
         import generated_record
         import spectables
         try:
-            installed = generated_record.current(self.config)
+            installed = generated_record.current(self.config, copies=False)          # what is not merged stands nowhere yet
         except generated_record.Unreadable as e:
             first = sorted((note.rel, m["line"]) for title, ms in self.marks.items() for m in ms.values()
                            for note in [self.titled_spec(title)] if note)[:1]
@@ -1154,13 +1154,13 @@ def check_pages(config):
 
 def check_ignored(config):
     """v19.2 (K6): the settings a list-working type no longer reads, each named: [fresh] and [idle_compaction] for a
-    trade, the inspector, the vault and the millwright, which the kit clears at every order's end. -> [(rule, line)]"""
+    room, the inspector, the vault and the millwright, which the kit clears at every order's end. -> [(rule, line)]"""
     import theloop
     out = []
     why = "it works from its job list, and the kit clears its session at each order's end (v19.2)"
     given = getattr(config, "fresh_given", {}) or {}
-    if "trade" in theloop.LIST_TYPES and any(k in given for k in ("threshold", "idle_minutes")):
-        out.append(("settings.ignored", "[fresh] threshold and idle_minutes are ignored for a trade: " + why))
+    if "room" in theloop.LIST_TYPES and any(k in given for k in ("threshold", "idle_minutes")):
+        out.append(("settings.ignored", "[fresh] threshold and idle_minutes are ignored for a room: " + why))
     for kind in theloop.LIST_TYPES:
         if isinstance(given.get(kind), dict):
             out.append(("settings.ignored", "[fresh.%s] is ignored: %s" % (kind, why)))
@@ -1237,12 +1237,14 @@ def check_spaces(config):
     """v2.0.0 (part 2, K1): each repository no space names, each space that takes no order, and each task whose space and agent do
     not go together. -> [(rule, line)]"""
     import board
+    import copies
     import spaces
     import versions
     out = spaces.check(config) + versions.check(config)
     try:
         if board.exists(config.vault_dir):
-            out += spaces.tasks_astray(config, board.load(config.vault_dir))
+            rec = board.load(config.vault_dir)
+            out += spaces.tasks_astray(config, rec) + copies.check(config, rec)      # copies: part 3
     except Exception:                               # check_tasks says of a board that cannot be read
         pass
     return out

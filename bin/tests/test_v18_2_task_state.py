@@ -141,7 +141,7 @@ class TaskState(F.Floor):
         self.assertEqual(len(letters), 1, self.box("keeper"))
         self.assertIn("**Asking for:** a vault update", self.read("keeper", letters[0]))
 
-    def test_a_done_accepted_a_trade_wrote_is_left(self):
+    def test_a_done_accepted_a_room_wrote_is_left(self):
         # the review of #35 (item 1)
         self.proposed()
         v = self.put("orchestrator", "2027-01-15-builders-t2-done-accepted.md",

@@ -120,7 +120,7 @@ The mechanics:
 
 ## Setup in two batches per goal
 
-**A goal states its setup in its `setup::` block; the trades file it as run requests in two batches** (`--batch` of
+**A goal states its setup in its `setup::` block; the rooms file it as run requests in two batches** (`--batch` of
 `factory board run`):
 
 - When the goal opens, what its tasks need before they start, tagged `batch: <goal>-open`. Environments are none of it: the kit

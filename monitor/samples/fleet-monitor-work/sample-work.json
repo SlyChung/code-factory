@@ -70,7 +70,7 @@
    ],
    "model": "Sonnet",
    "name": "builders",
-   "type": "trade"
+   "type": "room"
   },
   {
    "doing": "idle",
@@ -133,7 +133,7 @@
    ],
    "model": "Sonnet",
    "name": "gauges",
-   "type": "trade"
+   "type": "room"
   },
   {
    "doing": "waiting",
@@ -168,7 +168,7 @@
    ],
    "model": "Haiku",
    "name": "ops",
-   "type": "trade"
+   "type": "room"
   },
   {
    "doing": "working",
@@ -630,8 +630,8 @@
       ],
       "security": 0
      },
-     "started": 1795003200.0,
-     "trade": "gauges"
+     "room": "gauges",
+     "started": 1795003200.0
     },
     {
      "age": 86400.0,
@@ -639,8 +639,8 @@
      "outcome": "stopped",
      "repository": "crew/relay",
      "returned": null,
-     "started": 1795089600.0,
-     "trade": "ops"
+     "room": "ops",
+     "started": 1795089600.0
     },
     {
      "age": 777600.0,
@@ -653,8 +653,8 @@
       "gaps": [],
       "security": 0
      },
-     "started": 1794398400.0,
-     "trade": "builders"
+     "room": "builders",
+     "started": 1794398400.0
     }
    ]
   },
@@ -666,7 +666,7 @@
     "session": "s-p1-t1302-wo12-store-the-piece",
     "t": 1795161600.0,
     "to": "Opus",
-    "type": "trade"
+    "type": "room"
    }
   ],
   "pace": {
@@ -680,7 +680,7 @@
   "subagents": {
    "over": [
     {
-     "definition": "trade/review",
+     "definition": "room/review",
      "probe": false,
      "start": 30000
     }
@@ -1605,7 +1605,7 @@
     "requirements": 2,
     "subagent_runs": 3,
     "subagents": 125550.0,
-    "type": "trade"
+    "type": "room"
    },
    {
     "agent": "gauges",
@@ -1615,7 +1615,7 @@
     "requirements": 0,
     "subagent_runs": 0,
     "subagents": 0.0,
-    "type": "trade"
+    "type": "room"
    },
    {
     "agent": "inspector",
@@ -1630,7 +1630,7 @@
   ],
   "confirmed": {
    "by_type": {
-    "trade": {
+    "room": {
      "median": 441000.0,
      "orders": 3,
      "p85": 789000.0
@@ -1644,7 +1644,7 @@
      "order": "p1-t1-wo1-store-the-piece",
      "parts": 1,
      "points": null,
-     "type": "trade",
+     "type": "room",
      "weighted": 441000.0
     },
     {
@@ -1653,7 +1653,7 @@
      "order": "p1-t1-wo2-store-the-piece",
      "parts": 1,
      "points": null,
-     "type": "trade",
+     "type": "room",
      "weighted": 789000.0
     },
     {
@@ -1662,7 +1662,7 @@
      "order": "p1-t1501-wo3-store-the-piece-tests",
      "parts": 1,
      "points": null,
-     "type": "trade",
+     "type": "room",
      "weighted": 334500.0
     }
    ],
@@ -1688,7 +1688,7 @@
      "first": 170100.0,
      "order": "p1-t1302-wo10-store-the-piece",
      "second": 130500.0,
-     "type": "trade"
+     "type": "room"
     }
    ],
    "incomplete_days": [
@@ -1711,6 +1711,13 @@
     }
    },
    "opus_share": 0.7017001545595054,
+   "requirement_days": {
+    "count": 0,
+    "median": null,
+    "most": null,
+    "of": 2,
+    "usual": 2.0
+   },
    "seats": [
     {
      "label": "the vault's own session",
@@ -1751,13 +1758,20 @@
      "own": 25000,
      "subagents": {}
     },
-    "trade": {
+    "room": {
      "own": 40000,
      "subagents": {
       "review": 30000,
       "scout": 20000.0
      }
     }
+   },
+   "subagents_each": {
+    "count": 1,
+    "median": 0,
+    "most": 0,
+    "of": 3,
+    "usual": 0
    },
    "unavailable": null,
    "week_tokens": 1617500.0

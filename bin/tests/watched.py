@@ -25,7 +25,7 @@ standins.use()               # v22.1 (K2): the stand-in tmux below answers in th
 
 NOW, MIN = L.NOW, L.MIN
 CONFIG = ('\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'      # test_v19_2_loop.Loop's
-          '\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n')
+          '\n[board.may]\nroom = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n')
 
 # v20.3 (K1): the one sender reads the input box back and waits for the new session after /clear. The stand-in shows an
 # empty box always, says nobody is attached, and stamps the new session (record.py's SessionStart stamp) when /clear is
@@ -138,8 +138,9 @@ class Watched(L.Loop):
         con = sqlite3.connect(path)
         cols = "id TEXT PRIMARY KEY, kind TEXT, parent TEXT, state TEXT, context_tokens INTEGER, last_call REAL, t REAL"
         owns = any(l.get("own_state") for l in self.lanes.values())
+        calls = any("in_call" in l for l in self.lanes.values())
         con.execute("CREATE TABLE lanes_now(%s%s%s)" % (cols, ", session TEXT, session_t0 REAL" if self.sessions else "",
-                                                       ", own_state TEXT" if owns else ""))
+                                                       (", own_state TEXT" if owns else "") + (", in_call INTEGER" if calls else "")))
         for stem in self.up:
             lane = self.lanes.get(stem) or {"state": "idle", "context_tokens": 90000, "last_call": now - 600}
             row = [stem, "agent", None, lane["state"], lane.get("context_tokens"),
@@ -148,6 +149,8 @@ class Watched(L.Loop):
                 row += [lane.get("session"), lane.get("session_t0")]
             if owns:
                 row.append(lane.get("own_state"))
+            if calls:
+                row.append(lane.get("in_call"))
             for n in range(lane.get("subs") or 0):
                 sub = ["%s/implementation~%d" % (stem, n), "subagent", stem, "working", 9000, now, now]
                 con.execute("INSERT INTO lanes_now VALUES (%s)" % ", ".join("?" * len(row)), sub + [None] * (len(row) - 7))
@@ -200,7 +203,7 @@ class Watched(L.Loop):
         """An order the install converted while in flight: the floor's order at its stage, through the conversion's
         own mapping (board.record_orders), so it carries the stage and no kind. -> its number."""
         number = "wo%d" % n
-        fo = {"number": number, "trade": agent, "task": task, "stage": stage, "commits": dict(commits or {}),
+        fo = {"number": number, "room": agent, "task": task, "stage": stage, "commits": dict(commits or {}),
               "moved_at": NOW - 3600, "waits_on": []}
         rec = self.board.load(self.vault)
         orders, extra = self.board.record_orders({number: fo}, NOW - 3600, list(rec.tasks.values()))

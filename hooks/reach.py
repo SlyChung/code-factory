@@ -298,6 +298,7 @@ def named_folders(data):
         for a in (a for a in table(data, name).values() if isinstance(a, dict)):
             also = a.get("also_dirs") if isinstance(a.get("also_dirs"), list) else []
             folders += [d for d in [a.get("dir")] + also if isinstance(d, str)]
+            folders += [a["remote"]] if isinstance(a.get("remote"), str) and a["remote"].startswith("/") else []        # where its kit pushes
     return folders
 
 
@@ -317,7 +318,8 @@ def places(slug, entry, data):
 
 def own_folders(config):
     """Every folder this factory's own settings name."""
-    out = [config.vault_dir, config.correspondence, config.at_root(config.data_dir), config.at_root(config.layout["tools_dir"])]
+    out = [config.vault_dir, config.correspondence, config.at_root(config.data_dir), config.at_root(config.layout["tools_dir"]),
+           config.at_root(config.layout["copies_dir"])]
     return out + [config.at_root(d) for a in config.agents.values() for d in [a["dir"]] + a["also_dirs"]] + [
         s["dir"] for s in config.spaces.values()]
 

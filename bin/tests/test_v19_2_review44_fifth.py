@@ -115,7 +115,7 @@ class FiledThenStuck(F4.Millwright):
 
 
 class ToldOnceThenNothing(F4.Fourth):
-    def test_a_stopped_trade_told_once_that_picks_nothing_is_named(self):
+    def test_a_stopped_room_told_once_that_picks_nothing_is_named(self):
         wo = self.new_order()
         self.board.settle(self.vault, NOW)
         for k in range(0, 14, 2):

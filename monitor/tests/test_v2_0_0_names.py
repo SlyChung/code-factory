@@ -111,7 +111,7 @@ class PhasesInOrder(unittest.TestCase):
         class Board:
             crew = {"shop": "builders"}
         task = {"component": "shop", "state": "open"}
-        kept, site.SITE.types = site.SITE.types, {"builders": "trade", "pipes": "trade", "keeper": "vault"}
+        kept, site.SITE.types = site.SITE.types, {"builders": "room", "pipes": "room", "keeper": "vault"}
         try:
             self.assertEqual(board_source.Derive.owners(Board(), dict(task, id="p3-t212-pipes")), ["pipes"])
             self.assertEqual(board_source.Derive.owners(Board(), dict(task, id="p3-t212-gone")), ["builders"])

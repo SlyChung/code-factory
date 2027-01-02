@@ -48,7 +48,7 @@ class Board:
 
 
 def ten_cases():
-    """The brief's ten ready orders, all builders', in the order of its table. The idle trades idle1..idle3 hold only
+    """The brief's ten ready orders, all builders', in the order of its table. The idle rooms idle1..idle3 hold only
     held orders; busy has an order picked. Finishes (order 60) and starts-frees-five (order 50) tie at 15: the planner's rank
     puts order 60 first, though its number is higher."""
     b = Board()
@@ -78,7 +78,7 @@ def ten_cases():
     b.o(W(20), "builders")                                                  # starts, one now, one later: 4
     b.o(W(201), "busy", "held", after=[W(20)])
     b.o(W(202), "busy", "held", after=[W(201)])
-    cfg = config({"builders": "trade", "busy": "trade", "idle1": "trade", "idle2": "trade", "idle3": "trade",
+    cfg = config({"builders": "room", "busy": "room", "idle1": "room", "idle2": "room", "idle3": "room",
                   "inspector": "inspector"})
     return b.rec, cfg
 
@@ -99,7 +99,7 @@ class TheScore(unittest.TestCase):
         b.o(W(3), "others", "picked")
         for n in range(1, 5):
             b.o(W("2%d" % n), "others", "held", after=[W(2), W(3)])
-        cfg = config({"builders": "trade", "others": "trade"})
+        cfg = config({"builders": "room", "others": "room"})
         got = score.table(cfg, b.rec)
         self.assertEqual((got[W(1)]["total"], got[W(2)]["total"]), (6, 4))
         self.assertEqual([j["order"] for j in board.jobs(b.rec, "builders", config=cfg)][:2], [W(1), W(2)])
@@ -124,7 +124,7 @@ class TheScore(unittest.TestCase):
         b = Board()
         b.o(W(1), "builders")
         b.o(W(2), "builders", "held", after=[W(1)], links=[{"kind": "question", "id": "q1"}])
-        self.assertEqual(score.words(score.table(config({"builders": "trade"}), b.rec)[W(1)]),
+        self.assertEqual(score.words(score.table(config({"builders": "room"}), b.rec)[W(1)]),
                          "score 0: starts a chain 0")
         line = [x for x in board.job_lines(rec, "builders", config=cfg) if W(12) + " " in x][0]
         self.assertIn("score 26: idle agent 20, frees 6", line)
@@ -139,18 +139,18 @@ class TheScore(unittest.TestCase):
         b.o(W(2), "working", "picked")
         b.o(W(14), "able", "held", after=[W(1)])
         b.o(W(3), "able")                          # it could pick order 3 now: not idle
-        cfg = config({t: "trade" for t in ("builders", "idle1", "idle2", "working", "able")})
+        cfg = config({t: "room" for t in ("builders", "idle1", "idle2", "working", "able")})
         s = score.table(cfg, b.rec)[W(1)]
         self.assertEqual((s["idle"], s["now"], s["total"]), (2, 4, 0 + 40 + 12))
         self.assertEqual(score.idle_agents(cfg, b.rec), ["idle1", "idle2"])
 
-    def test_a_trade_with_a_denied_order_back_on_its_list_is_not_idle(self):
+    def test_a_room_with_a_denied_order_back_on_its_list_is_not_idle(self):
         """Review 1 of the v21.2 pull request (1): a denial back is work it can pick, though it is not scored."""
         b = Board()
         b.o(W(1), "builders")
         b.o(W(2), "masons", rulings=[{"verdict": "deny"}])
         b.o(W(3), "masons", "held", after=[W(1)])
-        cfg = config({"builders": "trade", "masons": "trade"})
+        cfg = config({"builders": "room", "masons": "room"})
         self.assertEqual(score.idle_agents(cfg, b.rec), [])
         self.assertEqual(score.table(cfg, b.rec)[W(1)]["idle"], 0)
 
@@ -162,7 +162,7 @@ class TheScore(unittest.TestCase):
         b.o(W(13), "idle1", "held", after=[W(1)], links=[{"kind": "run", "id": "run1"}])
         b.rec.questions["q1"] = {"id": "q1"}
         b.rec.runs["run1"] = {"id": "run1"}
-        cfg = config({"builders": "trade", "idle1": "trade"})
+        cfg = config({"builders": "room", "idle1": "room"})
         s = score.table(cfg, b.rec)[W(1)]
         self.assertEqual((s["idle"], s["now"], s["later"], s["kind"]), (0, 0, 0, "starts"))
         b.rec.questions["q1"]["answer"] = "yes"
@@ -177,7 +177,7 @@ class TheScore(unittest.TestCase):
         b.o(W(2), "builders", "withdrawn", after=[W(9)], replaced_by=W(1))
         b.o(W(9), "others", "picked")
         b.o(W(11), "others", "held", after=[W(2)])           # follows order 2's replacement, order 1
-        cfg = config({"builders": "trade", "others": "trade"})
+        cfg = config({"builders": "room", "others": "room"})
         got = score.table(cfg, b.rec)
         self.assertEqual((got[W(1)]["now"], got[W(1)]["kind"]), (1, "starts"))
         self.assertNotIn(W(2), got)
@@ -217,7 +217,7 @@ class TheScore(unittest.TestCase):
             prev = b.o("wo%d" % n, "others", "held", after=[prev])
         b.o(W(5001), "others", "held", after=[W(5002)])
         b.o(W(5002), "others", "held", after=[W(5001), W(1)])
-        cfg = config({"builders": "trade", "others": "trade"})
+        cfg = config({"builders": "room", "others": "room"})
         s = score.table(cfg, b.rec)[W(1)]
         self.assertEqual((s["now"], s["later"]), (1, 1), "a loop is freed by no order")
 
@@ -229,7 +229,7 @@ class TheScore(unittest.TestCase):
             agent = "t%d" % (n % 8)
             after = ["wo%d" % (n - 8)] if n > 8 and n % 3 else []
             b.o("wo%d" % n, agent, "done" if n < 1500 and n % 5 else "open" if not after else "held", after=after)
-        cfg = config({"t%d" % n: "trade" for n in range(8)})
+        cfg = config({"t%d" % n: "room" for n in range(8)})
         t0 = time.monotonic()
         for n in range(8):
             board.jobs(b.rec, "t%d" % n, config=cfg)
@@ -282,7 +282,7 @@ class ThePick(V.Several):
         self.picked(high, "smiths")
 
     def test_the_switch_off_gives_v21_s_refusals(self):
-        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 3\nscore = false\n")
+        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[places]\nmost = 24\n\n[board]\nscore = false\n")
         self.repo("epsilon")
         low = self.order("alpha", "smiths")
         high = self.order("beta", "smiths")
@@ -294,9 +294,8 @@ class ThePick(V.Several):
         self.refused(tests, "%s comes first: a code order whose tests are confirmed" % code, stem="smiths")
         self.refused(high, "%s comes first: a code order whose tests are confirmed" % code, stem="smiths")
 
-    def test_a_free_extra_place_is_kept_for_the_highest_order_across_the_factory(self):
+    def test_a_free_place_is_kept_for_the_highest_order_across_the_factory(self):
         self.repo("epsilon")
-        self.give(1)
         mine = self.order("alpha", "smiths")
         self.picked(mine, "smiths")
         readers_first = self.order("beta", agent="readers")
@@ -304,7 +303,8 @@ class ThePick(V.Several):
         readers_high = self.order("gamma", agent="readers")       # wakes masons: 23
         self.chain("delta", "masons", [readers_high])
         low = self.order("epsilon", "smiths")                      # 5
-        why = self.refused(low, "the 1 free extra place is kept for %s (score 23: idle agent 20, frees 3, on readers's "
+        self.give(1)
+        why = self.refused(low, "the 1 free place is kept for %s (score 23: idle agent 20, frees 3, on readers's "
                                 "list)" % readers_high, stem="smiths")
         self.assertEqual(why.count("\n"), 1)
 

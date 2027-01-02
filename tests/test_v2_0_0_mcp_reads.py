@@ -38,7 +38,7 @@ type = "vault"
 dir = "vault"
 
 [agents.builders]
-type = "trade"
+type = "room"
 dir = "builders"
 """
 LETTER = "**From:** keeper\n**To:** owner\n**Date:** 2026-12-01 10:00 +00:00\n**Subject:** A bell\n**Asking for:** a decision\n\nTwo clocks.\n"

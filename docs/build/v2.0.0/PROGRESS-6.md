@@ -371,6 +371,57 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   phase, is off limits to a repair.
 - 2026-12-31 part 6, K1: the full run on that merge failed one test: the desk's quiet pane (`restarts.with_desk`) is a clock the list of clocks a halt does not stretch had no word of. It
   is listed, with why: it tells whether a turn is over now, and waits for nothing. No code changed.
+- 2026-12-31 part 6, K1: PRs 87 (own copies and merging) and 88 (the push) taken in from `v2-dev`. A repair touches neither the merges, the copies, the pushes nor the helper that runs as root (3 tests failing
+  before); under a shut gate the watcher pushes what was merged inside its turn's lock; `how-the-factory-works.md` says the millwright's part in 6 words fewer, to stay under its cap. The fence's suite: 3,981 checks.
+- 2026-12-31 part 6, K1: the first review of that merge, 5 findings, all fixed, 13 checks of 7 tests failing on the code before. The push helper refuses a repair's tests, which it tells by their callers' environment, and a
+  repair's test names neither `sudo` nor the helper. No merge and no push begins while the kit's files change, and each reads every module it can come to as it begins (`restarts.read_whole`), so none runs on a file still
+  under test, nor half on older ones. What the merges and pushes go by is off limits to a repair, `inspections.py` and `housekeep.py` too, as is setting anything in `copies`. The timer that brings the factory back after
+  the machine stopped keeps the proxy and the certificates the owner's shell had, except a proxy with a password in it: that one is the owner's to set where the machine starts.
+- 2026-12-31 part 6, K1: the second review of that merge, 7 findings, all fixed, 12 checks of 7 tests failing on the code before. Off limits to a repair too: what makes an order confirmed (`board.MOVES` and what asks it) and
+  `testing/`, which says of every suite whether it passed. The push helper tells a repair's tests by the process that runs them, which what a test leaves behind comes back to, and goes on where root may not read another's
+  environment. A kit that cannot be made whole is on Health as what the merges and pushes wait for. No proxy with an `@` in it is kept. A merge and a push read the hooks' and the monitor's modules as they begin too.
+- 2026-12-31 part 6, K1: the third review of that merge, 2 findings, both fixed, 2 tests failing on the code before. That no merge and no push can begin on a kit that cannot be read is one red finding of its own on Health, no
+  push that failed: each goes at once when the kit is whole again. `testtags.py` and `specreqs.py`, which say whether an order took out tests it may not, are off limits to a repair.
+- 2026-12-31 part 6, K1: the fourth review of that merge, 4 findings, all fixed, 5 checks of 4 tests failing on the code before. An error with no words is no leave to begin a merge; its finding is cleared under a shut gate too;
+  a file dated in the future (a clock put back) keeps no merge waiting; the list of the spec's pages (`changeorder.spec_pages`) is off limits to a repair.
+- 2026-12-31 part 6, K1: the fifth review of that merge, 1 finding, fixed, its test failing on the code before: whether a file of the kit changed is asked from when the merge's process began, before it read any.
+- 2027-01-01 part 6, K1: `v2-dev` taken in with the whole of part 4 (pull requests 89 to 92), 12 files in conflict, each side's rules kept. A room that is down is the watcher's own (`bin/roomwatch.py`), so the millwright has no letter of it from
+  `restarts.tell_down`; `seats.py`, `supply.py` and `roomwatch.py`, which hold the places' limit and start a room again, are off limits to a repair.
+- 2027-01-01 part 6, K1: the first review of the merge with part 4, 5 findings, all fixed, 11 checks of 6 tests failing on the code before. No subagent starts while the kit waits to start the whole factory again; a room started again by the kit is told where each order's
+  copy is; one the watcher could not bring back may be asked for again, and one the watcher cannot start is the millwright's to hear of; the places' count and settings are off limits to a repair in any file.
+- 2027-01-01 part 6, K1: the second review of the merge with part 4, 5 findings, all fixed, 7 checks of 5 tests failing on the code before. A whole restart waits for a subagent the monitor forgot; a room given up on that works again, or that its owner reads, is not
+  restarted by a request; the millwright hears of a room that is down when the watcher's rooms' pass does not run or fails at it; no housekeeping starts in a whole restart; the places' files cannot be taken in under another name by a repair. 380 tests of 12 files pass.
+- 2027-01-01 part 6, K1: the third review of the merge with part 4, 5 findings, all fixed, 4 checks of 3 tests failing on the code before. That a room works after all is told by a subagent that runs or a tool used since, not by a server it left running or a count
+  nobody can read; a whole restart waits for a command an agent's own session runs, up to `repair.settle_minutes`, and not for a subagent that is over; the places' count cannot be taken in under another name by a repair, wherever it stands in the line.
+- 2027-01-01 part 6, K1: the fourth review of the merge with part 4, 2 findings, both fixed, 2 tests failing on the code before. A room given up on that waits at a permission prompt, or whose call is under way, is not restarted by a request; a whole restart waits
+  for the second reader of a repair filed within `repair.settle_minutes`. 219 tests of 6 files pass.
+- 2027-01-01 part 6, K1: the fifth review of the merge with part 4, 3 findings, all fixed, 2 tests failing on the code before. Whether a room given up on works after all is now read by the rooms' pass's own rules (`roomwatch.goes_on`): a subagent in a long command and a
+  call the monitor has forgotten count. A room that is down with a terminal left open on it is the millwright's to hear of after five minutes. 222 tests of 7 files pass.
+- 2027-01-01 part 6, K1: the sixth review of the merge with part 4, 1 finding, fixed, 1 test failing on the code before. An agent whose claude has ended while a terminal is attached to its session is not restarted by a request until that is closed, as `factory-up` has
+  it: its owner may be reading why it ended. 220 tests of 6 files pass.
+- 2027-01-01 part 6, K1: the seventh review of the merge with part 4, 4 findings, all fixed, 2 tests failing on the code before. That a terminal open on a session whose claude has ended holds a restart up is kept to rooms, which the watcher starts once it is closed, and
+  holds for a restart of the whole factory too; an agent told of an order whose pick the restart refused is told of it in its new session. 222 tests of 6 files pass.
+- 2027-01-01 part 6, K1: the eighth review of the merge with part 4, 4 findings, all fixed, 3 tests failing on the code before. A room in line for a place and an inspector whose checker runs are not down; an agent whose pick a whole restart refused is told of it again
+  however that restart ended, by a mark the loop's pass takes up; where the places' count cannot be read, a whole restart waits for every room and inspector, up to `repair.settle_minutes`. 315 tests of 10 files pass.
+- 2027-01-01 part 6, K1: the ninth review of the merge with part 4, 2 findings, both fixed, 2 tests failing on the code before. What a session ended by a whole restart had been told, its new one is told, an inspector's report too; standing in line for a place speaks for
+  a room given up on only when it ended its turn since and is not silent. 316 tests of 10 files pass.
+- 2027-01-01 part 6, K1: the tenth review of the merge with part 4, 1 finding, fixed, 1 test failing on the code before. Every session the kit's own worker starts, one agent alone or after a reboot too, is told what the one before it was told. 316 tests of 10 files pass.
+- 2027-01-01 part 6, K1: the eleventh review of the merge with part 4, 1 finding, fixed, 1 test failing on the code before. After a long halt or shut gate, a room that is down is the millwright's to hear of within 20 minutes of the rooms' pass's last run. 316 tests of 10 files pass.
+- 2027-01-01 part 6, K1: the twelfth review of the merge with part 4, 2 findings, both fixed, 2 tests failing on the code before. No room is restarted by a request while its owner has it open, whatever is wrong with it; one failed look at an idle room that is down is
+  forgotten at the next. 317 tests of 10 files pass.
+- 2027-01-01 part 6, K1: the thirteenth review of the merge with part 4, 2 findings, both fixed, 2 tests failing on the code before. The rooms' pass does not end a session just started for what the one before it did; a subagent whose start was not heard is looked at
+  again once it is known, so a whole restart does not wait for one that is over. 318 tests of 10 files pass.
+- 2027-01-01 part 6, K1: the fourteenth review of the merge with part 4, 1 finding, fixed, 1 test failing on the code before. How long a room's session stood still is forgotten with that session, so a new one the millwright had started is not ended for it. 319 tests of 10 files pass.
+- 2027-01-01 part 6, K1: the fifteenth review of the merge with part 4, 1 finding, fixed, 1 test failing on the code before. An agent its owner took down while a whole restart waited is told again only once its owner has started it, so the loop does not start it for an order it
+  knew of. 319 tests of 10 files pass.
+- 2027-01-01 part 6, K1: the sixteenth review of the merge with part 4, 2 findings, both fixed, 2 tests failing on the code before. A room given up on that a later try brought up has ten minutes to show what it does before a request may restart it; where subagents are not
+  counted (`places.most = 0`) or the count is not read, a whole restart waits for the rooms with an order picked and for an inspector with a report to rule on. 319 tests of 10 files pass.
+- 2027-01-01 part 6, K1: the seventeenth review of the merge with part 4, 2 findings, both fixed, 2 tests failing on the code before. With `places.most = 0` no subagent starts either while a whole restart waits; where there is no count to go by, a room or an inspector under
+  whose session a command runs is not taken for one that stopped. 319 tests of 10 files and the count's 85 pass.
+- 2027-01-01 part 6, K1: the eighteenth review of the merge with part 4, 2 findings, both fixed, 1 test failing on the code before. An agent whose subagent was refused for a whole restart is told of its work again once that is over, as one whose pick was; with
+  `places.most = 0` a subagent that has ended is not set to work again meanwhile either. The count's 85 tests pass.
+- 2027-01-01 part 6, K1: the nineteenth review of the merge with part 4 came back clear. The full run on that commit: 12,753 run, 12,747 passed, 1 failed, 5 skipped: three waits of the eighteen rounds (a room's ten minutes, its last tool, a repair's second reader) went by the
+  wall clock; they leave a halt out now, as every wait of the kit's does.
 - 2026-12-31 part 6, K2: K1 as it now stands taken in, with parts 1 (whole), 2 (spaces, versions) and 5; sixteen files conflicted. A room's environment is made by `factory-up envs
   --create` alone, which builds a half made one again, and read back by `versions.py built`; one the owner names needs a Python in it, no longer a mark. `together`, `reach` and `reachcheck`
   are among the modules no repair may call. A first install's restore point is made under the versions' lock. The example plan names `[tracker]` again. Fence suite 4,143.
@@ -592,3 +643,28 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   proved of its requirements.
 - 2027-01-01 part 6, K4, joint review 66: 2 findings, both fixed, tests failing on the code before. A requirement's own item (it failed, or waits on a run) holds what a new task proved of it too; an older task back on the list with a new failure is not worked any more.
 - 2027-01-01 part 6, K3 and K4: joint review 67 clear (281 findings in all). How a suite ends moved from test_v2_0_0_takein_suites.py to test_v2_0_0_takein_folders.py, no test changed, both under 30 seconds; times recorded.
+- 2027-01-02 part 6, K2: K1 as merged and parts 3 and 4 taken in from `v2-dev`. The folder of the orders' own copies is one of the factory's own parts: no closed path and no other factory's folder may
+  hold it. A plan's space may say all a space in `factory.toml` may (`own_copies`, `source`, `relies_on`, `scan_allows`, `remote`), and a test holds the two lists together (3 tests shown failing first).
+  The fence's suite: 4,275 checks.
+- 2027-01-02 part 6, K2: the first review of that merge, 7 findings, all where K2 meets parts 3 and 4. A page the list writes in a space is committed there, that page alone; a clone brings its
+  submodules (`together.submodules`), and nothing of them leads back to a closed path; a repository whose folder is not on its branch, or holds changes nobody committed, is refused in the plan and in
+  the step `spaces` (`merging.not_as_committed`); the owner's command sets up the push of a space with a `remote` and asks for its key, and the list reads it back; a remote in a closed path or in
+  another factory is refused and reported, and two hosts are; `factory check reach` reads the orders' copies, and the test command from one; no proxy with a password is kept (`restarts.env_now`).
+  14 tests, each shown failing first (11 failures and 5 errors, subtests counted).
+- 2027-01-02 part 6, K2: the merge's second review, 4 findings, all in the fixes of the first. A `CLAUDE.md` of the owner's that nobody committed is never committed by the kit: the plan names it, and is
+  refused; a source that is itself a clone has its submodules looked for where it came from, and a submodule nobody can be given is named with the command that mends it; the owner's own name for a
+  remote is set aside; a proxy left out for its password is said, by the command and by the step `environments` that fails without it. 3 tests and a longer one, each shown failing first.
+- 2027-01-02 part 6, K2: the merge's third review, 3 findings. No password or token in an address is kept where an agent reads it: a `from` with one is refused, and a submodule's address is written
+  without (`together.bare`); an existing repository whose submodules are not checked out is refused in the plan and in the step `spaces`, where its orders have copies; so is one with a `remote` that
+  no push takes, its history cut short or its files in Git LFS (`pushing.not_carried`, the push's own rule). 3 tests, each shown failing first.
+- 2027-01-02 part 6, K2: the merge's fourth review, 7 findings, about repositories the owner has already. A submodule in a folder of this machine that only the repository's own `.gitmodules` names is not
+  taken; the settings of a repository that is there, and of its submodules, are read for a closed path and for a password in an address before anything is written (`together.settings_refusals`); what in
+  a clone names a closed path is said as it is cloned; a branch with no commit beside others that have some is refused (`together.unborn`), and the kit's page is never a first commit; a link that is
+  the page is asked about too; a space without copies is cloned without the submodules nobody can be given; the command that mends one works with `update = none`. 5 tests and two longer ones.
+- 2027-01-02 part 6, K2: the merge's fifth review, 2 findings. The command a refusal names for a submodule is the one that works (a folder of this machine, a bare source), and a test runs it as the owner
+  would; a space without copies gets every submodule that can be had, and each that cannot is named.
+- 2027-01-02 part 6, K2: the merge's sixth review, 1 finding. The command for a missing submodule works for a repository cloned from a `file://` address too (1 test, shown failing first).
+- 2027-01-02 part 6, K2: the merge's seventh review is clear: 24 findings over the six before it. The full run on `d8b85dd1`: 13,188 run, 13,182 passed, 1 failed (`README.md` was over its 1,200 words), 5
+  skipped. `README.md` is cut, and the choices of these reviews are in OPEN Q45. The next full run's counts are in the pull request.
+- 2027-01-02 part 6, K3 and K4: K2 as it stands in its pull request taken in, and with it parts 1, 3 and 4. One rule says which `factory` command only reads (`reads_only`), `method/planning.md` is cut back
+  under its cap, and an older task's name is read by `hooks/names.py` (`OLDER_TASK`).  No repair may touch what is taken in or sorted (`bin/takein.py`, `bin/sorting.py`). The fence's suite: 4,291 checks.

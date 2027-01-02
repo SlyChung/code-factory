@@ -1,4 +1,4 @@
-"""Tests for hooks/read_fence/hook.py: the vault reads no code, a trade reads no overlay but its own (V5).
+"""Tests for hooks/read_fence/hook.py: the vault reads no code, a room reads no overlay but its own (V5).
 
 Each case runs the hook as a process against a throwaway factory, as the dispatcher does. Exit 0 is allowed, 2 refused.
 """
@@ -26,12 +26,12 @@ vault = "vault"
 correspondence = "mail"
 
 [agents.shop]
-type = "trade"
+type = "room"
 dir = "shop"
 also_dirs = ["site"]
 
 [agents.store]
-type = "trade"
+type = "room"
 dir = "lib/store"
 
 [agents.millwright]
@@ -182,7 +182,7 @@ class TheReviewOfV10(ReadFence):
             with self.subTest(command=command):
                 self.allowed("vault", "Bash", {"command": command})
 
-    def test_a_trade_reads_no_overlay_through_git_in_the_vault(self):
+    def test_a_room_reads_no_overlay_through_git_in_the_vault(self):
         vault = self.P("vault")
         for command in ("git -C %s show HEAD:_roots/store.md" % vault, "git -C %s log -p" % vault,
                         "git -C %s grep store" % vault, "cd %s && git show HEAD:_roots/vault.md" % vault,
@@ -192,7 +192,7 @@ class TheReviewOfV10(ReadFence):
                 self.refused("shop", "Bash", {"command": command}, "OVERLAY")
         self.allowed("shop", "Bash", {"command": "git log -p"})          # its own repository's history is its own
 
-    def test_a_trade_s_read_the_hook_cannot_resolve_is_refused(self):
+    def test_a_room_s_read_the_hook_cannot_resolve_is_refused(self):
         for command in ("F=%s; cat $F" % self.P("vault/_roots/store.md"), "cat $(echo x)", "head \"$FILE\"",
                         "grep x $DIR/*.md"):
             with self.subTest(command=command):
@@ -265,7 +265,7 @@ class TheVaultRunsTheVaultCheck(ReadFence):
 
 
 class TheVaultMakesNoGeneratedFile(ReadFence):
-    """v17.7 (K2): `factory table` is the planner's, the trade's and the inspector's; the vault runs one program, the
+    """v17.7 (K2): `factory table` is the planner's, the room's and the inspector's; the vault runs one program, the
     vault check, so every `factory table` command is refused it, by either name."""
 
     def test_v17_7_every_table_command_is_refused(self):
@@ -292,7 +292,7 @@ class TheVaultRunsItsCommandsByName(ReadFence):
                 self.allowed("vault", "Bash", {"command": command})
 
 
-class ATradeReadsOnlyItsOwnOverlay(ReadFence):
+class ARoomReadsOnlyItsOwnOverlay(ReadFence):
     def test_its_own_overlay_the_shared_pages_and_the_spec(self):
         for path in ("vault/_roots/shop.md", "vault/_roots/STYLE.md", "vault/Specs/Clock.md", "vault/Home.md",
                      "shop/app.py", "lib/store/db.py"):
@@ -549,7 +549,8 @@ class TheWatchersOwnFiles(ReadFence):
     def setUp(self):
         super().setUp()
         self.files = [self.P("_tools/watch/status.json"), self.P("_tools/watch/status.txt"),
-                      self.P("_tools/watch/lines-2027-01-15.log"), self.P("_tools/watch/config-fault")]
+                      self.P("_tools/watch/lines-2027-01-15.log"), self.P("_tools/watch/config-fault"),
+                      self.P("_tools/watch/rooms.json"), self.P("_tools/watch/near-cap.jsonl")]
         os.makedirs(self.P("_tools/watch"))
 
     def test_no_agent_reads_them(self):
@@ -646,7 +647,7 @@ class TheMcpServersFiles(ReadFence):
 
 
 class TheHandoffNote(ReadFence):
-    """v16.7 (K3): a trade's handoff note, <agent dir>/.factory/handoff.md, is its own: it reads it at startup; no other
+    """v16.7 (K3): a room's handoff note, <agent dir>/.factory/handoff.md, is its own: it reads it at startup; no other
     agent reads it, by a read tool or a command that names it."""
 
     def setUp(self):

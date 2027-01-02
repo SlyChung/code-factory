@@ -45,10 +45,10 @@ class Install(C.Running):
     def setUp(self):
         super().setUp()
         spaces = []
-        self.repos = []                      # the crew's repositories, three a trade (21 on the first factory's shape)
-        for trade in C.TRADES:
+        self.repos = []                      # the crew's repositories, three a room (21 on the first factory's shape)
+        for room in C.ROOMS:
             for name in ("api", "core", "web"):
-                repo = self.P("%s/%s" % (trade, name))
+                repo = self.P("%s/%s" % (room, name))
                 os.makedirs(repo)
                 g = ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
                 subprocess.run(["git", "init", "-q", "-b", "main", repo], check=True)
@@ -57,7 +57,7 @@ class Install(C.Running):
                 subprocess.run(g + ["add", "README.md"], check=True)
                 subprocess.run(g + ["commit", "-q", "-m", "first"], check=True)
                 self.repos.append(os.path.realpath(repo))
-                spaces.append('\n[spaces.%s-%s]\nroom = "%s"\ndir = "%s/%s"\n' % (trade, name, trade, trade, name))
+                spaces.append('\n[spaces.%s-%s]\nroom = "%s"\ndir = "%s/%s"\n' % (room, name, room, room, name))
         with open(self.toml, "a") as h:      # v2.0.0 (part 2, K1): each is a space
             h.write("".join(spaces))
 
@@ -149,7 +149,7 @@ class FromV18(Install):
 
     def test_the_plan_names_no_retired_agent_to_act_and_each_first_job_as_the_kit_takes_it(self):
         """V20 (K2, the day): what the day found. The orchestrator retires in this install, so no line leaves it work;
-        each agent's first job is the one the kit gives it first: an order the board takes as new opens on its trade's
+        each agent's first job is the one the kit gives it first: an order the board takes as new opens on its room's
         list, the vault's chore order comes before its mail, the planner's first job is its first by rank."""
         code, out = self.kit_cmd("v2.20.0")
         self.assertNotEqual(code, 0)
@@ -253,9 +253,9 @@ class TheOneFile(unittest.TestCase):
 
 # ---------------------------------------------------------------- package 21 (I-1): v19.7 without its tag
 V19_7_ONLY = {   # the nine copied files only upgrades/v19.7.toml lists: (type, path)
-    ("inspector", "{dir}/.claude/agents/scout.md"), ("trade", "{dir}/.claude/agents/review.md"),
-    ("trade", "{dir}/.claude/agents/scout.md"), ("trade", "{dir}/.claude/agents/test-maker.md"),
-    ("trade", "{dir}/.claude/agents/triage.md"), ("vault", "{dir}/.claude/agents/mail-clerk.md"),
+    ("inspector", "{dir}/.claude/agents/scout.md"), ("room", "{dir}/.claude/agents/review.md"),
+    ("room", "{dir}/.claude/agents/scout.md"), ("room", "{dir}/.claude/agents/test-maker.md"),
+    ("room", "{dir}/.claude/agents/triage.md"), ("vault", "{dir}/.claude/agents/mail-clerk.md"),
     ("vault", "{dir}/.claude/agents/reader.md"), ("vault", "{dir}/.claude/agents/scribe.md"),
     ("vault", "{dir}/.claude/skills/gap-hunt/SKILL.md")}
 
@@ -316,7 +316,7 @@ class WithoutTheTag(NoV19_7Tag):
         code, said = self.kit_cmd("verify")
         self.assertEqual(code, 0, "\n".join(l for l in said.splitlines() if "FAIL" in l)[-2000:])
         for kind, rel in sorted(V19_7_ONLY):
-            kit_file = "agents/%s/%s" % ("trade" if rel.endswith("scout.md") else kind,
+            kit_file = "agents/%s/%s" % ("room" if rel.endswith("scout.md") else kind,
                                          rel.replace("{dir}/.claude/agents/", "").replace("{dir}/.claude/", ""))
             for stem, k in C.TYPES.items():
                 if k == kind:

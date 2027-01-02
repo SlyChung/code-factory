@@ -1298,6 +1298,24 @@ file under `docs/build/v2.0.0/`.
 - [x] K3, a space's page (`bin/spaces.py` `page`, `check_page`; `bin/inspections.py` `work_brief`, `page_lines`;
   `agents/component/CLAUDE.md`).
 
+### Part 3, own copies and merging ([V2.0.0-3-OWN-COPIES-AND-MERGING.md](v2.0.0/V2.0.0-3-OWN-COPIES-AND-MERGING.md))
+
+- [x] K1, an order's own copy (`bin/copies.py`, `hooks/order_copies.py`, the write fence's COPIES, `bin/tests/test_v2_0_0_copies.py`).
+- [x] K2, the merge (`bin/merging.py`, `method/merging.md`, `bin/tests/test_v2_0_0_merging.py`).
+- [x] K3, the push (`bin/pushing.py`, `bin/fleet-push`, `bin/tests/test_v2_0_0_pushing.py`, `test_v2_0_0_push_key.py`, `test_v2_0_0_push_scan.py`, `test_v2_0_0_push_tries.py`, `test_v2_0_0_push_helper.py`).
+- [x] K4, two at once (`monitor/collector/merge_figures.py`, `bin/tests/test_v2_0_0_two_at_once.py`, `test_v2_0_0_pick_to_push.py`).
+
+### Part 4, rooms, short orders, and places counted in subagents ([V2.0.0-4-ROOMS.md](v2.0.0/V2.0.0-4-ROOMS.md))
+
+- [x] K1, the room agent (`agents/room/`, `docs/build/v2.0.0/ROOM-RULES.md`, the write fence's COPIES; `tests/test_v2_0_0_room_rules.py`).
+- [x] K2, short orders (`bin/shortorders.py`, `bin/tests/test_v2_0_0_short_orders.py`).
+- [x] K3, a place is one running subagent (`hooks/place_count/`, `bin/places.py`; `hooks/place_count/tests/`, `bin/tests/test_v2_0_0_places.py`).
+- [x] K4, baselines and lending (`[places]`, `bin/places.py`, the Places screen).
+- [x] K5, the supply, in finer steps (`bin/supply.py`; `bin/tests/test_v2_0_0_supply.py`, its `--replay`).
+- [x] K6, when a room's agent is down (`bin/roomwatch.py`; `bin/tests/test_v2_0_0_room_down.py`, `test_v2_0_0_room_left_alone.py`, `test_v2_0_0_room_at_work.py`, `test_v2_0_0_room_reviews_last.py`, `test_v2_0_0_room_reviews_after.py`).
+- [x] K7, the screens (`monitor/static/work-logic.js`, `monitor/collector/work_source.py`, `lane_line.py`; `monitor/tests/`).
+- [x] Release: the defaults, the method pages, a full run, the pull requests into `v2-dev`.
+
 ### Part 5, the front desk ([V2.0.0-5-FRONT-DESK.md](v2.0.0/V2.0.0-5-FRONT-DESK.md))
 
 - [x] K1, the tracker is a setting (`bin/tracker.py`, `bin/trackermcp.py`, `bin/outgoing.py`, `docs/tracker.md`;

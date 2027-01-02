@@ -1155,23 +1155,24 @@ class ToldOnlyWhenStarted(Wd.Watched):
         self.assertFalse(floor.start_failed(self.config(), "readers", NOW + MIN))
 
 
-    def test_a_trade_whose_start_failed_is_absent_so_it_keeps_no_place(self):
+    def test_a_room_whose_start_failed_is_absent_so_it_keeps_no_place(self):
         import floor
         import theloop
         self.test_an_order_whose_start_failed_is_offered_again()
+        self.write_config(Wd.CONFIG + "\n[places]\nmost = 24\n")        # a place is kept for a room only where they are counted
         r = self.add_order()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.board.settle(self.vault, NOW)
         self.launched.clear()
         self.turn(NOW + 5 * MIN)
-        self.assertNotIn("readers", theloop.read_state(self.config()).get("absent") or [])
+        self.assertNotIn("readers", theloop.read_state(self.config()).get("aside") or [])
         r = self.add_order()
         self.board.settle(self.vault, NOW)
         floor.start_result(self.config(), "readers", 1, "", "readers: claude did not start", NOW + 5 * MIN)
         self.launched.clear()
         self.turn(NOW + 6 * MIN)
         self.assertEqual(self.launched, [])
-        self.assertIn("readers", theloop.read_state(self.config()).get("absent") or [])
+        self.assertIn("readers", theloop.read_state(self.config()).get("aside") or [])
 
 
     def test_a_long_start_keeps_the_watchers_beat(self):
@@ -1356,7 +1357,7 @@ class TheAlarm(Wd.Watched):
 
 
     def test_one_alone_is_named_on_health(self):
-        # the eighth review: one trade whose claude ended between orders: too few for the alarm, and nothing said so
+        # the eighth review: one room whose claude ended between orders: too few for the alarm, and nothing said so
         import fleetagent
         import floor
         bare = {self.config().session("readers")}

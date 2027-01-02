@@ -19,7 +19,7 @@ Raises fleetlib.Refused (exit 2, nothing changed) or fleetlib.Failed (exit 1).
      factories in ops.dispatch_dir, the managed settings (one fixed entry for every factory on the machine: the
      dispatcher; and the refusal of the fleet commands), this factory's append-only seal command, and its merge
      trigger (V7): post-commit and post-merge in <dispatch_dir>/githooks/<slug>/, made core.hooksPath of every
-     repository in every trade's crew (never the vault's) and read back. A repository with git hooks of its own, or a
+     repository in every room's crew (never the vault's) and read back. A repository with git hooks of its own, or a
      hook path that is not this factory's, is refused before anything changes
   7. when vN is a new release, the vault gets a letter (`a vault update`) carrying the upgrade's `factory:` line, from
      the release's CHANGELOG, to keep as a decision note (v11); then project.kit_release in factory.toml becomes vN. A
@@ -155,7 +155,7 @@ def kit_file(release, rel):
 
 def expand(config, manifest, release=None):
     """-> list of (path, check, expect, what). Refuses a malformed manifest or a path no window may open. A same_as change's
-    expect is a kit file (agents/trade/review.md), read as the release has it: the file must be byte for byte that one."""
+    expect is a kit file (agents/room/review.md), read as the release has it: the file must be byte for byte that one."""
     refuse = lib().refuse
     changes = manifest.get("change", [])
     if not isinstance(changes, list):
@@ -288,7 +288,7 @@ def closes_job(release, slugs):
 
 
 def wanted_bytes(config, path, raw):
-    """v15 (K6): a trade's subagent definition is the release's file with the model in force on its one `model:` line
+    """v15 (K6): a room's subagent definition is the release's file with the model in force on its one `model:` line
     (agents.<stem>.subagent_models, or a running trial), and (v19.6, K3) its `effort:` line from factory.toml; any
     other file is the release's, byte for byte."""
     import fleetmodels
@@ -297,7 +297,7 @@ def wanted_bytes(config, path, raw):
         return raw
     real = os.path.realpath(path)
     import factory_config
-    for stem, a in config.agents.items():                    # v17.6: every type's subagents, not only a trade's
+    for stem, a in config.agents.items():                    # v17.6: every type's subagents, not only a room's
         if name in factory_config.subagents_of(a["type"]) and real == os.path.realpath(
                 os.path.join(config.at_root(a["dir"]), ".claude", "agents", name + ".md")):
             text = raw.decode("utf-8")              # v19.6 (K3): and the effort factory.toml gives it
@@ -443,7 +443,7 @@ def registry_entry(config, release, read):
     """This factory's entry in the registry. read: the release pins a read hook, so the dispatcher must run it (V5)."""
     return {"root": config.root, "config": config.path, "fence": pin_dir(config), "kit": os.path.realpath(KIT),
             "python": config.ops["system_python"], "timeout": int(config.fence["timeout_seconds"]),
-            "seal_bin": config.ops["seal_bin"], "release": release, "read": bool(read)}
+            "seal_bin": config.ops["seal_bin"], "push_bin": config.ops["push_bin"], "release": release, "read": bool(read)}
 
 
 def nested(a, b):
@@ -464,9 +464,18 @@ def settings_refusals(config):
 
 
 def same_seal(registry, config):
-    """Why another factory's seal command is in this one's way, or None."""
-    return next(("%s's seal command is %s too: set ops.seal_bin" % (slug, config.ops["seal_bin"]) for slug, entry in registry["factories"].items()
-                 if slug != config.slug and isinstance(entry, dict) and entry.get("seal_bin") == config.ops["seal_bin"]), None)
+    """Why another factory's command that runs as root, or root's folder of its key for pushing, is in this one's way, or None."""
+    import pushing
+    for slug, entry in registry["factories"].items():
+        if slug == config.slug or not isinstance(entry, dict):
+            continue
+        if entry.get("seal_bin") == config.ops["seal_bin"]:
+            return "%s's seal command is %s too: set ops.seal_bin" % (slug, config.ops["seal_bin"])
+        if pushing.folder_name(slug) == pushing.folder_name(config.slug):      # v2.0.0 (part 3, K3)
+            return "%s's key for pushing would be this factory's too: its project.slug is the same but for its signs; choose another" % slug
+        if entry.get("push_bin") == config.ops["push_bin"]:
+            return "%s's push helper is %s too: set ops.push_bin" % (slug, config.ops["push_bin"])
+    return None
 
 
 def check_registry(registry, config):
@@ -1549,7 +1558,7 @@ def install_release(argv, ctx, config, held):
             import floor
             will_hold = dict(floor.read(config)["orders"])
             for p in (found if config.floor["enabled"] and not flight_error else []):
-                will_hold.setdefault(p["order"], {"trade": p["trade"], "task": p["task"],
+                will_hold.setdefault(p["order"], {"room": p["room"], "task": p["task"],
                                                   "stage": p["stage"] or floor.UNPLACED})
         except Exception:
             will_hold = {}
@@ -1588,7 +1597,8 @@ def install_release(argv, ctx, config, held):
     hold_kit(config, held, planned, broken, first)
     # V20 (K5): the way back, before anything changes; each step after it is marked (wayback.step)
     root_files = [(dispatcher_path, "0644"), (registry_path(config), "0644"), (managed_path, "0644"),
-                  (config.ops["seal_bin"], "0755")] + [(os.path.join(trigger_dir(config), n), "0755") for n in hook_files]
+                  (config.ops["seal_bin"], "0755")] + (
+                      [(config.ops["push_bin"], "0755")] if installed_text(config.ops["push_bin"]) is not None else []) + [(os.path.join(trigger_dir(config), n), "0755") for n in hook_files]
     root_dirs = [lib_dir] + ([os.path.dirname(trigger_dir(config)), trigger_dir(config)] if trigger is not None else [])
     try:
         way, way_made = wayback.make_point(config, release, KIT, repos, root_files, root_dirs, hooks_path_of,
@@ -1636,6 +1646,10 @@ def install_release(argv, ctx, config, held):
     seal_due = installed_text(config.ops["seal_bin"]) != seal
     if seal_due:
         sudo_install(seal, config.ops["seal_bin"], "0755")
+    import pushing
+    helper = pushing.helper_due(config)            # v2.0.0 (part 3, K3): only where the owner has set it up (`factory push setup`)
+    if helper is not None:
+        pushing.put(helper, config.ops["push_bin"], "0755")
     if trigger is not None:
         if trigger_due:
             sudo_folder(os.path.dirname(trigger_dir(config)))
@@ -1719,7 +1733,7 @@ def install_release(argv, ctx, config, held):
     wayback.step("pages")
     # V20 (K1): the installed release applied again with nothing due changes nothing, the record included
     idle = (not first and not upgrade and not older and not changes and not pages and not kit_changed and not kit_added and not (
-        pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved)
+        pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved or helper is not None)
         and not any(st["state"] == "toml" for st in plan_settings))
     # v15.3 (K1): the install is pending until a read-back passes; only then does the record take its line
     if idle:

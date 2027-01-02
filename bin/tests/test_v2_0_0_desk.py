@@ -390,6 +390,34 @@ class OneNoticeAThing(Desk):
                                 mock.patch.object(fleetruns, "followed", lambda *a: "r4"), mock.patch.object(fleetruns, "state_of", lambda *a: (state, verdict, [])):
                             self.assertEqual(len(self.D._runs(self.config())), int(his or stuck), (state, verdict))
 
+    def test_an_order_its_merge_stopped_is_said_at_once_and_comes_down_when_freed(self):
+        import board
+        q, why = self.wo, "not merged: the scan found what must not enter git: conf.py:2 (commit 0a1b2c3d4e5f): a key, by its shape"
+
+        def stop(rec, o):
+            o.update(status="stuck", stuck=why, stuck_by="scan", copy={"space": "store", "name": q})
+        board._order_change(self.config().vault_dir, q, "kit", NOW, "test", stop)
+        self.turn()
+        self.turn(NOW + 3 * MIN)
+        self.assertEqual(self.started, [], "the kit's own words, and no session for them")
+        (title, notes), = self.cards()
+        self.assertEqual(title, "%s \u00b7 An order was not merged" % q)
+        for said in ("conf.py:2 (commit 0a1b2c3d4e5f): a key, by its shape", "Holds up: p1-t2-builders.", "factory board free %s" % q):
+            self.assertIn(said, notes)
+        board.free(self.config().vault_dir, q, "owner", NOW)
+        self.turn(NOW + 4 * MIN)
+        self.assertEqual(self.cards(), [])
+        at = "%s/_copies/store/%s" % (self.config().root, q)
+
+        def red(rec, o):
+            o.update(status="stuck", copy={"space": "store", "name": q}, stuck_by="merge",
+                     stuck="came back from its merge 3 times; the last: the suite of store: it does not count: it loaded store's module "
+                           "clock from /opt/envs/toy/clock.py, not from the copy at %s" % at)
+        board._order_change(self.config().vault_dir, q, "kit", NOW, "test", red)
+        self.turn(NOW + 5 * MIN)
+        self.turn(NOW + 8 * MIN)
+        self.assertIn("came back from its merge 3 times. `factory board show %s` says what stopped it" % q, self.cards()[0][1])
+
     def test_a_run_request_that_waits(self):
         row = {"id": "2027-01-01-builders-t2-soak", "path": "/nowhere.md", "running": None, "problem": None, "number": 5, "purpose": "soak the store for a night",
                "from": "builders", "task": "p1-t2-builders", "held": "after run4"}

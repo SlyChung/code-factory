@@ -75,9 +75,9 @@ class Probe(F.Floor):
         self.assertEqual(len(rows), 22)
         self.assertTrue(all(r["probe"] is True and r["t"] == T.NOW for r in rows))
         scout, = [r for r in rows if r["name"] == "scout"]
-        self.assertEqual((scout["type"], scout["start_size"]), ("trade", 9100))
+        self.assertEqual((scout["type"], scout["start_size"]), ("room", 9100))
         types = {self.config().agents[s]["type"] for s, _, _ in self.started}
-        self.assertEqual(types, {"trade", "vault", "planner", "inspector", "millwright"})
+        self.assertEqual(types, {"room", "vault", "planner", "inspector", "millwright"})
         self.assertIn("22 started", out)
 
     def test_a_run_that_fails_is_said_and_the_rest_go_on(self):

@@ -80,7 +80,7 @@ class Rules(Base):
 
     def test_sender_cut_at_comma_or_paren_lower_cased_and_aliases(self):
         for i, (frm, who) in enumerate((("Orchestrator, for the record", "orchestrator"),
-                                        ("`pipeworks` (trade)", "pipeworks"), ("vault_prior", "vault"),
+                                        ("`pipeworks` (room)", "pipeworks"), ("vault_prior", "vault"),
                                         ("memory_trove", "trove"), ("dragline_daemon", "dragline"),
                                         ("sandpit_daemon", "sandpit"))):
             self.put("claude_alpha/2026-10-09-x-%d.md" % i, letter(frm, ask="yes or no"))

@@ -15,14 +15,14 @@ message IN MEMORY (handled, handled_at), answers the updated message, makes /api
 broadcasts a `mail` event to every connected /events client. Errors: 404 unknown id, 400 bad JSON or body, 413 body
 over 1 KB. Restarting the server restores the sample's own state (the file is never modified).
 
---scenario subagents replaces the scripted replay with the subagent acceptance run: the sample's first trade
+--scenario subagents replaces the scripted replay with the subagent acceptance run: the sample's first room
 spawns two subagents in parallel, one in the background, and one is interrupted. The events are NOT hand-written:
 the scenario feeds protocol v1.2 wire lines to the real collector Fleet (collector/agent_ingest.py) under a fake
 clock and streams what it emits, so the page shows what the collector would send. It plays once per connection;
 reconnect to see it again. --replay-interval scales its timing (3 = the nominal speed).
 
 --scenario long-tool (stage 1) plays one long tool call the same way (protocol v1.3 wire lines through the real Fleet):
-the sample's second trade started `Bash` 130 s before the page opened and has sent nothing since, so it reads "running Bash 2m 10s"
+the sample's second room started `Bash` 130 s before the page opened and has sent nothing since, so it reads "running Bash 2m 10s"
 (working, not stale) beside the sample's stale `pdf_extract`; 20 s in, the call ends and the agent goes idle.
 
 --scenario lanes (v16.6) sends the sample's agents once as `agent` events, each with the line its lane says it is on
@@ -70,7 +70,7 @@ Board's orders carry their stages from samples/fleet-monitor-board/floor/orders.
 --halted (V20, H5) serves a halted factory: the snapshot (Lanes, Health's top line, every time axis) and GET
 /api/health carry the halt block, built in memory through the collector's own reader (collector/halt_source.py, the
 record as {file name: text}): halted by the owner three hours before the served now, "the update is built"; a
-finished halt the day before (an hour and a half, no reason); the watcher's entry naming the first trade still working
+finished halt the day before (an hour and a half, no reason); the watcher's entry naming the first room still working
 past the grace (no session is interrupted: the kit interrupts nothing). Health's watcher block gains a silence and the
 alarm raised inside the halt, held by Health's own rule (health_source.hold_doc), and a silence from before it, still red. SYNTHETIC.
 Without it nothing changes.
@@ -133,7 +133,7 @@ HOST = "127.0.0.1"
 
 REPLAY_INTERVAL = 3.0  # seconds between scripted events, and the quiet time before the first (--replay-interval)
 PING_INTERVAL = 15.0   # seconds between ": ping" comment lines
-NEW_SUBAGENT = "label_threads"   # the subagent of the first trade that appears and is later removed (not in the sample)
+NEW_SUBAGENT = "label_threads"   # the subagent of the first room that appears and is later removed (not in the sample)
 NEW_MAIL_ID = "msg-0419"                      # the message that arrives (not in the sample); re-sent each loop
 REQUEST_TIMEOUT = 10.0                        # seconds a client may stall while sending a request; not applied to /events
 MAX_BODY = 1024                               # bytes; a larger POST body gets 413
@@ -170,7 +170,7 @@ def load_sample(awaiting=False):
 
 def sample_roster():
     """[(name, kind)] of the sample snapshot's top-level agents, in order: the factory the samples were drawn for. The
-    scenarios name agents by place in it: three core agents, two trades, two daemons, two memory agents."""
+    scenarios name agents by place in it: three core agents, two rooms, two daemons, two memory agents."""
     return [(a["name"], a["kind"]) for a in load_sample()["agents"] if a.get("kind") != "subagent"]
 
 
@@ -185,10 +185,10 @@ SAMPLE_CORE_TYPES = ("vault", "planner", "inspector")   # v19.3: the samples' se
 
 
 def sample_type(name, kind):
-    """A sample agent's factory type: the core agents by their place, everyone else a trade."""
-    return SAMPLE_CORE_TYPES[ROSTER.index(name)] if kind == "core" else "trade"
-TRADE_A, TRADE_B, DAEMON_A, DAEMON_B, MEMORY_A, MEMORY_B = ROSTER[3:9]
-NEW_SUBAGENT_ID = TRADE_A + "/" + NEW_SUBAGENT
+    """A sample agent's factory type: the core agents by their place, everyone else a room."""
+    return SAMPLE_CORE_TYPES[ROSTER.index(name)] if kind == "core" else "room"
+ROOM_A, ROOM_B, DAEMON_A, DAEMON_B, MEMORY_A, MEMORY_B = ROSTER[3:9]
+NEW_SUBAGENT_ID = ROOM_A + "/" + NEW_SUBAGENT
 
 
 def old_names(roster):
@@ -276,17 +276,17 @@ def build_script(sample):
         return agent
 
     def tool_change(now):
-        a = touched(get(TRADE_A + "/gmail_ingest"), now, tool="Read")
+        a = touched(get(ROOM_A + "/gmail_ingest"), now, tool="Read")
         a["history"]["tool_calls"].append(now)
         return [("tool_call", {"id": a["id"], "t": now, "tool": "Read"}), ("agent", a)]
 
     def task_done(now):
-        a = get(TRADE_A + "/attachment_store")
+        a = get(ROOM_A + "/attachment_store")
         a["task"]["done"] += 1
         return [("agent", touched(a, now))]
 
     def context_crosses_70(now):
-        return [("agent", touched(get(TRADE_A), now, context_pct=72))]
+        return [("agent", touched(get(ROOM_A), now, context_pct=72))]
 
     mem = {}  # the instants the working -> waiting and appear steps happened, for the steps that follow them
 
@@ -305,8 +305,8 @@ def build_script(sample):
         return [("agent", touched(a, now, state_since=now))]
 
     def new_subagent(now, tool, context_pct, done):
-        a = get(TRADE_A + "/gmail_ingest")
-        a.update({"id": NEW_SUBAGENT_ID, "name": NEW_SUBAGENT, "parent": TRADE_A, "kind": "subagent",
+        a = get(ROOM_A + "/gmail_ingest")
+        a.update({"id": NEW_SUBAGENT_ID, "name": NEW_SUBAGENT, "parent": ROOM_A, "kind": "subagent",
                   "state": "working", "tool": tool, "context_pct": context_pct, "state_since": mem["sub_since"],
                   "last_update": now, "waiting_message_id": None,
                   "task": {"title": "Relabel skipped threads archive-2026-10 to archive/2026-10", "done": done, "total": 4},
@@ -361,9 +361,9 @@ SCENARIOS = ("subagents", "long-tool", "context", "lanes")
 # (agent id, context_tokens or None, context_limit) as the v2 Lanes reference shows them; the second memory agent is
 # not in the reference
 CONTEXT_FIGURES = (("vault", 256000, 400000), ("orchestrator", 164000, 400000), ("inspector", 112000, 400000),
-                   (TRADE_A, 148000, 400000), (TRADE_A + "/gmail_ingest", 88000, 400000),
-                   (TRADE_A + "/attachment_store", 60000, 400000), (TRADE_B, 48000, 400000),
-                   (TRADE_B + "/pdf_extract", 284000, 400000), (DAEMON_A, 36000, 400000), (DAEMON_B, 76000, 400000),
+                   (ROOM_A, 148000, 400000), (ROOM_A + "/gmail_ingest", 88000, 400000),
+                   (ROOM_A + "/attachment_store", 60000, 400000), (ROOM_B, 48000, 400000),
+                   (ROOM_B + "/pdf_extract", 284000, 400000), (DAEMON_A, 36000, 400000), (DAEMON_B, 76000, 400000),
                    (MEMORY_A, None, 500000), (MEMORY_B, 124000, 400000))
 CONTEXT_KEYS = ("context_pct", "context_tokens", "context_limit", "context_limit_kind")
 
@@ -371,7 +371,7 @@ CONTEXT_KEYS = ("context_pct", "context_tokens", "context_limit", "context_limit
 def build_subagent_scenario(sample, scale=1.0):
     """The subagent acceptance run as a timeline of (seconds after connect, event, data).
 
-    The first trade spawns two subagents in parallel (A in the foreground, B in the background) while its own loop then
+    The first room spawns two subagents in parallel (A in the foreground, B in the background) while its own loop then
     goes idle; A and B update on their own; B is interrupted; A finishes. Each line is a protocol v1.2 wire line
     fed to the real collector Fleet under a fake clock, so the events are exactly what the collector would emit.
     Nothing here reads the real clock or the network."""
@@ -386,10 +386,10 @@ def build_subagent_scenario(sample, scale=1.0):
 
     def at(t, *lines):
         now[0] = t * scale
-        fleet.ingest([json.dumps(dict(v=1, session="sim-" + TRADE_A, **ln)).encode("utf-8") for ln in lines])
+        fleet.ingest([json.dumps(dict(v=1, session="sim-" + ROOM_A, **ln)).encode("utf-8") for ln in lines])
 
     A, B = "sim-a", "sim-b"
-    at(0.5, {"event": "hello", "agent": TRADE_A, "model": "Sonnet"}, {"event": "state", "state": "working"},
+    at(0.5, {"event": "hello", "agent": ROOM_A, "model": "Sonnet"}, {"event": "state", "state": "working"},
        {"event": "context", "context_pct": 37, "tokens": {"input": 52000, "output": 3100}})
     at(1.0, {"event": "tool", "tool": "Agent"})
     at(1.3, {"event": "subagent_start", "subagent": A, "name": "Explore", "task": "Scan the inbox for receipts"},
@@ -427,9 +427,9 @@ def build_long_tool_scenario(sample, scale=1.0):
 
     def at(t, *lines):
         now[0] = t * scale
-        fleet.ingest([json.dumps(dict(v=1, session="sim-" + TRADE_B, **ln)).encode("utf-8") for ln in lines])
+        fleet.ingest([json.dumps(dict(v=1, session="sim-" + ROOM_B, **ln)).encode("utf-8") for ln in lines])
 
-    at(-131, {"event": "hello", "agent": TRADE_B, "model": "Sonnet"}, {"event": "state", "state": "working"},
+    at(-131, {"event": "hello", "agent": ROOM_B, "model": "Sonnet"}, {"event": "state", "state": "working"},
        {"event": "task", "title": "Re-extract the Q3 statements", "done": 2, "total": 5})
     at(-130, {"event": "tool", "tool": "Bash", "call": 1})
     at(20, {"event": "tool_done", "call": 1})
@@ -480,14 +480,14 @@ def build_lanes_scenario(sample, scale=1.0):
         board = json.loads(f.read().decode("utf-8"))
     tasks = {t["id"]: {"state": t["state"], "orders": t["orders"]} for t in board["tasks"]}
     vault, orch, insp = ROSTER[:3]
-    roster = {vault: "vault", orch: "orchestrator", insp: "inspector", TRADE_A: "trade", TRADE_B: "trade"}
-    active = {TRADE_A: [(now - 3 * 3600, None, "p1-t10-builders")], orch: [(now - 5400, None, "p1-t4-builders")]}
-    packages = [{"box": TRADE_A, "tasks": ["p1-t10-builders"], "ask": "a work package: the tests stage", "t": now - 3 * 3600},
-                {"box": TRADE_A, "tasks": ["p1-t10-builders"], "ask": "a work package: the code stage", "t": now - 1800}]
-    inbox = [{"box": TRADE_B, "name": "2026-10-28-%s-t9-old-test-list.md" % TRADE_A}]
+    roster = {vault: "vault", orch: "orchestrator", insp: "inspector", ROOM_A: "room", ROOM_B: "room"}
+    active = {ROOM_A: [(now - 3 * 3600, None, "p1-t10-builders")], orch: [(now - 5400, None, "p1-t4-builders")]}
+    packages = [{"box": ROOM_A, "tasks": ["p1-t10-builders"], "ask": "a work package: the tests stage", "t": now - 3 * 3600},
+                {"box": ROOM_A, "tasks": ["p1-t10-builders"], "ask": "a work package: the code stage", "t": now - 1800}]
+    inbox = [{"box": ROOM_B, "name": "2026-10-28-%s-t9-old-test-list.md" % ROOM_A}]
     minute = int(now // 60)
     ledger = [{"minute": minute - m, "agent": who, "sub": sub, "activity": act} for who, sub, act, ms in (
-        (TRADE_A, "", "code", range(1, 13)), (TRADE_B, "", "mail", range(2, 5)), (orch, "", "mail", range(1, 3)),
+        (ROOM_A, "", "code", range(1, 13)), (ROOM_B, "", "mail", range(2, 5)), (orch, "", "mail", range(1, 3)),
         (insp, "", "review", range(1, 9)), (vault, "", "spec", range(3, 20)))
         for m in ms]
     for a in sample["agents"]:
@@ -558,9 +558,9 @@ def v18_2_health(doc):
     """The review of #35 (item 10), SYNTHETIC: the floor's lines, so they can be looked at: an order two windows at one
     stage, a finding about a letter and one about an order (each standing until its cause is gone), today's counts."""
     names = [n for n, _ in sample_roster()]
-    trade = names[3 % len(names)]
+    room = names[3 % len(names)]
     doc["floor"] = {
-        "stuck": [{"order": "wo13", "task": "p1-t5-builders", "stage": "tests out", "waits_on": trade,
+        "stuck": [{"order": "wo13", "task": "p1-t5-builders", "stage": "tests out", "waits_on": room,
                    "since": "2026-10-10T09:00:00-04:00"}],
         "days": [{"d": "2026-10-11", "acted": 7, "left": 1, "stalled": 0},
                  {"d": "2026-10-12", "acted": 3, "left": 1, "stalled": 1}],
@@ -624,7 +624,7 @@ def v17_11_health(doc):
     header each one found (K3, K4); #30's follow-up 3: an idle, a between-jobs and a mid-job compaction, and each
     agent's idle compaction as its settings render it."""
     names = [n for n, _ in sample_roster()]
-    trade, other, orch = names[3 % len(names)], names[4 % len(names)], names[1 % len(names)]
+    room, other, orch = names[3 % len(names)], names[4 % len(names)], names[1 % len(names)]
     wd = [r for r in doc["days"] if r.get("wd") and not r.get("today")]
     if len(wd) > V17_11_OUTLIER:
         median = sorted(r["files"] for r in wd)[len(wd) // 2]
@@ -633,12 +633,12 @@ def v17_11_health(doc):
         day["files"] = 10 * median
     doc.setdefault("now", HEALTH_NOW)
     noon = datetime.datetime.fromisoformat(HEALTH_NOW)
-    doc["stuck"] = [{"agent": trade, "letter": "2026-10-%02d-%s-clock-t%d-note-%d.md" % (1 + i % 9, orch, 2 + i % 7, i),
+    doc["stuck"] = [{"agent": room, "letter": "2026-10-%02d-%s-clock-t%d-note-%d.md" % (1 + i % 9, orch, 2 + i % 7, i),
                      "pokes": 3, "since": (noon - datetime.timedelta(hours=12 + i * 9)).isoformat()} for i in range(40)]
     rows = []
     for i in range(30):
         day = "2026-10-%02d" % (12 - i % 10)
-        sender, to, found = ((trade, orch, "YAML front matter") if i % 5 else (other, names[0], "no header"))
+        sender, to, found = ((room, orch, "YAML front matter") if i % 5 else (other, names[0], "no header"))
         rows.append({"d": day, "sender": sender, "to": to, "mail_id": None, "found": found})
     doc["formatLetters"] = sorted(rows, key=lambda r: r["d"], reverse=True)
     doc["compactions"] = [
@@ -873,41 +873,41 @@ def sample_efficiency(sample):
     for a in sample["agents"]:
         if a.get("kind") == "subagent" and a.get("parent"):
             subs.setdefault(a["parent"], []).append(a["name"])
-    trades = [TRADE_A, TRADE_B]
+    rooms = [ROOM_A, ROOM_B]
     who = [(ROSTER[0], "Opus", 0.5), (ROSTER[1], "Opus", 0.7), (ROSTER[2], "Sonnet", 0.6),
-           (TRADE_A, "Sonnet", 1.4), (TRADE_B, "Sonnet", 1.1), (DAEMON_A, "Haiku", 0.3)]
-    acts = {"trade": [("code", 5), ("tests", 3), ("orientation", 2), ("mail", 1), ("setup", 1)],
+           (ROOM_A, "Sonnet", 1.4), (ROOM_B, "Sonnet", 1.1), (DAEMON_A, "Haiku", 0.3)]
+    acts = {"room": [("code", 5), ("tests", 3), ("orientation", 2), ("mail", 1), ("setup", 1)],
             "core": [("mail", 4), ("spec", 3), ("review", 2), ("orientation", 1), ("other", 1)]}
-    switch = now - 10 * 86400.0                      # TRADE_B moves to Haiku ten days ago (a model change)
+    switch = now - 10 * 86400.0                      # ROOM_B moves to Haiku ten days ago (a model change)
     rows, proven, done, mistakes, task_n = [], [], [], [], [100]
     for back in range(LEDGER_DAYS, -1, -1):
         day = day0 - datetime.timedelta(days=back)
         dstr = day.date().isoformat()
         for agent, model, scale in who:
-            is_trade = agent in trades
+            is_room = agent in rooms
             task = None
-            rework = is_trade and rng.random() < 0.25
+            rework = is_room and rng.random() < 0.25
             for i, minute in enumerate(range(9 * 60, 18 * 60, 10)):
                 t = day.timestamp() + minute * 60.0
                 if t > now:
                     break
-                if is_trade and (task is None or rng.random() < 0.03):
+                if is_room and (task is None or rng.random() < 0.03):
                     task_n[0] += 1
                     task = "p1-t%d-builders" % task_n[0]
-                act = "startup" if i == 0 else rng.choices(*zip(*acts["trade" if is_trade else "core"]))[0]
+                act = "startup" if i == 0 else rng.choices(*zip(*acts["room" if is_room else "core"]))[0]
                 if rework and act in ("code", "tests") and minute > 15 * 60:
                     act = "rework"
-                m = "Haiku" if agent == TRADE_B and t >= switch else model
+                m = "Haiku" if agent == ROOM_B and t >= switch else model
                 n = scale * rng.uniform(0.5, 1.5)
                 rows.append({"minute": int(t // 60), "agent": agent, "sub": "", "model": m, "activity": act,
-                             "task": task if is_trade and act not in ("startup", "mail") else None,
+                             "task": task if is_room and act not in ("startup", "mail") else None,
                              "input": int(800 * n), "output": int(1500 * n), "cache_read": int(40000 * n),
                              "cache_write": int(3000 * n), "calls": rng.randint(1, 6), "starts": 1 if i == 0 else 0,
                              "weighted_only": 0, "w": None})
-                for sub in (subs.get(agent, []) if is_trade and i % 6 == 3 else []):
+                for sub in (subs.get(agent, []) if is_room and i % 6 == 3 else []):
                     rows.append(dict(rows[-1], sub=sub, activity=rng.choice(["code", "tests", "review"]), starts=0,
                                      input=int(300 * n), output=int(600 * n), cache_read=int(15000 * n)))
-            if is_trade and day.timestamp() <= now:
+            if is_room and day.timestamp() <= now:
                 k = rng.randint(1, 3)
                 for _ in range(k):
                     done.append({"day": dstr, "task": "p1-t%d-builders" % rng.randint(100, task_n[0]), "agent": agent})
@@ -939,7 +939,7 @@ def sample_efficiency(sample):
         last, t = reset, t + 3600.0
     with open(os.path.join(SAMPLE_BOARD, "sample-roadmap.json"), "rb") as f:
         goals = [dict(g, phase=g.get("phase")) for g in json.loads(f.read().decode("utf-8"))["goals"]]
-    trials = [{"agent": TRADE_A, "sub": (subs.get(TRADE_A) or ["review"])[0], "during": "haiku", "before": "inherit",
+    trials = [{"agent": ROOM_A, "sub": (subs.get(ROOM_A) or ["review"])[0], "during": "haiku", "before": "inherit",
                "start": now - 6 * 86400.0, "end": now - 2 * 86400.0}]
     roster = dict(zip(ROSTER[:3], SAMPLE_CORE_TYPES))  # the sample's vault, planner and inspector, by their type
     src = efficiency_source.EfficiencySource(None, None, None, roster, None, {}, None, tz,

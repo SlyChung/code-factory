@@ -1,7 +1,7 @@
 """presence.py -- v18.4 (K6, K7): the owner says he is at the console, and pokes one agent.
 
 `factory here [minutes]` opens a window: every agent with work in flight (an order in the kit's record not finished:
-its trade, and whoever the order waits on) is told one fixed line, once per window. A second call while it is open
+its room, and whoever the order waits on) is told one fixed line, once per window. A second call while it is open
 extends it and tells nobody; `factory here --end` closes it. With the usage gate shut nobody is told and no window
 opens. The record is <tools_dir>/watch/here.json: since, until, who was told. The dashboard's button calls here() with
 one of runs.here_lengths, and shows the time left on every page.
@@ -72,13 +72,13 @@ def write(config, rec):
 
 
 def in_flight(config):
-    """The agents with work in flight: each order not finished, its trade and whoever it waits on now. Sorted."""
+    """The agents with work in flight: each order not finished, its room and whoever it waits on now. Sorted."""
     import floor
     out = set()
     for o in floor.orders(config).values():
         if o.get("stage") in ("code done", floor.WITHDRAWN):
             continue
-        for stem in (o.get("trade"), floor.waits_on(config, o)):
+        for stem in (o.get("room"), floor.waits_on(config, o)):
             if stem and stem in config.agents:
                 out.add(stem)
     return sorted(out)

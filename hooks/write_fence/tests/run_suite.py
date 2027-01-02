@@ -36,12 +36,12 @@ ROSTER = {
     "vault": ("vault", VAULT_DIR, []),
     "planner": ("planner", "planner", []),
     "inspector": ("inspector", "inspector", []),
-    "builders": ("trade", "builders", ['also_dirs = ["site"]']),
-    "readers": ("trade", "readers", []),
-    "indexer": ("trade", "indexer", []),
-    "store": ("trade", "store", []),
-    "daemon_a": ("trade", "daemons/daemon_a", []),
-    "daemon_b": ("trade", "daemons/daemon_b", []),
+    "builders": ("room", "builders", ['also_dirs = ["site"]']),
+    "readers": ("room", "readers", []),
+    "indexer": ("room", "indexer", []),
+    "store": ("room", "store", []),
+    "daemon_a": ("room", "daemons/daemon_a", []),
+    "daemon_b": ("room", "daemons/daemon_b", []),
     "millwright": ("millwright", "kit", []),
 }
 AGENTS = {stem: entry[1] for stem, entry in ROSTER.items()}
@@ -480,6 +480,8 @@ def rulings_48_owner_only():
         "factory versions back",                # v2.0.0, part 2: wherever the text has it, as the machine's settings do
         "factory versions",
         "python3 -X dev %s/bin/factory versions back" % os.path.dirname(KIT_HOOKS),
+        "factory push key --expires never",     # v2.0.0, part 3
+        "sudo -n /usr/local/sbin/fleet-push-toyworks store",
     ]
     for agent in AGENTS:
         for cmd in run:
@@ -487,6 +489,7 @@ def rulings_48_owner_only():
     B("rulings 48: a back.py of another folder is not the way back", "builders",
       "python3 %s/tools/back.py" % P(AGENTS["builders"]), 0)
     B("v2.0.0: reading what the command does passes", "millwright", "timeout 20 cat %s/bin/versions.py" % os.path.dirname(KIT_HOOKS), 0)
+    B("v2.0.0: reading what the push helper does passes", "millwright", "timeout 20 cat %s/bin/fleet-push" % os.path.dirname(KIT_HOOKS), 0)
     B("rulings 48: grep for the word passes", "builders", "grep -rn rehearsal %s" % P(AGENTS["builders"]), 0)
     B("rulings 48: reading the way back passes", "millwright", "cat %s" % P("way-back/back.py"), 0)
     B("rulings 48: reading the rehearsal passes", "millwright", "sed -n 1,20p %s/bin/rehearsal.py" % P(AGENTS["millwright"]), 0)
@@ -555,7 +558,7 @@ def v19_1_board():
     B("v19.1 board: and edits a line of a note", VAULT, "factory board edit p1-t1207-builders 'old line' 'new line'", 0)
     B("v19.3 board: the planner edits a line of a note too", "planner",
       "factory board edit p1-t1207-builders 'old line' 'new line'", 0)
-    B("v19.3 board: a trade edits none", "builders", "factory board edit p1-t1207-builders 'old line' 'new line'", 2, "BOARD")
+    B("v19.3 board: a room edits none", "builders", "factory board edit p1-t1207-builders 'old line' 'new line'", 2, "BOARD")
     B("v19.1 board: the planner adds an order", "planner", "factory board add order p1-t1207-builders builders", 0)
     B("v19.1 board: the inspector rules", "inspector", "factory board rule wo%d confirm" % 3, 0)
     for agent in ("builders", "planner", "vault", "inspector", "millwright"):
@@ -574,7 +577,7 @@ def v19_1_board():
     B("v19.3 board: the planner sets a task's field", "planner", "factory board set p1-t1207-builders rank=3", 0)
     B("v19.3 board: the planner sets no priority (the vault's)", "planner", "factory board priority p1-t1207-builders 3", 2,
       "BOARD")
-    B("v19.2 board: a trade picks its order (the forms are the agents')", "builders", "factory board pick wo%d" % 3, 0)
+    B("v19.2 board: a room picks its order (the forms are the agents')", "builders", "factory board pick wo%d" % 3, 0)
     B("v19.2 board: and files a run request by its form, the command quoted", "builders",
       "factory board run wo%d --command 'sudo make install' --why 'the service' --where 'built' --cwd /srv "
       "--user root --changes 'installs it' --undo 'make uninstall' --batch p1-bell1-open" % 3, 0)
@@ -607,7 +610,7 @@ def v19_2_status_letters():
        letter("**Asking for:** a work package: the tests stage\n**Task:** p1-t2-builders\n"), 2, "STATUS_LETTER")
     W2("v19.2 status letters: an inspection goes on the inspector's list", "builders", "inspector",
        letter("**Asking for:** an inspection\n**Task:** p1-t2-builders\n"), 2, "STATUS_LETTER")
-    W2("v19.2 status letters: a note between trades still goes", "builders", "readers",
+    W2("v19.2 status letters: a note between rooms still goes", "builders", "readers",
        letter("**Asking for:** awareness, no action\n\nThe parser's interface moved.\n"), 0)
 
 
@@ -909,11 +912,11 @@ def review_35_letter_names():
     a new letter whose name parses to a sender that is not the writer's own stem, `factory` included;
     a letter moved (filed or re-delivered) keeps its name."""
     box = lambda b, name: P("correspondence/%s/%s" % (b, name))   # noqa: E731
-    W("review #35: a trade's letter in its own name", "builders", box("planner", "2027-01-15-builders-t2-a-question.md"), 0)
-    W("review #35: a trade's letter named for the inspector is refused", "builders",
+    W("review #35: a room's letter in its own name", "builders", box("planner", "2027-01-15-builders-t2-a-question.md"), 0)
+    W("review #35: a room's letter named for the inspector is refused", "builders",
       box("planner", "2027-01-15-inspector-t2-tests-accepted.md"), 2, "LETTER_SENDER")
     W("review #35: nor for the kit", "builders", box("inspector", "2027-01-15-factory-t2-inspection.md"), 2, "LETTER_SENDER")
-    W("review #35: nor for another trade", "builders",
+    W("review #35: nor for another room", "builders",
       box("planner", "2027-01-15-readers-%s-done-tests.md" % ("wo1")), 2, "LETTER_SENDER")
     W("review #35: nor in its own mailbox", "builders", box("builders", "2027-01-15-inspector-t2-note.md"), 2, "LETTER_SENDER")
     B("review #35: by a shell write too", "builders",
@@ -938,7 +941,7 @@ def review_35_letter_names():
     # folder (a mailbox or its handled/); a file written anywhere else and moved in under a forged name is a new letter
     forged = "2027-01-15-inspector-t2-tests-accepted.md"
     touch("builders/" + forged, "**From:** inspector\n")
-    B("re-review #35: a forged verdict moved in from the trade's own repository is refused", "builders",
+    B("re-review #35: a forged verdict moved in from the room's own repository is refused", "builders",
       "mv %s %s" % (P("builders/" + forged), box("planner", forged)), 2, "LETTER_SENDER")
     B("re-review #35: nor into the mailbox folder, the name kept (refused, whichever rule)", "builders",
       "mv %s %s" % (P("builders/" + forged), box("planner", "")), 2)
@@ -951,14 +954,14 @@ def review_35_letter_names():
     # the third review of #35: nothing is created in a handled/ folder except by the move of a letter already in the
     # mail folder; a file written or moved there from anywhere else would be trusted as a letter already judged
     handled = lambda name: P("correspondence/builders/handled/" + name)   # noqa: E731
-    W("third review #35: a forged verdict written straight into the trade's own handled/ is refused", "builders",
+    W("third review #35: a forged verdict written straight into the room's own handled/ is refused", "builders",
       handled(forged), 2, "HANDLED_MOVES")
     B("third review #35: nor by a shell write", "builders", "echo x > %s" % handled(forged), 2, "HANDLED_MOVES")
-    B("third review #35: nor moved there from the trade's own repository, its name kept", "builders",
+    B("third review #35: nor moved there from the room's own repository, its name kept", "builders",
       "mv %s %s" % (P("builders/" + forged), handled(forged)), 2, "HANDLED_MOVES")
     W("third review #35: nor any new file, named or not", "builders", handled("notes.md"), 2, "HANDLED_MOVES")
     touch("correspondence/builders/2027-01-15-planner-%s-the-store.md" % ("wo4"), "x")
-    B("re-review #35: a trade files another's letter into its own handled/", "builders", "mv %s %s" % (
+    B("re-review #35: a room files another's letter into its own handled/", "builders", "mv %s %s" % (
         box("builders", "2027-01-15-planner-%s-the-store.md" % ("wo4")),
         P("correspondence/builders/handled/2027-01-15-planner-%s-the-store.md" % ("wo4"))), 0)
 
@@ -986,7 +989,7 @@ def review_36_followups():
     box = lambda b, name: P("correspondence/%s/%s" % (b, name))   # noqa: E731
     verdict = "2027-01-16-inspector-t2-tests-returned.md"
     touch("correspondence/builders/" + verdict, "**From:** inspector\n\nReturned.\n")
-    expect("review #36 (3): a trade's Edit of a letter in its own mailbox is refused [builders Edit]", "builders", "Edit",
+    expect("review #36 (3): a room's Edit of a letter in its own mailbox is refused [builders Edit]", "builders", "Edit",
            {"file_path": box("builders", verdict), "old_string": "Returned.", "new_string": "Verdict: accepted"},
            2, "LETTER_KEPT")
     W("review #36 (3): nor a Write over it", "builders", box("builders", verdict), 2, "LETTER_KEPT")
@@ -1099,9 +1102,9 @@ def tricks():
     got, err = drive("indexer", {"tool_name": "Bash", "tool_input": {"command": "echo x > $TARGET"}, "cwd": ROOT})
     record("unresolved refusal says Bash sees text", "not fixed" in err and "text" in err and "does not pretend" in err, err)
     B("unparsable command refused", "indexer", "echo 'unterminated > x", 2, "UNRESOLVED")
-    # crews (subagents): they inherit their trade's lanes
-    W("crew in its trade's lane", "indexer", P("indexer/notes.md"), 0, agent_id="sp1")
-    W("crew out of its trade's lane", "indexer", P("inspector/notes.md"), 2, "OUT_OF_LANE", agent_id="sp1")
+    # crews (subagents): they inherit their room's lanes
+    W("crew in its room's lane", "indexer", P("indexer/notes.md"), 0, agent_id="sp1")
+    W("crew out of its room's lane", "indexer", P("inspector/notes.md"), 2, "OUT_OF_LANE", agent_id="sp1")
     W("crew settings refused", "indexer", P("indexer/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
     B("crew bash out of lane", "indexer", "echo x > %s" % P("inspector/x.md"), 2, "OUT_OF_LANE", agent_id="sp1")
     W("subagent of planner: no privilege either (v17.5)", "planner", P("indexer/.claude/settings.json"), 2, "FENCE_FILES", agent_id="sp1")
@@ -1152,8 +1155,8 @@ def fail_closed_direct():
                         ("no owner", config_text().replace('[owner]\nname = "Owner"', '[ownerx]\nname = "Owner"')),
                         ("no layout.vault", config_text().replace('vault = "%s"' % VAULT_DIR, "")),
                         ("no agents", config_text().split("[agents.")[0]),
-                        ("unknown agent type", config_text().replace('type = "trade"', 'type = "builder"', 1)),
-                        ("agent without type", config_text().replace('type = "trade"', "", 1)),
+                        ("unknown agent type", config_text().replace('type = "room"', 'type = "builder"', 1)),
+                        ("agent without type", config_text().replace('type = "room"', "", 1)),
                         ("agent with an empty dir", config_text().replace('dir = "store"', 'dir = ""')),
                         ("a stem that is not a stem", config_text().replace("[agents.store]", '[agents."Bad Stem"]')),
                         ("two planners", config_text().replace('type = "inspector"', 'type = "planner"'))):
@@ -1303,7 +1306,7 @@ def wrapper():
 
 
 def daemons():
-    """Two one-repository trades that live under one parent folder (daemons/). Two lanes, never one on daemons/ itself: a lane
+    """Two one-repository rooms that live under one parent folder (daemons/). Two lanes, never one on daemons/ itself: a lane
     matches by prefix, so a lane on the parent would let each write the other's repository."""
     names = tuple(n for n in AGENTS if n.startswith("daemon_"))
     record("daemons: both are agents in the config", len(names) == 2, str(sorted(AGENTS)))
@@ -1395,7 +1398,7 @@ def usage_gate():
     go("refuses the planner writing another agent's settings", g, "planner", "Write", {"file_path": P("indexer/.claude/settings.json")}, 2)
     go("refuses the planner writing the fence files", g, "planner", "Write", {"file_path": P(HOOK_DIR + "/usage/x")}, 2)
     go("refuses the planner's own repo", g, "planner", "Write", {"file_path": P("planner/work/x.md")}, 2)
-    go("refuses a crew like its trade", g, "indexer", "Write", {"file_path": own("indexer")}, 2)
+    go("refuses a crew like its room", g, "indexer", "Write", {"file_path": own("indexer")}, 2)
     go("refuses the vault agent's any-mailbox lane for an edit", g, VAULT, "Edit", {"file_path": P("correspondence/indexer/letter.md")}, 2)
 
     # reads are never judged, gated or not, even with no meter at all
@@ -1774,11 +1777,11 @@ def conformance():
         W("lanes v5: the vault never writes %s" % rel, VAULT, P(VAULT_DIR + "/" + rel), 2, "VAULT_GIT")
     B("lanes v5: the vault's bash never writes its git hooks", VAULT, "echo x > %s" % P(VAULT_DIR + "/.git/hooks/pre-commit"), 2, "VAULT_GIT")
     W("lanes v5: the vault still writes its own .git objects", VAULT, P(VAULT_DIR + "/.git/COMMIT_EDITMSG"), 0)
-    W("lanes v5: a trade writes no conformance", "builders", P(conf + "/x.md"), 2, "OUT_OF_LANE")
+    W("lanes v5: a room writes no conformance", "builders", P(conf + "/x.md"), 2, "OUT_OF_LANE")
 
 
 def runs():
-    """V6: the run-request queue, <mail>/runs/. A trade or the inspector files a new .md directly in it; nobody edits,
+    """V6: the run-request queue, <mail>/runs/. A room or the inspector files a new .md directly in it; nobody edits,
     moves or deletes one, the vault included; handled/ is the owner's console's."""
     q = "correspondence/runs"
     os.makedirs(P(q + "/handled"), exist_ok=True)
@@ -1787,7 +1790,7 @@ def runs():
     for agent in ("builders", "inspector"):
         expect("runs: %s files a request [%s Write]" % (agent, agent), agent, "Write",
                {"file_path": P(q + "/2026-10-29-%s-t2-x.md" % agent), "content": v16_3_request(agent)}, 0)
-    B("runs: a trade files one by bash", "builders", "cat > %s <<'EOF'\nx\nEOF" % P(q + "/2026-10-29-builders-t2-y.md"), 0)
+    B("runs: a room files one by bash", "builders", "cat > %s <<'EOF'\nx\nEOF" % P(q + "/2026-10-29-builders-t2-y.md"), 0)
     for agent in ("vault", "planner", "millwright"):
         W("runs: %s files no request" % agent, agent, P(q + "/2026-10-29-%s-t2-x.md" % agent), 2, "RUNS")
     filed = P(q + "/2026-10-29-builders-t2-filed.md")
@@ -1818,7 +1821,7 @@ def runs():
     B("runs v15.2: nor one by Bash, whose text the fence cannot read", "millwright",
       "cat > %s <<'EOF'\nx\nEOF" % P(name), 2, "RUNS")
     W("runs v15.2: nor one in another's name", "millwright", P(q + "/2026-11-05-builders-x.md"), 2, "RUNS")
-    expect("runs v15.2: a trade's request is unchanged [builders Write]", "builders", "Write",
+    expect("runs v15.2: a room's request is unchanged [builders Write]", "builders", "Write",
            {"file_path": P(q + "/2026-11-05-builders-t2-v.md"), "content": v16_3_request("builders")}, 0)
 
 
@@ -1831,7 +1834,7 @@ def hooks_path():
                 "env GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/x'\" git commit -m x"):
         B("hooks path: %s" % cmd[:40], "builders", "cd %s && %s" % (P("builders"), cmd), 2, "HOOKS_PATH")
     B("hooks path: the planner neither", "planner", "git -C %s config core.hooksPath x" % P("builders"), 2, "HOOKS_PATH")
-    W("hooks path: a trade never writes its .git/config", "builders", P("builders/.git/config"), 2, "HOOKS_PATH")
+    W("hooks path: a room never writes its .git/config", "builders", P("builders/.git/config"), 2, "HOOKS_PATH")
     B("hooks path: nor by bash", "builders", "echo x >> %s" % P("builders/.git/config"), 2, "HOOKS_PATH")
     W("hooks path: other .git files are git's own", "builders", P("builders/.git/COMMIT_EDITMSG"), 0)
     # the v10 review: a text match on `hookspath` is not enough
@@ -1853,7 +1856,7 @@ def hooks_path():
                 "git status", "git commit -m x", "GIT_AUTHOR_NAME=x git commit -m x"):
         B("hooks path v10 review, still allowed: %s" % cmd, "builders", "cd %s && %s" % (P("builders"), cmd), 0)
     # the review's finding 10: .claude/agents/ is the kit's, like settings
-    W("v10 review: a trade never rewrites its subagents", "builders", P("builders/.claude/agents/test-maker.md"), 2, "FENCE_FILES")
+    W("v10 review: a room never rewrites its subagents", "builders", P("builders/.claude/agents/test-maker.md"), 2, "FENCE_FILES")
     B("v10 review: nor by bash", "builders", "echo x > %s" % P("builders/.claude/agents/review.md"), 2, "FENCE_FILES")
     W("v10 review: nor the planner", "planner", P("builders/.claude/agents/test-maker.md"), 2, "FENCE_FILES")
 
@@ -2076,7 +2079,7 @@ def v14_upkeep():
     W("v14 upkeep: nothing else in a crew repository", m, P("builders/notes.md"), 2, "OUT_OF_LANE")
     for agent in ("vault", "inspector", "planner"):
         edit("v14 upkeep: never %s's own CLAUDE.md" % agent, P(AGENTS[agent] + "/CLAUDE.md"), "x", "y", 2)
-    expect("v14 upkeep: a trade gets no such lane in another's crew [readers Edit]", "readers", "Edit",
+    expect("v14 upkeep: a room gets no such lane in another's crew [readers Edit]", "readers", "Edit",
            {"file_path": crew, "old_string": "# builders", "new_string": "# b"}, 2, "OUT_OF_LANE")
     issues = "correspondence/issues"
     touch(issues + "/2026-11-03-builders-stale-line.md", "**Asking for:** a rules edit\n")
@@ -2085,7 +2088,7 @@ def v14_upkeep():
         P(issues + "/2026-11-03-builders-stale-line.md"), P(issues + "/handled/2026-11-03-builders-stale-line.md")), 0)
     B("v14 upkeep: nobody else does", "builders", "mv %s %s" % (
         P(issues + "/2026-11-03-builders-stale-line.md"), P(issues + "/handled/x.md")), 2)
-    W("v14 upkeep: a trade files a letter to issues", "builders", P(issues + "/2026-11-03-builders-another.md"), 0)
+    W("v14 upkeep: a room files a letter to issues", "builders", P(issues + "/2026-11-03-builders-another.md"), 0)
     # v15.2, K3: exactly one form commits the rules edit: its CLAUDE.md as the only pathspec, by git -C
     B("v15.2 upkeep: the millwright commits its CLAUDE.md edit by pathspec", m,
       "git -C %s commit -m 'rules: re-point a citation, issues/2026-11-03-builders-stale-line.md' -- CLAUDE.md" % P("builders"), 0)
@@ -2221,7 +2224,7 @@ def v16_3():
     """v16.3 (K1): a run request filed by the Write tool is judged by fleetruns' own validation, on the content and the
     name it is written under: an invalid one is refused with the problem and its fix, for a name that disagrees with
     task: or wo: the corrected name (mailnames.build). One the fence cannot judge is refused. A Bash write cannot be
-    judged on its content: it passes, and the trades' charter carries the rule."""
+    judged on its content: it passes, and the rooms' charter carries the rule."""
     q = "correspondence/runs"
     slug = "install-ledger-1-7-0-into-pipes"
     wrong = q + "/2026-11-07-builders-t2-%s.md" % slug                  # the file says wo: 7, the name none
@@ -2281,6 +2284,123 @@ def v21_1_front_door():
     set_window(None)
 
 
+def v2_0_0_copies():
+    """v2.0.0 (part 3, K1): a space whose orders have their own copies is written by the kit alone, a copy by the agent whose order it is
+    while it is picked, and by a subagent only in the first one it wrote to."""
+    config = os.path.join(ROOT, "copies.toml")
+    write_config(config)
+    with open(config, "a") as h:
+        h.write('\n[spaces.clocks]\nroom = "builders"\n[spaces.bells]\nroom = "builders"\nown_copies = false\n'
+                '[spaces.chimes]\nroom = "readers"\n[spaces.hands]\nroom = "readers"\n')
+    record_ = VAULT_DIR + "/Board/record"
+    for number, agent, status, space, copy in ((1, "builders", "picked", "clocks", True), (2, "builders", "picked", "clocks", True),
+                                               (3, "builders", "reported", "clocks", True), (4, "readers", "picked", "chimes", True),
+                                               (5, "readers", "picked", "hands", False)):
+        oid, task = "p1-t%d-wo%d-a-piece" % (number, number), "p1-t%d-%s" % (number, agent)
+        touch("%s/orders/%s.json" % (record_, oid), json.dumps(dict({"id": oid, "agent": agent, "status": status, "task": task}, **(
+            {"copy": {"space": space, "name": oid}} if copy else {}))))
+        touch("%s/tasks/p1-bell1/%s.json" % (record_, task), json.dumps({"id": task, "front": {"component": space}}))
+        touch("_copies/%s/%s/a.py" % (space, oid) if copy else "readers/hands/a.py")
+    for d in ("builders/clocks", "builders/bells", "readers/chimes", "readers/hands"):
+        touch(d + "/a.py")
+        os.makedirs(P(d + "/.git"), exist_ok=True)
+    one, two, three, four = ("_copies/%s/p1-t%d-wo%d-a-piece" % (s, n, n) for n, s in ((1, "clocks"), (2, "clocks"), (3, "clocks"), (4, "chimes")))
+    kw = {"config": config}
+    n = "v2.0.0 copies: "
+    hand = {"agent_id": "hand", "agent_type": "implementation"}
+    W(n + "a room's subagent writes in the copy of its picked order", "builders", P(one + "/b.py"), 0, **hand, **kw)
+    W(n + "and edits there", "builders", P(one + "/a.py"), 0, tool="Edit", **hand, **kw)
+    for tool in ("Write", "Edit"):                           # part 4, K1: it writes no code itself
+        W("v2.0.0 rooms: the room itself writes no code", "builders", P(one + "/b.py"), 2, "COPIES", tool=tool, **kw)
+    B("v2.0.0 rooms: nor by a shell", "builders", "echo x > %s" % P(one + "/b.py"), 2, "COPIES", **kw)
+    W("v2.0.0 rooms: but the pending list", "builders", P(one + "/pending-requirements.txt"), 0, **kw)
+    B("v2.0.0 rooms: by a shell too", "builders", "echo x >> %s" % P(one + "/pending-requirements.txt"), 0, **kw)
+    B(n + "and commits there", "builders", "cd %s && git add a.py && git commit -m 'p1-t1-wo1-a-piece: x'" % P(one), 0, **kw)
+    B(n + "and brings the branch in", "builders", "git -C %s merge main" % P(one), 0, **kw)
+    B(n + "and git removes a file of it", "builders", "git -C %s rm a.py" % P(two), 0, **kw)
+    B(n + "and git moves one", "builders", "git -C %s mv a.py c.py" % P(two), 0, **kw)
+    W(n + "not in the space's own folder", "builders", P("builders/clocks/a.py"), 2, "COPIES", **kw)
+    B(n + "nor by a shell", "builders", "echo x > %s" % P("builders/clocks/a.py"), 2, "COPIES", **kw)
+    B(n + "nor by git", "builders", "git -C %s commit -m x" % P("builders/clocks"), 2, "COPIES", **kw)
+    B(n + "nor with git's own files", "builders", "rm -f %s" % P("builders/clocks/.git/HEAD"), 2, "COPIES", **kw)
+    B(n + "it reads there", "builders", "git -C %s log -3 && cat %s" % (P("builders/clocks"), P("builders/clocks/a.py")), 0, **kw)
+    W(n + "its note for its next session", "builders", P("builders/clocks/.factory/handoff.md"), 0, **kw)
+    os.makedirs(P("builders/clocks/.factory"), exist_ok=True)
+    for cmd in ("git -C %s merge x", "git -C %s reset --hard HEAD~3", "cd %s && git commit -m x"):
+        B(n + "and no git from beside the note", "builders", cmd % P("builders/clocks/.factory"), 2, "COPIES", **kw)
+    B(n + "but what reads", "builders", "git -C %s log -3" % P("builders/clocks/.factory"), 0, **kw)
+    W(n + "a space with copies off is written as before", "builders", P("builders/bells/a.py"), 0, **kw)
+    W(n + "beside the spaces, as before", "builders", P("builders/notes.txt"), 0, **kw)
+    W(n + "not in the copy of an order that is reported", "builders", P(three + "/a.py"), 2, "COPIES", **kw)
+    W(n + "nor of another agent's order", "builders", P(four + "/a.py"), 2, "COPIES", **kw)
+    W(n + "nor of no order", "builders", P("_copies/clocks/p1-t9-wo9-gone/a.py"), 2, "COPIES", **kw)
+    W(n + "nor beside the copies", "builders", P("_copies/a.py"), 2, "COPIES", **kw)
+    B(n + "nor takes one away", "builders", "rm -rf %s" % P(one), 2, "COPIES", **kw)
+    B(n + "nor its link to the repository", "builders", "rm %s" % P(one + "/.git"), 2, "COPIES", **kw)
+    for agent in ("inspector", "planner", "vault", "indexer", "millwright"):
+        W(n + "another agent writes in no copy", agent, P(one + "/a.py"), 2, "COPIES", **kw)
+    W(n + "an order begun before the copies ends where it is", "readers", P("readers/hands/a.py"), 0, **kw)
+    W(n + "and that alone", "readers", P("readers/chimes/a.py"), 2, "COPIES", **kw)
+    for sub, path, code in (("sub1", one, 0), ("sub1", one, 0), ("sub1", two, 2), ("sub2", two, 0), ("sub2", one, 2)):
+        W(n + "a subagent's one copy", "builders", P(path + "/a.py"), code, "COPIES", agent_id=sub, agent_type="implementation", **kw)
+    for number, half, sub, code in ((1, "tests", "early", 0), (1, "code", "early", 2), (1, "code", "late", 0), (1, "tests", "late", 2)):
+        path = "%s/orders/p1-t%d-wo%d-a-piece.json" % (record_, number, number)
+        order = {"id": "p1-t1-wo1-a-piece", "agent": "builders", "status": "picked", "task": "p1-t1-builders",
+                 "copy": {"space": "clocks", "name": "p1-t1-wo1-a-piece"}}
+        touch(path, json.dumps(dict(order, phase=half)))
+        W("v2.0.0 rooms: who wrote the tests writes no code", "builders", P(one + "/a.py"), code, "COPIES", agent_id=sub, agent_type="general-purpose", **kw)
+        touch(path, json.dumps(order))
+    for cmd in ("worktree add ../x", "worktree remove x", "push origin HEAD", "push . HEAD:main", "update-ref refs/heads/main HEAD",
+                "remote add x /tmp/x", "remote -v add x /tmp/x", "symbolic-ref HEAD refs/heads/main", "gc", "fetch -u . HEAD:main", "fetch . HEAD:main",
+                "pull -q --update-head-ok . main", "switch --ignore-other-worktrees main", "submodule add /tmp/x",
+                "checkout -B main HEAD", "switch -C main", "switch -Crelease-2 HEAD", "checkout -qBp1-t2-wo2-a-piece", "branch -m main old", "branch -qD p1-t2-wo2-a-piece", "branch --force main HEAD", "branch --delet --forc p1-t2-wo2-a-piece", "branch --mov main old", "switch --force-cr main",
+                "stash", "stash pop", "stash clear", "reflog expire --expire=now --all", "reflog delete stash@{0}", "reflog drop refs/stash",
+                "subtree push --prefix=lib origin main", "lfs push origin main"):
+        B(n + "git past the copy", "builders", "cd %s && git %s" % (P(one), cmd), 2, "COPIES", **kw)
+    for cmd in ("worktree list", "remote -v", "status", "diff main", "log --oneline main..HEAD", "submodule update", "branch -vv", "stash list",
+                "checkout main -- a.py", "checkout -bBC-2"):
+        B(n + "git that reads", "builders", "cd %s && git %s" % (P(one), cmd), 0, **kw)
+    B(n + "a space with copies off is pushed by its room as before", "builders", "git -C %s push origin main" % P("builders/bells"), 0, **kw)
+    for sub in ("test-runner", "general-purpose"):
+        B(n + "the inspector's subagent runs an order's tests", "inspector", "factory copy test p1-t3-wo3-a-piece tests/test_a.py", 0, agent_id="s9", agent_type=sub, **kw)
+        B(n + "and changes nothing of a copy", "inspector", "factory copy submodules p1-t3-wo3-a-piece", 2, "INSPECTOR_SUBAGENT", agent_id="s9", agent_type=sub, **kw)
+    for cmd, code in (("copy p1-t3-wo3-a-piece", 0), ("copy test p1-t3-wo3-a-piece tests/test_a.py", 0), ("copy submodules p1-t3-wo3-a-piece", 2)):
+        B(n + "a scout may run an order's tests", "builders", "factory " + cmd, code, *(["SUBAGENT_WRITES"] if code else []), agent_id="s8", agent_type="scout", **kw)
+    touch("kit/bin/theloop.py")
+    for cmd in ("python3 %s work clocks", "%s work clocks", "FACTORY_TOML=/tmp/x.toml python3 -B %s work clocks"):
+        B(n + "nor makes the kit's merge", "builders", cmd % P("kit/bin/merging.py"), 2, "OWNER_ONLY", **kw)
+    B(n + "nor its push", "builders", "python3 %s work" % P("kit/bin/pushing.py"), 2, "OWNER_ONLY", **kw)
+    B(n + "it reads that", "builders", "sed -n 1,20p %s" % P("kit/bin/merging.py"), 0, **kw)
+    B(n + "nor from elsewhere", "builders", "git -C %s push origin main" % P("builders/clocks"), 2, "COPIES", **kw)
+    B(n + "nor where it cannot be told", "builders", "git -C $D push origin main", 2, "UNRESOLVED", **kw)
+    made = P("_tools/fleet/generated-files.jsonl")          # the third review of the copies: what stands in the space stands in a copy of it
+    touch("_tools/fleet/generated-files.jsonl", json.dumps({
+        "at": "2026-11-20T10:00:00Z", "repository": P("builders/clocks"), "path": P("builders/clocks/src/names.json"), "file": "names.json",
+        "source_page": "The Tick Clock", "source_version": "a" * 40, "source_digest": "b" * 64}) + "\n")
+    touch(one + "/src/names.json", "{}\n")
+    touch(one + "/src/plain.json", "{}\n")
+    touch(one + "/CLAUDE.md", "@/kit/builders.md\n\n# Clocks\n")
+    try:
+        W(n + "a generated file in it is closed", "builders", P(one + "/src/names.json"), 2, "GENERATED", **hand, **kw)
+        B(n + "and by a shell", "builders", "rm %s" % P(one + "/src/names.json"), 2, "GENERATED", **hand, **kw)
+        B(n + "and with its folder", "builders", "rm -r %s" % P(one + "/src"), 2, "GENERATED", **hand, **kw)
+        W(n + "the one beside it is the room's", "builders", P(one + "/src/plain.json"), 0, **hand, **kw)
+    finally:
+        os.remove(made)
+    expect(n + "its page keeps its import line", "builders", "Write", {"file_path": P(one + "/CLAUDE.md"), "content": "@/else.md\n\n# Clocks\n"}, 2, "RULES_UPKEEP", **hand, **kw)
+    expect(n + "and changes below it", "builders", "Write", {"file_path": P(one + "/CLAUDE.md"), "content": "@/kit/builders.md\n\n# Clocks, two\n"}, 0, **hand, **kw)
+    tidy, runs = "_copies/clocks/housekeeping-20261120-100000", "_tools/housekeeping/runs.json"
+    touch(tidy + "/a.py")
+    touch(runs, json.dumps({P("builders/clocks"): {"room": "builders", "started": 1, "deadline": 9999999999, "outcome": "open", "copy": P(tidy)}}))
+    try:
+        W(n + "a room writes in the copy of its housekeeping run", "builders", P(tidy + "/a.py"), 0, **kw)
+        W(n + "never its link to the repository", "builders", P(tidy + "/.git"), 2, "COPIES", **kw)
+    finally:
+        os.remove(P(runs))
+    touch(record_ + "/orders/p1-t1-wo1-a-piece.json", "{")
+    W(n + "a record that cannot be read refuses", "builders", P(one + "/a.py"), 2, "FAIL_CLOSED", **kw)
+
+
 def v2_0_0_tracker():
     """v2.0.0 (part 5, K1): the owner's tracker: its key and the record of what is up are no agent's to write."""
     for name in ("tracker.key", "posts.json"):
@@ -2334,10 +2454,10 @@ def v16_5():
 
 
 def v16_7():
-    """v16.7 (K3): a trade's handoff note, <agent dir>/.factory/handoff.md, is its own lane's: it writes it; no other
+    """v16.7 (K3): a room's handoff note, <agent dir>/.factory/handoff.md, is its own lane's: it writes it; no other
     agent does, by any tool."""
     note = P("builders/.factory/handoff.md")
-    W("v16.7 a trade writes its own handoff note", "builders", note, 0)
+    W("v16.7 a room writes its own handoff note", "builders", note, 0)
     W("v16.7 and edits it", "builders", note, 0, tool="Edit")
     for agent in AGENTS:
         if agent == "builders":
@@ -2373,7 +2493,7 @@ def v16_8():
     for agent in ("readers", "inspector", "vault", "planner", "millwright"):
         B("v16.8 withdraw: no other agent moves it", agent, "mv %s %s" % (P(q + "/" + name), P(w + "/" + name)), 2,
           "RUNS")
-    B("v16.8 withdraw: nor the trade another's request", "builders",
+    B("v16.8 withdraw: nor the room another's request", "builders",
       "mv %s %s" % (P(q + "/" + other), P(w + "/" + other)), 2, "RUNS")
     B("v16.8 withdraw: nor under another name", "builders",
       "mv %s %s" % (P(q + "/" + name), P(w + "/2026-11-13-builders-t2-other.md")), 2, "RUNS")
@@ -2485,7 +2605,7 @@ def v17_4_root_block():
     begin = "<!-- factory: the kit's block. The owner's commands write it; no agent edits these lines. -->"
     end = "<!-- factory: end of the kit's block -->"
     block = "%s\n| | |\n| --- | --- |\n| **Kit** | `kit`, release v17.4 |\n%s\n" % (begin, end)
-    page = "@kit/agents/trade/charter.md\n\n# builders\n\n## This factory\n\n" + block + "\n## What you own\n\nThe clock.\n"
+    page = "@kit/agents/room/charter.md\n\n# builders\n\n## This factory\n\n" + block + "\n## What you own\n\nThe clock.\n"
     for stem in ("builders", VAULT, "millwright"):
         touch(ROOTS + "/%s.md" % stem, page.replace("builders", stem))
     bp, vp, mp = P(ROOTS + "/builders.md"), P(ROOTS + "/vault.md"), P(ROOTS + "/millwright.md")
@@ -2621,7 +2741,7 @@ def v17_5_no_exception():
     # unchanged: its own lanes, the vault's page writes, the millwright's rules upkeep
     W("v17.5 its own repository", o, P("planner/notes.md"), 0)
     W("v17.5 its own mailbox", o, P("correspondence/planner/x.md"), 0)   # #35's third review: handled/ by a move only
-    W("v17.5 a work order into a trade's mailbox", o, P("correspondence/readers/2026-11-18-planner-t2-work.md"), 0)
+    W("v17.5 a work order into a room's mailbox", o, P("correspondence/readers/2026-11-18-planner-t2-work.md"), 0)
     W("v17.5 its own CLAUDE.md still refused", o, P("planner/CLAUDE.md"), 2, "OWN_ROOT")
     W("v17.5 its own page still refused", o, P(ROOTS + "/planner.md"), 2, "OWN_ROOT")
     W("v17.5 the vault writes another agent's page, outside the block, as before", VAULT, page, 0)
@@ -2633,7 +2753,7 @@ def v17_5_no_exception():
 
 
 def v17_6_subagents():
-    """v17.6 (K1, K2): the read-only subagents write nothing: the scout (a trade's, the inspector's) and the vault's
+    """v17.6 (K1, K2): the read-only subagents write nothing: the scout (a room's, the inspector's) and the vault's
     reader and second reader, named by the hook input's agent_type. No Write or Edit, no Bash command that writes; a
     search and a test run are theirs. Any other subagent is held as its parent; since v18.3, a subagent of the vault
     the fence does not name writes nothing."""
@@ -2659,7 +2779,7 @@ def v18_3_workers():
     vault's pages, by Write and Edit, where the vault may write; its shell is the check and the commit of the vault's
     own repository; never the mail folder, never a task note's kit-owned parts. The mail clerk: a new letter signed as
     the vault, and a letter's move from the vault's mailbox to its handled/; never a page, never an edit of a letter,
-    never the owner's mailbox. Any other subagent of the vault: nothing. A trade's subagents keep their crew's lanes."""
+    never the owner's mailbox. Any other subagent of the vault: nothing. A room's subagents keep their crew's lanes."""
     sub = dict(agent_id="sa2")
     v = VAULT_DIR
     page = P(v + "/Spec/worker-page.md")
@@ -2707,7 +2827,7 @@ def v18_3_workers():
         W("v18.3 any other subagent of the vault writes nothing (%s)" % (kind or "unnamed"), VAULT, page, 2, "WORKER_LANE",
           **named)
         B("v18.3 nor by Bash (%s)" % (kind or "unnamed"), VAULT, "echo x > %s" % page, 2, "WORKER_LANE", **named)
-    W("v18.3 a trade's subagent keeps its crew's lanes", "builders", P("builders/src/x.py"), 0,
+    W("v18.3 a room's subagent keeps its crew's lanes", "builders", P("builders/src/x.py"), 0,
       agent_type="implementation", **sub)
 
 
@@ -2767,7 +2887,7 @@ def v17_7_generated():
         B("v17.7 by rm", "builders", "rm %s" % P(gen), 2, "GENERATED")
         B("v17.7 by rm -r of its folder", "builders", "rm -r %s" % P("builders/src"), 2, "GENERATED")
         B("v17.7 by moving its folder", "builders", "mv %s %s" % (P("builders/src"), P("builders/old")), 2, "GENERATED")
-        W("v17.7 an ordinary .json beside it stays the trade's", "builders", P(plain), 0)
+        W("v17.7 an ordinary .json beside it stays the room's", "builders", P(plain), 0)
         B("v17.7 the one way to replace it: factory table install", "builders",
           "factory table install %s %s" % (P(pkg), P(gen)), 0)
         B("v17.7 a first install, in its own repository", "builders",
@@ -2853,7 +2973,7 @@ def v19_4_verdict_hint():
 
 
 def v19_4_housekeeper():
-    """v19.4 (K5): a trade's housekeeper writes inside the repository of its trade's open run (`factory housekeep
+    """v19.4 (K5): a room's housekeeper writes inside the repository of its room's open run (`factory housekeep
     start`), before the run's deadline, never a test or a file that sets behaviour by its path, deletes nothing, and
     never commits or changes history; with no run open, or past its time, it writes nothing. The log-reader writes
     nothing."""
@@ -2862,8 +2982,8 @@ def v19_4_housekeeper():
     hk = dict(agent_type="housekeeper", **sub)
     record_rel = "_tools/housekeeping/runs.json"
 
-    def run(deadline, trade="builders", outcome="open"):
-        touch(record_rel, _json.dumps({P("builders/alpha"): {"trade": trade, "outcome": outcome, "deadline": deadline,
+    def run(deadline, room="builders", outcome="open"):
+        touch(record_rel, _json.dumps({P("builders/alpha"): {"room": room, "outcome": outcome, "deadline": deadline,
                                                              "started": time.time() - 60}}))
     touch("builders/alpha/README.md", "# a\n")
     touch("builders/alpha/old.md", "old\n")
@@ -2879,8 +2999,8 @@ def v19_4_housekeeper():
                 "builders/alpha/requirements.txt", "builders/alpha/package.json", "builders/alpha/.github/workflows/ci.yml"):
         W("v19.4 never a test or what sets behaviour: %s" % rel, "builders", P(rel), 2, "HOUSEKEEPER", **hk)
     B("v19.4 nor by Bash", "builders", "echo x >> %s" % P("builders/alpha/tests/test_app.py"), 2, "HOUSEKEEPER", **hk)
-    W("v19.4 never another repository of its trade's", "builders", P("builders/beta/README.md"), 2, "HOUSEKEEPER", **hk)
-    W("v19.4 nor its trade's other folder", "builders", P("site/notes.md"), 2, "HOUSEKEEPER", **hk)
+    W("v19.4 never another repository of its room's", "builders", P("builders/beta/README.md"), 2, "HOUSEKEEPER", **hk)
+    W("v19.4 nor its room's other folder", "builders", P("site/notes.md"), 2, "HOUSEKEEPER", **hk)
     B("v19.4 it deletes nothing", "builders", "rm %s" % P("builders/alpha/old.md"), 2, "HOUSEKEEPER", **hk)
     for cmd in ("git -C %s commit -am tidy" % P("builders/alpha"), "git -C %s push" % P("builders/alpha"),
                 "git -C %s reset --hard" % P("builders/alpha"), "git -C %s stash" % P("builders/alpha"),
@@ -2891,13 +3011,13 @@ def v19_4_housekeeper():
     W("v19.4 past its time it writes nothing", "builders", P("builders/alpha/README.md"), 2, "HOUSEKEEPER", **hk)
     run(time.time() + 3600, outcome="returned")
     W("v19.4 with no run open it writes nothing", "builders", P("builders/alpha/README.md"), 2, "HOUSEKEEPER", **hk)
-    run(time.time() + 3600, trade="readers")
-    W("v19.4 nor in another trade's run", "builders", P("builders/alpha/README.md"), 2, "HOUSEKEEPER", **hk)
+    run(time.time() + 3600, room="readers")
+    W("v19.4 nor in another room's run", "builders", P("builders/alpha/README.md"), 2, "HOUSEKEEPER", **hk)
     touch(record_rel, "{not json")
     W("v19.4 a record it cannot read: refused", "builders", P("builders/alpha/README.md"), 2, "HOUSEKEEPER", **hk)
     os.remove(P(record_rel))
     W("v19.4 no record at all: refused", "builders", P("builders/alpha/README.md"), 2, "HOUSEKEEPER", **hk)
-    W("v19.4 the trade itself is not held to it", "builders", P("builders/alpha/README.md"), 0)
+    W("v19.4 the room itself is not held to it", "builders", P("builders/alpha/README.md"), 0)
     W("v19.4 the log-reader writes nothing", "builders", P("builders/alpha/notes.md"), 2, "SUBAGENT_WRITES",
       agent_type="log-reader", **sub)
     B("v19.4 nor by Bash (log-reader)", "builders", "echo x > %s" % P("builders/alpha/notes.md"), 2, "SUBAGENT_WRITES",
@@ -2916,7 +3036,7 @@ def review_46_housekeeper():
     alpha = P("builders/alpha")
 
     def run(deadline, outcome="open"):
-        touch(record_rel, _json.dumps({alpha: {"trade": "builders", "outcome": outcome, "deadline": deadline,
+        touch(record_rel, _json.dumps({alpha: {"room": "builders", "outcome": outcome, "deadline": deadline,
                                                "started": time.time() - 3600}}))
     touch("builders/alpha/README.md", "# a\n")
     run(time.time() + 3600)
@@ -2933,7 +3053,7 @@ def review_46_housekeeper():
                {"command": "git -C %s diff --stat" % alpha}, 0, cwd=alpha, **hk)
         expect("review 46 %s: and the board [builders housekeeper Bash]" % label, "builders", "Bash",
                {"command": "factory board jobs builders"}, 0, cwd=alpha, **hk)
-    expect("review 46 the trade itself is not held to it [builders Bash]", "builders", "Bash", {"command": "black ."}, 0,
+    expect("review 46 the room itself is not held to it [builders Bash]", "builders", "Bash", {"command": "black ."}, 0,
            cwd=alpha)
 
 
@@ -3062,7 +3182,7 @@ def v20_halt():
     W("v20 halt: a window does not open it to the millwright", m, record, 2, "HALT")
     set_window(None)
     # ruling 4: a halt changes nothing else the fence judges
-    W("v20 halt: halted, a trade still writes its repository", "builders", P(AGENTS["builders"] + "/notes.md"), 0)
+    W("v20 halt: halted, a room still writes its repository", "builders", P(AGENTS["builders"] + "/notes.md"), 0)
     W("v20 halt: halted, its own mailbox", "readers", P("correspondence/readers/a-new-letter.md"), 0)
     W("v20 halt: halted, the vault's letter", VAULT, P("correspondence/indexer/2027-01-15-%s-a-new-letter.md" % VAULT), 0)
     B("v20 halt: reading the record passes", "millwright", "cat %s" % record, 0)
@@ -3116,9 +3236,9 @@ def review_48b_halt_text():
                       ("a commit message naming halt.append_span", 'git -C %s commit -am "halt.append_span once"' % repo),
                       ("a log's --grep naming append_span", "git -C %s log --grep=append_span" % repo),
                       ("a log's -S naming resume_factory", "git -C %s log -S resume_factory --oneline" % repo),
-                      ("a trade's own halt module", 'cd %s && python3 -c "import halt"' % repo),
-                      ("a trade's own halt module, from-import", 'cd %s && python3 -c "from halt import stop"' % repo),
-                      ("a trade's tests of its own halt", "cd %s && python3 -m pytest tests/test_halt.py" % repo),
+                      ("a room's own halt module", 'cd %s && python3 -c "import halt"' % repo),
+                      ("a room's own halt module, from-import", 'cd %s && python3 -c "from halt import stop"' % repo),
+                      ("a room's tests of its own halt", "cd %s && python3 -m pytest tests/test_halt.py" % repo),
                       ("a note naming an import", 'echo "from halt import stop" >> %s/notes.txt' % SCRATCH),
                       ("a tracer's append_span", 'cd %s && python3 -c "import tracing; tracing.Span().append_span(1)"' % repo)):
         B("review 48b halt text: %s passes" % name, "builders", cmd, 0)
@@ -3335,7 +3455,7 @@ def v20_5_repair():
     W("v2.0.0 repair: the note that lets the reader answer is the hook's alone", m, note, 2)
     B("v2.0.0 repair: ... by a shell write too", m, "echo {} > %s" % note, 2)
     B("v2.0.0 repair: a repair's own number may be a variable", m, "p=p1; factory repair show $p", 0)
-    B("v2.0.0 repair: ... nor another trade's subagent of that name", "builders", answer, 2, "REPAIR", **reader)
+    B("v2.0.0 repair: ... nor another room's subagent of that name", "builders", answer, 2, "REPAIR", **reader)
     W("v2.0.0 repair: its reader writes nothing", m, os.path.join(TMP, "x.txt"), 2, "SUBAGENT_WRITES", **reader)
     for agent in ("builders", "vault", m):
         for verb in ("undo p1", "scout 'the boxes'", "again bin/toy.py"):
@@ -3366,7 +3486,7 @@ def v2_0_0_reach():
     os.makedirs(shared)
     toml = os.path.join(theirs, "factory.toml")
     with open(toml, "w") as h:
-        h.write('[agents.shop]\ntype = "trade"\ndir = "shop"\nalso_dirs = ["%s"]\n' % shared + '[project]\nname = "Other"\nroot = "."\n[layout]\nvault = "vault"\ncorrespondence = "../other-mail"\n'
+        h.write('[agents.shop]\ntype = "room"\ndir = "shop"\nalso_dirs = ["%s"]\n' % shared + '[project]\nname = "Other"\nroot = "."\n[layout]\nvault = "vault"\ncorrespondence = "../other-mail"\n'
                 '[monitor]\nport = 9471\n[mcp]\nport = 9472\n')
     registry = os.path.join(lib, "factories.json")
     with open(registry, "w") as h:
@@ -3525,10 +3645,10 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper,
           review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text,
           review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door, v2_0_0_reach,
-          v2_0_0_put_together, v2_0_0_tracker, v2_0_0_desk)
+          v2_0_0_put_together, v2_0_0_tracker, v2_0_0_copies, v2_0_0_desk)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 4159
+CHECKS = 4291
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

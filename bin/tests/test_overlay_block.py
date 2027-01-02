@@ -46,7 +46,7 @@ type = "planner"
 dir = "boss"
 
 [agents.builders]
-type = "trade"
+type = "room"
 dir = "builders"
 
 [agents.wright]
@@ -55,11 +55,11 @@ dir = "kit"
 """
 
 # a page written by `factory new` before v17.4: no markers, the project's text below its table
-OLD_PAGE = """@{kit}/agents/trade/charter.md
+OLD_PAGE = """@{kit}/agents/room/charter.md
 
 # builders: in Toyworks
 
-**The kit's charter above is your rules for being a trade. This page adds what is true in this factory.**
+**The kit's charter above is your rules for being a room. This page adds what is true in this factory.**
 Where this page and the charter disagree, follow this page, and send one letter to the factory's `issues`
 mailbox naming both lines.
 
@@ -67,7 +67,7 @@ mailbox naming both lines.
 
 | | |
 | --- | --- |
-| **You** | `builders`, a trade. Your directory: `{root}/builders`. The write fence decides your lane |
+| **You** | `builders`, a room. Your directory: `{root}/builders`. The write fence decides your lane |
 | **Owner** | Owner. Mailbox: `{root}/correspondence/owner/` |
 | **Mail** | `{root}/correspondence/`. Yours: `{root}/correspondence/builders/` |
 | **Kit** | `{kit}`, release v12. Shared rules: `{kit}/method/how-the-factory-works.md` |
@@ -138,8 +138,8 @@ class Pages(unittest.TestCase):
         self.assertNotIn("The contracts that bind your work", text)
         self.assertEqual(ob.block_of(text), fleetagent.render_block(self.config(), "wright"))
 
-    # -- a trade's block
-    def test_a_trade_s_block_changes_only_with_the_release(self):
+    # -- a room's block
+    def test_a_room_s_block_changes_only_with_the_release(self):
         before = fleetagent.render_block(self.config(), "builders")
         self.release("v17.5")
         after = fleetagent.render_block(self.config(), "builders")
@@ -197,8 +197,8 @@ class Pages(unittest.TestCase):
 
     def test_factory_new_writes_the_block(self):
         cfg = self.config()
-        text = fleetagent.fill_text(fleetagent.overlay_template("trade"),
-                                    fleetagent.values_for(cfg, "builders", "trade", cfg.at_root("builders"), "sonnet", 150000))
+        text = fleetagent.fill_text(fleetagent.overlay_template("room"),
+                                    fleetagent.values_for(cfg, "builders", "room", cfg.at_root("builders"), "sonnet", 150000))
         self.assertEqual(ob.block_of(text), fleetagent.render_block(cfg, "builders"))
 
     # -- verify's and check's findings

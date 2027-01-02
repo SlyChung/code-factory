@@ -68,6 +68,8 @@ NEVER = (
     ("bin/restarts.py", "the code that carries out the millwright's requests"),
     ("bin/lookout.py", "what starts the watcher again"),
     ("bin/together.py", "what puts a factory together"),
+    ("bin/takein.py", "what of an older factory counts as built and proven"),
+    ("bin/sorting.py", "what of it is left to sort, which holds a phase from being signed open"),
     ("bin/reachcheck.py", "the check of what is closed to every agent"),
     ("bin/kitreport.py", "what a report to kit development may hold"),
     ("bin/vaultnotes.py", "what the write fence reads a note with"),
@@ -86,7 +88,10 @@ NEVER = (
     ("bin/fleetwatch.py", "the watcher, which holds the factory to its usage limits and runs the millwright's requests"),
     ("bin/usagecheck.py", "the usage check before a hold lifts"),
     ("factory_mcp/server.py", "what the MCP server serves, and to whom"),
-    ("bin/places.py", "the usage limit on extra places"),
+    ("bin/places.py", "the usage limit on how many subagents run"),
+    ("bin/seats.py", "the count of the places, which holds the factory to its usage limits"),
+    ("bin/supply.py", "how many places the week's usage allows"),
+    ("bin/roomwatch.py", "what starts a room's agent again, and keeps to the owner's stop"),
     ("bin/typist.py", "the kit's one sender, which asks the halt before every line"),
     ("bin/fleetlib.py", "the code that tells the owner from an agent"),
     ("bin/agentup.py", "the code that tells what runs, and what the owner stopped"),
@@ -99,6 +104,16 @@ NEVER = (
     ("bin/fleetsettings.py", "what writes an agent's settings"),
     ("bin/fleetmodels.py", "what writes an agent's settings"),
     ("bin/kitskills.py", "what writes an agent's skills"),
+    ("bin/merging.py", "what brings an order into a space's branch, and the scan of what must not enter git"),
+    ("bin/inspections.py", "what is inspected and how, and which paths the scan of a merge lets through"),
+    ("bin/testtags.py", "whether an order took tests out that it may not"),
+    ("bin/specreqs.py", "which tests of the spec an order may change"),
+    ("bin/housekeep.py", "which of the housekeeping's commits are merged, with no order and no inspection"),
+    ("bin/copies.py", "what an order's own copy is, and what a run in it may reach"),
+    ("testing/", "what every space's tests run with, which says whether they passed"),
+    ("bin/witness/", "what tells where a run in an order's copy loaded its code from"),
+    ("bin/pushing.py", "what pushes a space's branch, and a command that is the owner's alone"),
+    ("bin/fleet-push", "a command that runs as root"),
     ("bin/projectversion.py", "what signs and tags the project's versions"),
     ("bin/standing.py", "the owner's standing approvals"),
     ("bin/monitordevices.py", "the devices the owner is signed in from"),
@@ -130,7 +145,7 @@ NEVER = (
 )
 # The modules above whose code acts for the owner or holds a limit: no other file is made to call one. Those of NEVER that are left out are
 # read all over the kit, or start nothing by being asked, and what matters in them is named by its function below (the test of the list says which).
-_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "projectversion", "together", "reachcheck", "reach", "versions", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
+_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "roomwatch", "supply", "projectversion", "together", "takein", "sorting", "reachcheck", "reach", "versions", "merging", "pushing", "inspections", "testtags", "housekeep", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
                      "outgoing", "spacecode", "kitreport", "presence", "standing", "fleetruns", "fleetconsole", "monitordevices", "factorycli", "fleetkit", "wayback",
                      "typist", "usagecheck", "own_factory", "factory_up_settings", "fleetsettings", "fleetmodels", "kitskills", "devices", "mail_source", "collector"))
 # ... and, in any other file, the code that asks one of these: a changed line that names one, or a line inside a function
@@ -139,7 +154,12 @@ SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace
                        r"owners_alone|may_run|run_script|owner_restart\w*|agents_run_it|session_agent|never_served|sudo|_signed_in|_cookie|_cookie_ok|_origin_ok|"
                        r"_guard|_login|_allowed_host|_public|_origins|_secure|_protected|"
                        r"_unauthorized|secret|_never|_served|may_act_as|compare_digest|\w+_refused|\w+_refusal|_device_post|token_matches|cookie_values|announce_login|devices_path|front_door|FrontDoor|Settled|answered_by|settled_by|gap_section_limit|_settle\(vault|_approve|signed_by|closing_items|owner_mailbox|anyway|file_letter|owner_sender|edit_config)\b|\b(?:may_sign|resolve_static|SECRET_RE|reads_as_secret|LONG_RE|ADDRESS_RE)\b|\bclosing\.[A-Z_]+\s*=|\bdef\s+(?:mine|caller|may_\w+|refus\w+)\b|CLAUDECODE|CLAUDE_CODE_|"
-                       r"[\"'](?:owners?|approved)[\"']|\bdef\s+opening\b|\bconfig\.owner\b|\bconfig\.(?:gate|halt|repair|tracker|versions)\b|\bspaces\.\w+\s*=(?!=)|\bsetattr\(\s*spaces\b|\[[\"']may[\"']\]|"
+                       r"[\"'](?:owners?|approved)[\"']|\bdef\s+opening\b|\bconfig\.owner\b|\bconfig\.(?:gate|halt|repair|tracker|versions)\b|\b(?:spaces|copies|order_copies)\.\w+\s*=(?!=)|\bsetattr\(\s*(?:spaces|copies|order_copies)\b|"
+                       r"\b(?:places|seats|count)\.\w+\s*=(?!=)|\bsetattr\(\s*(?:places|seats|count)\b|\bseats\.(?:count|turn|tells|said|give_up|no_place)\b|\bcount\.(?:write|locked|ask|may_start)\b|"
+                       r"\b(?:place_count|may_start)\b|\bfrom\s+count\b|\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*count\b|\bfrom\s+(?:places|seats)\s+import\b|\bimport\s+[^#\n]*\b(?:places|seats)\s+as\b|"
+                       r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:places|seats|count)\b|\bconfig\.places\b|\bplaces\.(?:step|close|_write_state)\b|"
+                       r"\b(?:scan_allows|own_copies|push_bin|sudoers_dir|dispatch_dir)\b|"
+                       r"\b(?:MOVES|MOVED_BY|_move|_order_change|orders_done|spec_pages)\b|[\"']confirmed[\"']|\[[\"']may[\"']\]|"
                        r"\bfrom\s+(?:" + _MODULES + r")\s+import\b|"
                        r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:" + _MODULES + r")\b|"
                        r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:" + _MODULES + r")\b|"
@@ -526,7 +546,8 @@ def never(rel, kit=KIT):
 
 # what a repair's own test may not do: put itself out of the reach of the check that it is not the owner
 LEAVES = re.compile(r"FACTORY_REPAIR_TESTS|\bsetsid\b|\bstart_new_session\b|\bprocess_group\b|\bpreexec_fn\b|\bos\.fork|\bforkpty\b|\bnohup\b|"
-                    r"\bdisown\b|\bset(?:pgid|pgrp)\b|\bdetached\b|\bset\s+-\w*m|\bset\s+-o\s+monitor\b|\brun_detached\b|\bdaemon\b|\bsystemd-run\b|\bcrontab\b|\bnew-session\b")
+                    r"\bdisown\b|\bset(?:pgid|pgrp)\b|\bdetached\b|\bset\s+-\w*m|\bset\s+-o\s+monitor\b|\brun_detached\b|\bdaemon\b|\bsystemd-run\b|\bcrontab\b|\bnew-session\b|"
+                    r"\bsudo\b|\bfleet-push\b")                   # nor what runs as root, which sees less of who calls it
 
 
 def refuse_never(files, kit=KIT):

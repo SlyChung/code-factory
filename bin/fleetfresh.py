@@ -1,9 +1,9 @@
-"""fleetfresh.py -- v16.7 (K3): `factory fresh`, a trade starts fresh when it is idle and its context is large.
+"""fleetfresh.py -- v16.7 (K3): `factory fresh`, a room starts fresh when it is idle and its context is large.
 Standard library only. An owner-side watcher: never the agent, never the monitor's collector.
 
-A trade's context is a cache of files: tasks and orders are on the board, letters in its mailbox, code and tests in its
+A room's context is a cache of files: tasks and orders are on the board, letters in its mailbox, code and tests in its
 repositories, requests in the queue. So when its main session has gone quiet with a large context, a fresh session
-costs less than the next call on the old one. The rule, for each agent fresh.agents names (every trade by default):
+costs less than the next call on the old one. The rule, for each agent fresh.agents names (every room by default):
 
   idle         no tool call for fresh.idle_minutes (5)
   large        its context over fresh.threshold (80,000 tokens)
@@ -78,7 +78,7 @@ def history_db(config):
 
 def read_lanes(config, now=None):
     """{stem: {context_tokens, last_call, state, subs_running, session, session_t0}} from the monitor's history
-    database, read-only (v21.5: own_state too, the session's own loop whatever its subagents do); {} when it is missing or unreadable (then nothing is restarted). session and session_t0 (the
+    database, read-only (v21.5: own_state too, the session's own loop whatever its subagents do; v2.0.0: in_call, whether a tool call is under way, where the monitor says); {} when it is missing or unreadable (then nothing is restarted). session and session_t0 (the
     lane's session id and when it began, A7) are None where the monitor writes no such column. The fourth review of
     #44 (5): {} too when the collector's heartbeat (meta `beat`, written every tick) is older than
     LANES_STALE_SECONDS: a monitor that has stopped leaves its last rows, which no longer say what a session does. A
@@ -101,7 +101,7 @@ def read_lanes(config, now=None):
             if beat is not None and now - beat > LANES_STALE_SECONDS:
                 return {}                     # the collector has stopped: its last rows say nothing now
             have = {r[1] for r in con.execute("PRAGMA table_info(lanes_now)")}
-            extra = ", ".join(c if c in have else "NULL" for c in ("session", "session_t0", "own_state"))
+            extra = ", ".join(c if c in have else "NULL" for c in ("session", "session_t0", "own_state", "in_call"))
             rows = con.execute("SELECT id, kind, parent, state, context_tokens, last_call, t, %s FROM lanes_now"
                                % extra).fetchall()
         finally:
@@ -109,12 +109,14 @@ def read_lanes(config, now=None):
     except sqlite3.Error:
         return {}
     out = {}
-    for aid, kind, parent, state, ctx, last_call, t, session, session_t0, own in rows:
+    for aid, kind, parent, state, ctx, last_call, t, session, session_t0, own, in_call in rows:
         if kind != "subagent":
             out.setdefault(aid, {"subs_running": 0})
             out[aid].update(context_tokens=ctx, last_call=last_call, state=state, session=session,
                             session_t0=session_t0, own_state=own)     # v21.5 (K1): the session's own loop
-    for aid, kind, parent, state, ctx, last_call, t, _s, _t0, _own in rows:
+            if in_call is not None:
+                out[aid]["in_call"] = bool(in_call)
+    for aid, kind, parent, state, ctx, last_call, t, _s, _t0, _own, _in in rows:
         if kind == "subagent" and parent in out and state == "working" and t is not None and now - t < SUB_LIVE:
             out[parent]["subs_running"] += 1
     return out
@@ -152,11 +154,11 @@ def running_requests(config, stem):
     return out
 
 
-COVERED = ("trade", "vault", "inspector")     # v17.8 (K2): the millwright is never restarted fresh; v19.3: nor the planner
+COVERED = ("room", "vault", "inspector")     # v17.8 (K2): the millwright is never restarted fresh; v19.3: nor the planner
 
 
 def agents(config):
-    """fresh.agents, else every trade, the vault and the inspector (v17.8, K2; v19.3: the planner never), in factory.toml's
+    """fresh.agents, else every room, the vault and the inspector (v17.8, K2; v19.3: the planner never), in factory.toml's
     order."""
     named = config.fresh.get("agents")
     if named is not None:

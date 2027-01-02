@@ -216,9 +216,9 @@ class TheCheck(C.Checking):
                               P.CONFIG + "\n[gate]\nthreshold = %s\n" % bad)
             self.assertEqual(self.closing.budget(self.config()), 10, bad)
 
-    def test_with_no_extra_places_too_it_is_told_of_a_report(self):
+    def test_with_none_counted_too_it_is_told_of_a_report(self):
         import theloop
-        self.write_config(P.CONFIG.replace("extra_places_max", "#extra_places_max"))
+        self.write_config(P.NONE)
         self.under_way()
         self.assertFalse(self.places.multi(self.config(), "inspector"))
         one, sent = self.reported(self.work(self.task("p5-t1070-smiths", "delta", needed=P.R1), "masons")), []
@@ -235,7 +235,7 @@ class TheCheck(C.Checking):
 
     def test_an_item_begun_is_not_offered_again(self):
         oid = self.under_way()
-        self.give(2)
+        self.give(1)
         self.cmd("inspector", "brief", oid, "--item", "goal:p5-shop1")
         self.cmd("inspector", "brief", oid, "--item", "security:keys")
         said = self.cmd("inspector", "brief", oid)

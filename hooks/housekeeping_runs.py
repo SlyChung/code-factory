@@ -1,7 +1,7 @@
-"""v19.4 (K5): a trade's housekeeping runs, as the write fence reads them, and the paths housekeeping never changes.
+"""v19.4 (K5): a room's housekeeping runs, as the write fence reads them, and the paths housekeeping never changes.
 
 The record is bin/housekeep.py's: <tools_dir>/housekeeping/runs.json, {repository: its last run}, a run open with
-outcome "open", its trade and its deadline. Standard library only: the pinned fence imports it.
+outcome "open", its room and its deadline. Standard library only: the pinned fence imports it.
 
 NEVER_PATHS: a test, or a file that sets behaviour by its path (a manifest, a lockfile, the CI's). The commit-msg hook
 (hooks/merge_trigger/commit-msg.sh.in) carries the same list as shell patterns; bin/tests/test_v19_4_housekeeping.py (Paths)
@@ -39,7 +39,7 @@ def runs_file(config):
 
 
 def open_run(config, stem):
-    """-> (repository, deadline) of the trade's run open; None with none; raises ValueError when the record cannot be
+    """-> (the folder it works in, deadline) of the room's run open; None with none; raises ValueError when the record cannot be
     read (the fence fails closed)."""
     try:
         with open(runs_file(config), encoding="utf-8") as h:
@@ -51,8 +51,8 @@ def open_run(config, stem):
     if not isinstance(runs, dict):
         raise ValueError("the housekeeping record is not a table of repositories")
     for repo, run in runs.items():
-        if isinstance(run, dict) and run.get("trade") == stem and run.get("outcome") == "open":
+        if isinstance(run, dict) and run.get("room") == stem and run.get("outcome") == "open":
             if not isinstance(run.get("deadline"), (int, float)):
                 raise ValueError("the open run in %s has no deadline" % repo)
-            return os.path.realpath(repo), float(run["deadline"])
+            return os.path.realpath(run.get("copy") or repo), float(run["deadline"])      # its own copy of it: v2.0.0 (part 3)
     return None

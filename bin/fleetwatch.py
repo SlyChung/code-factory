@@ -18,7 +18,7 @@ monitor's collector. While the usage gate is shut it pokes no one and restarts n
           watch.open_minutes. One line {kind: open, agent, tasks, t}.
 
   In a converted vault (the second review of #44, F6) the mail pass and its notice batches type nothing into an agent
-  that works orders (a trade, the inspector, the vault, the millwright): its letters are mail orders on its job list,
+  that works orders (a room, the inspector, the vault, the millwright): its letters are mail orders on its job list,
   and the loop alone types into its session.
 
   The order (v18, K2; v18.2: the floor pass, which files what it acts on before the mail pass would poke about it):
@@ -1278,7 +1278,7 @@ def open_pass(config, now, lanes=None, poke=None, running=None, gate_shut=None, 
     if gate_shut():
         return [("*", "not: the usage gate is shut")]
     every = w["open_minutes"] * 60.0
-    import floor                                  # v19: never a chore that is not a trade's, nor a task still waiting
+    import floor                                  # v19: never a chore that is not a room's, nor a task still waiting
     due = sorted(t for t, state, at in (board_tasks(config) if tasks is None else tasks)
                  if state == "open" and now - at >= every and floor.kit_hands(config, t))
     if not due:
@@ -1319,6 +1319,20 @@ def runs_pass(config, now):
     return out + runnotice.notice_pass(config, now)          # v18.4 (K10): the owner's notice, at a crossing
 
 
+def rooms_pass(config, now):
+    """v2.0.0 (part 4, K6): a room's agent that is dead or stuck, started again. -> [(stem, outcome)]; a failure is one line,
+    and the turn goes on."""
+    try:
+        import roomwatch
+        wrong = []
+        out = roomwatch.room_pass(config, now, failed_at=wrong)
+        own_failure("rooms", wrong[0] if wrong else None)
+        return out
+    except Exception as problem:
+        own_failure("rooms", problem)
+        return [("*", "the rooms' pass failed: %s" % type(problem).__name__)]
+
+
 def loop_pass(config, now):
     """v19.2 (K1, K3): the loop (bin/theloop.py): held orders freed, sessions cleared, idle agents told, and the mail,
     issue, answer, chore and built orders made. The second review of #44 (F1): nothing ran it before."""
@@ -1326,7 +1340,7 @@ def loop_pass(config, now):
     return theloop.loop_pass(config, now)
 
 
-PASSES = ("runs", "floor", "loop", "mail", "open", "morning")
+PASSES = ("runs", "floor", "loop", "rooms", "mail", "open", "morning")
 
 
 def halt_pass(config, now, found=None):
@@ -1430,11 +1444,16 @@ def desk_pass(config, now):
 
 
 def offers_back(config, now, why="gate"):
-    """v21.5 (K1): the gate is shut, so a pick of the orders a trade was told of is refused: told again once it opens,
+    """v21.5 (K1): the gate is shut, so a pick of the orders a room was told of is refused: told again once it opens,
     and the time until then is not counted against anyone. v21.7: and at a halt's start, as the loop's first pass after
-    it does; what was told since the last turn is put on the record first."""
+    it does."""
     import places
+    import roomwatch
     import theloop
+    try:
+        roomwatch.shut(config, now)       # v2.0.0 (part 4, K6): however short, no time that a room stood still
+    except OSError as problem:
+        print("watch: the rooms' record: %s" % type(problem).__name__, file=sys.stderr, flush=True)
     places_stop(config, now, why)
     places.pause(config)
     state = theloop.read_state(config)
@@ -1458,6 +1477,21 @@ def settling(config):
     is done, so the work under way comes to its end."""
     import restarts
     return restarts.quiet(config)
+
+
+def pushes(config, now):
+    """v2.0.0 (part 3, K3): what was merged is pushed, whatever the usage gate says; a halt stops it, as it stops the turn."""
+    try:                                  # v2.0.0 (part 3, K3): what was merged is pushed
+        import pushing
+        changed = pushing.pushing_pass(config, now)
+        import floor
+        floor.clear_findings(config, now, only="push")       # under a shut gate no other pass clears them
+        own_failure("pushing")
+    except Exception as problem:
+        own_failure("pushing", problem)
+        changed = [("*", "what waits to be pushed cannot be worked out: %s" % type(problem).__name__)]
+    if changed:
+        yield "pushing", changed
 
 
 def turn(config, now):
@@ -1491,16 +1525,16 @@ def turn(config, now):
         words = "the pace cannot be read (%s): nothing holds" % type(problem).__name__
     if words:
         yield "pace", [("*", words)]
-    try:                                  # v21 (K1, K5): the extra places, moved once a turn from the landing; the
+    try:                                  # v21 (K1, K5): the places, moved once a turn from the landing; the
         import places                     # capacity record's line
         moved = places.step(config, now)
         own_failure("places")
         own_failure("places-record", places.RECORD_FAILED[0])      # v21.7: a turn goes on without it, and says so
     except Exception as problem:
         own_failure("places", problem)
-        moved = [("*", "the extra places cannot be worked out (%s): none" % type(problem).__name__)]
+        moved = [("*", "the places cannot be worked out (%s): the baselines, and none is lent" % type(problem).__name__)]
         try:
-            places.close(config, now)             # review 1 of #57: none means none (fails closed)
+            places.close(config, now)             # review 1 of #57: fails closed
         except Exception:
             pass
     if moved:
@@ -1526,6 +1560,16 @@ def turn(config, now):
         changed = [("*", "the changes of version cannot be worked out: %s" % type(problem).__name__)]
     if changed:
         yield "versions", changed
+    try:                                  # v2.0.0 (part 3, K2): what is confirmed is merged, and the copies of what is over go
+        import merging
+        changed = merging.merging_pass(config, now)
+        own_failure("merging")
+    except Exception as problem:
+        own_failure("merging", problem)
+        changed = [("*", "what waits to be merged cannot be worked out: %s" % type(problem).__name__)]
+    if changed:
+        yield "merging", changed
+    yield from pushes(config, now)
     if not config.floor["enabled"]:       # v21.5: the floor pass, which clears each finding once its cause is gone, is off
         import floor
         floor.clear_findings(config, now)
@@ -1540,7 +1584,7 @@ def status_written(config, now, failed=None):
     try:
         import statusfile
         if halt.read(config) is not None or gate_is_shut(config, now):
-            for part in ("pace", "places", "places-record", "pokes", "check", "versions"):          # they do not run now: whether they would is not known
+            for part in ("pace", "places", "places-record", "pokes", "check", "versions", "merging", "rooms") + (("pushing",) if halt.read(config) is not None else ()):          # they do not run now: whether they would is not known
                 own_failure(part)
         parts = ([failed] if failed else []) + ["%s %s" % x for x in sorted(FAILING.items())]
         statusfile.write(config, now, failed=", ".join(parts) or None)
@@ -1614,6 +1658,16 @@ def the_one_watcher(say):
             time.sleep(30)
 
 
+def gated(config, now):
+    """One turn while the usage gate is shut."""
+    print("the usage gate is shut: no pass runs")
+    offers_back(config, now)
+    for name, done in pushes(config, now):
+        for stem, outcome in done:
+            print("%-6s %-14s %s" % (name, stem, outcome))
+    status_written(config, now)
+
+
 def main(argv):
     if lib().in_repair_tests():
         print("factory watch: refused: a repair's tests start and stop nothing of the factory", file=sys.stderr)
@@ -1638,9 +1692,7 @@ def main(argv):
         if not (dry or halted):           # a desk's start, and the tracker, are waited for
             now, halted = time.time(), halt.read(config) is not None
         if not halted and not dry and gate_is_shut(config, now):     # as the loop: a shut gate runs no pass
-            print("the usage gate is shut: no pass runs")
-            offers_back(config, now)
-            status_written(config, now)
+            gated(config, now)
             return 0
         if not dry:                       # v21.6: a dry run sends no check, so it is no sign of a watcher that will
             beat(config, now, FRESH_EVERY)
@@ -1652,9 +1704,7 @@ def main(argv):
             status_written(config, now)
             return 0
         if lines and gate_is_shut(config, now):      # what the check read may shut it
-            print("the usage gate is shut: no pass runs")
-            offers_back(config, now)
-            status_written(config, now)
+            gated(config, now)
             return 0
         done = [] if halted or not dry and settling(config) else fresh().pass_once(
             config, now, dry_run=dry, silent=silent_agents(config, now))
@@ -1715,6 +1765,10 @@ def main(argv):
                 elif not halted and gate_is_shut(config, now):
                     shut_letter(config, now)  # V20, the owner's decision on #49 (gate 2): one letter for a five-hour shut
                     offers_back(config, now)
+                    if now - last_mail >= every:      # what was merged costs no tokens to push
+                        last_mail = now
+                        for name, done in pushes(config, now):
+                            said(name, done)
                     failed = None
                 else:
                     if not halted and not settling(config):

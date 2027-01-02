@@ -1,7 +1,7 @@
 """The first review of #49, its figures half, each red first.
 
   SubagentModel  (blocking 1) a subagent's row takes its running trial's or override's model, else its definition's
-                 own `model:` line, else its parent's; for every type, not trades only
+                 own `model:` line, else its parent's; for every type, not rooms only
   MovedModel     (blocking 2) the moved-model line compares like with like, ignores case, stands a day, once a move
   Unavailable    (3) a store that cannot answer, or none, says why instead of "no tokens this week"
   Partial        (5) an order whose minutes the meter did not read across is a partial estimate
@@ -38,7 +38,7 @@ def config(root, agents):
 
 class SubagentModel(unittest.TestCase):
     AGENTS = {"inspector": {"type": "inspector", "model": "Sonnet"}, "vault": {"type": "vault", "model": "Opus"},
-              "builders": {"type": "trade", "model": "Sonnet", "subagent_models": {"review": "haiku"}}}
+              "builders": {"type": "room", "model": "Sonnet", "subagent_models": {"review": "haiku"}}}
 
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="r49-")
@@ -50,7 +50,7 @@ class SubagentModel(unittest.TestCase):
         self.assertEqual(look("inspector", "test-inspector"), "opus")
         self.assertEqual(look("vault", "mail-clerk"), "haiku")
         self.assertEqual(look("vault", "scribe"), "sonnet")
-        self.assertEqual(look("inspector", "scout"), "haiku", "the inspector's scout is the trade's file")
+        self.assertEqual(look("inspector", "scout"), "haiku", "the inspector's scout is the room's file")
         self.assertEqual(look("builders", "review"), "haiku", "subagent_models first")
         self.assertIsNone(look("builders", "implementation"), "inherit: the parent's")
         self.assertIsNone(look("builders", "no-such-subagent"))
@@ -131,7 +131,7 @@ def srow(sid, agent, t0, model, order=""):
 
 
 class MovedModel(unittest.TestCase):
-    TYPES = {"planner": "planner", "builders": "trade", "gauges": "trade"}
+    TYPES = {"planner": "planner", "builders": "room", "gauges": "room"}
     NOW = 1_800_000_000.0
 
     def moved(self, rows, now=None):

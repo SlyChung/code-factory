@@ -142,7 +142,7 @@ def record(kinds, denied=()):
 
 
 def crow(oid, inp, picked=NOW - 7200, ended=NOW - 600):
-    return {"order": oid, "agent": "builders", "type": "trade", "model": "Sonnet", "sessions": ["s-" + oid],
+    return {"order": oid, "agent": "builders", "type": "room", "model": "Sonnet", "sessions": ["s-" + oid],
             "start_sizes": [1], "picked": picked, "ended": ended, "how": "done", "input": inp, "output": 0,
             "cache_read": 0, "cache_write": 0, "subagents": []}
 

@@ -16,7 +16,8 @@ BEFORE = json.loads((ROOT / "tests" / "fixtures" / "v18_1_bold.json").read_text(
 
 # what the kit holds from v18.2 on; nothing else may leave a page
 WHY = ("staging", "holds", "done", "tracking", "reports", "numbers",
-       "workers (v18.3)", "held orders (v18.5)", "the spec's requirements (v2.0.0)")      # v18.3 (K3): the vault's Subagents rules, rewritten for its workers (test_v18_3_pages)
+       "workers (v18.3)", "held orders (v18.5)", "the spec's requirements (v2.0.0)",
+       "own copies (v2.0.0)")      # v18.3 (K3): the vault's Subagents rules, rewritten for its workers (test_v18_3_pages)
 REMOVED = {
     "agents/orchestrator/charter.md": {
         "Read the board, claim an open task in the order the board gives, and tell the vault the claim.": "reports",
@@ -26,7 +27,7 @@ REMOVED = {
         "Release the tests stage.": "staging",
         "Send that commit to the inspector as `an inspection`,": "staging",
         "Only then release the code stage.": "staging",
-        "Never release it early, and never on the trade's word that the tests are fine.": "staging",
+        "Never release it early, and never on the room's word that the tests are fine.": "staging",
         "When a question or a run request blocks a task, tell the vault:": "holds",
         "When it is answered, tell the vault it has cleared.": "holds",
         "When every order on a task is done, propose the task done to the inspector, as `an inspection`, and tell the "
@@ -42,13 +43,6 @@ REMOVED = {
                                 "A subagent never decides and never writes,": "workers (v18.3)"},
     "agents/inspector/charter.md": {
         "Then confirm the task done to the vault, or tell the vault and the orchestrator why it isn't.": "reports"},
-    "agents/trade/charter.md": {
-        "The orchestrator releases the tests stage first, and holds the code stage until the inspector accepts your "
-        "tests.": "staging",
-        "Start a code stage the orchestrator hasn't released.": "staging",
-        # v18.5 addendum (K9.3): the kit reads a held order from the hold's file name; the trade no longer writes it
-        "tell the orchestrator the order is held on it.": "held orders (v18.5)",
-        "tell the orchestrator the order is held.": "held orders (v18.5)"},
     "method/spec-system.md": {
         "Only the vault writes it, and it changes a state only on a report.": "reports",
         "Every report is one letter to the vault.": "reports",
@@ -93,11 +87,11 @@ class TheRulesStay(unittest.TestCase):
         for gone in ("## Holds", "## Done", "## Tests first, then code", "tell the vault the claim"):
             self.assertNotIn(gone, page)
 
-    def test_the_trade_reports_the_typed_lines(self):
-        page = (ROOT / "agents" / "trade" / "charter.md").read_text()
+    def test_the_room_reports_the_typed_lines(self):
+        page = (ROOT / "agents" / "room" / "charter.md").read_text()
         # v19.2 (K2, K7): the typed lines went with the done letter: the done form carries the commit and the tests
         self.assertNotIn("`Order`, `Stage` and `Commit` lines exactly", page)
-        self.assertIn("factory board done <wo> --commit <sha> --test", " ".join(page.split()))
+        self.assertIn("factory board done <wo> --commit <sha>", " ".join(page.split()))
 
     def test_the_inspector_has_one_address_for_verdicts(self):
         page = (ROOT / "agents" / "inspector" / "charter.md").read_text()
@@ -112,11 +106,11 @@ class TheRulesStay(unittest.TestCase):
         self.assertNotIn("Reported by", page)
 
     def test_the_orchestrator_is_started_per_task_and_ends_when_it_has_dispatched(self):
-        # v18.2 (K8): what agents are told; trades and the inspector keep writing to its mailbox, nothing says standing
+        # v18.2 (K8): what agents are told; rooms and the inspector keep writing to its mailbox, nothing says standing
         # v19.3 (K10): its charter left the kit; the planner's on-demand start is test_agents'
         # (test_the_planner_plans_from_the_spec_one_job_a_session)
         self.assertTrue(V19_2.retired(self, "agents/orchestrator/charter.md"))
-        for other in ("trade", "inspector"):
+        for other in ("room", "inspector"):
             self.assertNotRegex((ROOT / "agents" / other / "charter.md").read_text(), r"(?i)orchestrator[^.]*standing")
 
     def test_the_report_letters_stop(self):

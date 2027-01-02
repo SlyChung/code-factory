@@ -281,7 +281,7 @@ class UsageInHistory(unittest.TestCase):
         h = self.h
         h.observe("agent", {"id": "vault", "kind": "core", "model": "Opus", "state": "working", "last_update": iso(T),
                             "tokens": {"input": 0, "output": 0}})
-        h.observe("agent", {"id": "pipeworks", "kind": "trade", "model": "Haiku", "state": "working", "last_update": iso(T),
+        h.observe("agent", {"id": "pipeworks", "kind": "room", "model": "Haiku", "state": "working", "last_update": iso(T),
                             "tokens": {"input": 0, "output": 0}})
         h.observe("tool_call", {"id": "pipeworks", "t": iso(T)})
         d = h.query(RESETS, RESETS + 2 * 3600, 60)
@@ -290,7 +290,7 @@ class UsageInHistory(unittest.TestCase):
         self.now[0] = T + 60
         h.observe("agent", {"id": "vault", "kind": "core", "model": "Opus", "state": "working", "last_update": iso(T + 60),
                             "tokens": {"input": 3000, "output": 0}})       # 3000 x Opus 5 = 15000
-        h.observe("agent", {"id": "pipeworks", "kind": "trade", "model": "Haiku", "state": "working", "last_update": iso(T + 60),
+        h.observe("agent", {"id": "pipeworks", "kind": "room", "model": "Haiku", "state": "working", "last_update": iso(T + 60),
                             "tokens": {"input": 5000, "output": 0}})      # 5000 x Haiku 1 = 5000
         d = h.query(RESETS, RESETS + 2 * 3600, 60)
         self.assertEqual(d["share_basis"], "tokens")

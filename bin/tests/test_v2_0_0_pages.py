@@ -68,6 +68,21 @@ class Pages(Wd.Board):
         with self.assertRaisesRegex(factory_config.ConfigError, "board.page_words"):
             self.config()
 
+    def test_a_page_that_is_not_on_the_branch_is_named(self):
+        self.OWN_COPIES = True
+        self.write_config("")
+        self.write("# store\n", commit=False)
+        self.assertEqual([r for r, _ in self.rules()], ["space.page-uncommitted"])
+        self.write("# store\n")
+        self.assertEqual(self.rules(), [])
+        self.write("@/roots/builders.md\n\n# store\n", commit=False)
+        self.assertEqual(self.rules(), [], "the import line is its agent's own")
+        self.write("# store, more\n", commit=False)
+        self.assertIn("is not on its branch main", self.rules()[0][1])
+        self.OWN_COPIES = False
+        self.write_config("")
+        self.assertEqual(self.rules(), [])
+
     def test_a_page_with_the_template_s_blanks_left_in_it_is_named(self):
         self.write("# store\n\n## What this produces\n\n_(One paragraph.)_\n")
         self.assertEqual([r for r, _ in self.rules()], ["space.page-blank"])

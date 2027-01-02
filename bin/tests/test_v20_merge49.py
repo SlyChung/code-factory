@@ -2,7 +2,7 @@
 """V20, found merging #49 (and with it the second reviews of #46 and #47) into v20.
 
   - The second review of #46 (1) tells the inspector the top of its job list in rank. In the reported group that rank
-    was task priority, so while the trades kept reporting, a verdict on a low-priority task never reached the top: the
+    was task priority, so while the rooms kept reporting, a verdict on a low-priority task never reached the top: the
     simulated day ended with two orders in flight at the install still reported. Verdicts now wait their turn, linked
     or free: the longest waiting first, then by number. The open groups keep task priority.
   - The second review of #46 (4) added Health's "merge wait" finding with no place in floor.FINDING_RANK

@@ -68,7 +68,7 @@ released and is part of it.
 
 | What | Where | Default |
 | --- | --- | --- |
-| How many orders a space takes at once | `spaces.<name>.orders_at_once` | 2, once each order works in a copy of its own (part 3); until then one, as before |
+| How many orders a space takes at once | `spaces.<name>.orders_at_once` | 2; one where its orders have no copies |
 | The paths that make an order strict | `spaces.<name>.strict`; the vault's, `board.vault_strict` | none |
 | The branch a space's merges are seen on | `spaces.<name>.branch` | `main` |
 | A space's folder | `spaces.<name>.dir` | its room's folder and its name |
@@ -90,7 +90,7 @@ released and is part of it.
   each library new today, with who asked and why (`<tools_dir>/versions/news.jsonl`, for the front desk's day).
 - **No agent installs into an environment** (the fence's INSTALLS): pip, conda, `uv`, poetry and the like are refused, with the order
   to ask for instead, and so is one whose verb the text does not say. The scanner reads the command after `time -p` too (it took `-p`
-  for its name), the one `flock` runs, and what `conda run`, `uv run`, `poetry run`, `pdm run`, `pipenv run` and `pixi run` run, which every lane rule now judges (one with an option the fence does not know is refused, as what it runs is not known); its pin moves with it, to `76bcc2e4ce46b6f4`.
+  for its name), the one `flock` runs, and what `conda run`, `uv run`, `poetry run`, `pdm run`, `pipenv run` and `pixi run` run, which every lane rule now judges (one with an option the fence does not know is refused, as what it runs is not known); its pin moves with it, to `db83cfca2e42272e`.
   A suite or a library's build the kit runs is nobody in the factory (`bin/spacecode.py`): a `factory` command in it is refused, and nothing it starts outlives it.
   **What the fence does not see:** it reads the usual ways to write these commands, not every one, and a script or a tool may install by
   a way its text does not show. So each environment is closed as it is made: nothing in it can be written until the kit takes it away.
@@ -131,6 +131,168 @@ released and is part of it.
 | What | Where | Default |
 | --- | --- | --- |
 | The words a space's page may run to | `board.page_words` | 600 |
+
+### Each order in its own copy, and the kit merges (part 3, K1 and K2)
+
+Every order in a repository worked in the same folder on the same branch, so the repository was locked from the pick to the verdict,
+and work that was denied was already on the branch.
+
+- **An order has its own copy of its space from the pick:** a git work tree on a branch with the order's full name. Its subagents
+  work there and nowhere else. `method/merging.md` is the page.
+- **The space's own folder is written only by the kit.** The write fence refuses an agent there, `git` that reaches past the copy, and a
+  subagent that writes in a second order's copy. **It reads a tool's path and a command's text: what a script writes by itself, and a
+  trade's own session that mixes two orders, it does not see. The charter has the rule.**
+- **`factory copy test <wo>` proves what a run tested:** each of the space's modules has to have come from the order's copy. A run on an
+  installed older version, or on another copy, says that it does not count. It is Python's imports that are seen; for a space in
+  another language `source = []` leaves the exit code alone.
+- **Two runs do not meet:** a scratch folder, twenty ports no other run on the machine has, and a container name for each.
+- **An order is finished when it is merged.** Once it is confirmed the kit brings the space's branch into the copy, scans what would be
+  merged, runs the whole suite there, and moves the branch on. So the branch is never red. An order that waits on another waits for its
+  merge.
+- **A conflict or a red suite sends the order back to its room,** first on its list. It is no denial. The third time it is stuck. The
+  inspector then looks only at what was changed to make it fit.
+- **The scan** stops an order that would bring a key, a value of the factory's own secret files, a database or a file past 5 MB into git, and
+  tells the vault and the owner the place and the kind.
+- **The kit's own merges make no merge order.** A commit nobody ruled on (the owner's, a housekeeper's) still does.
+- **A trade's housekeeper works in a copy too,** and the kit merges what the trade commits there.
+- **A space takes two orders at once,** from pick to merge, where the factory has a place free for the second. The inspector may rule on
+  two reports of one space at once, each in a throwaway copy; the planner links two orders of a task that change the same part.
+- **Efficiency shows by space** what was merged, what came back and why, the time from confirmed to merged, and how long the space held as
+  many orders as it takes, so you can see whether two is right.
+
+### The push (part 3, K3)
+
+- **What is merged goes to the space's remote,** `spaces.<name>.remote`, with the versions' tags. A failed push stops no work; it is tried
+  again, and is red on Health after a day.
+- **No agent can read or use the key.** A root-owned helper (`fleet-push`) holds it: it takes a space's name and nothing else, never forces, never
+  deletes, and refuses a caller with a Claude Code session among its parents. `docs/fleet-ops.md` says what that does not stop.
+- **`factory push key` is the one command,** the owner's: the helper, what it may push, one sudoers line, then the key.
+- **What no push has carried is scanned first,** the owner's own commits too. What the scan finds is told as a place and a kind.
+- **With no remote or no key the factory works,** and Health says so.
+- **A space with `own_copies` off is not pushed:** its branch holds what nobody has confirmed. Health says so.
+
+**Defaults one edit can undo**
+
+| What | Where | Default |
+| --- | --- | --- |
+| Whether orders have their own copies | `board.own_copies`; one space's, `spaces.<name>.own_copies` | true |
+| Where the copies are | `layout.copies_dir` | `_copies` |
+| How many times back from a merge is stuck | `board.merges_before_stuck` | 3 |
+| How long one suite may take before a merge | `board.merge_minutes` | 60 |
+| What the scan passes over | `spaces.<name>.scan_allows` | nothing |
+| What the scan looks for | `bin/merging.py`, `DATA_NAMES`, `KEY_RE`, `MOST_BYTES` | keys by their shape and name, the factory's own secrets, databases and dumps, 5 MB |
+| Whose suites a `contract` order runs too | `spaces.<name>.relies_on` | none |
+| How often a merge that waits is tried again | `bin/merging.py`, `RETRY_SECONDS` | 5 minutes |
+| How long a push may fail before it is red | `board.push_red_hours` | 24 |
+| How often a failed push is tried again | `bin/pushing.py`, `FIRST_RETRY`, `LAST_RETRY` | 5 minutes, doubling to an hour |
+| When Health names a key about to end | `bin/pushing.py`, `KEY_DAYS` | its last 7 days |
+| The ports of an order's tests | `bin/copies.py`, `FIRST_PORT`, `PORTS` | from 21000, 20 each |
+
+### Rooms (part 4, K1)
+
+The old trades each followed one recipe, whatever the job was: scout, test-maker, implementation, review.
+
+- **The agent type is `room`, in place of `trade`,** everywhere: the settings, the pages, the commands, the screens. Nothing answers to the
+  old name, as v2.0.0 is only ever a fresh install. A room holds one space or many.
+- **How an order is worked is the room's:** how many subagents, which kinds, in what order, on which model. The kit's seven are tools it may
+  use. Its settings allow any kind of subagent and refuse none.
+- **Its page is 897 words, from 1,495, with five rules.** `docs/build/v2.0.0/ROOM-RULES.md` lists every rule of the old page and where it
+  is now, or why it is gone.
+- **A room writes no code itself, and the write fence holds it:** in an order's copy its own session writes the pending list and nothing
+  else by hand; git and `factory table install` still work. A list that the option `pending_requirements` moved is a subagent's to write. A subagent is held to one order and one stage of it, so in an order of two
+  phases whoever wrote the tests is refused the code. **The fence reads a tool's path and a command's text, not what a script does.** In a
+  space with `own_copies` off, the page alone has the rule.
+
+### Short orders (part 4, K2)
+
+- **An order says what must be true when it is done, never how:** its requirements word for word, its space, what it waits on, its risk,
+  and the traps known there (`factory board add order --traps`). Its text and traps are 120 words at most, requirements apart.
+- **An order whose text or trap names a function or a line is refused, and so is a text that names a file.** The refusal says which word and
+  why. A trap may name a file. The words of the requirements it covers pass, whatever they quote.
+- **A function is known by its form** (`tick()`, "the function parse_row") **or by the space's code,** where a word written as code is what
+  a function there is called. It is a rule for a planner who means to keep it: a function named as an ordinary word is not seen, nor one its
+  language writes with no keyword, nor a line under 10, as a receipt and an address have lines too.
+
+### Places (part 4, K3 and K4)
+
+A place used to be an order in work, so an order with one subagent and one with six cost the same.
+
+- **A place is one running subagent** of a room's or the inspector's, a small reader the same as a builder. The kit counts each from its
+  start to its end, and **a hook refuses one past the places the factory has,** in one line that says what runs and what the agent may do.
+  The kit tells the agent when one is free, and keeps it for that agent a few minutes.
+- **A subagent that waits on its helper lends it its place,** so parents that wait can never hold every place. One helper: a second at the
+  same time takes a place of its own.
+- **No place is lost to a crash.** One is freed when its subagent ends, when its session's process is gone, or when its transcript has been
+  silent `places.silent_minutes`.
+- **Each room has places of its own, one out of the box, and the inspection two.** What an agent does not need is lent, in the score's
+  order; when its owner has work it gets the very next place to free. Nothing running is stopped. A denied order and must-finish work still go first.
+- **A room picks an order while it has a place free.** One that waits for its verdict or its merge holds none.
+- **When the count cannot be read, or the watcher is silent,** an agent has its own places and no more, and Health says so.
+- **The vault's, the planner's, the millwright's and the desk's subagents hold no place.** What they use is part of what a place costs.
+- **`places.most` at 0 counts nothing:** each agent has one order in work, as a factory without extra places had.
+- **Gone:** `board.extra_places_max`; a `factory.toml` that has it is refused, and told of `places.most`.
+- **In a pace hold no new subagent starts,** but a parent's first helper on its parent's place. What runs goes on, and who was refused is told when it lifts.
+- **The Places screen** shows each running subagent, its order and since when, and who waits. The days recorded the old way are "not measured".
+- **A limit:** the count goes by what Claude Code tells its hooks. A subagent it starts without telling them is not seen.
+
+### How many places (part 4, K5)
+
+- **Places = the burn still wanted, over what one place costs in an hour.** The burn wanted is the points of the week left to the pace's
+  ceiling, over the hours left. The cost is measured: the monitor's token ledger over the last 48 place-hours, and a point of the week
+  as the last seven days' tokens had it. It holds all the factory used while a subagent ran,
+  so the agents that hold no place are paid for too.
+- **The number moves by one, at most every `places.move_minutes`,** and only when the answer is more than one away. The old rule read a
+  meter of whole points and jumped. Over the same invented week (`bin/tests/test_v2_0_0_supply.py --replay`): 121 moves, up to 4 at once,
+  against 36 of one each, and 87 orders left undone against 402.
+- **A factory without a week of its own figures estimates, and says so:** its baselines, and one place more at a time while the week runs behind its
+  pace line, one less while it does not. It adds none while those it has are not all in use.
+- **While the ledger or the week's meter says nothing for an hour,** the number stays as it is. A ledger with nothing new for a day is none: the factory
+  estimates again.
+- **The limit that holds places back from punch-list work is no move:** as it comes and goes, the places it held back close and open at once, as before.
+- **Punch-list work's limit is in places too:** the orders goal work could fill, times the subagents an order has really used at once.
+- **The Places screen** says why the number is what it is and what a place costs in an hour.
+- **Gone:** `board.place_step` and `board.shortfall_minutes`; `places.move_minutes` is what is left to set. A `factory.toml`
+  that has either still loads, and `factory verify` names the line.
+
+### A room that is dead or stuck (part 4, K6)
+
+One session now answers for many repositories, so one that is gone or stands still stops them all.
+
+- **A dead one is started again within 5 minutes,** and never one the owner took down. **A stuck one** (its turn over with an order picked
+  and nothing running, or its turn standing still for 15 minutes) is noticed within 2 minutes, told to go on then, and started again within 5. One that stopped less than 45
+  seconds before the look is told at the next.
+- **It begins with its orders:** the line names each one in work, where it stands and the copy that holds what was done.
+- **Its places are lent meanwhile.**
+- **One restart that does not take goes to the millwright, and the owner is told, once.** The kit then tries every two hours.
+- **It leaves alone** a session somebody has open, one put in the background or with a program of its owner's in it, one with a command of its
+  own running, one with a subagent in line for a place, and everything in a halt, under a shut gate and in an update's window.
+- **A long call that is no command** (to an MCP server) has four times the 15 minutes.
+- **How long a room near its context's cap takes no new order is on record** (`<tools_dir>/watch/near-cap.jsonl`): much of it is the sign that a
+  room needs a second session, which is not built.
+
+### The screens (part 4, K7)
+
+- **Lanes** has a chip for each order a room has in work, with the subagents that run on it ("wo41 · picked · store · builder ×2, scout"). A
+  subagent's own lane says the task and the order its description names; before, it had its room's first.
+- **Efficiency** has three new figures, this week beside the last four: the days for each requirement done, from the first pick to the last
+  confirm; the subagents for each order; and how long each room stood near its context's cap.
+- Efficiency's headline no longer runs over the line under it.
+
+**Defaults one edit can undo**
+
+| What | Where | Default |
+| --- | --- | --- |
+| The words an order's text and traps may run to, together | `board.order_words` | 120 |
+| What a room's session may write in a copy | `hooks/order_copies.py`, `PENDING` | the pending list |
+| The most places there ever are | `places.most` | 24, and never past Claude Code's own limit |
+| How soon a stopped room is told to go on, and started again | `watch.room_notice_minutes`, `watch.room_restart_minutes` | 2 and 5 |
+| How long a room's turn may stand still | `watch.room_silent_minutes` | 15 |
+| How often the number of places may move, by one | `places.move_minutes` | 10 |
+| A room's own places | `places.room`; `places` in `[agents.<stem>]` for one | 1 |
+| The inspection's own | `places.inspection` | 2 |
+| How long a place is kept for the agent told of it | `places.claim_minutes` | 5 |
+| How long a silent subagent holds its place | `places.silent_minutes` | 30 |
+| How deep a room's subagents may start their own | `[subagents]` `depth` | 2 for a room and the inspector |
 
 ### Substantial completion
 

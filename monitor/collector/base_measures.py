@@ -31,7 +31,7 @@ Measures (a day's count of each):
   work orders.issued               work packages sent, but for a code stage (an order's first letter)
   work orders.tests stage released, work orders.code stage released
                                    a work package asking for that stage
-  work orders.reported done        the trade's first letter about the task to the orchestrator after its code stage
+  work orders.reported done        the room's first letter about the task to the orchestrator after its code stage
   kit.release.<release>, kit.days on release
                                    the release in force at the day's end (the factory: lines, not proposed; two on one
                                    day, the later release) and its day on it, the first day 1
@@ -253,7 +253,7 @@ def days(rec, tz, ledger_rows=None, samples=None, upgrades=None, today=None, hal
         if rest:
             row["letters.stem.other"] = row.get("letters.stem.other", 0) + rest
 
-    # a work order reported done: the trade's first letter about the task back to the orchestrator after its code stage
+    # a work order reported done: the room's first letter about the task back to the orchestrator after its code stage
     letters = rec.get("letters") or []
     for L in letters:
         if not (L.get("ask") or "").startswith("a work package") or "code stage" not in L["ask"]:

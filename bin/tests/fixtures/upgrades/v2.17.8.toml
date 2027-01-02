@@ -31,8 +31,8 @@ check = "first_line"
 expect = "@{roots}/{stem}.md"
 
 [[change]]
-what = "the trade reads its charter (its handoff note moved to method/handoff.md) through its one import"
-agents = "type:trade"
+what = "the room reads its charter (its handoff note moved to method/handoff.md) through its one import"
+agents = "type:room"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
 expect = "@{roots}/{stem}.md"
@@ -78,9 +78,9 @@ event = "PreCompact"
 expect = "python3 {hooks}/compact_keep/keep.py inspector"
 
 [[change]]
-what = "the trade's settings say what a compaction keeps: a PreCompact hook (factory apply settings)"
-agents = "type:trade"
+what = "the room's settings say what a compaction keeps: a PreCompact hook (factory apply settings)"
+agents = "type:room"
 path = "{dir}/.claude/settings.json"
 check = "settings_hook"
 event = "PreCompact"
-expect = "python3 {hooks}/compact_keep/keep.py trade"
+expect = "python3 {hooks}/compact_keep/keep.py room"

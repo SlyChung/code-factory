@@ -87,8 +87,8 @@ check = "first_line"
 expect = "@{roots}/{stem}.md"
 
 [[change]]
-what = "a trade's work orders are the planner's, and a generated file that looks wrong is a question to the vault; through its one import"
-agents = "type:trade"
+what = "a room's work orders are the planner's, and a generated file that looks wrong is a question to the vault; through its one import"
+agents = "type:room"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
 expect = "@{roots}/{stem}.md"
@@ -101,8 +101,8 @@ check = "first_line"
 expect = "@{roots}/{stem}.md"
 
 [[change]]
-what = "a trade's implementation subagent: the kit, not the retired orchestrator, releases the code stage"
-agents = "type:trade"
+what = "a room's implementation subagent: the kit, not the retired orchestrator, releases the code stage"
+agents = "type:room"
 path = "{dir}/.claude/agents/implementation.md"
 check = "same_as"
-expect = "agents/trade/implementation.md"
+expect = "agents/room/implementation.md"

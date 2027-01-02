@@ -66,7 +66,7 @@ class TheHook(C.Fixture):
             return {}
 
     def test_a_refusal_is_three_fields_and_nothing_else(self):
-        stem = self.stem_of("trade")
+        stem = self.stem_of("room")
         before = time.time()
         code, out, err = self.hook(stem, self.refused())
         self.assertEqual((code, out), (0, ""), err)
@@ -79,7 +79,7 @@ class TheHook(C.Fixture):
             self.assertNotIn(secret, text, "never the tool's input, the reason or an id")
 
     def test_it_never_asks_for_a_retry(self):
-        code, out, err = self.hook(self.stem_of("trade"), self.refused("Write", {"file_path": SECRET, "content": "x"}))
+        code, out, err = self.hook(self.stem_of("room"), self.refused("Write", {"file_path": SECRET, "content": "x"}))
         self.assertEqual((code, out), (0, ""))
 
     def test_a_prompt_waits_until_the_session_moves_on(self):
@@ -92,7 +92,7 @@ class TheHook(C.Fixture):
             self.assertNotIn("secret", h.read())
         self.assertEqual(self.hook(stem, self.prompt())[:2], (0, ""))
         self.assertEqual(self.waiting()[stem], got[stem], "a second notice keeps the first time")
-        other = self.stem_of("trade")
+        other = self.stem_of("room")
         self.hook(other, self.prompt())
         self.hook(stem, dict(self.COMMON, hook_event_name="PostToolUse", tool_name="Bash", tool_input={},
                              tool_response={}))
@@ -103,7 +103,7 @@ class TheHook(C.Fixture):
     def test_a_session_that_starts_or_ends_at_a_prompt_is_cleared(self):
         """The review of #39, item 4: a session killed, restarted or ended while it waits would stay red on Health
         until its next tool call. Its start, of any kind, and its end clear the agent's entry; nobody else's."""
-        stem, other = self.stem_of("planner"), self.stem_of("trade")     # v19.3 (K1): the planner, as above
+        stem, other = self.stem_of("planner"), self.stem_of("room")     # v19.3 (K1): the planner, as above
         for source in ("startup", "resume", "clear", "compact"):
             self.hook(stem, self.prompt())
             self.hook(other, self.prompt())
@@ -114,7 +114,7 @@ class TheHook(C.Fixture):
         self.assertEqual(self.waiting(), {}, "the session ended")
 
     def test_other_notifications_record_nothing(self):
-        stem = self.stem_of("trade")
+        stem = self.stem_of("room")
         for kind in ("idle_prompt", "auth_success", "elicitation_dialog"):
             self.hook(stem, self.prompt(kind))
         self.assertEqual(self.waiting(), {})
@@ -123,7 +123,7 @@ class TheHook(C.Fixture):
     def test_exit_0_and_nothing_written_when_it_cannot(self):
         """v20.6: what stops it (no config, a record it cannot write) is said on stderr with exit 1, never exit 2 and
         never stdout; a payload that is not JSON and an unknown agent are no failure: exit 0."""
-        stem = self.stem_of("trade")
+        stem = self.stem_of("room")
         code, out, err = self.hook(stem, self.refused(), config="/no/such/factory.toml")
         self.assertEqual((code, out), (1, ""))
         self.assertIn("record.py:", err)
@@ -157,7 +157,7 @@ class TheHook(C.Fixture):
         for event in ("PermissionDenied", "Notification", "SessionStart", "SessionEnd"):
             got = fleetkit.expand(self.config(), {"change": [{
                 "check": "settings_hook", "event": event, "path": "{dir}/.claude/settings.json",
-                "expect": "permission_record/record.py", "what": "x", "agents": "type:trade"}]})
+                "expect": "permission_record/record.py", "what": "x", "agents": "type:room"}]})
             self.assertEqual(got[0]["event"], event)
 
 

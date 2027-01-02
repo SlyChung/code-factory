@@ -109,8 +109,8 @@ TABLES = {"project": ("name", "root", "timezone", "slug", "data_dir"), "owner": 
           "folders": ("vault", "factory", "mail", "tools"), "models": ("vault", "planner", "inspector", "millwright", "rooms"),
           "ports": ("monitor", "mcp"), "sessions": ("prefix",), "closed": ("paths",)}
 ROOM = ("dir", "also_dirs", "model", "context", "env")
-SPACE = ("room", "dir", "branch", "test", "orders_at_once", "strict", "from")
-NOT_WORDS = ("room", "from", "also_dirs", "context", "orders_at_once", "strict", "paths", "monitor", "mcp")       # judged below, or by factory.toml's reader
+SPACE = ("room", "dir", "branch", "test", "orders_at_once", "strict", "own_copies", "source", "relies_on", "scan_allows", "remote", "from")
+NOT_WORDS = ("room", "from", "also_dirs", "context", "orders_at_once", "strict", "own_copies", "source", "relies_on", "scan_allows", "paths", "monitor", "mcp")       # judged below, or by factory.toml's reader
 WHOLE = ("tracker", "take_in", "settings", "rooms", "spaces")
 
 
@@ -239,6 +239,8 @@ class Plan:
             if isinstance(s, dict) and "from" in s and (not isinstance(s["from"], str) or not s["from"].strip()
                                                          or s["from"].startswith("-")):
                 no("spaces.%s.from is where its repository is cloned from" % name)
+            elif isinstance(s, dict) and "from" in s and bare(s["from"]) != s["from"]:
+                no("spaces.%s.from has a password in its address, which the space's agent could read: take it out, and git asks you for it" % name)
         if self.wrong:
             return
         self.factory = os.path.join(self.root, data["folders"].get("factory", "factory"))
@@ -281,7 +283,7 @@ class Plan:
         for stem, room in d["rooms"].items():
             if stem in agents or stem in factory_config.CORE:
                 self.wrong.append("the room %s has the name of an agent every factory has" % stem)
-            agents[stem] = dict({"type": "trade", "dir": room.pop("dir", stem)},
+            agents[stem] = dict({"type": "room", "dir": room.pop("dir", stem)},
                                 **({"model": d["models"]["rooms"]} if "rooms" in d["models"] else {}))
             agents[stem].update(room)
         spaces = {n: {k: v for k, v in s.items() if k != "from"} for n, s in d["spaces"].items()}
@@ -324,6 +326,11 @@ class Plan:
             if source:
                 out[n] = os.path.normpath(os.path.join(os.path.dirname(self.path), os.path.expanduser(source)))
         return out
+
+
+def bare(address):
+    """An address with no password in it, nor a token in its name's place: an agent reads what a repository keeps of it."""
+    return re.sub(r"^(https?://)[^/@]{20,}@", r"\1", re.sub(r"^([A-Za-z][\w+.-]*://[^/@:]*):[^/@]*@", r"\1@", address))
 
 
 # ---------------------------------------------------------------- the record
@@ -433,7 +440,9 @@ def release_refusals(release, kit=KIT):
 
 def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
     """Everything that stands against a plan nothing has been done of yet. -> [why]."""
+    import copies
     import fleetagent
+    import pushing
     import reach
     import rehearsal
     config, out = plan.config, []
@@ -482,9 +491,12 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
         if any("$" in p for p in reach.table(config.raw, "reach").get("closed", [])):
             out.append("a closed path begins with a variable, which an agent's session does not know: write it out, or name it in the plan's [closed] paths")
         closed = reach.of(config, kit, planned=True)
+        for n, s in config.spaces.items():
+            out += settings_refusals(n, s["dir"], closed)
         for what, path in [("the folder", plan.root), ("the kit", kit), ("the vault", config.vault_dir), ("the mail", config.correspondence),
                            ("factory.toml", plan.toml), ("the tools folder", config.at_root(config.layout["tools_dir"])),
-                           ("the data folder", config.at_root(config.data_dir))] + [
+                           ("the data folder", config.at_root(config.data_dir)),
+                           ("the folder of the orders' own copies", config.at_root(config.layout["copies_dir"]))] + [
                 ("the space %s" % n, s["dir"]) for n, s in config.spaces.items()] + [
                     ("the folder of %s" % s, config.at_root(d)) for s, a in config.agents.items() for d in [a["dir"]] + a["also_dirs"]]:
             for p in {path, os.path.realpath(path)}:
@@ -492,6 +504,13 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
                 if held:
                     out.append("%s, %s, is in %s" % (what, p, held))
                 out += ["%s, %s, has %s in it" % (what, p, w) for q, w in closed.paths if q in closed.theirs and q != p and reach.under(q, p)]
+        for n, s in config.spaces.items():       # where the kit itself pushes what is merged
+            held = s["remote"] and s["remote"].startswith("/") and (closed.holding(s["remote"]) or closed.holding(os.path.realpath(s["remote"])))
+            if held:
+                out.append("the remote of the space %s, %s, is in %s" % (n, s["remote"], held))
+        hosts = pushing.hosts(config)
+        if len(hosts) > 1:
+            out.append("the spaces' remotes are on %s: there is one key, and it is shown to one host only" % " and ".join(hosts))
         theirs = others_names(config)
         there = set(fleetagent.conda_envs() if envs is None else envs)
     except (OSError, ValueError) as problem:
@@ -520,7 +539,9 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
                 out.append("port %d is in use: give the plan another for %s" % (port, "the monitor" if service == "monitor" else "mcp"))
             ports[port] = service
     for name, s in config.spaces.items():
-        out += space_refusals(name, s, plan.sources().get(name))
+        out += space_refusals(name, s, plan.sources().get(name), copies.on(config, name))
+        folder_ = plan.sources().get(name) or s["dir"]
+        out += [w for w in [os.path.isdir(folder_) and not_pushed(config, name, folder_)] if w]
     out += source_refusals(plan)
     out += older_refusals(plan)
     if config.mcp["enabled"]:
@@ -578,13 +599,15 @@ def folder_refusals(plan):
     if named:                                    # nor does an agent's session, or the fence of another factory, which then lets nothing through
         out.append("the plan names %s: write the path out, as the timer that does the millwright's steps does not know that variable" % ", ".join(named))
     for what, path in [("the vault", config.vault_dir), ("the mail", config.correspondence), ("factory.toml", plan.toml),
-                       ("the tools folder", tools), ("ops.system_python", config.ops["system_python"])] + [
+                       ("the tools folder", tools), ("the folder of the orders' own copies", config.at_root(config.layout["copies_dir"])),
+                       ("ops.system_python", config.ops["system_python"])] + [
                            ("the folder of %s" % s, config.at_root(d)) for s, a in config.agents.items() for d in [a["dir"]] + a["also_dirs"]]:
         if not PLAIN.match(path):
             out.append("%s, %s, has a character a hook, an import or a timer's line cannot carry (letters, digits and _ . / - only)" % (
                 what, path))
     for what, path in [("the plan's folder", plan.root), ("the factory folder", os.path.dirname(plan.toml)), ("the vault", config.vault_dir),
-                       ("the mail", config.correspondence), ("the tools folder", tools), ("the data folder", config.at_root(config.data_dir))] + [
+                       ("the mail", config.correspondence), ("the tools folder", tools), ("the data folder", config.at_root(config.data_dir)),
+                       ("the folder of the orders' own copies", config.at_root(config.layout["copies_dir"]))] + [
                            ("the folder of %s" % s, config.at_root(d)) for s, a in config.agents.items() for d in [a["dir"]] + a["also_dirs"]]:
         while not os.path.lexists(path) and path != os.path.dirname(path):
             path = os.path.dirname(path)
@@ -600,10 +623,10 @@ def folder_refusals(plan):
     for stem, a in config.agents.items():
         if any(fleetagent.overlaps(os.path.realpath(config.at_root(d)), os.path.realpath(tools)) for d in [a["dir"]] + a["also_dirs"]):
             out.append("the tools folder, %s, is in %s's, or the other way round: the kit's own records are no agent's" % (tools, stem))
-        why = a["type"] == "trade" and fleetagent.name_refusal(config, stem)
+        why = a["type"] == "room" and fleetagent.name_refusal(config, stem)
         if why:
             out.append("the room %s: %s" % (stem, why))
-        for d in [a["dir"]] + a["also_dirs"] if a["type"] == "trade" else []:
+        for d in [a["dir"]] + a["also_dirs"] if a["type"] == "room" else []:
             why = fleetagent.lane_refusal(config, os.path.realpath(config.at_root(d)), [s for s in config.agents if s != stem])
             if why:
                 out.append("the room %s: %s" % (stem, why))
@@ -642,8 +665,72 @@ def source_refusals(plan, config=None, was=None):
     return out
 
 
-def space_refusals(name, s, source):
+def unborn(s):
+    """Why a space's branch is no beginning for an order, or None: it has no commit, and what the repository holds is somewhere else."""
+    import copies
+    if copies.commit(s["dir"], "refs/heads/" + s["branch"]) is None and copies.git(s["dir"], "rev-list", "-n", "1", "--all").stdout.strip():
+        return "the repository at %s has commits, and none of them on its branch %s: name the branch that has them, or `git -C %s branch %s <that one>`" % (
+            s["dir"], s["branch"], shlex.quote(s["dir"]), s["branch"])
+    return None
+
+
+def no_submodule(at):
+    """The submodule no order's copy could be given, and what mends it, or None: each is checked out, at a commit it holds."""
+    import copies
+
+    def lacks(top):
+        for path, key, asked in copies._submodules_of(top):
+            lib = os.path.join(top, path)
+            if not os.path.exists(os.path.join(lib, ".git")) or copies.commit(lib, asked) is None:
+                said = [copies.git(top, "config", *at_).stdout.strip() for at_ in (("--file", os.path.join(top, ".gitmodules"), key + "url"), ("remote.origin.url",))]
+                return lib, said[0].startswith(("/", "file:")) or said[0].startswith(".") and not re.match(r"(?!file:)(?:[\w+.-]+://|[^/]+:)", said[1])
+            deeper = lacks(lib)
+            if deeper:
+                return deeper
+        return None
+    lib, local = lacks(at) or (None, False)
+    return lib and "its submodule %s is not checked out as it is committed, and an order's copy takes it from there: `%s`" % (lib, checks_out(at, local))
+
+
+def git_settings(top):
+    """A repository's own settings files, each of its submodules' and theirs, and what .gitmodules says."""
+    out = [os.path.join(top, ".gitmodules"), os.path.join(top, ".git", "config")]
+    for d, dirs, files in os.walk(os.path.join(top, ".git", "modules")):
+        dirs[:] = [n for n in dirs if n not in ("objects", "refs", "logs", "hooks")]
+        out += [os.path.join(d, n) for n in files if n == "config"]
+    return [p for p in out if os.path.isfile(p)]
+
+
+def settings_refusals(name, top, closed):
+    """What in a repository that is there already leads its agents to a closed path, or has a password in it."""
+    import reachcheck
+    seen, out = reachcheck.Seen(closed, os.path.expanduser("~")), []
+    for path in git_settings(top):
+        seen.text("the space %s" % name, path, top)
+        if path.endswith("config"):
+            seen.borrows("the space %s" % name, os.path.join(os.path.dirname(path), "objects", "info", "alternates"))
+        said = subprocess.run(["git", "config", "--file", path, "--null", "--list"], capture_output=True, text=True, errors="replace").stdout
+        for one in said.split("\0"):
+            key, _, value = one.partition("\n")
+            held = re.match(r"(?i)url\.(.*)\.(?:push)?insteadof$", key)           # an address in a key's own name
+            if held and bare(held.group(1)) != held.group(1) or bare(value) != value:
+                out.append("the space %s: an address in %s (%s) has a password in it, which its agent could read: take it out, and git asks you for it" % (
+                    name, path, "url.<it>.insteadOf" if held else key))
+    return [w + ": take that out first (`git remote` shows a repository's addresses)" for w in seen.leads] + out
+
+
+def not_pushed(config, name, folder):
+    """Why the kit could push nothing of a repository a space with a remote is, or is cloned from, or None."""
+    import copies
+    import pushing
+    tip = name in pushing.wanted(config) and copies.commit(folder, "refs/heads/" + config.spaces[name]["branch"])
+    why = tip and pushing.not_carried(folder, tip)
+    return why and "the space %s: nothing of it could be pushed to its remote: %s" % (name, why)
+
+
+def space_refusals(name, s, source, own_copies=True):
     import fleetkit
+    import merging
     import spaces
     path = s["dir"]
     if not PLAIN.match(path):
@@ -658,6 +745,20 @@ def space_refusals(name, s, source):
         return ["the space %s: a repository is at %s already: take its `from` out to use that one" % (name, path)]
     if not spaces.has_branch(path, s["branch"]):
         return ["the space %s: the repository at %s has no branch %s" % (name, path, s["branch"])]
+    why = unborn(s)
+    if why:
+        return ["the space %s: %s" % (name, why)]
+    why = own_copies and merging.not_as_committed(s)
+    if why:                                       # no order would ever be merged there
+        return ["the space %s: %s" % (name, why)]
+    pages = [p for p in ("CLAUDE.md", os.path.relpath(os.path.realpath(os.path.join(path, "CLAUDE.md")), path)) if not p.startswith("..")]       # a link, and what it leads to
+    left = subprocess.run(["git", "-C", path, "ls-files", "--others", "--exclude-standard", "--", *pages], capture_output=True, text=True).stdout.splitlines()
+    if own_copies and left:
+        return ["the space %s: %s is there and nobody committed it, so no order's copy would have it: commit it, have git ignore it, or move it away" % (
+            name, os.path.join(path, left[0]))]
+    why = own_copies and no_submodule(path)
+    if why:
+        return ["the space %s: %s" % (name, why)]
     hooks = fleetkit.hooks_path_of(path)
     own = os.path.join(path, ".git", "hooks")
     planted = sorted(n for n in os.listdir(own) if not n.endswith(".sample")) if os.path.isdir(own) else []
@@ -728,9 +829,83 @@ def vault_repository(config):
         empty_commit(config, vault, "the vault, begun by `factory put-together`")
 
 
+def checks_out(top, local=True):
+    """The owner's own command that has a repository's submodules checked out in it. local: one may be in a folder of this machine, which git takes
+    only when told to."""
+    return "git %s-C %s submodule update --init --recursive --checkout" % ("-c protocol.file.allow=always " if local else "", shlex.quote(top))
+
+
+def submodules(at, source, closed, missed=None):
+    """The submodules of a clone, and theirs, in the owner's terminal: an order's copy takes them from here, and asks no network. source: the
+    folder the owner said it is cloned from, or None, for an address. One is taken from the source's own checkout where it has one, and from no
+    other folder of this machine that only the repository names: that would bring in what its author has no right to. Nothing of them leads back to
+    a closed path either, and no password is kept. missed: a list for what cannot be had, where the rest is taken all the same."""
+    import copies
+    from urllib.parse import quote, unquote
+
+    def git(folder_, *args):
+        return subprocess.run(["git", "-C", folder_, *args], capture_output=True, text=True).stdout.strip()
+    if source and git(source, "rev-parse", "--is-bare-repository") != "true":
+        mend = ": `%s` checks it out there, and it is taken from there then" % checks_out(source)
+    else:
+        mend = ": clone it yourself with its submodules (`git %sclone --recurse-submodules`), and give that folder as the space's `from`" % (
+            "-c protocol.file.allow=always " if source else "")
+    for path, key, asked in copies._submodules_of(at):
+        lib, have = os.path.join(at, path), os.path.join(source, path) if source else None
+        have = have if have and os.path.exists(os.path.join(have, ".git")) and copies.commit(have, asked) else None
+
+        def address():
+            """Where its own line says it is, written from its parent's origin. -> (the address, the folder that is, or None)"""
+            git(at, "config", "--unset-all", key + "url")
+            run(["git", "-C", at, "submodule", "-q", "init", "--", path])
+            said = git(at, "config", key + "url")
+            return said, unquote(said[len("file://"):]) if said.startswith("file:///") else said if os.path.isabs(said) else None
+        said, there, whole = None, None, False
+        try:
+            said, there = address()
+            if there and source and not os.path.exists(there):           # the source is itself a clone: written from where that came from
+                was, theirs = (git(d, "config", "remote.origin.url") for d in (at, source))
+                if was and theirs:
+                    theirs = theirs if "://" in theirs or not os.path.exists(os.path.join(source, theirs)) else os.path.normpath(os.path.join(source, theirs))
+                    run(["git", "-C", at, "remote", "set-url", "origin", theirs])
+                    try:
+                        said, there = address()
+                    finally:
+                        run(["git", "-C", at, "remote", "set-url", "origin", was])
+            if there and not have and not (source and git(at, "config", "--file", os.path.join(at, ".gitmodules"), key + "url").startswith(("./", "../"))):
+                raise Wrong("its submodule %s is, by its .gitmodules, in a folder of this machine, which only you may name%s" % (
+                    path, mend if source else mend.replace("git clone", "git -c protocol.file.allow=always clone")))
+            url = have or there
+            try:
+                run(["git", "-C", at] + (["-c", "protocol.file.allow=always"] if url else []) + [
+                     "-c", "clone.defaultRemoteName=origin", "-c", "%surl=%s" % (key, "file://" + quote(url) if url else said),          # file://: no file is shared
+                     "submodule", "update", "-q", "--checkout", "--", path], env=dict(os.environ, GIT_TEMPLATE_DIR=""), quiet=False)
+            except Wrong:
+                raise Wrong("its submodule %s cannot be had from where .gitmodules says%s" % (path, mend)) from None
+            if copies.commit(lib) != asked:
+                raise Wrong("git submodule update left %s at another commit than %s" % (path, asked))
+            run(["git", "-C", lib, "remote", "set-url", "origin", said])          # its own are written from there
+            submodules(lib, have or there, closed, missed)
+            whole = True
+        except Wrong as problem:
+            if missed is None:
+                raise
+            missed.append(str(problem))
+        finally:                                     # whatever became of it
+            shut = there and (closed.holding(os.path.normpath(there)) or closed.holding(os.path.realpath(there)))
+            if shut or not whole:
+                git(at, "config", "--unset-all", key + "url")
+            else:
+                git(at, "config", key + "url", bare(said))
+            if os.path.exists(os.path.join(lib, ".git")):
+                git(lib, *(["remote", "remove", "origin"] if shut else ["remote", "set-url", "origin", bare(said)]))
+
+
 def make_spaces(config, sources, kit=KIT):
     """Each space's repository: the one there, a clone, or a new one. -> lines."""
+    import copies
     import reach
+    import reachcheck
     import spaces
     out = []
     for name, s in config.spaces.items():
@@ -747,7 +922,15 @@ def make_spaces(config, sources, kit=KIT):
             os.makedirs(folder(config), mode=0o700, exist_ok=True)
             shutil.rmtree(part, ignore_errors=True)
             run(["git", "clone", "-q", "--template=", "--origin", "origin", "--no-hardlinks", "--dissociate", "-b", s["branch"], "--", source, part], quiet=False)
-            if os.path.isabs(source) and any(reach.of(config, kit).holding(p) for p in (source, os.path.realpath(source))):
+            closed = reach.of(config, kit)
+            missed = None if copies.on(config, name) else []
+            try:
+                submodules(part, source if os.path.isabs(source) else None, closed, missed)        # before its origin goes: an address may be written from there
+            except Wrong as problem:
+                shutil.rmtree(part, ignore_errors=True)
+                raise Wrong("the space %s: %s" % (name, problem)) from None
+            out += ["the space %s: %s. Its orders work in its own folder, so it goes on without" % (name, w) for w in missed or []]
+            if os.path.isabs(source) and any(closed.holding(p) for p in (source, os.path.realpath(source))):
                 run(["git", "-C", part, "remote", "remove", "origin"])        # nothing leads back to a closed path
             if os.path.isdir(path):
                 os.rmdir(path)
@@ -757,6 +940,9 @@ def make_spaces(config, sources, kit=KIT):
             finally:
                 shutil.rmtree(beside, ignore_errors=True)
             out.append("the space %s: cloned into %s" % (name, path))
+            led = reachcheck.Seen(closed, os.path.expanduser("~"))
+            led.folder("it", path, reachcheck.runs)
+            out += ["the space %s: %s. The list does not end before that is mended and committed there" % (name, w) for w in led.leads]
         else:
             os.makedirs(path, exist_ok=True)
             run(["git", "init", "-q", "--template=", "-b", s["branch"], path])        # no hooks of the owner's template: a space has the merge trigger
@@ -834,6 +1020,16 @@ def tracker_key(config):
         quiet=False)
 
 
+def push_setup(config):
+    """What pushes the merged work of a space with a remote: the helper, root's, and the key its remote takes, asked of the owner."""
+    import pushing
+    want = pushing.wanted(config)
+    if set(pushing.set_up(config)) == set(want):
+        return                                    # or no space has one
+    run([sys.executable, os.path.join(BIN, "factory"), "push", "key" if pushing.keyless(config) else "setup"], cwd=config.root,
+        env=dict(os.environ, FACTORY_TOML=config.path), quiet=False)
+
+
 def mcp_secret(config):
     """The MCP server's secret, made once, the owner's alone to read: the server starts with none but this."""
     if not config.mcp["enabled"]:
@@ -894,9 +1090,12 @@ def parts(plan, config, yes, out):
 
     def begin():
         now = time.time()
-        env = {k: os.environ[k] for k in restarts.env_kept(config) if os.environ.get(k)}
-        write_state(config, dict(read_state(config) or {}, begun=st.get("begun") or now, env=env, release=plan.release,
+        env = restarts.env_now(config)
+        left = sorted(k for k in restarts.env_kept(config) if os.environ.get(k) and k not in env)
+        write_state(config, dict(read_state(config) or {}, begun=st.get("begun") or now, env=env, env_left=left, release=plan.release,
                                  take_in=to_take(plan)))
+        if left:
+            out("   %s has a password in it, so it is written down nowhere, and the steps the kit does by itself run without it" % " and ".join(left))
 
     def the_spaces():
         for line in make_spaces(config, plan.sources()):
@@ -905,6 +1104,7 @@ def parts(plan, config, yes, out):
             ("the spaces' repositories", the_spaces),
             ("release %s of the kit, with its parts that need root" % plan.release, lambda: install(config, plan.release, yes)),
             ("the tracker's key", lambda: tracker_key(config)),
+            ("what pushes the merged work of a space with a remote, and its key", lambda: push_setup(config)),
             ("the MCP server's secret, in a file only you read", lambda: mcp_secret(config)),
             ("the timer that looks at the watcher each minute, a line of your crontab", lambda: set_timer(config)),
             ("the record of what is left to do", begin),
@@ -1033,6 +1233,27 @@ def step_folders(config):
     return ["%d made" % len(steps) if steps else "all there"]
 
 
+def commit_page(config, page):
+    """A page this list wrote in a space's repository, committed on its branch, and nothing else there: an order's copy has what is
+    committed, and no order is merged where something is not. One its owner has git ignore stays as it is. One that was there and not
+    committed is no such page: the plan is refused for it (space_refusals), where the orders have copies, and in any other space nothing is committed."""
+    import copies
+    for s in [s for n, s in config.spaces.items() if copies.on(config, n)]:
+        top = os.path.realpath(s["dir"])
+        name = os.path.relpath(os.path.realpath(page), top)
+        if name.startswith("..") or not os.path.isfile(page) or os.path.islink(page):
+            continue
+
+        def git(*args):
+            return subprocess.run(["git", "-C", top, *args], capture_output=True, text=True).stdout.strip()
+        if git("rev-parse", "--show-toplevel") != top or not git("rev-parse", "--verify", "--quiet", "HEAD") or git("symbolic-ref", "--quiet", "HEAD") != "refs/heads/" + s["branch"] or git("check-ignore", "--", name) or not git(
+                "status", "--porcelain", "--untracked-files=all", "--", name):
+            continue
+        git_as(config, top, "add", "--", name)
+        git_as(config, top, "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m",
+               "%s: the page an agent reads first" % name, "--only", "--", name)
+
+
 def step_agents(config):
     """Each agent's folder, and a page in each space that has none, as `factory new` gives them."""
     import fleetagent
@@ -1045,10 +1266,11 @@ def step_agents(config):
         page = os.path.join(s["dir"], "CLAUDE.md")
         room = config.agents[s["room"]]
         if os.path.isdir(s["dir"]) and not os.path.lexists(page):
-            values = fleetagent.values_for(config, s["room"], "trade", config.at_root(room["dir"]), room["model"], room["context"])
+            values = fleetagent.values_for(config, s["room"], "room", config.at_root(room["dir"]), room["model"], room["context"])
             text = fleetagent.fill_text(fleetagent.template("component", "CLAUDE.md"), dict(values, component=name))
             with open(page, "x", encoding="utf-8", newline="\n") as h:
                 h.write(text)
+        commit_page(config, page)
     kept = []
     for stem, a in config.agents.items():         # a page that came with the folder loads no rules without the import on top
         page = os.path.join(config.at_root(a["dir"]), "CLAUDE.md")
@@ -1064,6 +1286,7 @@ def step_agents(config):
                 h.write(first + "\n\n" + text)
             os.replace(page + ".new", page)
             kept.append(page)
+        commit_page(config, page)
     for stem, a in config.agents.items():
         local = os.path.join(config.at_root(a["dir"]), ".claude", "settings.local.json")
         # it came with a space cloned into the room's own folder; the millwright's, which runs, holds what the owner answered it
@@ -1145,13 +1368,19 @@ def step_environments(config):
         else:
             del failed[stem]
     if failed or bad:
-        raise Wrong("the environment of %s is not whole: %s" % (", ".join(sorted(set(bad) | set(failed))), "; ".join(
-            "%s: %s" % one for one in failed.items()) or "factory envs shows it"))
+        left = [k for k in (read_state(config) or {}).get("env_left") or [] if not os.environ.get(k)]
+        raise Wrong("the environment of %s is not whole: %s%s" % (", ".join(sorted(set(bad) | set(failed))), "; ".join(
+            "%s: %s" % one for one in failed.items()) or "factory envs shows it",
+            ". The kit ran it without the owner's %s, which has a password in it: where the network needs that, the owner types `factory step "
+            "environments` in the terminal that has it" % " and ".join(left) if left else ""))
     return [", ".join("%s (%s)" % (config.env_name(s), s) for s in rooms)]
 
 
 def step_spaces(config):
+    import copies
     import fleetkit
+    import merging
+    import pushing
     import spaces
     for name, s in config.spaces.items():
         why = spaces.why_not(config, name)
@@ -1159,8 +1388,21 @@ def step_spaces(config):
             raise Wrong(why)
         if not spaces.has_branch(s["dir"], s["branch"]):
             raise Wrong("the space %s has no branch %s" % (name, s["branch"]))
+        why = unborn(s)
+        if why:
+            raise Wrong("the space %s: %s" % (name, why))
         if fleetkit.hooks_path_of(s["dir"]) != fleetkit.trigger_dir(config):
             raise Wrong("the merge trigger is not on the space %s: the owner runs `factory apply kit %s`" % (name, config.kit_release))
+        why = copies.on(config, name) and (merging.not_as_committed(s) or no_submodule(s["dir"]))
+        if why:
+            raise Wrong("no order can be merged in the space %s: %s" % (name, why))
+        why = not_pushed(config, name, s["dir"])
+        if why:
+            raise Wrong(why)
+    unset = sorted(set(pushing.wanted(config)) - set(pushing.set_up(config)))
+    if unset:
+        raise Wrong("nothing of %s can be pushed to its remote yet: the owner runs `factory push %s" % (
+            ", ".join(unset), "key` with a key for its host" if pushing.keyless(config) else "setup`"))
     stray = spaces.unlisted(config)
     untested = [n for n, s in config.spaces.items() if s["test"] is None]
     return ["%d" % len(config.spaces)] + (["no test command yet: %s" % ", ".join(untested)] if untested else []) + (

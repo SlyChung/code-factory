@@ -47,7 +47,7 @@ response >= 400, console error, page error or failed request, or if the page is 
 | mail-desktop-light.png | Mail | light | 1440 | replay paused |
 | mail-phone-dark.png | Mail | dark | 390 | replay paused |
 | after-replay-strips-desktop-dark.png | Strips | dark | 1440 | replay 2 s, subagent just appeared |
-| running-strips-desktop-dark.png | Strips | dark | 1440 | `--scenario long-tool`: the second trade `running Bash 2m 1Xs` |
+| running-strips-desktop-dark.png | Strips | dark | 1440 | `--scenario long-tool`: the second room `running Bash 2m 1Xs` |
 | running-wall-desktop-dark.png | Wall | dark | 1440 | same |
 | running-lanes-desktop-dark.png | Lanes | dark | 1440 | same |
 | running-lanes-phone-dark.png | Lanes | dark | 390 | same |

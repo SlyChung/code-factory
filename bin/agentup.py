@@ -208,6 +208,33 @@ def sighted(session):
     return states().get(session) in (CLAUDE, STOPPED)
 
 
+def commands(session, proc="/proc", ps="ps"):
+    """v2.0.0 (part 4, K6): whether a command runs that this session's claude started itself: each is a shell right under it, but for
+    those that came up with it, which hold its MCP servers. None: not read."""
+    found = panes()
+    table = found and session in found and (_from_proc(proc) or _from_ps(ps))
+    if not table:
+        return None
+    under = _children(table)
+    here = _below(found[session], table, under) | set(found[session])
+    return any(_shell(table[c][1]) and not _with(p, c, proc, ps) for p in here if p in table and _claude(p, table[p][1], proc) for c in under.get(p, ()))
+
+
+def _with(pid, child, proc, ps="ps", seconds=10):
+    """Whether a child began within so many seconds of its parent. Not told: no."""
+    def began(p):
+        if not os.path.isdir(proc):               # macOS
+            r = subprocess.run([ps, "-o", "lstart=", "-p", str(p)], capture_output=True, text=True, timeout=5, env=dict(os.environ, LC_ALL="C", TZ="UTC"))
+            return time.mktime(time.strptime(" ".join(r.stdout.split()), "%a %b %d %H:%M:%S %Y"))
+        with open(os.path.join(proc, str(p), "stat"), encoding="utf-8", errors="replace") as h:
+            text = h.read()
+        return int(text[text.rindex(")") + 2:].split()[19]) / os.sysconf("SC_CLK_TCK")
+    try:
+        return began(child) - began(pid) < seconds
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return False
+
+
 def without(sessions, stopped=False, **how):
     """Those of sessions (names tmux lists) that hold no Claude Code process, or with stopped none that runs. One pass asks this many times over, so a
     reading that found claude in all of them, or that could read none, stands for KEPT seconds; one that did not is

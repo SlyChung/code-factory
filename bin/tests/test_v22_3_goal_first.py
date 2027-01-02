@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""v22.3 (K2): goal work first. A trade with a must-finish order ready is named no punch-list order and picks none; the
+"""v22.3 (K2): goal work first. A room with a must-finish order ready is named no punch-list order and picks none; the
 inspector takes must-finish reports first, and a punch-list one that has waited board.verdict_wait_minutes with them; extra
-places open only for work that must finish; a trade with nothing else ready does punch-list work; and punch-list work stops
+places open only for work that must finish; a room with nothing else ready does punch-list work; and punch-list work stops
 at the week's line, must-finish work at the line plus its lead.
 
     python3 -m unittest discover -s bin/tests -p 'test_v22_3_goal_first.py'
@@ -9,6 +9,7 @@ at the week's line, must-finish work at the line plus its lead.
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -39,7 +40,7 @@ class Picking(P.Phases):
         self.assertGreater(table[first]["total"], table[must]["total"], "the higher score is the punch-list order's")
         return first, must
 
-    def test_a_trade_with_a_must_finish_order_ready_is_named_and_picks_no_punch_list_one(self):
+    def test_a_room_with_a_must_finish_order_ready_is_named_and_picks_no_punch_list_one(self):
         punch, must = self.punch_that_scores_higher()
         self.assertEqual(self.offered()["smiths"][0], must)
         why = self.refusal(punch, "smiths")
@@ -53,7 +54,7 @@ class Picking(P.Phases):
     def test_the_same_in_a_factory_with_one_order_at_a_time_and_with_the_score_off(self):
         punch, must = self.punch_that_scores_higher()
         for extra in ("", "score = false\n"):
-            self.write_config(P.CONFIG.replace("extra_places_max = 3\n", "") + extra)
+            self.write_config(P.NONE + extra)
             self.assertIn("%s comes first" % must, self.refusal(punch, "smiths"), extra)
             self.assertIsNone(self.refusal(must, "smiths"), extra)
             self.assertIn(must, self.cmd("smiths", "jobs", "smiths").splitlines()[0])
@@ -75,10 +76,10 @@ class Picking(P.Phases):
         held = self.work(self.a, "smiths")
         self.board.pick(self.vault, held, "smiths", NOW)
         must = self.work("p5-t1001-smiths", "smiths")
-        self.assertIn("no extra place free", self.places.refusal(self.config(), self.rec(), "smiths", must, 0, NOW),
+        self.assertIn("no place free", self.places.refusal(self.config(), self.rec(), "smiths", must, 0, NOW),
                       "an order under way is never stopped to make room")
         self.assertEqual(self.o(held)["status"], "picked")
-        self.assertEqual(self.offered(places=1), {"smiths": [must]}, "the next place is the must-finish order's")
+        self.assertEqual(self.offered(places=2), {"smiths": [must]}, "the next place is the must-finish order's")
 
     def test_a_denied_punch_list_order_beside_a_ready_must_finish_one(self):
         denied = self.reported(self.work(self.a, "smiths"))
@@ -95,7 +96,7 @@ class Picking(P.Phases):
         other = self.work("p5-t1002-smiths", "smiths")
         self.assertIn("%s was denied and is back in work" % denied, self.refusal(other, "smiths"))
 
-    def test_a_free_place_is_kept_for_another_trade_s_must_finish_order(self):
+    def test_a_free_place_is_kept_for_another_room_s_must_finish_order(self):
         for t, stem in (("p5-t1001-smiths", "masons"), (self.a, "smiths")):
             self.board.pick(self.vault, self.work(t, stem), stem, NOW)
         must = self.work("p5-t1002-smiths", "masons")
@@ -123,13 +124,22 @@ class Ruling(P.Phases):
 
 
 class ExtraPlaces(P.Phases):
-    """The landing gives three places all along; what opens is what goal work could fill."""
+    """The landing gives three places past the baselines all along; what opens is what goal work could fill."""
 
     def setUp(self):
         super().setUp()
         import places
         self.places = places
         places.step = self.step_as_built
+        import closing
+        self.lent = closing.lent                          # v2.0.0 (part 4, K4): the others are at work on their own places
+        busy = mock.patch.object(closing, "lent", lambda own, need, want: 0)
+        busy.start()
+        self.addCleanup(busy.stop)
+        import supply
+        used = mock.patch.object(supply, "in_use", return_value=99)      # K5: an estimate goes up only while every place is used
+        used.start()
+        self.addCleanup(used.stop)
         config = self.config()
         for m in range(0, 130, 10):                      # a slow week, read every ten minutes
             t = NOW - (130 - m) * MIN
@@ -143,7 +153,8 @@ class ExtraPlaces(P.Phases):
         self.meter(20.1, now)
         self.places.step(self.config(), now)
         st = self.places.read_state(self.config())
-        return st["places"], st["target"], st.get("demand")
+        own = self.places.baselines(self.config())
+        return st["places"] - own, st["target"] - own, None if st.get("demand") is None else st["demand"] - own
 
     @classmethod
     def setUpClass(cls):
@@ -157,7 +168,7 @@ class ExtraPlaces(P.Phases):
         self.assertEqual(self.step(NOW), (0, 0, 0), "nothing must finish now")
         self.assertIn("paced", self.places.read_state(self.config()))
         one, two = self.work("p5-t1001-smiths", "masons"), self.work("p5-t1002-smiths", "masons")
-        self.assertEqual(self.step(NOW + 2 * MIN), (1, 1, 1), "the second of one trade needs a place, the first none")
+        self.assertEqual(self.step(NOW + 2 * MIN), (1, 1, 1), "the second of one room needs a place, the first none")
         self.board.pick(self.vault, one, "masons", NOW)
         self.assertEqual(self.step(NOW + 4 * MIN)[0], 1)
         self.board.pick(self.vault, two, "masons", NOW)
@@ -166,11 +177,62 @@ class ExtraPlaces(P.Phases):
             self.rule(self.reported(o))
         self.assertEqual(self.step(NOW + 8 * MIN), (0, 0, 0))
 
+    def test_a_place_another_has_nothing_for_is_lent_before_one_is_opened(self):
+        """The eighth review of part 4, K4."""
+        import closing
+        for t in ("p5-t1001-smiths", "p5-t1002-smiths"):
+            self.work(t, "masons")
+        self.assertEqual(self.step(NOW), (1, 1, 1))
+        with mock.patch.object(closing, "lent", self.lent):
+            self.assertEqual(self.step(NOW + 2 * MIN), (0, 0, 0))
+
     def test_a_punch_list_order_in_work_leaves_a_must_finish_one_its_place(self):
         a, = self.punch(1)
         self.board.pick(self.vault, self.work(a, "masons"), "masons", NOW)
         self.work("p5-t1001-smiths", "masons")
         self.assertEqual(self.step(NOW)[0], 1)
+
+    def test_a_punch_list_order_in_work_asks_for_no_place_to_come(self):
+        """The first review of v2.0.0's K5: it counted for as many places as an order takes, and lifted the cap with no must-finish work."""
+        import closing
+        a, = self.punch(1)
+        self.board.pick(self.vault, self.work(a, "masons"), "masons", NOW)
+        self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 0)
+        self.work("p5-t1001-smiths", "masons")
+        self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 3, "one held, three to come, one of its own")
+
+    def test_a_punch_list_order_s_subagents_hide_none_of_a_must_finish_one_s(self):
+        """The third review: three of it running stood for the three the other has still to take."""
+        import closing
+        import seats
+        a, = self.punch(1)
+        orders = [self.work(a, "masons"), self.work("p5-t1001-smiths", "masons")]
+        for o in orders:
+            self.board.pick(self.vault, o, "masons", NOW)
+        busy = [{"id": "i%d" % n, "stem": "masons", "agent": "a%d" % n, "parent": None, "order": closing.naming.short(orders[0]), "type": "builder", "since": NOW}
+                for n in range(3)]
+        with mock.patch.object(seats, "running", return_value=busy), mock.patch.object(self.places, "_runs", return_value=busy):
+            self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 5, "three held, three to take, one of its own")
+
+    def test_one_order_s_refusals_hide_nothing_of_another_s(self):
+        """The fifth review: two refused for one order stood for the two the other had still to take."""
+        import closing
+        import seats
+        orders = [self.work("p5-t100%d-smiths" % n, "masons") for n in (1, 2)]
+        for o in orders:
+            self.board.pick(self.vault, o, "masons", NOW)
+        one = closing.naming.short(orders[0])
+        busy = [{"id": "i%d" % n, "stem": "masons", "agent": "a%d" % n, "parent": None, "order": one, "type": "builder", "since": NOW} for n in range(3)]
+        line = [{"stem": "masons", "order": one, "since": NOW, "n": 2, "tier": 0, "score": 0}]
+        with mock.patch.multiple(seats, running=lambda c: busy, waiting=lambda c: line), mock.patch.object(self.places, "_runs", return_value=busy):
+            self.assertEqual(closing.demand(self.config(), self.rec(), 3.0), 7, "three and two refused, one and two to take, one of its own")
+
+    def test_a_share_of_a_place_in_each_room_is_rounded_once(self):
+        """The fourth review: each room rounded up for itself, and ten rooms at 1.05 asked for ten places."""
+        import closing
+        for stem in ("masons", "smiths"):
+            self.board.pick(self.vault, self.work("p5-t100%d-smiths" % (1 + (stem == "smiths")), stem), stem, NOW)
+        self.assertEqual(closing.demand(self.config(), self.rec(), 1.05), 1)
 
     def test_a_phase_held_by_its_list_opens_them_for_it(self):
         tasks = self.punch(2) + [self.task("p5-t1040-smiths", "delta")]
@@ -188,7 +250,9 @@ class ExtraPlaces(P.Phases):
             p = dict(rec.phases["p5"])
             p.pop("lists")
             board._save(self.vault, rec, "phases", p, "test", NOW, "set", {})
-        self.assertEqual(self.step(NOW), (3, 3, None))
+        places, target, demand = self.step(NOW)
+        self.assertIsNone(demand)
+        self.assertGreaterEqual((places, target), (3, 3), "as many as the landing gives")
         self.assertNotIn("paced", self.places.read_state(self.config()))
 
 

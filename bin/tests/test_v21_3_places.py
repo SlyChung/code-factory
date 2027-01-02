@@ -48,18 +48,18 @@ class TheReset(V.Places):
             self.places.step(self.config(), t)
             t += 10 * MIN
 
-    def test_the_landing_falls_and_the_shortfall_starts_on_that_pass(self):
+    def test_the_landing_falls_on_that_pass(self):
         """The first factory's figures: 76% used, landing at 82.9 of 87, 40 hours left."""
         self.a_morning(per_hour=6.9 / 40)
         st = self.state()
         self.assertAlmostEqual(st["landing"]["landing"], 82.9, places=0)
-        self.assertEqual((st["target"], st.get("short_since")), (0, None))
+        self.assertAlmostEqual(st["landing"]["used"], 76, places=0)
         write_told(self.config(), 0, NOW)
         self.places.step(self.config(), NOW)
         st = self.state()
         self.assertEqual(st["landing"]["used"], 0)
-        self.assertEqual(st["short_since"], NOW)
-        self.assertGreater(st["target"], 0)
+        self.assertEqual(st["target"], st["places"], "K5: the week has room again, so the estimate goes up from here")
+        self.assertIn("behind its pace line", st["why"])
 
     def test_a_small_step_down_is_no_reset(self):
         self.a_morning()
@@ -144,9 +144,12 @@ class TheReset(V.Places):
     def test_a_meter_nothing_writes_any_more_is_no_slow_week(self):
         """Review 2: the status lines stopped (a full disk): the figure ages out and gives no place, as before."""
         self.a_morning()
+        write_told(self.config(), 20, NOW)
+        self.places._write_state(self.config(), dict(self.state(), places=V.OWN, moved=None))
         for n in range(48):
             self.places.step(self.config(), NOW + n * 10 * MIN)
-        self.assertEqual((self.state()["places"], self.state()["landing"].get("landing")), (0, None))
+        self.assertEqual((self.state()["places"], self.state()["landing"].get("landing")), (V.OWN + 6, None), "one each ten minutes for an hour, and no more")
+        self.assertIn("has said nothing", self.state()["why"])
 
 
 if __name__ == "__main__":

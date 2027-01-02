@@ -120,7 +120,7 @@ class Base(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "factory"), exist_ok=True)
         toml = os.path.join(self.root, "factory", "factory.toml")
         put(self.root, "factory/factory.toml", '[project]\nname = "Toyworks"\nroot = ".."\n[owner]\nname = "Owner"\n[layout]\nvault = "vault"\n'
-            '[agents.shop]\ntype = "trade"\ndir = "shop"\nenv = "-"\n' + spaces)
+            '[agents.shop]\ntype = "room"\ndir = "shop"\nenv = "-"\n' + spaces)
         config = factory_config.load(toml)
         vault = config.vault_dir
         if not os.path.isdir(vault):

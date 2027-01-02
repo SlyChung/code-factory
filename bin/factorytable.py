@@ -2,7 +2,7 @@
 file (method/generated-files.md). Standard library only.
 
     factory table make <page>#^<id> --into <package folder>    the orchestrator: the file, into an unsent package
-    factory table install <file in the package> <destination>  a trade: the file, byte for byte, into its repository
+    factory table install <file in the package> <destination>  a room: the file, byte for byte, into its repository
     factory table check <installed file>                       the inspector: untouched, from the spec, current
 
 Exit codes as the vault check's: 0 done, 1 the table or the file is not what it should be, 2 refused (nothing changed).
@@ -194,6 +194,13 @@ def same_bytes(path, raw):
         return False
 
 
+def main_tree(top):
+    """The repository a work tree is of: the folder that holds its git folder, or itself."""
+    got = subprocess.run(["git", "-C", top, "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True)
+    common = os.path.realpath(got.stdout.strip()) if got.returncode == 0 else ""
+    return os.path.dirname(common) if os.path.basename(common) == ".git" and os.path.isfile(os.path.join(top, ".git")) else top
+
+
 def install(argv):
     if len(argv) != 2:
         raise Refused(USAGE)
@@ -205,16 +212,19 @@ def install(argv):
     if os.path.isdir(dest):
         raise Refused("%s is a folder: name the file's path in the repository" % argv[1])
     parent = os.path.dirname(dest)
+    while not os.path.lexists(parent):          # v2.0.0 (part 4, K1): a room makes no folder itself: one that is not there yet is made below
+        parent = os.path.dirname(parent)
     r = subprocess.run(["git", "-C", parent, "rev-parse", "--show-toplevel"], capture_output=True, text=True) \
         if os.path.isdir(parent) else None
     if r is None or r.returncode != 0:
         raise Refused("%s is not in a repository: install copies into the caller's own repository" % argv[1])
     repository = os.path.realpath(r.stdout.strip())
+    stands = os.path.join(main_tree(repository), os.path.relpath(dest, repository))      # v2.0.0 (part 3): dest's own place, where this is a copy
     try:
         installed = generated_record.current(cfg)
     except generated_record.Unreadable as e:
         raise Refused("the record of installed files cannot be read (%s): nothing is installed until the owner repairs it" % e)
-    if os.path.lexists(dest) and dest not in installed and not same_bytes(dest, raw):
+    if os.path.lexists(dest) and not {dest, stands} & set(installed) and not same_bytes(dest, raw):
         raise Refused("%s exists and is not an installed generated file: install never writes over one" % dest)
     # the review of #28: the row first, then the file, so a failed record never leaves a file install then refuses;
     # a file already holding the source's bytes (left by an earlier failure, or placed by hand) is adopted
@@ -222,6 +232,7 @@ def install(argv):
         "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "repository": repository,
         "path": dest, "file": os.path.basename(src), "source_page": doc["source_page"],
         "source_version": doc["source_version"], "source_digest": doc["source_digest"]})
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
     tmp = "%s.install-%d" % (dest, os.getpid())
     with open(tmp, "wb") as h:
         h.write(raw)
@@ -301,15 +312,15 @@ def installed_answer(cfg, path, digest):
         return None, "not asked: the file is outside any repository"
     top = os.path.realpath(top.stdout.strip())
     inside = os.path.relpath(real, top)
-    names = {top}
+    names = {top, main_tree(top)}
     origin = subprocess.run(["git", "-C", top, "remote", "get-url", "origin"], capture_output=True, text=True)
     if origin.returncode == 0 and os.path.isdir(origin.stdout.strip()):
-        names.add(os.path.realpath(origin.stdout.strip()))
+        names |= {os.path.realpath(origin.stdout.strip()), main_tree(os.path.realpath(origin.stdout.strip()))}
     try:
         current = generated_record.current(cfg)
     except generated_record.Unreadable as e:
         return False, "no: the record cannot be read (%s)" % e
-    rows = [r for r in current.values() if os.path.realpath(r["repository"]) in names
+    rows = [r for r in current.values() if {os.path.realpath(r["repository"]), main_tree(os.path.realpath(r["repository"]))} & names      # or in a copy of it
             and os.path.relpath(os.path.realpath(r["path"]), os.path.realpath(r["repository"])) == inside]
     install = "install it with `factory table install <file in the package> <destination>`"
     if not rows:

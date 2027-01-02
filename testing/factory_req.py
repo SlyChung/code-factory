@@ -17,7 +17,7 @@ never in a test, so a frozen test is never edited to change it.
 - A line may name tests after its ID (v21.11), `t2-r1 tests/test_clock.py::test_new`, apart by spaces: only those are
   pending under it, and the ID's other tests, accepted when it was first built, run and pass. A name is a test's node ID, or a
   class's or a file's for every test in it; one that names no test tagged with the ID is an error.
-- A listed ID with no test behind it is an error, whatever paths the run names; only --req-partial, a trade's quick
+- A listed ID with no test behind it is an error, whatever paths the run names; only --req-partial, a room's quick
   targeted run, makes it a note (the v10 review: naming `.` or `tests` switched it off). The inspector's runs and the
   repository's own test command never pass it. A test deselected with -k or -m still counts as there.
 - A malformed or doubled line, a listed ID whose every test is marked existing (nothing under it is pending), and a

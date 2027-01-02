@@ -111,7 +111,7 @@ test("removalPhase: linger 8 s, collapse 300 ms, then gone", () => {
 
 test("sections: spawn order wins over state_since, so a state change does not reorder subagents", () => {
   const agents = snap.agents.map((a) => (a.id === "pipeworks/gmail_ingest" ? Object.assign({}, a, { state_since: snap.now }) : a));
-  const ids = (s) => s.find((x) => x.key === "trades").items.map((i) => i.agent.id);
+  const ids = (s) => s.find((x) => x.key === "rooms").items.map((i) => i.agent.id);
   assert.deepEqual(ids(L.sections(agents)).slice(0, 3), ["pipeworks", "pipeworks/attachment_store", "pipeworks/gmail_ingest"]);
   const spawn = { "pipeworks/gmail_ingest": 1, "pipeworks/attachment_store": 2 };
   assert.deepEqual(ids(L.sections(agents, { spawn })).slice(0, 3), ["pipeworks", "pipeworks/gmail_ingest", "pipeworks/attachment_store"]);

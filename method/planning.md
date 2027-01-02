@@ -17,7 +17,7 @@ work is filed and it registers idle.** These make a job:
 | stuck | an order made stuck by denials (`board.denials_before_stuck`) | the order and its task |
 | list | a phase's two lists ask something of you (`method/closing-a-phase.md`) | what they ask |
 | question | a question an agent put to you, which holds its order | the question |
-| sorting | something an older factory left unfinished, not sorted yet (`factory board sort`) | how many are left |
+| sorting | what an older factory left unfinished (`factory board sort`) | how many |
 
 **A spec job plans the phases it touches,** and **a phase job plans its one phase** (Planning a phase). **An orders job writes one task's orders** (Writing a
 task's orders). **A stuck job writes the stuck order's replacement** from the inspector's notes, and withdraws the stuck
@@ -38,17 +38,15 @@ End every job the same way: file what you planned, file a gap for what you could
 ## Sorting
 
 **A factory that took in an older one's project sorts before it plans.** `factory board sort` lists what was left unfinished: each
-goes into a task or is closed. About 20 to a session; then `idle`, and you are started fresh for the rest.
+goes into a task or is closed, about 20 to a session.
 
-1. Read the old one: `factory board before <its older name>`. It was written for the older rooms: take what it wants, not its words.
-2. Look for others with the same cause: they become one task.
-3. **To be done:** `add task` under a goal of the phase it belongs to, with its requirements (`--spec`), or
-   `list <task> punch` for the punch list; then `factory board sort <item>,<item> --into <task>`. Write no orders yet: they are an
-   orders job's, for the new rooms.
-4. **Not to be done** (built and proven, overtaken by the spec, no longer wanted): `sort <item> --close "<why>"`. The owner reads
-   what was closed and may put one back.
+1. Read the old one: `factory board before <its older name>`. Take what it wants, not its words.
+2. Others with the same cause join its task.
+3. **To be done:** `add task` under a goal of its phase, with its requirements (`--spec`), or `list <task> punch`; then
+   `factory board sort <item>,<item> --into <task>`. Write no orders yet.
+4. **Not to be done** (built and proven, overtaken by the spec, no longer wanted): `sort <item> --close "<why>"`, which the owner reads.
 
-What is not sorted counts toward no phase, and no phase is signed open while any is left. Then you plan the first phase.
+What is not sorted counts toward no phase, and no phase is signed open while any is left.
 
 ## Planning a phase
 
@@ -86,17 +84,19 @@ missing and where you looked; stop at the first "no" for that part of the phase.
 | --- | --- | --- |
 | Already true in the code? | no order: record it against the requirement, with where it is true | next |
 | Can it be tested as written? | next | a `task` gap for the vault |
-| Does it touch more than one trade? | a task for each trade, this one its own part | one task |
-| Does a piece need another order's result? | linked after that order | a free order |
+| Does it touch more than one room? | a task for each room, this one its own part | one task |
+| Does a piece need another order's result, or change the same part of the code as one? | linked after that order | a free order |
 
 - **Each piece is a tests order and a code order:** `factory board add order <task> <what-it-does> --covers <requirements>
-  --after <wo>,... --text "<what you found>"` writes both, the code order after the tests order (one order in two phases
+  --after <wo>,... --text "<what must be true>" --traps "<what goes wrong there>"` writes both, the code order after the tests order (one order in two phases
   where `board.tests_and_code` is "one").
 - **Mark each order's risk, `--risk`: `data` where it touches stored data, `access` keys, sign-in or permissions,
   `contract` a contract other repositories depend on; several joined by commas, or `none`.** One so marked is inspected
   strictly, any other lightly; the inspection may raise your mark, never lower it.
-- **What you found in the code goes in the order's `--text`,** within `board.text_words`, where its agent reads it at
-  the pick. **Never in a letter.**
+- **An order says what must be true when it is done, never how:** its requirements word for word, its space, what it waits on,
+  its risk, and the traps known there. **No function, line, file or method:** the room finds where the work goes, and decides how.
+  Its text and traps are `board.order_words` words (120) at most, together; one that names a function or a line is refused.
+  A trap may name a file. What the room needs to know goes in the order, **never in a letter.**
 - **Every requirement of the task is covered by exactly one order, or recorded as already true.** The kit's coverage
   rows on the unplanned board name one that is not, and an order that covers none.
 - **A library the project lacks, or another version of one, is an order of its own,** which the kit works: `factory board add version
@@ -108,14 +108,15 @@ missing and where you looked; stop at the first "no" for that part of the phase.
   requirements and its orders, as any task's; or where it is no fault, close it: `factory board set <task> state=done
   why="<why>"`; in a phase with lists, `factory board drop <task> --why "<why>"`.
 - **A chore of the owner's with a `run:: owner` requirement needs an agent to ask for the run.** Write its orders for the
-  trade whose work the run is for: the first files the run request (`factory board run`), and its text says what it runs.
+  room whose work the run is for: the first files the run request (`factory board run`), and its text says what it runs.
+  For a room with more than one space, `--space <space>` says where its tests and code go.
   One he ran already is recorded met, not ordered. A step he takes himself is a chore of its own: beside it, the run is
   asked for only once that step is recorded met.
 - **`order-writer` drafts; you check each draft against the table before you file it.**
 
 ## Filing a gap
 
-**A gap is anything a trade would have to ask about or guess:** a requirement that can't be tested as written, two that
+**A gap is anything a room would have to ask about or guess:** a requirement that can't be tested as written, two that
 contradict, a contract that isn't written down, a step only the owner can take, a value nobody has decided.
 
 `factory board gap add <phase> <level> "<what is missing, and where you looked>" --kind <kind> --holds <id>,...`
