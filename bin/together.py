@@ -226,6 +226,8 @@ class Plan:
             if isinstance(s, dict) and "from" in s and (not isinstance(s["from"], str) or not s["from"].strip()
                                                          or s["from"].startswith("-")):
                 no("spaces.%s.from is where its repository is cloned from" % name)
+            elif isinstance(s, dict) and "from" in s and bare(s["from"]) != s["from"]:
+                no("spaces.%s.from has a password in its address, which the space's agent could read: take it out, and git asks you for it" % name)
         if self.wrong:
             return
         self.factory = os.path.join(self.root, data["folders"].get("factory", "factory"))
@@ -302,6 +304,11 @@ class Plan:
             if source:
                 out[n] = os.path.normpath(os.path.join(os.path.dirname(self.path), os.path.expanduser(source)))
         return out
+
+
+def bare(address):
+    """An address with no password in it, nor a token in its name's place: an agent reads what a repository keeps of it."""
+    return re.sub(r"^(https?://)[^/@]*@", r"\1", re.sub(r"^([A-Za-z][\w+.-]*://[^/@:]*):[^/@]*@", r"\1@", address))
 
 
 # ---------------------------------------------------------------- the record
@@ -509,6 +516,8 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
             ports[port] = service
     for name, s in config.spaces.items():
         out += space_refusals(name, s, plan.sources().get(name), copies.on(config, name))
+        folder_ = plan.sources().get(name) or s["dir"]
+        out += [w for w in [os.path.isdir(folder_) and not_pushed(config, name, folder_)] if w]
     out += source_refusals(plan)
     if config.mcp["enabled"]:
         python = os.path.expanduser(config.mcp["python"])
@@ -620,6 +629,33 @@ def source_refusals(plan, config=None, was=None):
     return out
 
 
+def no_submodule(at):
+    """The submodule no order's copy could be given, and what mends it, or None: each is checked out, at a commit it holds."""
+    import copies
+
+    def lacks(top):
+        for path, _, asked in copies._submodules_of(top):
+            lib = os.path.join(top, path)
+            if not os.path.exists(os.path.join(lib, ".git")) or copies.commit(lib, asked) is None:
+                return lib
+            deeper = lacks(lib)
+            if deeper:
+                return deeper
+        return None
+    lib = lacks(at)
+    return lib and "its submodule %s is not checked out as it is committed, and an order's copy takes it from there: `git -C %s submodule " \
+        "update --init --recursive`" % (lib, shlex.quote(at))
+
+
+def not_pushed(config, name, folder):
+    """Why the kit could push nothing of a repository a space with a remote is, or is cloned from, or None."""
+    import copies
+    import pushing
+    tip = name in pushing.wanted(config) and copies.commit(folder, "refs/heads/" + config.spaces[name]["branch"])
+    why = tip and pushing.not_carried(folder, tip)
+    return why and "the space %s: nothing of it could be pushed to its remote: %s" % (name, why)
+
+
 def space_refusals(name, s, source, own_copies=True):
     import fleetkit
     import merging
@@ -645,6 +681,9 @@ def space_refusals(name, s, source, own_copies=True):
             ["git", "-C", path, "ls-files", "--others", "--exclude-standard", "--", page], capture_output=True, text=True).stdout.strip():
         return ["the space %s: %s is there and nobody committed it, so no order's copy would have it: commit it, have git ignore it, or move it away" % (
             name, os.path.join(path, page))]
+    why = own_copies and no_submodule(path)
+    if why:
+        return ["the space %s: %s" % (name, why)]
     hooks = fleetkit.hooks_path_of(path)
     own = os.path.join(path, ".git", "hooks")
     planted = sorted(n for n in os.listdir(own) if not n.endswith(".sample")) if os.path.isdir(own) else []
@@ -752,9 +791,12 @@ def submodules(at, source, closed):
             raise Wrong("git submodule update left %s at another commit than %s" % (path, asked))
         run(["git", "-C", lib, "remote", "set-url", "origin", said])              # its own are written from there
         submodules(lib, have or there, closed)
+        run(["git", "-C", at, "config", key + "url", bare(said)])
         if there and (closed.holding(os.path.normpath(there)) or closed.holding(os.path.realpath(there))):
             run(["git", "-C", lib, "remote", "remove", "origin"])
             run(["git", "-C", at, "config", "--unset-all", key + "url"])
+        else:
+            run(["git", "-C", lib, "remote", "set-url", "origin", bare(said)])
 
 
 def make_spaces(config, sources, kit=KIT):
@@ -777,7 +819,11 @@ def make_spaces(config, sources, kit=KIT):
             shutil.rmtree(part, ignore_errors=True)
             run(["git", "clone", "-q", "--template=", "--origin", "origin", "--no-hardlinks", "--dissociate", "-b", s["branch"], "--", source, part], quiet=False)
             closed = reach.of(config, kit)
-            submodules(part, source if os.path.isabs(source) else None, closed)        # before its origin goes: an address may be written from there
+            try:
+                submodules(part, source if os.path.isabs(source) else None, closed)        # before its origin goes: an address may be written from there
+            except Wrong:
+                shutil.rmtree(part, ignore_errors=True)
+                raise
             if os.path.isabs(source) and any(closed.holding(p) for p in (source, os.path.realpath(source))):
                 run(["git", "-C", part, "remote", "remove", "origin"])        # nothing leads back to a closed path
             if os.path.isdir(path):
@@ -1211,9 +1257,12 @@ def step_spaces(config):
             raise Wrong("the space %s has no branch %s" % (name, s["branch"]))
         if fleetkit.hooks_path_of(s["dir"]) != fleetkit.trigger_dir(config):
             raise Wrong("the merge trigger is not on the space %s: the owner runs `factory apply kit %s`" % (name, config.kit_release))
-        why = copies.on(config, name) and merging.not_as_committed(s)
+        why = copies.on(config, name) and (merging.not_as_committed(s) or no_submodule(s["dir"]))
         if why:
             raise Wrong("no order can be merged in the space %s: %s" % (name, why))
+        why = not_pushed(config, name, s["dir"])
+        if why:
+            raise Wrong(why)
     unset = sorted(set(pushing.wanted(config)) - set(pushing.set_up(config)))
     if unset:
         raise Wrong("nothing of %s can be pushed to its remote yet: the owner runs `factory push %s" % (

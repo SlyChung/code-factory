@@ -465,3 +465,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-02 part 6, K2: the merge's second review, 4 findings, all in the fixes of the first. A `CLAUDE.md` of the owner's that nobody committed is never committed by the kit: the plan names it, and is
   refused; a source that is itself a clone has its submodules looked for where it came from, and a submodule nobody can be given is named with the command that mends it; the owner's own name for a
   remote is set aside; a proxy left out for its password is said, by the command and by the step `environments` that fails without it. 3 tests and a longer one, each shown failing first.
+- 2027-01-02 part 6, K2: the merge's third review, 3 findings. No password or token in an address is kept where an agent reads it: a `from` with one is refused, and a submodule's address is written
+  without (`together.bare`); an existing repository whose submodules are not checked out is refused in the plan and in the step `spaces`, where its orders have copies; so is one with a `remote` that
+  no push takes, its history cut short or its files in Git LFS (`pushing.not_carried`, the push's own rule). 3 tests, each shown failing first.

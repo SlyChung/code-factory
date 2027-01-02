@@ -191,6 +191,46 @@ class Repositories(Base):
         with self.assertRaisesRegex(together.Wrong, "its submodule lib cannot be had .* `git -C %s submodule update" % mine):
             together.make_spaces(config, {"store": mine})
 
+    def test_no_token_of_the_owner_s_is_kept(self):
+        """It is in the address of the clone they work in, which a submodule's is written from."""
+        app = self.submodules(False)
+        git(app, "submodule", "update", "-q", "--init", "--recursive")
+        git(app, "remote", "add", "origin", "https://me:" + "word@b.invalid/o/app.git")
+        shutil.rmtree(os.path.join(os.path.dirname(app), "lib 1"))
+        together.make_spaces(self.plan(store='from = "%s"\n' % app).config, {"store": app})
+        self.assertEqual(git(os.path.join(self.store, "lib"), "remote", "get-url", "origin"), "https://b.invalid/o/lib 1")
+        self.assertEqual(subprocess.run(["grep", "-rlF", "me:word", self.store], capture_output=True, text=True).stdout, "")
+        for given, kept in (("https://me:" + "x@h/a", "https://h/a"), ("https://tok@h/a@b", "https://h/a@b"), ("ssh://git@h/a", "ssh://git@h/a"),
+                            ("ssh://me:" + "x@h:22/a", "ssh://me@h:22/a"), ("git@h:a/b", "git@h:a/b"), ("/srv/a@b", "/srv/a@b")):
+            self.assertEqual(together.bare(given), kept)
+        path = os.path.join(self.root, "plan.toml")
+        with open(path) as h:
+            text = h.read()
+        with open(path, "w") as h:
+            h.write(text.replace('from = "%s"' % app, 'from = "https://me:' + 'word@b.invalid/o/app.git"'))
+        said = " ".join(together.Plan(path).wrong)
+        self.assertIn("spaces.store.from has a password in its address", said)
+        self.assertNotIn("word@", said)
+
+    def test_a_repository_that_lacks_a_submodule(self):
+        import fleetkit
+        app = self.submodules(False)
+        os.makedirs(os.path.dirname(self.store))
+        git(self.tmp, "clone", "-q", app, self.store)
+        config = self.plan().config
+        for ready in (False, True):
+            if ready:
+                git(self.store, "submodule", "update", "-q", "--init", "--recursive")
+                self.assertNotIn("the space store", self.refusals())
+            else:
+                self.assertIn("its submodule %s/lib is not checked out" % self.store, self.refusals())
+                git(self.store, "submodule", "update", "-q", "--init")
+                self.assertIn("its submodule %s/lib/deep is not checked out" % self.store, self.refusals(), "one in that")
+                with mock.patch.object(fleetkit, "hooks_path_of", lambda d: fleetkit.trigger_dir(config)), \
+                        self.assertRaisesRegex(together.Wrong, "its submodule .*deep is not checked out"):
+                    together.step_spaces(config)
+        self.assertNotIn("the space store", self.refusals(store="own_copies = false\n"))
+
     def test_an_owner_whose_remotes_have_another_name(self):
         home = os.path.join(self.tmp, "gitconfig")
         with open(home, "w") as h:
@@ -217,6 +257,23 @@ class Pushes(Base):
         with open(os.path.join(self.lib, "factories.json"), "w") as h:
             json.dump({"factories": {"other": {"root": other, "config": os.path.join(other, "factory.toml")}}}, h)
         self.assertIn("the remote of the space store, %s, is in " % out, self.refusals(store='remote = "%s"\n' % out))
+
+    def test_a_repository_no_push_takes(self):
+        import fleetkit
+        there, short = os.path.join(self.tmp, "there"), os.path.join(self.tmp, "short")
+        repository(there, {"goods.txt": "3\n"})
+        git(there, "commit", "-q", "--allow-empty", "-m", "y")
+        git(self.tmp, "clone", "-q", "--depth", "1", "file://" + there, short)
+        remote = 'remote = "/srv/x.git"\n'
+        self.assertIn("nothing of it could be pushed to its remote: %s holds its history cut short" % short, self.refusals(store=remote + 'from = "%s"\n' % short))
+        self.assertNotIn("the space store", self.refusals(store='from = "%s"\n' % short), "no remote")
+        self.assertNotIn("the space store", self.refusals(store=remote + 'from = "%s"\n' % there))
+        os.makedirs(os.path.dirname(self.store))
+        os.rename(short, self.store)
+        self.assertIn("%s holds its history cut short" % self.store, self.refusals(store=remote))
+        config = self.plan(store=remote).config
+        with mock.patch.object(fleetkit, "hooks_path_of", lambda d: fleetkit.trigger_dir(config)), self.assertRaisesRegex(together.Wrong, "cut short"):
+            together.step_spaces(config)
 
     def test_the_owner_s_command_sets_it_up(self):
         ran = []
