@@ -462,3 +462,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   the step `spaces` (`merging.not_as_committed`); the owner's command sets up the push of a space with a `remote` and asks for its key, and the list reads it back; a remote in a closed path or in
   another factory is refused and reported, and two hosts are; `factory check reach` reads the orders' copies, and the test command from one; no proxy with a password is kept (`restarts.env_now`).
   14 tests, each shown failing first (11 failures and 5 errors, subtests counted).
+- 2027-01-02 part 6, K2: the merge's second review, 4 findings, all in the fixes of the first. A `CLAUDE.md` of the owner's that nobody committed is never committed by the kit: the plan names it, and is
+  refused; a source that is itself a clone has its submodules looked for where it came from, and a submodule nobody can be given is named with the command that mends it; the owner's own name for a
+  remote is set aside; a proxy left out for its password is said, by the command and by the step `environments` that fails without it. 3 tests and a longer one, each shown failing first.

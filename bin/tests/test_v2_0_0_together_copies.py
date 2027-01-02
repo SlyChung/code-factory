@@ -94,6 +94,24 @@ class Pages(Base):
         self.assertEqual(git(self.store, "rev-list", "--count", "main"), "1")
 
 
+    def test_a_page_of_the_owner_s_nobody_committed(self):
+        repository(self.store, {"goods.txt": "3\n"})
+        page = os.path.join(self.store, "CLAUDE.md")
+        with open(page, "w") as h:
+            h.write("my private notes\n")
+        self.assertIn("%s is there and nobody committed it" % page, self.refusals())
+        with open(os.path.join(self.store, ".git", "info", "exclude"), "a") as h:
+            h.write("CLAUDE.md\n")
+        self.assertNotIn("the space store", self.refusals(), "kept aside on purpose")
+        os.remove(os.path.join(self.store, ".git", "info", "exclude"))
+        off = "own_copies = false\n"
+        self.assertNotIn("the space store", self.refusals(store=off))
+        config = self.plan(store=off).config
+        together.step_folders(config)
+        together.step_agents(config)
+        self.assertEqual(git(self.store, "rev-list", "--count", "main"), "1", "it stays theirs")
+
+
 class Repositories(Base):
     def test_one_no_order_can_be_merged_in(self):
         repository(self.store, {"goods.txt": "3\n"})
@@ -156,6 +174,30 @@ class Repositories(Base):
         self.of_the_source(app, True)
         with open(os.path.join(self.store, "lib", "l.py")) as h:
             self.assertEqual(h.read(), "L = 2\n")
+
+
+    def test_of_a_clone_of_a_hosted_one(self):
+        """The submodule's address is written from where the host has it, and the owner's own clone never had it checked out."""
+        host = self.submodules(False)
+        mine = os.path.join(self.tmp, "mine", "app")
+        os.makedirs(os.path.dirname(mine))
+        git(self.tmp, "clone", "-q", host, mine)
+        self.of_the_source(mine, False)
+        self.assertEqual(git(self.store, "remote", "get-url", "origin"), mine)
+        shutil.rmtree(self.store)
+        shutil.rmtree(os.path.join(self.root, "_copies"))
+        os.rename(os.path.join(os.path.dirname(host), "lib 1"), os.path.join(self.tmp, "gone"))
+        config = self.plan(store='from = "%s"\n' % mine).config
+        with self.assertRaisesRegex(together.Wrong, "its submodule lib cannot be had .* `git -C %s submodule update" % mine):
+            together.make_spaces(config, {"store": mine})
+
+    def test_an_owner_whose_remotes_have_another_name(self):
+        home = os.path.join(self.tmp, "gitconfig")
+        with open(home, "w") as h:
+            h.write("[clone]\n\tdefaultRemoteName = upstream\n")
+        app = self.submodules(True)
+        with mock.patch.dict(os.environ, GIT_CONFIG_GLOBAL=home):
+            self.of_the_source(app, True)
 
 
 class Pushes(Base):
@@ -233,7 +275,16 @@ class Kept(Base):
     def test_no_proxy_with_a_password_in_it(self):
         plan = self.plan()
         with mock.patch.dict(os.environ, {"HTTPS_PROXY": "http://me:" + "word@proxy.invalid:3128", "HTTP_PROXY": "http://proxy.invalid:3128"}):
-            dict(together.parts(plan, plan.config, True, print))["the record of what is left to do"]()
+            said = []
+            dict(together.parts(plan, plan.config, True, said.append))["the record of what is left to do"]()
+        self.assertIn("HTTPS_PROXY has a password in it", " ".join(said))
+        import versions
+        config = plan.config
+        with mock.patch.object(restarts, "factory_up", lambda *a, **k: (1, "no network")), mock.patch.object(versions, "has_its_own", lambda *a: False):
+            with mock.patch.dict(os.environ):
+                os.environ.pop("HTTPS_PROXY", None)
+                with self.assertRaisesRegex(together.Wrong, "no network.*HTTPS_PROXY.*`factory step environments`"):
+                    together.step_environments(config)
         env = together.read_state(plan.config)["env"]
         self.assertEqual((env.get("HTTP_PROXY"), env.get("HTTPS_PROXY")), ("http://proxy.invalid:3128", None))
         self.assertTrue(set(env) <= set(restarts.env_kept(plan.config)))

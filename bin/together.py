@@ -640,6 +640,11 @@ def space_refusals(name, s, source, own_copies=True):
     why = own_copies and merging.not_as_committed(s)
     if why:                                       # no order would ever be merged there
         return ["the space %s: %s" % (name, why)]
+    page = os.path.relpath(os.path.realpath(os.path.join(path, "CLAUDE.md")), path)
+    if own_copies and not page.startswith("..") and subprocess.run(
+            ["git", "-C", path, "ls-files", "--others", "--exclude-standard", "--", page], capture_output=True, text=True).stdout.strip():
+        return ["the space %s: %s is there and nobody committed it, so no order's copy would have it: commit it, have git ignore it, or move it away" % (
+            name, os.path.join(path, page))]
     hooks = fleetkit.hooks_path_of(path)
     own = os.path.join(path, ".git", "hooks")
     planted = sorted(n for n in os.listdir(own) if not n.endswith(".sample")) if os.path.isdir(own) else []
@@ -718,15 +723,34 @@ def submodules(at, source, closed):
     for path, key, asked in copies._submodules_of(at):
         lib, have = os.path.join(at, path), os.path.join(source, path) if source else None
         have = have if have and os.path.exists(os.path.join(have, ".git")) and copies.commit(have, asked) else None
-        run(["git", "-C", at, "submodule", "-q", "init", "--", path])
-        said = subprocess.run(["git", "-C", at, "config", key + "url"], capture_output=True, text=True).stdout.strip()
-        url = have or said
-        run(["git", "-C", at, "-c", "protocol.file.allow=always", "-c", "%surl=%s" % (key, "file://" + quote(url) if os.path.isabs(url) else url),       # file://: no file is shared
-             "submodule", "update", "-q", "--checkout", "--", path], env=dict(os.environ, GIT_TEMPLATE_DIR=""), quiet=False)
+
+        def address():
+            """Where its own line says it is, written from its parent's origin. -> (the address, the folder that is, or None)"""
+            subprocess.run(["git", "-C", at, "config", "--unset-all", key + "url"], capture_output=True)
+            run(["git", "-C", at, "submodule", "-q", "init", "--", path])
+            said = subprocess.run(["git", "-C", at, "config", key + "url"], capture_output=True, text=True).stdout.strip()
+            return said, unquote(said[len("file://"):]) if said.startswith("file:///") else said if os.path.isabs(said) else None
+        said, there = address()
+        if there and source and not os.path.exists(there):           # the source is itself a clone: written from where that came from
+            was, theirs = (subprocess.run(["git", "-C", d, "config", "remote.origin.url"], capture_output=True, text=True).stdout.strip() for d in (at, source))
+            if was and theirs:
+                theirs = theirs if "://" in theirs or not os.path.exists(os.path.join(source, theirs)) else os.path.normpath(os.path.join(source, theirs))
+                run(["git", "-C", at, "remote", "set-url", "origin", theirs])
+                try:
+                    said, there = address()
+                finally:
+                    run(["git", "-C", at, "remote", "set-url", "origin", was])
+        url = have or there
+        try:
+            run(["git", "-C", at, "-c", "protocol.file.allow=always", "-c", "clone.defaultRemoteName=origin",
+                 "-c", "%surl=%s" % (key, "file://" + quote(url) if url else said),                # file://: no file is shared
+                 "submodule", "update", "-q", "--checkout", "--", path], env=dict(os.environ, GIT_TEMPLATE_DIR=""), quiet=False)
+        except Wrong:
+            raise Wrong("its submodule %s cannot be had from where .gitmodules says%s" % (path, (
+                ": `git -C %s submodule update --init --recursive` checks it out there, and it is taken from there then" % shlex.quote(source)) if source else "")) from None
         if copies.commit(lib) != asked:
             raise Wrong("git submodule update left %s at another commit than %s" % (path, asked))
         run(["git", "-C", lib, "remote", "set-url", "origin", said])              # its own are written from there
-        there = unquote(said[len("file://"):]) if said.startswith("file:///") else said if os.path.isabs(said) else None
         submodules(lib, have or there, closed)
         if there and (closed.holding(os.path.normpath(there)) or closed.holding(os.path.realpath(there))):
             run(["git", "-C", lib, "remote", "remove", "origin"])
@@ -907,7 +931,10 @@ def parts(plan, config, yes, out):
     def begin():
         now = time.time()
         env = restarts.env_now(config)
-        write_state(config, dict(read_state(config) or {}, begun=st.get("begun") or now, env=env, release=plan.release))
+        left = sorted(k for k in restarts.env_kept(config) if os.environ.get(k) and k not in env)
+        write_state(config, dict(read_state(config) or {}, begun=st.get("begun") or now, env=env, env_left=left, release=plan.release))
+        if left:
+            out("   %s has a password in it, so it is written down nowhere, and the steps the kit does by itself run without it" % " and ".join(left))
 
     def the_spaces():
         for line in make_spaces(config, plan.sources()):
@@ -1029,8 +1056,10 @@ def step_folders(config):
 
 def commit_page(config, page):
     """A page this list wrote in a space's repository, committed on its branch, and nothing else there: an order's copy has what is
-    committed, and no order is merged where something is not. One its owner has git ignore stays as it is."""
-    for s in config.spaces.values():
+    committed, and no order is merged where something is not. One its owner has git ignore stays as it is. One that was there and not
+    committed is no such page: the plan is refused for it (space_refusals), where the orders have copies, and in any other space nothing is committed."""
+    import copies
+    for s in [s for n, s in config.spaces.items() if copies.on(config, n)]:
         top = os.path.realpath(s["dir"])
         name = os.path.relpath(os.path.realpath(page), top)
         if name.startswith("..") or not os.path.isfile(page) or os.path.islink(page):
@@ -1160,8 +1189,11 @@ def step_environments(config):
         else:
             del failed[stem]
     if failed or bad:
-        raise Wrong("the environment of %s is not whole: %s" % (", ".join(sorted(set(bad) | set(failed))), "; ".join(
-            "%s: %s" % one for one in failed.items()) or "factory envs shows it"))
+        left = [k for k in (read_state(config) or {}).get("env_left") or [] if not os.environ.get(k)]
+        raise Wrong("the environment of %s is not whole: %s%s" % (", ".join(sorted(set(bad) | set(failed))), "; ".join(
+            "%s: %s" % one for one in failed.items()) or "factory envs shows it",
+            ". The kit ran it without the owner's %s, which has a password in it: where the network needs that, the owner types `factory step "
+            "environments` in the terminal that has it" % " and ".join(left) if left else ""))
     return [", ".join("%s (%s)" % (config.env_name(s), s) for s in rooms)]
 
 
