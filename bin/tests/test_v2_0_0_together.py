@@ -121,8 +121,6 @@ class ThePlan(Base):
         self.assertIs(plan.config.spaces["stock"]["own_copies"], False)
 
     def test_what_no_release_does_and_no_zone(self):
-        self.assertIn("[take_in]", " ".join(self.plan(more="[take_in]\nplan = 'x'\n").wrong))
-        self.assertNotIn("take_in", together.EXAMPLE)
         with open(self.plan().path) as h:
             text = h.read()
         path = os.path.join(self.root, "plan.toml")
@@ -237,6 +235,57 @@ class ThePlan(Base):
                     mock.patch.object(together, "source_refusals", lambda *a: []), mock.patch.dict(os.environ):
                 together.put_together([os.path.join(self.root, "plan.toml"), "--dry-run"], out=lambda *a: None)
             self.assertEqual(asked, ["v2.9.1"] if "from" in spaces else [], plan.wrong)
+
+    def test_a_project_to_take_in_named_too_late(self):
+        first = self.plan(also_closed=[os.path.join(self.closed, "vault")])
+        kept = os.path.join(together.folder(first.config), "plan.toml")
+        os.makedirs(os.path.dirname(kept), exist_ok=True)
+        with open(kept, "wb") as h:
+            h.write(first.raw)
+        for steps, words in (({"intake": {"t": 1}}, "past the step that takes a project in"), ({}, "is no vault")):
+            together.write_state(first.config, {"begun": 1, "steps": steps})
+            plan = self.plan(also_closed=[os.path.join(self.closed, "vault")], more="[take_in]\nvault = \"../old store/vault\"\n")
+            self.assertEqual(plan.text, first.text)
+            with mock.patch.object(together.lib(), "refuse", side_effect=SystemExit) as refused, mock.patch.object(together, "release_refusals", lambda r: []), \
+                    mock.patch.dict(os.environ), self.assertRaises(SystemExit):
+                together.put_together([plan.path, "--dry-run"], out=lambda *a: None)
+            self.assertIn(words, refused.call_args.args[0])
+        with open(kept, "wb") as h:                      # one that did not name it closed either
+            h.write(self.plan().raw)
+        plan = self.plan(more="[take_in]\nvault = \"../old store/vault\"\n")
+        os.makedirs(os.path.dirname(plan.toml), exist_ok=True)
+        for text, words in ((self.plan().text, "add \"%s\" to [reach] closed" % plan.older()), (plan.text, "is no vault")):
+            with open(plan.toml, "w") as h:
+                h.write(text)
+            plan = self.plan(more="[take_in]\nvault = \"../old store/vault\"\n")
+            with mock.patch.object(together.lib(), "refuse", side_effect=SystemExit) as refused, mock.patch.object(together, "release_refusals", lambda r: []), \
+                    mock.patch.dict(os.environ), self.assertRaises(SystemExit):
+                together.put_together([plan.path, "--dry-run"], out=lambda *a: None)
+            self.assertIn(words, refused.call_args.args[0])
+
+    def test_a_vault_named_wrong_is_named_right_before_it_is_taken_in(self):
+        import takein
+        for n in ("a", "b"):
+            os.makedirs(os.path.join(self.closed, n))
+        names = {n: "[take_in]\nvault = \"../old store/%s\"\n" % n for n in "ab"}
+        first = self.plan(more=names["a"])
+        kept = os.path.join(together.folder(first.config), "plan.toml")
+        os.makedirs(os.path.dirname(kept), exist_ok=True)
+        with open(kept, "wb") as h:
+            h.write(first.raw)
+        together.write_state(first.config, {"begun": 1, "steps": {}, "take_in": together.to_take(first)})
+        begun = mock.Mock(side_effect=together.Wrong("stop"))
+        for more, joined, has, words in ((names["b"], "f" * 40, False, "names another now"), (names["b"], "f" * 40, True, None), ("", None, False, None)):
+            with self.subTest(more=more, has=has):
+                plan = self.plan(more=more)
+                with mock.patch.object(together.lib(), "refuse", side_effect=SystemExit) as refused, mock.patch.object(together, "release_refusals", lambda r: []), \
+                        mock.patch.object(together, "older_refusals", lambda p: []), mock.patch.object(together, "write_toml", begun), mock.patch.object(
+                        together, "source_refusals", lambda *a: []), mock.patch.object(takein, "_joined", lambda v: joined), \
+                        mock.patch.object(takein, "has", lambda v, s: has), mock.patch.dict(os.environ), self.assertRaises((SystemExit, together.lib().Failed)):
+                    together.put_together([plan.path, "--yes"], out=lambda *a: None)
+                self.assertEqual(together.read_state(plan.config)["take_in"], together.to_take(first if words else plan))
+                if words:
+                    self.assertIn(words, refused.call_args.args[0])
 
     def test_what_the_installer_refuses_is_said_first(self):
         settings = os.path.join(self.tmp, "managed.json")
@@ -409,6 +458,26 @@ class ThePlan(Base):
         old = lambda *a: mock.Mock(returncode=1 if "cat-file" in a else 0, stdout="")       # noqa: E731
         with mock.patch.object(fleetkit, "git_ok", old):
             self.assertIn("from before", " ".join(together.release_refusals("v2.21.10")))
+
+    def test_a_project_under_way(self):
+        """K3: the older factory's vault, read once before anything is written, closed to every agent, and kept for the list's own step."""
+        for said, wrong in (("vault = 3", "take_in.vault is"), ("plan = 'x'", "take_in.plan is nothing"), ("", "names no vault"), ("vault = 'v'\nphases = {a = 2}", "[take_in.phases] is a table")):
+            self.assertIn(wrong, " ".join(self.plan(more="[take_in]\n%s\n" % said).wrong))
+        plan = self.plan(more="[take_in]\nvault = \"../old store/vault\"\n")
+        older = os.path.join(self.closed, "vault")
+        self.assertEqual((plan.wrong, plan.older()), ([], older))
+        self.assertIn(older, plan.config.closed)
+        self.assertIn("[take_in]: %s is no vault" % older, " ".join(self.refusals(plan)))
+        together.write_toml(plan)
+        do = dict(together.parts(plan, plan.config, True, print))
+        begin = next(f for what, f in do.items() if f.__name__ == "begin")
+        begin()
+        self.assertEqual(together.read_state(plan.config)["take_in"], {"vault": older, "phases": {}})
+        with self.assertRaisesRegex(together.Wrong, "no board record yet"):
+            together.step_intake(plan.config)
+        names = [n for n, _, _ in together.STEPS]
+        self.assertLess(names.index("intake"), names.index("suites"))
+        self.assertLess(names.index("reach"), names.index("suites"), "no suite runs before its files are looked at")
 
     def test_the_tools_folder_in_a_room_and_a_space_behind_a_link(self):
         for rooms in ('[rooms.shop]\n[rooms.dock]\n[folders]\ntools = "shop/_tools"\n', '[rooms.shop]\n[rooms.dock]\ndir = "_tools"\n'):
@@ -741,6 +810,15 @@ class TheList(Base):
         self.assertNotIn("asked", together.read_state(config))
         together.ask_step(config, names[0], wait=0)
         self.assertEqual(together.read_state(config)["asked"], names[0])
+
+    def test_the_suites_are_run_again_once_the_list_is_done(self):
+        config = self.config()
+        together.write_state(config, {"begun": 1, "ended": 2, "steps": {n: {"t": 1, "said": ["x"]} for n, _, _ in together.STEPS}})
+        for name in ("next", "monitor"):
+            with self.assertRaisesRegex(together.lib().Refused, "the list is done.*factory step suites"):
+                together.ask_step(config, name, wait=0)
+        together.ask_step(config, "suites", wait=0)
+        self.assertEqual(together.read_state(config)["asked"], "suites")
 
     def test_a_step_asked_for_after_the_owner_s_down(self):
         import restarts

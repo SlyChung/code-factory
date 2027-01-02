@@ -426,6 +426,52 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   --create` alone, which builds a half made one again, and read back by `versions.py built`; one the owner names needs a Python in it, no longer a mark. `together`, `reach` and `reachcheck`
   are among the modules no repair may call. A first install's restore point is made under the versions' lock. The example plan names `[tracker]` again. Fence suite 4,143.
 - 2026-12-31 part 6, K2: `method/how-the-factory-works.md` was 55 words over its limit with every part in it: the rule on closed paths is shorter, and four lines beside it. 1,994 words.
+- 2026-12-30 part 6, K3 built: `bin/takein.py` reads an older factory's vault from its last commit, takes in its spec with its history, renames phases and goals, records
+  every requirement and old tag, counts everything there by what became of it, and runs each space's suite once (`testing/factory_outcomes.py`).
+  `factory board before` reads what stayed. The plan's `[take_in]` and two steps of the list, `intake` and `suites`. 29 new tests, a module that was not there before.
+- 2026-12-30 part 6, K3, review 1: 15 findings, all fixed, 13 new tests, 5 new fence checks. `factory board before` is anyone's to read through the fence too; a task whose orders
+  are over and which is not done goes to the planner; a shallow clone, a vault with no Conformance folder and a page that is no text stop the plan; what a merged
+  task builds counts; the pictures the pages show come in; a goal renamed later takes its old tags along; suites are read right under
+  pytest-xdist, in several folders, past a limit, and where a test starts pytest itself.
+- 2026-12-30 part 6, K3, review 2: 13 findings, all fixed, 13 new tests. A suite is run only on its branch as committed, in the room's environment as `factory-up` makes
+  it, and says each test as it ends; a halt ends the suites; a waiting change of the spec, a requirement that was failing and a task that only speaks of a merge
+  go to the planner; what the vault's check proved stays proven; pictures of pages changed by hand come in or are named; `before` finds a page by its title and
+  shows no agent's own page.
+- 2026-12-30 part 6, K3, review 3: 13 findings, all fixed, 9 new tests. The kit's plugin is found past a `PYTHONPATH` of the project's own; code in no commit holds a suite and
+  the kit's own line on a `CLAUDE.md` does not; what a suite leaves running is ended; a run that breaks off is one thing to sort; punch-list tasks, and those that
+  name a built section's requirement, go to the planner; a question a provisional decision settles comes in with it; a page of the new vault is never written over.
+- 2026-12-30 part 6, K3, review 4: 15 findings, all fixed, 7 new tests and more checks in others. The older factory's own commits make no spec job; a goal signed off there keeps its state, and what its tests say here
+  counts; an unfinished goal keeps its setup steps and its prose; a requirement sent on from a done task, and one reworded by hand, go to the planner; a suite that was held is
+  run once it is mended; a list with no space at all ends; the command says what is taken in, and refuses an empty `[take_in]`.
+- 2026-12-30 part 6, K3, review 5: 7 findings, all fixed, each with its test. An order that went back to open or ended withdrawn counts as begun; a task carried on with no requirement
+  named goes to the planner; the vault's own check that was failing is the vault's to settle; tags are read as each test runs; the older factory's change orders
+  are not this one's; the older tests keep what they proved where a hand reworded it; a pytest that a test starts on files of its own counts for nothing.
+- 2026-12-30 part 6, K3, review 6: 7 findings, all fixed, each with its test. Questions and decisions in no commit come in together; a goal signed off there is not undone by a test
+  that is skipped; any suite that did not run to its end is run when the step is asked for again; the kit's own files in a space hold nothing; a task that says
+  itself that it had begun, and a change of the spec written as prose, go to the planner; an order only held behind another had not begun.
+- 2026-12-30 part 6, K3, review 7: 6 findings, all fixed, each with its test. An intake stopped as git writes its list goes on whole; a file's name that is no text stops nothing; a goal's
+  requirement keeps its `check::` line; a page moved by hand comes in once; a picture in a table is found; the owner's `factory down` ends the suites.
+- 2026-12-30 part 6, K3, review 8: 8 findings, all fixed, each with its test. A deleted page is taken for a moved one only by its name or most of its blocks; a page written in part is
+  written again; a section a finished task built and the vault had not marked goes to the vault's list; what a finished task left failing or waiting on the owner's run
+  goes to the planner; a picture changed by hand is named; a halt ends the suite that runs.
+- 2026-12-30 part 6, K3, review 9: 6 findings, all fixed, each with its test. A requirement is proven only once every test of it was run; a requirement's line written by hand is read,
+  and a result of nothing on the board goes to the vault's list; `[take_in]` added past its step is refused; files a page links to at a page, and ignored ones, are found
+  or named; a page moved and reworded by hand keeps what its tests proved.
+- 2026-12-30 part 6, K3, review 10: 6 findings, all fixed, each with its test. Whether a run came to its end is what pytest says, not the command around it (`make` ends with 2); a tagged
+  test that was not run, for whatever reason, keeps its requirement not proven; `[take_in]` may be added until its step; a requirement that names two of the
+  spec's, one of them gone, is the vault's too; a goal's own requirement proves the spec's it names; setup steps below a goal's requirements come in.
+- 2026-12-30 part 6, K3, review 11: 3 findings, all fixed, each with its test. A test is named by its file from the space's folder, whatever pytest takes for its root, and by where it is
+  written, a base class's file too; a section is said to be built only once every task its line names is done.
+- 2026-12-30 part 6, K3, review 12: 8 findings, all fixed, each with its test. The run itself says which tagged tests it found and left out, so no class, no inherited test and no computed
+  tag is taken for one that ran; every requirement with a test left out is named under its suite; a task about two sections touches both; `[take_in]` reaches the list
+  before the plan is kept; an unfinished goal comes in unreviewed. The suites' tests stand in a file of their own.
+- 2026-12-31 part 6, K3, review 13: 5 findings, all fixed, each with its test. A change that a finished task built and the page still keeps in its callout goes to the vault to fold in,
+  where the callout names that task (one that names a change order does not say: the planner's item names the finished tasks on its line); a test may patch `open` without
+  breaking the run; an `@` in a folder's name is no group; `[take_in] vault` may be put right until the project is taken in; a task left under a goal signed off is the planner's.
+- 2026-12-31 part 6, K4: the sorting (`bin/sorting.py`, `factory board sort`, `Board/record/sorted.json`, `Board/Sorted.md`), the planner's first job of it (`floor.sorting_jobs`), `sign`
+  refusing to open a phase while anything is left, and `factory check start` (`bin/startcheck.py`), whose page the millwright's last letter carries and whose short form the tracker gets.
+  The choices are in OPEN.md, Q45. 15 tests, none of which loads on the code before. Shared files: `bin/board.py` (its command, `sign`), `bin/floor.py` (the planner's jobs), `bin/closing.py`
+  (`planned_goals`), `hooks/factory_config.py` (`board.may`).
 - 2026-12-31 part 6, K2: the merge's first review, 5 findings where the parts meet, all fixed, each test failing first: the desk is asked its own command by the step `fences`, as it may open
   no file; the timer is given the variables that a plan's paths begin with; an environment a room names is read back where conda has it; the first room asked for has the time of all that
   lack an environment, as they are built together; a tools folder behind a variable is refused.
@@ -454,6 +500,149 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2026-12-31 part 6, K2: the merge's tenth review, 5 findings. A cron line is read from the home folder, where cron starts it, and names a room by a link or a relative path too; the plain words take in
   the names of the home folder and of where a command runs; a `file://` address of a plan is read as git reads it; git's name and its address are each filled in where the owner has none.
 - 2026-12-31 part 6, K2: the merge's eleventh review, 1 finding. A cron line that begins with a `cd` is judged from the folder it goes to alone (`reachcheck.started_in`), not from the home folder too.
+- 2026-12-31 part 6, K3 and K4 together, review 1: 10 findings, all fixed, 11 new tests failing on the code before and 2 fence checks. A goal a job planned stays planned when more is sorted into it
+  (`sorted.json` keeps those goals), also where that job had nothing to file; nothing goes into a goal signed off or a phase closed; a task merged, moved, renamed or dropped takes what it took up with it, and
+  Board/Sorted.md says so; that page's rows are outside the cap; `factory board sort` alone is anyone's to read; `factory step suites` runs after the list is done; requirements of goals signed off there with
+  no test are counted apart; the tracker's "ready to start" is sent from the list's last step and comes down once the watcher runs.
+- 2026-12-31 part 6, K3 and K4 together, review 2: 6 findings, all fixed, 8 new tests failing on the code before. A goal that a spec job, or a session cut short, planned stays planned when something is sorted
+  into its task, and a task carried in from a closed phase counts for the phase it is in; nothing goes into a task the vault is asked to drop; once every older task that held a requirement is closed, its tests
+  here say whether it is proven (put back, it is held again); `Board/Sorted.md` holds no links of older titles; a suite whose folder went to another commit, or was changed while the factory runs, proves nothing.
+- 2026-12-31 part 6, K3 and K4 together, review 3: 3 findings, all fixed, 3 new tests failing on the code before. A test that fails here is told beside the older task that names its requirement too, and the
+  requirement joins the list by itself once that task is closed; a task dropped holds no requirement of what it took up; a requirement proven at the take-in stays so when the only task that listed it is dropped.
+- 2026-12-31 part 6, K3 and K4 together, review 4: 4 findings, all fixed, 4 tests failing on the code before. What a failing test says goes on its own item whatever leaves the list meanwhile (it stopped the
+  step); a suite held the next time keeps what it proved; a requirement of a task moved is still to be built; nothing is sorted into a task done with no order.
+- 2026-12-31 part 6, K3 and K4 together, review 5: 4 findings, all fixed, 5 tests failing on the code before. A suite sorted once is asked of again only where its run ends another way, not where its last lines
+  differ; a change closed frees its requirements as an older task does; an item whose task was closed with no order is shown as closed; the vault has one letter of what only it can settle, and
+  `factory board before` lists it.
+- 2026-12-31 part 6, K3 and K4 together, review 6: 4 findings, all fixed, 4 tests failing on the code before. One rule for what a closed item leaves: a requirement is proven by its tests here only where the spec
+  keeps no unbuilt change of it, and else is on the list by itself if the older factory had it proven, a test here says why not, or its change went with the task; a task closed with no order proves and
+  disproves nothing; a task taken up again is shown so.
+- 2026-12-31 part 6, K3 and K4 together, review 7: 7 findings, all fixed, 9 tests failing on the code before. Four were of one kind, so the patches of reviews 2 to 6 there gave way to one shape: a requirement an
+  unfinished older task names keeps how it stands without that task (`free`), judged as any other's is, and shows that once the task is closed (a test holds the two to the same answer, both ways). A suite waits
+  again when a later run leaves another requirement unproven; no spec job plans a phase before the sorting; the sorting counts with the planner's spec model on the monitor; a computed tag is read from the run.
+- 2026-12-31 part 6, K3 and K4 together, review 8: 7 findings, all fixed, 7 tests failing on the code before. A test that fails anew asks again of a change, or a task taken up, that was sorted; what a held
+  suite did not come to is that suite's one item also once an older task is closed; an older task says nothing more once what took it up is done; a change in prose is of its whole section; a row taken off the
+  page of old tags counts no more; an intake that goes on with the commit it joined reads nothing later.
+- 2026-12-31 part 6, K3 and K4 together, review 9: 5 findings, all fixed, 7 tests failing on the code before (one of them the older test of the job's name). What a sorted suite was about is written down as it was then; the sorting job's name says which are left,
+  not only how many; an intake that goes on with the commit it joined leaves out, and names, what was proven there later; a test left out beside one that passed is that suite's one item beside an older task
+  too; a phase whose goals were all signed off there is not the one the owner is told to open.
+- 2026-12-31 part 6, K3 and K4 together, review 10: 3 findings, all fixed, 3 tests failing on the code before. An intake that goes on with the commit it joined keeps what the inspector wrote after that commit of a task that was done by
+  then; a task closed with no order and given one after all holds what it took up again; the monitor counts a goal signed off in the older factory as planned, and a phase of such goals alone as finished.
+- 2026-12-31 part 6, K3 and K4 together, review 11: 5 findings, all fixed, 5 tests failing on the code before. Whether an older task's work was done is asked in one place (`Intake.over`: a merged one's by the task it went into), for a note
+  written later and for the page of the spec that names it, and a note of later work that is half written stops nothing. Why nobody did a task's work is a field of the task that goes with its state (`nobody`), no line of its log. The page
+  of what was sorted follows a suite that is run again.
+- 2026-12-31 part 6, K3 and K4 together, review 12: 3 findings, all fixed, 3 tests failing on the code before. The starting line's suites run as a space's own code (`bin/spacecode.py`): nobody in the factory, and nothing they detach outlives them; a
+  section is built by the task a merged one went into; an order the planner adds to a task closed with no order says on the page of what was sorted that it is worked again.
+- 2026-12-31 part 6, K4: the watcher's turn at rest opened `before.json` in a factory that took no project in (`test_v20_1_floor_reads` failed on this branch); it looks whether the file is there first.
+- 2026-12-31 part 6, K3 and K4 together, review 13: 3 findings, all fixed, tests failing on the code before. `bin/spacecode.py` lets go of what a suite detached as soon as it ends, so a test that waits for it to be gone sees it go; a dropped older
+  task, or one merged into it, built nothing, though its record reads done; a task closed in the command that gives it to another agent changes the page of what was sorted, and what it held, as any other does.
+- 2026-12-31 part 6, K3, joint review 14: 3 findings, all fixed, tests failing on the code before. All of the last round's `dropped`: a section waits for the task one on its line was merged into; a dropped task's own requirements ask nothing of the
+  vault or the planner; what it had proven is kept when an intake goes on after a later commit.
+- 2026-12-31 part 6, K3, joint review 15: 2 findings, both fixed, a test failing on the code before: a dropped older task's failure, and what a goal carried on from it, say nothing against what another task proved, and put nothing on the planner's list.
+- 2026-12-31 part 6, K3, joint review 16: 3 findings, all fixed, tests failing on the code before. What a goal carried on from a task merged into a finished one goes to the planner; a built change is proven by the note of a task merged into the one
+  that built it; a dropped task's failure is silent only where another task proved the requirement (the round before silenced it everywhere).
+- 2027-01-01 part 6, K3, joint review 17: 3 findings, all fixed, tests failing on the code before. What was carried from a task and proven by another asks for nothing; an old failure of words that a built change replaced, or took out, is no reason
+  any more; a change in prose waits for its whole section where one of its requirements was reworded by hand too.
+- 2027-01-01 part 6, K3, joint review 18: 5 findings, all fixed, tests failing on the code before. One rule each for the two questions the last rounds answered case by case. `took_over`: an old failure, or what was carried on, is settled by the
+  task it was merged into or one of the goal it was sent to, and by no older proof. `of_new_words`: a built change is judged by the tasks of its own callout, by later ones of their list, and, where it added the requirement, by all; a failure
+  that cannot be placed counts, a proof that cannot be placed does not. An item gives each reason of its requirements.
+- 2027-01-01 part 6, K3, joint review 19: 5 findings, all fixed, tests failing on the code before. What came first is read from the orders' times (`began`, `ended`) and the day a goal was signed off, no longer from a goal's name or a task's number;
+  where the board does not say, it goes to the planner. Any task on the way of its merges may have proven it, and the last of two callouts that change one requirement gives it its words.
+- 2027-01-01 part 6, K3, joint review 20: 4 findings, all fixed, tests failing on the code before. The times count for merged tasks too: a proof that ended before the failure settles nothing, and one that ended before a change was begun is of the old
+  words; a task that went on beside the builder proves nothing of the new ones; the vault's own mark after a task (`built`) is none of its orders.
+- 2027-01-01 part 6, K3 and K4, joint review 21: 4 findings, all fixed, tests failing on the code before. An order withdrawn with no pick written down dates nothing; a merged task's failure is settled only where both times are known; each task a
+  change's builder was merged into built the change too; the planner's charter has the sorting job and `sort`.
+- 2027-01-01 part 6, K3, joint review 22: 5 findings, all of what four rounds had added to tell which older result came first. That is one rule now, which can only err towards the planner: a proof is as old as its task's first pick, a failure and a
+  builder as young as their last end, and a merge settles nothing by itself. Tests failing on the code before.
+- 2027-01-01 part 6, K3, joint review 23: 3 findings, all fixed, tests failing on the code before. A change is built by each task its builders went into, so a proof from before the last of them ended is of the old words; two older tasks merged into
+  each other no longer end the intake in an error; a test with subtests is as good as the worst of them, and passes only when it has ended.
+- 2027-01-01 part 6, K3, joint review 24: 3 findings, all fixed, tests failing on the code before. A requirement that a hand moved to another page is held against its committed words wherever they stood, and one whose callout a hand folded in waits as
+  a reworded one does; a built change is proven by a task its callout does not name only where every other builder had ended first.
+- 2027-01-01 part 6, K3, joint review 25: 5 findings, all fixed, tests failing on the code before. A requirement on two pages is read as the hand left it; a change folded in by hand waits still, one in prose too; what a built change took out is
+  proven by no test, and its tests left behind are the planner's; a proof that a finished task replaced counts for nothing; and the older words of a moved or folded requirement are found, so a tests order may change its older test.
+- 2027-01-01 part 6, K3, joint review 26: 5 findings, all fixed, tests failing on the code before. A test of words that were changed or replaced since proves nothing here either (`stale`); an older task's `builds` finds a section that a hand took to
+  another page; a change in prose holds its section beside one of a requirement; a test left behind of what a change took out is named though it did not run.
+- 2027-01-01 part 6, K3, joint review 27: 9 findings, all fixed, tests failing on the code before. One rule for a change in prose: it holds its section, by the section's name on whatever page, until the tasks of its own callout built it, and a hand
+  that folds it in, copies the page or writes another state builds nothing. An older task holds its section's requirements on every page; a pass here settles no failure of another older task; a tag that is another requirement's name now proves
+  nothing; a `builds` with no section is no error; and the older words of a built change are found once it is folded in.
+- 2027-01-01 part 6, K3, joint review 28: 5 findings, all fixed, tests failing on the code before. A change in prose holds a section that a hand called planned too; two committed pages with one section's name are two sections, and only what a hand
+  took to another page is one on both; every older tag that is another requirement's name now proves nothing; an unfinished task's failure goes with it; the words of a requirement that a callout added are found.
+- 2027-01-01 part 6, K3, joint review 29: 5 findings, all fixed, tests failing on the code before. What an unfinished task failed is no part of how its requirement stands without it; a section is one on two pages only where a hand took it there; an
+  item names each page with a change that waits; the older words of a built change are looked for only where a test of them is left; and a result whose line is off the older board keeps its tag from proving another requirement.
+- 2027-01-01 part 6, K3, joint review 30: 7 findings, all fixed, tests failing on the code before. Five were about a spec arranged anew by hand in no commit, which the last rounds had patched case by case: one rule stands in their place (OPEN Q45).
+  New words of a requirement still come in as they read; a section, a requirement or a pending change that a hand moved, added or took away stops the plan, which names the page. A spec page that is a link stops it too. A task about a page
+  with another name now holds each section of that name; a line in a block of code begins no section; an older requirement to be sorted has a kind of its own, so it never shares a name with one of the spec's.
+- 2027-01-01 part 6, K3 and K4, joint review 31: 7 findings, all fixed, tests failing on the code before. Whether a hand arranged the spec anew is read as the spec itself is read, headings too; every link among the spec's pages and decisions stops the plan; a
+  task about one of several sections settles the change of none; what was carried on is settled by finished work alone; a requirement on a page without its section is of that section everywhere; a line with a path of this machine stays off the
+  owner's tracker and the rest of the notice goes up.
+- 2027-01-01 part 6, K3 and K4, joint review 32: 5 findings, all fixed, tests failing on the code before. A pending change counts for the section of each requirement it names, and one in prose under a heading with no state line for each section of its page; a change in
+  prose is always on the planner's list unless a task builds its section; a `Specs` or `Decisions` folder that is a link or a repository of its own stops the plan; what a suite printed stays off the owner's tracker; and a test is told from
+  one of the same name in another class.
+- 2027-01-01 part 6, K3, joint review 33: 3 findings, all fixed, tests failing on the code before. A pending change is of the section it stands in and of each requirement it names, on whatever page; one that stands in no section builds nothing of its page's
+  sections, holds them back while it is not built, and is on the planner's list by its page's name where the page has none to hold.
+- 2027-01-01 part 6, K3, joint review 34: 5 findings, all fixed, tests failing on the code before. A change kept on another page than its requirement stops the plan, as no reader of the spec puts the two together (three of the five came of trying to); a change in
+  no section holds its page's built changes back too; and the item of a task that builds a section's change names every requirement it holds.
+- 2027-01-01 part 6, K3, joint review 35: 7 findings, all fixed, tests failing on the code before. Each older test that proved a requirement is asked for here; what fails there is settled by no later proof, as when it began to fail nobody wrote down; an order written
+  after its task was done keeps the task unfinished; a finished task with no result of a requirement is asked about; a requirement in no section is held back by a change in none, and a built one of those is the vault's to fold in; a link in no
+  commit stops the plan.
+- 2027-01-01 part 6, K3, joint review 36: 6 findings, all fixed, tests failing on the code before. A later finished task with no result of a requirement is asked about beside an older proof too; a change holds back what stands beside it, whatever its name; a task
+  with an order that goes on is not merged yet; a link on the disk in the place of a committed page, or of the glossary, stops the plan; a goal not signed off keeps every line under its requirements but `met::`; an item's name has single spaces.
+- 2027-01-01 part 6, K3, joint review 37: 7 findings, all fixed, tests failing on the code before. What a goal's own test proved counts as proven for the tasks about it; a result in another task's note counts for its requirement, the worst one; a finished task
+  with no result that was replaced since is asked about; a task that names no requirement of a planned section holds what is proven of it; a change of a section with no requirement is always on the list; a goal's kept lines break no link and
+  name no block twice.
+- 2027-01-01 part 6, K3, joint review 38: 4 findings, all fixed, tests failing on the code before. An unfinished task holds what is proven of each section that it builds or whose line names it, unless it names a requirement there; one that replaces a goal's own
+  requirement holds that and the spec's; a goal's `spec::` line keeps its links whole.
+- 2027-01-01 part 6, K3, joint review 39: 2 findings, both fixed, tests failing on the code before. A task that replaces a goal's own requirement no longer breaks the plan; two conformance notes of one task, or two rows of one requirement, that differ
+  stop it and are named.
+- 2027-01-01 part 6, K3, joint review 40: 5 findings, all fixed, tests failing on the code before. A row `replaced by` another is settled only for the requirements that one, or what replaced it, proved; one that stands in another task's note outweighs a passing row, and
+  no proof settles a result from such a note by its time; a conformance note put away deeper than one folder is not read, as the older factory read none; a test counts as passed once its clean-up is over.
+- 2027-01-01 part 6, K3, joint review 41: 4 findings, all fixed, tests failing on the code before. One rule for a result in another task's note: it holds the requirement back, whatever its own note says, and proves nothing of it. What was replaced is settled by the
+  very requirement that replaced it, not by its task; and where nothing proved it since, no older test that passes here settles it.
+- 2027-01-01 part 6, K3, joint review 42: 2 findings, both fixed, tests failing on the code before. An unfinished task about a requirement that a finished one worked on, proven or not, goes to the planner; a suite whose folder holds any file in no commit is not run, and
+  Python its repository ignores is named.
+- 2027-01-01 part 6, K3, joint review 43: 6 findings, all fixed, tests failing on the code before. A suite sees what its room sees: none of the user's packages where the room has an environment, and the kit's own environment by its folder; a file name that is no text stops
+  no suite; a repository or a linked folder that is ignored is named; a test left out counts against the vault's own check too; an unfinished task of a section that a finished one worked on, and does not say of which requirement, goes to the planner.
+- 2027-01-01 part 6, K3, joint review 44: 4 findings, all fixed, tests failing on the code before. A finished task says what it built of a section only where it names a requirement of it, and a task that names one of a section so worked on goes to the planner wherever it
+  builds; a suite is held for a change inside a submodule, and for one that git was told not to look at.
+- 2027-01-01 part 6, K3, joint review 45: 4 findings, all fixed, tests failing on the code before. Four ways in which git keeps quiet about a changed folder: one rule in their place. The disk is held against the commit with a list of git's made for it, in the folder and in
+  each submodule, and a suite is held where git cannot say.
+- 2027-01-01 part 6, K3, joint review 46: 3 findings, all fixed, tests failing on the code before. A test that one process ran twice counts by its worst run, and the process came to its end only where each run did; what this clone or this user alone ignores holds a suite,
+  as does a file made executable in no commit.
+- 2027-01-01 part 6, K3, joint review 47: 5 findings, all fixed, tests failing on the code before. A test that one run holds twice counts by its worst; each pytest run writes that it began, so that one that broke off unheard is told of; what a `.gitignore` of no commit
+  hides is in no commit either (past what a tool marked as its own); a plan whose words name what is built goes to the planner, and holds that; git reads a space's folder as the space's own code, for its settings may name commands.
+- 2027-01-01 part 6, K3, joint review 48: 3 findings, all fixed, tests failing on the code before. A plan whose words name an older requirement, task or goal that is done goes to the planner and holds what that built (a line that gives an order of work alone aside);
+  git's reading of a space's folder has a limit of 10 minutes, and a halt or the owner's down ends it. The tests of a space's folder are a file of their own (bin/tests/test_v2_0_0_takein_folders.py).
+- 2027-01-01 part 6, K3, joint review 49: 5 findings in one spot, replaced by one rule (`meant`, OPEN Q45): a name in an unfinished task's words, or in its `replaces`, stands for a requirement, a section, or an older requirement, task or goal with all its tasks built, and
+  where an older requirement names nothing of the spec's, for the sections its task built. Tests failing on the code before.
+- 2027-01-01 part 6, K3 and K4, joint review 50: 7 findings, all fixed, tests failing on the code before. What a name stands for takes in what was merged with a task and what was carried into a goal; an unfinished task's words are also its orders' text and the tables it
+  names, and an order of work names tasks and goals alone. Of a project taken in, the planner has one phase to plan at a time, the next once the one before it is signed open (bin/floor.py, `one_phase`).
+- 2027-01-01 part 6, K3 and K4, joint review 51: 4 findings, all fixed, tests failing on the code before. A phase with every goal signed off holds no later one back; an unfinished task's words are every text of its orders, and of the questions, runs and gaps beside it;
+  a finished task's name stands for each section it built and names no requirement of, by its marked tables too.
+- 2027-01-01 part 6, K3, joint review 52: 3 findings, all fixed, tests failing on the code before. An older order's ID, or a question's, a run's or a gap's, stands for its task; what is written on an order withdrawn counts; a section worked on by its marked table alone is worked on.
+- 2027-01-01 part 6, K3, joint review 53: 3 findings, all fixed, tests failing on the code before. A section built with no requirement line counts when an unfinished task's words name it; a name counts in capitals too; a goal's questions come in under the folder of its
+  new name, so that a decision on it that is still provisional holds its sign-off.
+- 2027-01-01 part 6, K3 and K4, joint review 54: 6 findings, all fixed, tests failing on the code before. What is no task and speaks of built work has an item of its own, which holds that: an open gap, question or run request of the older board, and a decision still
+  provisional (an overturn opens the task that takes it up, once that is linked in its question). A name counts with a hyphen beside it; a picture among a goal's questions stays where it came; the start page names the phase the planner plans.
+- 2027-01-01 part 6, K3 and K4, joint review 55: 3 findings, all fixed, tests failing on the code before. What only speaks of a requirement leaves its failure, or its unbuilt change, on the planner's list by itself; an overturned decision opens the task that took up what was
+  built on it (`Board/record/sorted.json` says which); a report to the public kit is refused for an older goal's name (`<words>-g<n>`).
+- 2027-01-01 part 6, K3 and K4, joint review 56: 4 findings, all fixed, tests failing on the code before. A requirement that something open only speaks of has an item of its own, and the suites judge it as if nothing spoke of it; a decision overturned after the intake is
+  back on the planner's list, whatever became of the task that took it up (`sorting.overturned`, in place of opening that task again).
+- 2027-01-01 part 6, K3 and K4, joint review 57: 2 findings, both fixed, tests failing on the code before. A failure comes on the list once each unfinished task that is for its requirement is closed, whatever still speaks of it; an overturned decision goes back once, also
+  where the suites are judged anew.
+- 2027-01-01 part 6, K3, joint review 58: 2 findings, both fixed, tests failing on the code before. A provisional decision in a goal's folder is of that goal, wherever its question stands; a plan that stays behind is no task for a requirement, so it keeps none off the list.
+- 2027-01-01 part 6, K4, joint review 59: 1 finding, fixed, its test failing on the code before. The start page names as red a suite whose command ends badly with no test failing, one that ran beside ignored code, and files whose tags nobody could read.
+- 2027-01-01 part 6, K3 and K4, joint review 60: 3 findings, all fixed, tests failing on the code before. An older order of no task (a letter's) and a goal not signed off are items where their words name built work; a goal signed off there stays so once what spoke of it
+  was worked.
+- 2027-01-01 part 6, K3, joint review 61: 2 findings, both fixed, tests failing on the code before. An older order of a goal, or of a task the board has not, is read as one of no task; a goal's title and the lines under its requirements are words of it too.
+- 2027-01-01 part 6, K3 and K4, joint review 62: 2 findings, both fixed, tests failing on the code before. What an older gap holds by the ID of a requirement or a section counts as its words; no goal is remembered as planned at another job's end while something is left to
+  sort (a goal a spec job planned in that time may be planned once more).
+- 2027-01-01 part 6, K3 and K4, joint review 63: 5 findings, all fixed, tests failing on the code before. A goal stands for the tasks carried to it; a decision overturned before the intake and a task opened again after its orders ended go to the planner; a task added while
+  something is left to sort is no plan of its goal; a requirement is not proven while an older task that held it is still to be done.
+- 2027-01-01 part 6, K3, joint review 64: 2 findings, both fixed, tests failing on the code before. A task opened again and then claimed or held is unfinished too; the vault's check takes a built section whose older task was not done, as that is sorted.
+- 2027-01-01 part 6, K3 and K4, joint review 65: 3 findings, all fixed, tests failing on the code before. A task whose log says it was done, and whose state does not, is unfinished (set open by hand, or proposed done again); a change still to be built holds what a new task
+  proved of its requirements.
+- 2027-01-01 part 6, K4, joint review 66: 2 findings, both fixed, tests failing on the code before. A requirement's own item (it failed, or waits on a run) holds what a new task proved of it too; an older task back on the list with a new failure is not worked any more.
+- 2027-01-01 part 6, K3 and K4: joint review 67 clear (281 findings in all). How a suite ends moved from test_v2_0_0_takein_suites.py to test_v2_0_0_takein_folders.py, no test changed, both under 30 seconds; times recorded.
 - 2027-01-02 part 6, K2: K1 as merged and parts 3 and 4 taken in from `v2-dev`. The folder of the orders' own copies is one of the factory's own parts: no closed path and no other factory's folder may
   hold it. A plan's space may say all a space in `factory.toml` may (`own_copies`, `source`, `relies_on`, `scan_allows`, `remote`), and a test holds the two lists together (3 tests shown failing first).
   The fence's suite: 4,275 checks.
@@ -477,5 +666,26 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-02 part 6, K2: the merge's sixth review, 1 finding. The command for a missing submodule works for a repository cloned from a `file://` address too (1 test, shown failing first).
 - 2027-01-02 part 6, K2: the merge's seventh review is clear: 24 findings over the six before it. The full run on `d8b85dd1`: 13,188 run, 13,182 passed, 1 failed (`README.md` was over its 1,200 words), 5
   skipped. `README.md` is cut, and the choices of these reviews are in OPEN Q45. The next full run's counts are in the pull request.
+- 2027-01-02 part 6, K3 and K4: K2 as it stands in its pull request taken in, and with it parts 1, 3 and 4. One rule says which `factory` command only reads (`reads_only`), `method/planning.md` is cut back
+  under its cap, and an older task's name is read by `hooks/names.py` (`OLDER_TASK`).  No repair may touch what is taken in or sorted (`bin/takein.py`, `bin/sorting.py`). The fence's suite: 4,291 checks. A run of every suite: 13,482 run, 1 failed (a list of the modules `bin/board.py` may ask, which lacked these two; mended), 5 skipped.
+- 2027-01-02 part 6, K3 and K4, first review since K2 was taken in: 3 findings, all in how a space's suite is run once, all fixed; 6 new tests, each failing on the code before. A suite now runs as a merge
+  runs it (`copies.tests`, in a clone of the branch's newest commit), so a `src/` layout is found, an installed copy of the space proves nothing, and a suite that writes over a file leaves the space's folder
+  as it was. That made what held the folder against its commit needless, and it is gone (11 tests of it too). The plugin that writes down each test is loaded by the witness of a run, whatever plugins the command
+  names. A space that holds only its page is no item. An environment of the owner's own is found where conda keeps it, for a merge too.
+- 2027-01-02 part 6, K3 and K4, second review since K2 was taken in: 5 findings, all fixed, tests failing on the code before. The plugin's name is set only where pytest itself is loaded, and is gone again
+  once it is, so a pytest begun with a `PYTHONPATH` of its own runs as it does at a merge. A run that left no outcomes is told as one whose tests could not be told apart. A space that held only its page is
+  run once its code is there. A reason names no folder of one run, so an item that was sorted stays sorted. A full disk is told only where the suite speaks of one, as at a merge.
+- 2027-01-02 part 6, K3 and K4, third review since K2 was taken in: 1 finding, fixed, its test failing on the code before. Which tests carry a tag is read at the commit whose suite ran, as the branch may move on meanwhile.
+- 2027-01-02 part 6, K3 and K4, fourth review since K2 was taken in: 1 finding, fixed, its test failing on the code before. What a suite printed is in a log beside the orders' copies, and the board, in git, says where:
+  a failing test may print a password. The check before the start names the log too, in place of its last words.
+- 2027-01-02 part 6, K3 and K4, fifth review since K2 was taken in: 2 findings, both fixed, tests failing on the code before. What a parametrized test was given is a number in its name on the board, as it may be a password.
+  The witness adds the kit's plugin to those pytest has by itself, in the one process: no variable names it, so no pytest that is begun from there asks for it.
+- 2027-01-02 part 6, K3 and K4, sixth review since K2 was taken in: 1 finding, fixed, its test failing on the code before. The check before the start says of a suite whose tests could not be told apart what the planner's item says.
+- 2027-01-02 part 6, K3 and K4: the seventh review since K2 was taken in is clear (13 findings in the six before it, all fixed). The full run on the commit to merge is told in the pull request.
 - 2027-01-02 part 6, K2: GitHub's check, on Python 3.12, failed one test of the closed paths that passes on 3.13. The fault was the test's: it held the kit's answer to what Python says of a path that goes on past a link to itself,
   which 3.11 and 3.12 name in another way than 3.13, and which nothing can open. Such paths are left out of it; it failed on 3.11 and 3.12 before, and passes on all three.
+- 2027-01-02 part 6, K3 and K4: GitHub's check once failed the time limit of a long command in `test_v2_0_0_reach.py`, on a machine twice as slow as usual (6.4 s by the clock, 4 allowed). The test now counts the processor's time,
+  which stayed at 1.8 to 2.0 s with eight of them at once on 4 cores, where the clock said up to 3.9.
+- 2027-01-02 part 6, K3 and K4: the same test failed again on a GitHub machine three times as slow (6.2 s of the processor's time), so the check itself is faster: a line of a long script is judged once for each value
+  its variables take, not once for each loop that gives them (200 loops: 1.9 s before, 0.4 now). The test's limits are the fence's own 5 seconds, and it counts the calls. One other test failed there once with a vault that
+  had no record: a folder's kept copy (`bin/tests/shapes.py`) lands inside the folder where a process of the test before made it again meanwhile, which gives that very error. It is copied into it now.

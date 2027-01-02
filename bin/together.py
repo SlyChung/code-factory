@@ -85,6 +85,9 @@ mcp = 8791
 [closed]                               # paths no agent reads, writes or runs in; other factories here are closed already
 paths = []
 
+# [take_in]                            # a project already under way: the older factory's vault, only ever read
+# vault = "~/old/vault"
+
 # [tracker]                            # where your notices go, as docs/tracker.md writes it; left out: to your mailbox
 
 # [settings.watch]                     # any other table of factory.toml, as it is written there
@@ -162,8 +165,8 @@ class Plan:
     """The plan file read. wrong: every fault that needs nothing but the file; text: the factory.toml it gives; config: that
     text read by factory.toml's own reader (None when it refuses it)."""
 
-    def __init__(self, path, written=None):
-        """written: where a kept copy was first read, which its folders are from."""
+    def __init__(self, path, written=None, take_in=True):
+        """written: where a kept copy was first read, which its folders are from. take_in: False reads it as if it took nothing in."""
         import factory_config
         self.path, self.wrong, self.config, self.text = os.path.realpath(path), [], None, None
         try:
@@ -183,14 +186,24 @@ class Plan:
                 no("%s.%s is nothing a plan says (%s)" % (name, k, ", ".join(keys)))
         for k in sorted(set(data) - set(TABLES) - set(WHOLE) - {"release"}):
             no("%s is nothing a plan says: another table of factory.toml goes in [settings.%s]" % (k, k))
+        said_take = "take_in" in data
         for name in WHOLE:
             if not isinstance(data.setdefault(name, {}), dict):
                 no("[%s] is a table" % name)
                 data[name] = {}
+        if not take_in:
+            data["take_in"], said_take = {}, False
         if data["tracker"] and not has_tracker():
             no("[tracker]: this release of the kit has no tracker")
-        if data["take_in"]:
-            no("[take_in]: no release takes a project's work in yet")
+        take = data["take_in"]                  # v2.0.0 (part 6, K3)
+        if said_take and not take:
+            no("[take_in] names no vault: the older factory's vault folder, or take the table out")
+        for k in sorted(set(take) - {"vault", "phases"}):
+            no("take_in.%s is nothing a plan says (vault, phases)" % k)
+        if take and (not isinstance(take.get("vault"), str) or not take["vault"].strip()):
+            no("take_in.vault is the older factory's vault folder")
+        if not isinstance(take.get("phases", {}), dict) or not all(isinstance(v, str) for v in take.get("phases", {}).values()):
+            no("[take_in.phases] is a table: an older goal that says no phase, and the phase it is of, like clock-g3 = \"2\"")
         self.data = data
         self.release = data.get("release")
         if not isinstance(self.release, str) or not re.fullmatch(r"v\d+(\.\d+)*", self.release):
@@ -286,10 +299,19 @@ class Plan:
             paths = d["closed"]["paths"]                  # from the plan's own folder, as a space's `from` is
             out["reach"] = {"closed": [os.path.normpath(os.path.join(os.path.dirname(self.path), os.path.expanduser(os.path.expandvars(p))))
                                        if isinstance(p, str) and p.strip() else p for p in paths] if isinstance(paths, list) else paths}
+        if d["take_in"]:                         # no agent reads there: the kit takes in what is taken in
+            closed = out.setdefault("reach", {}).setdefault("closed", [])
+            if isinstance(closed, list) and self.older() not in closed:
+                closed.append(self.older())
         merge(out, d["settings"], (), self.wrong)
         if "kit_release" in out["project"]:
             self.wrong.append("[settings] says project.kit_release: it is written once the release is installed, and the plan's own release says which")
         return {k: v for k, v in out.items() if v != {}}
+
+    def older(self):
+        """The older factory's vault, whole, or None."""
+        said = self.data["take_in"].get("vault")
+        return os.path.normpath(os.path.join(os.path.dirname(self.path), os.path.expanduser(said))) if said else None
 
     def sources(self):
         """{space: where it is cloned from}, for those that are: a folder of this machine as its whole path, from the plan's own."""
@@ -521,6 +543,7 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
         folder_ = plan.sources().get(name) or s["dir"]
         out += [w for w in [os.path.isdir(folder_) and not_pushed(config, name, folder_)] if w]
     out += source_refusals(plan)
+    out += older_refusals(plan)
     if config.mcp["enabled"]:
         python = os.path.expanduser(config.mcp["python"])
         try:
@@ -608,6 +631,17 @@ def folder_refusals(plan):
             if why:
                 out.append("the room %s: %s" % (stem, why))
     return out
+
+
+def older_refusals(plan):
+    """What of the older factory could not be taken in, found by reading it all once: nothing is written, there or here."""
+    import takein
+    if not plan.older():
+        return []
+    try:
+        return ["[take_in]: %s" % w for w in takein.Intake(takein.Older(plan.older()), plan.data["take_in"].get("phases")).wrong]
+    except (takein.Wrong, OSError) as problem:
+        return ["[take_in]: %s" % problem]
 
 
 def source_refusals(plan, config=None, was=None):
@@ -1044,6 +1078,11 @@ def start_millwright(config, marks):
     restarts.undo_down_of_all(config, marks)
 
 
+def to_take(plan):
+    """What the step `intake` takes in, or None."""
+    return {"vault": plan.older(), "phases": plan.data["take_in"].get("phases") or {}} if plan.older() else None
+
+
 def parts(plan, config, yes, out):
     """What the owner's command does, in order: (what it says, do)."""
     import restarts
@@ -1053,7 +1092,8 @@ def parts(plan, config, yes, out):
         now = time.time()
         env = restarts.env_now(config)
         left = sorted(k for k in restarts.env_kept(config) if os.environ.get(k) and k not in env)
-        write_state(config, dict(read_state(config) or {}, begun=st.get("begun") or now, env=env, env_left=left, release=plan.release))
+        write_state(config, dict(read_state(config) or {}, begun=st.get("begun") or now, env=env, env_left=left, release=plan.release,
+                                 take_in=to_take(plan)))
         if left:
             out("   %s has a password in it, so it is written down nowhere, and the steps the kit does by itself run without it" % " and ".join(left))
 
@@ -1074,6 +1114,7 @@ def parts(plan, config, yes, out):
 def put_together(argv, out=print):
     """-> exit code. Refusals as fleetlib's."""
     import factory_config
+    import takein
     refuse = lib().refuse
     if argv == ["--example"]:
         out(EXAMPLE.rstrip("\n"))
@@ -1087,7 +1128,7 @@ def put_together(argv, out=print):
         refuse("the plan cannot be used:\n   " + "\n   ".join(plan.wrong))
     os.environ["FACTORY_TOML"] = plan.toml
     kept = os.path.join(folder(plan.config), "plan.toml")
-    again = os.path.exists(kept)
+    again, taken = os.path.exists(kept), False
     if again:
         with open(kept, "rb") as h:
             same = h.read() == plan.raw
@@ -1095,10 +1136,21 @@ def put_together(argv, out=print):
             was = Plan(kept, plan.path)
             used = factory_config.load(plan.toml) if os.path.exists(plan.toml) else None
             begun = used.kit_release if used else None
-            if was.text != plan.text or was.release != plan.release and begun:
+            taken = plan.data["take_in"] != was.data["take_in"]
+            if taken and "intake" in steps_done(read_state(plan.config) or {}):
+                refuse("the plan's [take_in] is another now, and the list is past the step that takes a project in (intake): one is taken in at the start alone")
+            named = taken and Plan(kept, plan.path, False).text == Plan(args[0], None, False).text       # and nothing else
+            if was.text != plan.text and not named or was.release != plan.release and begun:
                 refuse("this factory is being put together from another plan, kept at %s: what is in %s is its settings now. Change that "
                        "file for anything but a space's `from` (or the release, before one is installed), and run this with the plan as it was" % (kept, plan.toml))
-            wrong = release_refusals(begun or plan.release) + source_refusals(plan, used, was)        # begun: a newer one may be installed since
+            joined = takein._joined(plan.config.vault_dir) if taken else None
+            if joined and not (plan.older() and takein.has(plan.older(), joined)):
+                refuse("the vault has the pages of %s already, and [take_in] names another now: one that has its commit %s, as a moved copy does, goes on" % (
+                    was.older(), joined[:12]))
+            if named and used and plan.older() and plan.older() not in used.closed:       # the settings are the file's now: this is the one line of it that goes with it
+                refuse("the plan takes a project in now: add \"%s\" to [reach] closed in %s first, so that no agent reads it, and run this again" % (
+                    plan.older(), plan.toml))
+            wrong = (older_refusals(plan) if taken else []) + release_refusals(begun or plan.release) + source_refusals(plan, used, was)
             if wrong:
                 refuse("the plan cannot be used:\n   " + "\n   ".join(wrong))
         st = read_state(plan.config) or {}
@@ -1115,6 +1167,8 @@ def put_together(argv, out=print):
         out("   %s will say:\n%s" % (plan.toml, "".join("      %s\n" % ln for ln in plan.text.splitlines() if ln).rstrip("\n")))
     for name, s in config.spaces.items():
         out("   the space %s, in the room %s: %s%s" % (name, s["room"], s["dir"], " from %s" % plan.sources()[name] if name in plan.sources() else ""))
+    if plan.older():
+        out("   a project under way is taken in from %s, which is only read" % plan.older())
     for p in config.closed:
         out("   closed to every agent: %s%s" % (p, "" if os.path.lexists(p) else ", WHICH IS NOT THERE: is it spelled right?"))
     for n, (what, _) in enumerate(todo, 1):
@@ -1137,6 +1191,10 @@ def put_together(argv, out=print):
         if not again or not same:
             with open(kept + ".new", "wb") as h:
                 h.write(plan.raw)
+            if taken and "intake" in steps_done(read_state(config) or {}):
+                refuse("the project was taken in just now: [take_in] stays as it was")
+            if again and (taken or plan.older()):             # before the plan is kept: whatever stops this run, the list knows of it
+                write_state(config, dict(read_state(config) or {}, take_in=to_take(plan)))
             os.replace(kept + ".new", kept)
         for n, (what, do) in enumerate([("factory.toml", lambda: write_toml(plan))] + todo):
             try:
@@ -1392,6 +1450,42 @@ def step_desk(config):
     return [said.getvalue().splitlines()[0]]
 
 
+def step_intake(config):
+    import takein
+    take = (read_state(config) or {}).get("take_in")
+    if not take:
+        return ["a new project: nothing to take in"]
+    try:
+        return takein.take(config, take["vault"], take["phases"]) + tell_vault(config)
+    except takein.Wrong as problem:
+        raise Wrong(str(problem)) from None
+
+
+def tell_vault(config):
+    """One letter to the vault of what of an older factory only it can settle, once. -> lines."""
+    import repair
+    import takein
+    st, some = read_state(config) or {}, takein.for_vault(takein.read(config.vault_dir))
+    stem = next((s for s, a in sorted(config.agents.items()) if a["type"] == "vault"), None)
+    if not some or not stem or st.get("vault_told"):
+        return []
+    repair.letter(config, stem, "taken-in", "What the older factory's project leaves for you to settle: %d" % (len(some) - 1), "a vault update",
+                  "A project under way was taken in, and what follows is on no requirement of the spec, or says otherwise than a page does. Settle "
+                  "each: it belongs to a requirement of the spec, and the page says so; the spec lacks it, and it is written; or it is dropped, "
+                  "with the reason in the change. `factory board before <its older name>` shows the older item whole, and `factory board before` "
+                  "this list.\n\n%s" % "\n".join("- " + l.strip() for l in some[1:]))
+    write_state(config, dict(read_state(config) or {}, vault_told=time.time()))
+    return ["%d for the vault to settle: it has a letter" % (len(some) - 1)]
+
+
+def step_suites(config):
+    import takein
+    try:
+        return takein.suites(config)
+    except takein.Wrong as problem:
+        raise Wrong(str(problem)) from None
+
+
 def step_reach(config):
     import reachcheck
     led, blind = reachcheck.look(config)
@@ -1423,7 +1517,9 @@ STEPS = (
     ("monitor", "the monitor up and beating", step_monitor),
     ("mcp", "the factory's MCP server up", step_mcp),
     ("desk", "the owner's tracker answers", step_desk),
+    ("intake", "an older factory's project taken in, and counted", step_intake),
     ("reach", "nothing of a room's leads to a closed path or another factory", step_reach),
+    ("suites", "each space's suite run once: the starting line, not a gate", step_suites),         # after reach: their tests lead to nothing closed
     ("release", "every part of the release reads back", step_release),
 )
 TWICE = 2                                # a step that fails this often is a letter to the owner
@@ -1476,8 +1572,19 @@ def work(config, now=None):
     if over:
         tell(config, "put-together-done", "The factory is put together: factory up starts it", "Every step of the list has passed:\n\n%s\n\n"
              "Only the millwright runs. `factory up`, from your own shell, starts the rest. `factory check reach` lists what "
-             "could not be proved about the paths that are closed." % "\n".join(lines_of(st)))
+             "could not be proved about the paths that are closed.%s" % ("\n".join(lines_of(st)), start_page(config)))
     return ["%s: %s" % (name, problem or "; ".join(said) or "ok")]
+
+
+def start_page(config):
+    """v2.0.0 (part 6, K4): `factory check start`'s page for the letter, and its short form on the tracker. Neither stops the list: it is done."""
+    import startcheck
+    try:
+        got = startcheck.page(config)
+        startcheck.notice(config, got)
+        return "\n\n`factory check start`, as it says now:\n\n%s" % "\n".join(startcheck.lines(got))
+    except Exception as problem:
+        return "\n\nRead `factory check start` first: its page could not be made here (%s)." % type(problem).__name__
 
 
 def tell_millwright(config, name, problem):
@@ -1605,8 +1712,8 @@ def ask_step(config, name, wait=None, pause=time.sleep, clock=time.monotonic):
     st = read_state(config)
     if not st or not st.get("begun"):
         refuse("no factory is being put together here: the owner begins it with `factory put-together <plan>`")
-    if st.get("ended"):
-        refuse("the list is done: factory up, the owner's, starts the factory")
+    if st.get("ended") and name != "suites" and st.get("asked") != "suites":       # a suite that was held is run once it can be: judged anew, no gate
+        refuse("the list is done: factory up, the owner's, starts the factory (`factory step suites` runs what suite did not run)")
     why = halt.door(config)
     if why:
         refuse(why)
@@ -1639,6 +1746,7 @@ def ask_step(config, name, wait=None, pause=time.sleep, clock=time.monotonic):
                 return ["ok   %s: %s" % (name, "; ".join(s.get("said") or [])),
                         "next: %s (factory step next)" % due if due else "the list is done, and the owner has a letter: end your turn"], False
             return ["FAIL %s: %s" % (name, s.get("wrong") or "it was not done"),
+                    "mend the cause, then: factory step suites" if st.get("ended") else
                     "mend the cause, then: factory step next. Nothing after it is done until it passes"], True
         if clock() >= end:
             return ["%s is %s; the kit begins one within a minute. You have a letter when it ends; or wait for it again: factory step next" % (

@@ -287,11 +287,11 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
             planner_jobs = []
     try:                                # the planner's own job list from the record, as floor ranks it (the second review
         import floor                    # of #47, data 3; v21.11, K3: with the questions put to it); its spec jobs read git
-        planner_list = [{"order": "phase " + j["phase"] if j["kind"] in ("phase", "list") else j.get("question") or
+        planner_list = [{"order": "sorting" if j["kind"] == "sorting" else "phase " + j["phase"] if j["kind"] in ("phase", "list") else j.get("question") or
                          j.get("order") or j.get("task"), "job_id": j["id"], "status": j["kind"], "job": True, "hold": None,
-                         "task": "" if j["kind"] == "list" else ", ".join(j.get("goals") or []) if j["kind"] == "phase"
+                         "task": "" if j["kind"] in ("list", "sorting") else ", ".join(j.get("goals") or []) if j["kind"] == "phase"
                          else j.get("orders") or j.get("task"),
-                         **({"what": _cut(j["what"])} if j["kind"] == "list" else         # v22.3
+                         **({"what": _cut(j["what"])} if j["kind"] in ("list", "sorting") else         # v22.3
                             {"what": "a change of version not made: put right what it names and ask again"} if j.get("version") else {})}
                         for j in floor.record_jobs(rec, getattr(config, "planner", None), config=config)]
     except Exception:
@@ -380,12 +380,13 @@ def work(rec, log, now, owners=("owner",), vault=None, agents=None, costs=None, 
         scope = {"defined": bool(gs) and not scope_gaps,
                  "who": unplanned.holder(scope_gaps[0], added)[0] if scope_gaps else (None if gs else "owner")}
         steps = {"scope": scope, "goals": len(gs),
-                 "tasks": {"done": sum(1 for g in gs if g["id"] in planned or (    # v22.3: what is carried in is no plan
-                     g["tasks"] and g["state"] not in (None, "planned"))), "of": len(gs)},
+                 "tasks": {"done": sum(1 for g in gs if g["id"] in planned or g["state"] == "accomplished" or (    # v22.3: what is carried in is no plan
+                     g["tasks"] and g["state"] not in (None, "planned"))), "of": len(gs)},      # v2.0.0 (part 6): one signed off in an older factory has no tasks
                  "ordered": {"done": sum(1 for t in ts if t["orders"] or (t["no_orders"] or {}).get("when") == "never"
                                          or t["state"] in ("done",) + closing.WAYS), "of": len(ts)}}
         if p is not None:
-            state = "finished" if p.get("closed") else "open" if p.get("opened") else None
+            state = "finished" if p.get("closed") else "open" if p.get("opened") else "finished" if gs and all(
+                g["state"] == "accomplished" for g in gs) else None                 # signed off in an older factory, which never closed the phase
         else:
             gstates = {g["state"] for g in gs}
             state = ("finished" if gs and gstates == {"accomplished"} else
@@ -570,12 +571,12 @@ MOVED_SHOWN_SECONDS = 86400.0      # a moved model stands on Health this long fr
 
 def _lane(s, kind):
     """The first review of #49 (figures 2): the sessions one configured model runs: an agent's own, and the planner's
-    by job kind (spec and phase jobs on spec_model, the rest on orders_model, floor.py). The second review of #49
+    by job kind (spec, phase and sorting jobs on spec_model, the rest on orders_model, floor.py). The second review of #49
     (figures 2): a planner session with no kit job is the owner's own (floor.py), on the planner's own model: its own
     lane, compared only with the owner's other sessions."""
     if kind == "planner":
         job = str(s.get("order") or "")
-        return (s.get("agent"), "spec" if job.startswith(("spec@", "phase@")) else "orders" if job else "owner")
+        return (s.get("agent"), "spec" if job.startswith(SPEC_JOBS) else "orders" if job else "owner")
     return (s.get("agent"), "")
 
 
@@ -626,7 +627,7 @@ MARK_DAYS = 28                     # the confirmed orders drawn: the last four w
 # test-inspector subagent
 SEATS = (("vault", "the vault's own session"), ("spec", "the planner's spec and phase jobs"),
          ("test-inspector", "the test-inspector subagent"))
-SPEC_JOBS = ("spec@", "phase@")
+SPEC_JOBS = ("spec@", "phase@", "sorting@")          # v2.0.0 (part 6, K4): the sorting too
 
 
 def order_at(timeline, ends, agent, minute):
@@ -1011,7 +1012,7 @@ def change_order_rows(applied, gaps):
 def applied_change_orders(vault):
     """[{name, commit, t, from}] from the vault's git log, oldest first, the last CHANGE_ORDERS_MAX."""
     r = subprocess.run(["git", "-C", vault, "log", "-n", str(CHANGE_ORDERS_MAX), "--format=%x1e%H%x1f%ct%x1f%B",
-                        "-F", "--grep", "Change-order: "], capture_output=True, text=True)
+                        "-F", "--grep", "Change-order: ", "HEAD", "--not", "--glob=refs/factory/befor[e]"], capture_output=True, text=True)
     if r.returncode != 0:
         return []
     out = []

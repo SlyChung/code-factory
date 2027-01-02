@@ -15,6 +15,7 @@ K1  One record of every work order and its stage, kept by the kit outside the va
 Numbers never repeat: the next is one above the highest in the record and in the mail folder's names, read under the
 lock. A stage moves only on a typed line (K2), never on prose and never on a guess.
 """
+import contextlib
 import datetime
 import fcntl
 import functools
@@ -1490,6 +1491,9 @@ PLANNER_PROMPTS = {
     "list": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, %(what)s. Do it as "
              "method/closing-a-phase.md says; factory board lists %(phase)s shows both lists. When your work is filed, "
              "`factory board idle %(stem)s`: you are stopped, and started fresh for the next job."),
+    "sorting": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, %(what)s. Do it as "
+                "method/planning.md says (Sorting); factory board sort lists them. When about 20 are sorted, or none is left, "
+                "`factory board idle %(stem)s`: you are stopped, and started fresh for the rest."),
     "stuck": ("The kit started you for one job on your list (factory board jobs %(stem)s): %(id)s, order %(order)s of "
               "task %(task)s is stuck by denials%(failed)s%(ran)s. Read the inspector's notes (factory board show %(order)s) and write "
               "its replacement as method/planning.md says. When your work is filed, `factory board idle %(stem)s`: you "
@@ -1537,7 +1541,7 @@ def spec_jobs(config, seen, now=None):
     if not seen:
         return []
     out = _vault_git(config, "-c", "core.quotepath=off", "log", "--no-renames", "--reverse", "--format=%x1e%H%x1f%ct%x1f%B%x1f", "--name-only",
-                     "%s..HEAD" % seen, "--", SPEC_DIR)
+                     "%s..HEAD" % seen, "--not", "--glob=refs/factory/befor[e]", "--", SPEC_DIR)     # not an older factory's own (bin/takein.py)
     if not out:
         return []
     import board
@@ -1983,8 +1987,10 @@ def planner_jobs(config, now=None, state=None):
         for j in stuck + rest:
             if j.get("task") in behind:
                 j["behind"] = True              # listed, and not started while that spec job waits (planner_pass)
+        sort, rest = sorting_jobs(config, rec, rest)
+        jobs = sorting_jobs(config, rec, jobs)[1]
         jobs = (question_jobs(rec, getattr(config, "planner", None)) + [j for j in stuck if not j.get("behind")]
-                + in_turn(jobs, [j for j in stuck if j.get("behind")] + rest, st.get("last")))
+                + sort + in_turn(jobs, [j for j in stuck if j.get("behind")] + rest, st.get("last")))
     return jobs
 
 
@@ -1992,8 +1998,31 @@ def record_jobs(rec, planner, first=(), config=None):
     """The planner's jobs that the record alone holds, in the order planner_jobs gives them with no spec job waiting: for the
     install's plan and the monitor. config: the factory's, for the tasks whose space takes no order."""
     import closing                              # v22.3: what the two lists ask of the planner
-    return question_jobs(rec, planner) + stuck_jobs(rec, config) + phase_jobs(rec, first) + closing.planner_jobs(rec) + order_jobs(
-        rec, config)
+    sort, rest = sorting_jobs(config, rec, phase_jobs(rec, first) + closing.planner_jobs(rec) + order_jobs(rec, config))
+    return question_jobs(rec, planner) + stuck_jobs(rec, config) + sort + rest
+
+
+def sorting_jobs(config, rec, rest):
+    """v2.0.0 (part 6, K4): what an older factory left unfinished, sorted before anything is planned: while no phase is open, none is
+    planned while any of it is left. -> (the job of it, in a list, the other jobs)."""
+    if config is None:
+        return [], rest
+    import sorting
+    if any(r["kind"] == "phase" for r in rest) and sorting.before(config.vault_dir):
+        rest = one_phase(rec, rest)
+    j = sorting.job(config.vault_dir)
+    if j is None:
+        return [], rest
+    return [j], [r for r in rest if r["kind"] not in ("phase", "spec") or any(p.get("opened") and not p.get("closed") for p in rec.phases.values())]
+
+
+def one_phase(rec, jobs):
+    """Of a project taken in, whose every unfinished goal came in unplanned: the phases are planned one at a time, the next once the owner signed the one
+    before it open. A phase the install named, with no goal yet, is the owner's word."""
+    having = {str((g.get("front") or {}).get("phase") or "") for g in rec.goals.values() if (g.get("front") or {}).get("state") != "accomplished"}
+    wait = sorted((str(p["number"]) for p in rec.phases.values() if not p.get("opened") and not p.get("closed") and str(p["number"]) in having), key=naming.phase_key)
+    later = set(wait[1:])
+    return [j for j in jobs if j["kind"] != "phase" or not j["goals"] or j["phase"] not in later]
 
 
 def in_turn(spec, rest, last):
@@ -2277,6 +2306,9 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
             #                                    question or a stuck order, ahead of both, takes nobody's
         if cur["kind"] == "phase" and filed and not down:   # K10: planned, or its scope gap filed: off the list
             st["first"] = [p for p in st.get("first") or [] if p != cur["phase"]]
+        if cur["kind"] != "sorting":
+            import sorting                      # v2.0.0 (part 6, K4): also where what was sorted into it was all it needed
+            sorting.planned(config.vault_dir, cur["phase"] if cur["kind"] == "phase" and not down else None, now)
         if cur["kind"] == "list" and cur.get("about") == "punch" and not down:     # v22.3 (K5): asked once each time
             import closing                      # the list holds its phase, whatever could be taken off it
             closing.looked(config.vault_dir, cur["phase"], now)
@@ -2409,7 +2441,7 @@ def planner_pass(config, now, running=None, start=None, stop=None, lanes=None, g
     job = jobs[max(0, fails - tries) % len(jobs)]
     if start_failed(config, stem, now, wait / 60 if fails > tries else START_AGAIN_MINUTES):
         return [(stem, "not started: its last start failed (on Health)")]
-    model = config.planner_settings["spec_model" if job["kind"] in ("spec", "phase") else "orders_model"]
+    model = config.planner_settings["spec_model" if job["kind"] in ("spec", "phase", "sorting") else "orders_model"]
     n = len(job.get("commits") or [])
     carried = job.get("carried") or {}
     prompt = PLANNER_PROMPTS["version" if job.get("version") else job["kind"]] % dict(
@@ -2823,6 +2855,10 @@ def overturned_pass(config, now):
     except Exception:
         return out
     import board
+    import sorting
+    for d in found:                                 # v2.0.0 (part 6, K4): of a project taken in, the planner sorts what rested on it again
+        with contextlib.suppress(board.Refused, board.Unreadable, OSError):          # the next turn tries again
+            sorting.overturned(config.vault_dir, d["title"], now)
     now_called = board.names_now(config.vault_dir).now            # v2.0.0 (K2): a question keeps the name its task had
     with Locked(config, orders=False) as data:
         seen = set(data.get("overturned") or [])

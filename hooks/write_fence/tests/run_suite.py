@@ -566,6 +566,10 @@ def v19_1_board():
         B("v19.1 board: and show", agent, "factory board show p1-t1207-builders", 0)
         B("v19.3 board: and the unplanned board (K3)", agent, "factory board unplanned --phase 1", 0)
         B("v22.3 board: and a phase's two lists", agent, "factory board lists 1", 0)
+        B("v2.0.0 board: and what an older factory had", agent, "factory board before clock-t2", 0)
+        B("v2.0.0 board: and what of it is to be sorted", agent, "factory board sort --all", 0)
+        if agent != "planner":
+            B("v2.0.0 board: to sort one is the planner's", agent, "factory board sort clock-t2 --close built", 2, "BOARD")
         for what in ("propose", "approve"):
             B("v22.3 board: to %s them is the owner's" % what, agent, "factory board lists 1 %s" % what, 2, "BOARD")
         B("v21.11 board: and the commands' help", agent, "factory board --help", 0)
@@ -2761,6 +2765,8 @@ def v17_6_subagents():
                {"file_path": path, "old_string": "a", "new_string": "b"}, 2, "SUBAGENT_WRITES", agent_type=kind, **sub)
         B("v17.6 nor writes by Bash (%s)" % kind, parent, "echo x > %s" % path, 2, "SUBAGENT_WRITES", agent_type=kind, **sub)
         B("v17.6 a search is its own (%s)" % kind, parent, "grep -rn needle %s" % os.path.dirname(path), 0, agent_type=kind, **sub)
+    B("v2.0.0 the scout reads what is to be sorted", "builders", "factory board sort", 0, agent_type="scout", **sub)
+    B("v2.0.0 a code-scout of the planner sorts nothing", "planner", "factory board sort clock-t2 --close built", 2, "SUBAGENT_WRITES", agent_type="code-scout", **sub)
     B("v17.6 the scout runs the suite", "builders", "python3 -m pytest -q", 0, agent_type="scout", cwd=P("builders"), **sub)
     W("v17.6 the test-maker still writes its tests", "builders", P("builders/tests/test_x.py"), 0, agent_type="test-maker", **sub)
     # v18.3 (K2): a subagent of the vault the fence does not name writes nothing (it was held as the vault until v18.3)
@@ -3642,7 +3648,7 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v2_0_0_put_together, v2_0_0_tracker, v2_0_0_copies, v2_0_0_desk)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 4275
+CHECKS = 4291
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

@@ -833,6 +833,11 @@ def change(vault, nid, fields, who, now, why=None, _derived=False, _name=None):
                               "(accomplished); between, the kit works it out from its tasks")
         if kind in ("tasks", "goals"):
             check_fields(rec, kind, item, fields)
+            if kind == "tasks" and "state" in fields:              # v2.0.0 (part 6, K4): why nobody did its work, until its state is another
+                import sorting
+                item.pop("nobody", None)
+                if fields["state"] == "done" and str(fields.get("log") or "").startswith(sorting.NO_ORDER):
+                    item["nobody"] = fields["log"][len(sorting.NO_ORDER):]
             for key, value in fields.items():
                 if key == "log":
                     item.setdefault("log", []).append(value)
@@ -998,6 +1003,12 @@ def _renaming(vault, rec, old, new, changed, who, now, fields):
     for rel, text in pages.items():
         files[rel] = None
         files[naming.renamed(rel, moves)] = naming.renamed(text, moves)
+    import sorting
+    follow = sorting.followed(vault, rec, changed) if any(i.get("takes_up") for _, i in changed) else {}          # its state may change with its name
+    for rel in (specreqs.OLD_TAGS, sorting.takein.BEFORE, sorting.SORTED, sorting.PAGE):       # part 6, K3 and K4: they name goals, tasks and requirements too
+        text = follow.get(rel) or _read_text(os.path.join(vault, rel))
+        if text is not None and (rel in follow or naming.renamed(text, moves) != text):
+            files[rel] = naming.renamed(text, moves)
     rel, text = _log_line(vault, now, {"what": "rename", "kind": rec.find(old)[0][:-1], "id": new, "who": who,
                                        "fields": dict(fields, former=old)})
     files[rel] = text
@@ -1037,6 +1048,9 @@ def _save(vault, rec, kind, item, who, now, what, fields, why=None):
         files[old] = None
     files.update(_notes_of(kind, item))
     files.update(_numbers(rec, [(kind, item)]))
+    if item.get("takes_up"):                      # v2.0.0 (part 6, K4), as in _save_many
+        import sorting
+        files.update(sorting.followed(vault, rec, [(kind, item)]))
     rel, text = _log_line(vault, now, {"what": what, "kind": kind[:-1], "id": item["id"], "who": who,
                                        "fields": fields, **({"why": why} if why else {}),
                                        **({"replaced": "a hand edit of the note"} if replaced else {})})
@@ -1253,6 +1267,9 @@ def _save_many(vault, rec, items, who, now, what, fields=None):
         files[item_rel(kind, item)] = _dump(item)
         files.update(_notes_of(kind, item))
     files.update(_numbers(rec, items))
+    if any(i.get("takes_up") or kind == "orders" and (rec.tasks.get(i.get("task")) or {}).get("takes_up") for kind, i in items):        # v2.0.0 (part 6, K4): the page of what was sorted says where it went
+        import sorting
+        files.update(sorting.followed(vault, rec, items))
     fields = dict(fields or {"status": items[0][1].get("status")})
     rel, text = _log_line(vault, now, {"what": what, "kind": items[0][0][:-1], "id": items[0][1]["id"], "who": who,
                                        "fields": fields})
@@ -2489,6 +2506,9 @@ def add_task(vault, tid, goal, title, who, now, component=None, rank=None, kind=
             except ValueError as e:
                 raise Refused("add task: %s: one task has one agent" % e)
         item = _note_item("tasks", tid, front, title)
+        import sorting
+        if sorting.unplanned(vault, rec, goal):          # v2.0.0 (part 6, K4): no plan of its goal by itself (closing.planned_goals)
+            item["sorted"] = True
         phase = str((rec.goals[goal].get("front") or {}).get("phase") or "")
         if needed or because or phase in closing.of(rec).on:
             item["list"] = closing.entry(rec, goal, closing.MUST if needed or because else closing.PUNCH, list(needed),
@@ -2729,6 +2749,8 @@ def sign(vault, number, what, who, now, limit=10, confirm=False, today=None, con
         if what == "open":
             if p.get("opened"):
                 raise Refused("sign: %s opened %s already" % (pid, p["opened"]))
+            import sorting                       # v2.0.0 (part 6, K4)
+            sorting.refuse_opening(vault, pid)
             p["opened"] = day
             more = closing.opening(rec, p, who, now, limit)
         else:
@@ -2790,7 +2812,8 @@ def idle(vault, agent, who, now):
 
 USAGE = """usage: factory board <command> ...      (method/board.md). A name is said short (t212, wo27) or in full (method/naming.md).
   read      jobs <agent> | show <id> | unplanned [--phase <n>] [--closed] | brief <wo> [--check <the answer's file>] |
-            brief <wo> --item <item> [--check <the answer's file>] | lists <phase>
+            brief <wo> --item <item> [--check <the answer's file>] | lists <phase> |
+            before [<an older name>] | sort [--all]
   vault     add goal p<phase>-<words> "<title>" | rename <goal> <new name> | add task <goal> "<title>" [--component <space>] [--owner <agent>] [--rank <n>]
             [--chore] [--for <goal requirement>,... | --because "<exception>"] | add requirement <task> --spec <the spec's ID> [--run-owner] | add requirement <task|goal> "<sentence>" [--run-owner] | set <id> <field>=<value> ... |
             edit <id> "<line>" "<new line>" | priority <task> <n> | gap add <phase> scope|goal|task|order "<what is missing>"
@@ -2800,6 +2823,7 @@ USAGE = """usage: factory board <command> ...      (method/board.md). A name is 
             merge <task> --into <task> --why "<why>" | drop <task> --why "<why>" | agree <task> |
             move <task> --to <a later phase's task> --why "<why>" | carry <phase|task> --to <a later goal>
             (method/closing-a-phase.md)
+  sorting   sort <item>[,<item>...] --into <task>[,<task>...] | sort <item>[,<item>...] --close "<why>"        (what an older factory left unfinished)
   orders    add order <task> <what-it-does, 2 to 5 words> [--agent <stem>] [--after <wo>,...] [--covers <requirement>,...] [--risk data,access,contract|none]
             [--text "<what must be true, never how>"] [--traps "<what goes wrong there>"] [--space <space>, for a chore of the owner's] |
             withdraw <wo> --replaced-by <wo> | withdraw <wo> --why "<why>" (a change of version) |
@@ -2814,9 +2838,9 @@ USAGE = """usage: factory board <command> ...      (method/board.md). A name is 
             check plan <wo> --join "<part> -> <part>: <what is handed over>" ... | check plan <wo> --no-joins "<why>" |
             check record <wo> <item> --answer <file> | check end <wo> | answer <question> "<answer>" | result <run> "<result>" | idle <agent>
   owner     add phase <n> | sign <phase> open|close [--confirm] | sign 1.0.0 [--confirm] | lists <phase> propose|approve | points <phase> <n> |
-            free <wo> | rule <wo> confirm |
+            sort back <item> --why "<why>" | free <wo> | rule <wo> confirm |
             rule <wo> deny --failed <requirement>[,...] "<notes>\""""
-READS = ("jobs", "show", "unplanned", "brief", "lists")         # v19.3 (K3): the unplanned board is anyone's to read
+READS = ("jobs", "show", "unplanned", "brief", "lists", "before")         # v19.3 (K3): the unplanned board is anyone's to read
 
 
 def _option(args, name, flag=False):
@@ -2839,6 +2863,8 @@ def command_name(argv):
         return None
     if argv[0] == "add" and len(argv) > 1:
         return "add " + argv[1]
+    if argv[0] == "sort" and argv[1:] in ([], ["--all"]):          # it writes nothing: anyone's
+        return "sort list"
     return argv[0]
 
 
@@ -2850,8 +2876,8 @@ FLAG_OPTIONS = ("--chore", "--run-owner")
 # v19.2's forms (ask, stuck, wait, run, done) and `add order --text`: the fields that are free text, each counted in
 # place; every other field (an id, a path, a user, a yes or no) is kept
 TEXT_FIELDS = ("--question", "--where", "--why", "--default", "--text", "--command", "--changes", "--undo", "--check",
-               "--expect", "--what", "--join", "--no-joins", "--choices", "--traps")
-FORM_COMMANDS = ("ask", "stuck", "wait", "run", "done", "fault", "merge", "drop", "move", "check")
+               "--expect", "--what", "--join", "--no-joins", "--choices", "--traps", "--close")
+FORM_COMMANDS = ("ask", "stuck", "wait", "run", "done", "fault", "merge", "drop", "move", "check", "sort")
 
 
 class _Text(str):
@@ -2988,7 +3014,7 @@ def mine(config, oid, who, verb):
 
 
 def may_run(config, kind, name):
-    if name in READS:
+    if name in READS or name == "sort list":
         return
     allowed = config.board["may"].get(kind, [])
     if name not in allowed:
@@ -3199,11 +3225,26 @@ def run(argv, config, who, now, out=print):
     refuse_options(a)
     check_text(a, config.board["text_words"])
     import runnumbers
+    if name == "before":                           # v2.0.0 (part 6, K3): what an older factory had, by its own names
+        import takein
+        if len(a) > 2:
+            raise Refused(USAGE)
+        lines = takein.show(vault, *a[1:])
+        if not lines:
+            raise Refused("before: the older factory had no %s" % a[1])
+        for line in lines:
+            out(line)
+        return
+    if a[:1] == ["sort"]:                          # v2.0.0 (part 6, K4): what it left unfinished, by its own names too
+        import sorting
+        for line in sorting.command(a, who, now, vault):
+            out(line)
+        return
     a = named_now(load(vault), a, runnumbers.ids_by_number(config))
     if name == "show" and len(a) == 2:
         rec, rid = load(vault), a[1].lstrip("^")
         if vaultnotes.REQ_ID_RE.fullmatch(rid) and rec.find(a[1])[1] is None:        # v2.0.0 (K4): a requirement's own record
-            lines = specreqs.show(rec, rid, specreqs.read(vault), specreqs.conformance(vault, rec), specreqs.proved_before(vault))
+            lines = specreqs.show(rec, rid, specreqs.read(vault), specreqs.conformance(vault, rec), specreqs.proved_before(vault), vault)
             if not lines:
                 raise Refused("%s is no requirement of the spec, nor of a task" % rid)
         else:
@@ -3225,6 +3266,7 @@ def run(argv, config, who, now, out=print):
                     j["order"], j["version"])) if j.get("version") else "%s of %s stuck by denials%s: write its replacement" % (
                     j["order"], j["task"], " (failed %s)" % ", ".join(j["failed"]) if j.get("failed") else ""),
                 "list": lambda: j["what"],                        # v22.3: what the two lists ask of it
+                "sorting": lambda: j["what"] + " (method/planning.md, Sorting)",       # v2.0.0 (part 6, K4)
                 "question": lambda: "%s, asked by %s, holds %s: answer it" % (j["question"], j["by"], j["orders"]),
                 "orders": lambda: "%s %s%s" % (j["task"], floor.asks_words(j), floor.ran_words(j))}[j["kind"]]()))
         if not found:
@@ -3245,7 +3287,8 @@ def run(argv, config, who, now, out=print):
             ready_gate(config, a[1], fields["state"])
         why = str(fields.pop("why")) if fields.get("state") == "done" and "why" in fields else None
         if why:                                         # v22.2 (K4): a fault that is none, and the reason on its task
-            fields["log"] = "closed with no order: " + " ".join(why.split())
+            import sorting
+            fields["log"] = sorting.NO_ORDER + " ".join(why.split())
         if "owner" in fields and not isinstance(fields["owner"], str):
             raise Refused("owner: one task has one agent, not %r: what two do is two tasks" % (fields["owner"],))
         if "owner" in fields and fields["owner"] not in config.agents and fields["owner"] != config.owner_mailbox:
@@ -4114,7 +4157,7 @@ def put_floor_orders(vault, changed, now, who="kit"):
         return
     with locked(vault):
         rec = load(vault)
-        items = []
+        items, was = [], dict(rec.orders)
         for number, fo in sorted(changed.items()):
             old = rec.orders.get(number) or {}
             o = {k: json.loads(json.dumps(v)) for k, v in old.items() if k in RECORD_ONLY}
@@ -4127,6 +4170,7 @@ def put_floor_orders(vault, changed, now, who="kit"):
             items.extend(sync_order(rec, o, now))
             rec.orders[number] = o
             items.insert(0, ("orders", o))
+        rec.orders = was                          # as before this write, which each of its orders is held against (sorting.followed)
         _save_many(vault, rec, items, who, now, "floor", {"orders": sorted(changed)})
 
 

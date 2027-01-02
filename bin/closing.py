@@ -129,8 +129,8 @@ def listed(item):
 def planned_goals(rec):
     """The goals with a task of their own: one carried into a goal, or found on work that was, is no plan for it, until the
     planner lists it there, on either list."""
-    at = of(rec).homes
-    return {board._goal_of(t) for t in rec.tasks.values() if not t.get("brought")} | {at[tid] for tid, t in rec.tasks.items() if listed(t)}
+    at = of(rec).homes                            # v2.0.0 (part 6, K4): nor is one that takes up what an older factory left
+    return {board._goal_of(t) for t in rec.tasks.values() if not t.get("brought") and t.get("sorted") is not True} | {at[tid] for tid, t in rec.tasks.items() if listed(t) and t.get("sorted") is not True}
 
 
 def is_live(p):
@@ -697,6 +697,13 @@ def _gaps_follow(rec, tid, to):
     return out
 
 
+def _takes_up(rec, tid, item):
+    """v2.0.0 (part 6, K4): what a task takes up of an older factory goes with its work to the task that has it now."""
+    more = rec.tasks[tid].get("takes_up") or []
+    if more:
+        item["takes_up"] = list(dict.fromkeys((item.get("takes_up") or []) + more))
+
+
 def _steps(item):
     """The owner's steps a task waits on, as its note names them."""
     return [w for w in (item.get("front") or {}).get("waits_for") or [] if str(w).strip("[] ").startswith("setup:")]
@@ -930,6 +937,7 @@ def merge(vault, tid, into, why, who, now, ticked=()):
             if more:
                 front[key] = list(front.get(key) or []) + more
         front["waits_for"] = list(front.get("waits_for") or []) + ["[[%s]]" % w for w in later] + steps
+        _takes_up(rec, tid, target)
         if steps and front.get("state") == "open":
             front["state"] = "planned"                 # until the step is ticked, as any task that waits on one
         _said(target, now, "%s merged into it: %s" % (tid, why))
@@ -1005,6 +1013,10 @@ def move(vault, tid, to, why, who, now):
             raise board.Refused("move: %s was carried %d times already: it is done or dropped, not put off again" % (tid, CARRIES))
         _asked_to_drop(rec, to, "move")
         out = _leaves(rec, tid, "moved", why, who, now, to=to)
+        if rec.tasks[tid].get("takes_up"):
+            there = _copy(rec.tasks[to])
+            _takes_up(rec, tid, there)
+            out.append(("tasks", there))
         board._save_many(vault, rec, out + _gaps_follow(rec, tid, to), who, now, "move", {"to": to})
 
 

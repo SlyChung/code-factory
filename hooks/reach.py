@@ -1201,7 +1201,8 @@ def in_turn(text, given):
             more = [n for n in dict.fromkeys(a or b for a, b in VARIABLE.findall(more)) if n in given and n not in used]
             used.update((n, given[n]) for n in more)
             more = " ".join(v for n in more for v in given[n])
-        said = [" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] for w in line.split()) for chosen in one_each(used)] or [" ".join(line.split())]
+        words, values = line.split(), list({tuple(c.items()): c for c in one_each(used)}.values())          # two hundred loops over a and b: two values, not four hundred
+        said = [" ".join(filled(w, {k: [v] for k, v in chosen.items()})[0] if "$" in w else w for w in words) for chosen in values] or [" ".join(words)]
         for n, one in enumerate(dict.fromkeys(said)):
             if n == len(out):
                 out.append([])

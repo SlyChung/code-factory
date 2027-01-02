@@ -18,6 +18,7 @@ own turn().
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -183,6 +184,30 @@ class GoalWithNoTasks(Review):
                            where="planner")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("phase@1", [j["id"] for j in self.jobs()], "a gap holds it: the vault's, not the planner's")
+
+
+class APhaseJobThatFiledNothing(Review):
+    def test_what_was_sorted_into_the_phase_is_planned_all_the_same(self):
+        import sorting
+        self.phase_open()
+        r = self.run_board("add", "goal", "p1-clock9", "Half a plan", where="planner")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.turn(NOW)
+        self.up.add("planner")
+        self.idle(NOW + 5 * MIN)
+        with mock.patch.object(sorting, "planned") as told:
+            self.turn(NOW + 6 * MIN)
+        self.assertEqual([c.args[1] for c in told.call_args_list], ["1"])
+
+    def test_the_end_of_another_job_says_no_phase(self):
+        import sorting
+        self.spec_commit("page-a", NOW)
+        self.turn(NOW + 10 * MIN)
+        self.up.add("planner")
+        self.idle(NOW + 15 * MIN)
+        with mock.patch.object(sorting, "planned") as told:
+            self.turn(NOW + 16 * MIN)
+        self.assertEqual([c.args[1] for c in told.call_args_list], [None])
 
 
 class NoGoalOpensMidPlan(Review):

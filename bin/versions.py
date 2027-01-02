@@ -894,6 +894,16 @@ done
 git -c protocol.file.allow=always submodule update -q --recursive"""
 
 
+def unwritten(s):
+    """Whether a space's branch holds nothing yet but its page, or has no commit."""
+    import copies
+    import spaces
+    r = copies.git(s["dir"], "ls-tree", "--name-only", "refs/heads/" + s["branch"])
+    if r.returncode:
+        return spaces.has_branch(s["dir"], s["branch"]) and copies.git(s["dir"], "show-ref", "--verify", "--quiet", "refs/heads/" + s["branch"]).returncode == 1
+    return not [f for f in r.stdout.splitlines() if not re.match(r"CLAUDE\.md$|README|LICEN[CS]E|\.git", f)]
+
+
 def suite(config, name, env, log, minutes):
     """Run a space's whole suite on an environment, in a copy of its branch's newest commit. -> None, or why it is not green."""
     import spaces
@@ -902,15 +912,13 @@ def suite(config, name, env, log, minutes):
     if why:
         return why
     import copies
+    if unwritten(s):
+        return None
     r = copies.git(s["dir"], "ls-tree", "--name-only", "refs/heads/" + s["branch"])
     if r.returncode:
         if not spaces.has_branch(s["dir"], s["branch"]):
             return "%s: it has no branch %s (spaces.%s.branch), so nothing shows it still works" % (name, s["branch"], name)
-        there = copies.git(s["dir"], "show-ref", "--verify", "--quiet", "refs/heads/" + s["branch"])
-        if there.returncode != 1:                        # 1: no commit yet. Else it has one, which git cannot read
-            return "%s: git cannot read its branch %s: %s" % (name, s["branch"], r.stderr.strip())
-    if not [f for f in r.stdout.splitlines() if not re.match(r"CLAUDE\.md$|README|LICEN[CS]E|\.git", f)]:
-        return None                                      # nothing in it yet but its page
+        return "%s: git cannot read its branch %s: %s" % (name, s["branch"], r.stderr.strip())
     if not s["test"]:
         return "%s has no test command (spaces.%s.test), so nothing shows it still works" % (name, name)
     with tempfile.TemporaryDirectory(prefix="versions-") as tmp:

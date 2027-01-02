@@ -41,6 +41,7 @@ REQ_ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*-r[0-9]+")
 OLD_TAGS = "Board/Old tags.md"                            # K5: tests written before this factory, by the tags they carry
 KEPT = ("says", "said_at", "past", "was", "was_at")        # what the record keeps of a task's entry and its note does not show
 NO_ROW = "removed from the spec: its tests order retires its tests, and nothing of it is judged here"
+SINCE = "not proven since the spec changed it"
 NO_TESTS = "it had no test to retire"
 SETTLED = "  removed:: the spec drops it: " + NO_TESTS
 REMOVED = "  removed:: the spec drops it: its tests are retired"
@@ -123,7 +124,17 @@ class Pages(dict):
                 rows.append((at, sha))
         if not rows:
             return None
-        was = of_page(self._git("show", "%s:./%s" % (min(rows)[1], self[rid].path)), self[rid].page).get(rid)
+        import takein
+        sha, taken = min(rows)[1], ((takein.read(self.vault) or {}).get("requirements") or {}).get(rid) or {}
+        waits = taken.get("waits") or (taken.get("free") or {}).get("changed") or taken.get("callout")          # a callout's words, which those tests are not of
+
+        def on(path):
+            text = self._git("show", "%s:./%s" % (sha, path))
+            return of_page("\n".join(l for l in text.split("\n") if not (waits and l.startswith(">"))), os.path.basename(path)[:-3], path).get(rid)
+        was = on(self[rid].path)
+        if was is None:                           # a hand moved it to another page
+            pages = [p for p in self._git("ls-tree", "-r", "-z", "--name-only", sha, "--", "Specs").split("\0") if p.endswith(".md")]
+            was = next((x for x in map(on, pages) if x is not None), None)
         return digest(was) or None
 
 
@@ -518,10 +529,62 @@ def retired(vault):
     return {r for r in ids if record(rec, r, spec, None, before)["state"] == "removed"}
 
 
-def show(rec, rid, spec, conf=None, before=()):
+def taken_in(vault, rid, now=None, rec=None):
+    """What a project taken in says of a requirement no task lists (bin/takein.py), as `record` says it; None where it says nothing.
+    now: the spec's own, as it says it today. rec: the board, whose tasks may have done since what older ones were to."""
+    import takein
+    r = ((takein.read(vault) or {}).get("requirements") or {}).get(rid) if vault else None
+    if r is None:
+        return None
+    if rec is not None and r.get("free") and "held" not in r:
+        import sorting
+        if sorting.worked(vault, rec, r["open"]):              # the older tasks say nothing of it any more
+            r = dict({k: v for k, v in r.items() if k not in takein.STANDING}, **{k: v for k, v in r["free"].items() if k in takein.STANDING})
+    if now is None and (not r.get("over") or r.get("why") == takein.NO_TEST):          # a goal's: signed off there, and its tests say more; else the board says how it stands
+        return None
+    state = r["state"] + (": " + r["why"] if r.get("why") else "")
+    if r["state"] == "proven" and "says" in r and r["says"] != digest(now):
+        state = SINCE if digest(now) else "dropped by the spec, its tests not retired yet"
+    elif takein.UNBUILT in (r.get("why") or "") and now is not None and now.how is None and digest(now) not in ("", r.get("says")):
+        state = SINCE                             # the page says neither that change nor that one waits
+    return {"id": rid, "state": state, "tests": r["tests"], "tasks": [], "open": [], "orders": [],
+            "commit": ", ".join(r["commits"]) or None}
+
+
+def left_all(rec, got):
+    """Whether each task that lists a requirement has left the board, or was closed with no order: none built it and none is to, so it stands as it did before them
+    (taken_in). One moved is still to be built, by the task it went to."""
+    import closing
+    import sorting
+    st = closing.of(rec)
+
+    def over(t):
+        seen = set()
+        while t not in seen and (rec.tasks.get(t) or {}).get("left"):
+            seen.add(t)
+            t = rec.tasks[t]["left"].get("to")
+        return not t or bool(seen) and st.done(t) or t in rec.tasks and sorting.ended(rec, rec.tasks[t]) is not None
+    return got["state"] == "not proven" and not got["open"] and all(over(t) for t in got["tasks"])
+
+
+def stands_now(rec, vault, rid, spec, conf=None, before=()):
+    """`record`, or what a project taken in says where the board has nothing of its own to say."""
+    got = record(rec, rid, spec, conf, before)
+    if got is None or left_all(rec, got):
+        came = taken_in(vault, rid, spec.get(rid), rec)
+        return got if came is None else dict(came, tasks=got["tasks"]) if got else came
+    if vault and got["state"] == "proven":
+        import sorting
+        still = sorting.still(vault, rec, rid)
+        if still:                                 # one new task did its part, and what others of the older factory ask of it is to be done yet
+            return dict(got, state="not proven: %s, of the older factory, %s still to be done" % (", ".join(still), "is" if len(still) == 1 else "are"))
+    return got
+
+
+def show(rec, rid, spec, conf=None, before=(), vault=None):
     """`factory board show <requirement>`: its state, its words, its tests and what touched it, [lines]; [] for none known."""
     import board
-    got, now = record(rec, rid, spec, conf, before), spec.get(rid)
+    got, now = stands_now(rec, vault, rid, spec, conf, before), spec.get(rid)
     if got is None and now is None:
         return []
     got = got or {"state": "on no task", "tests": [], "tasks": [], "open": [], "orders": [], "commit": None}
@@ -529,7 +592,7 @@ def show(rec, rid, spec, conf=None, before=()):
     if now is not None:
         out.append("spec: %s%s · %s" % (now.page, ", %s by a change that waits to be built" % now.how if now.how else "", now.text))
     else:
-        own = next((r for t in got["tasks"] for r in board.requirements(rec.tasks[t]) if r["id"] == rid), {})
-        out.append("its task's own: %s" % own["text"] if not is_spec(own) else "in no spec page")
+        own = next((r for t in [rec.tasks[t] for t in got["tasks"]] or rec.goals.values() for r in board.requirements(t) if r["id"] == rid), {})
+        out.append("its %s own: %s" % ("task's" if got["tasks"] else "goal's", own["text"]) if own and not is_spec(own) else "in no spec page")
     out += ["%s: %s" % (k, ", ".join(got[k])) for k in ("tests", "tasks", "orders") if got[k]]
     return out + (["read at: %s" % got["commit"]] if got["commit"] else [])

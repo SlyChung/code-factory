@@ -1334,6 +1334,6 @@ file under `docs/build/v2.0.0/`.
   `agents/millwright/repair-reader.md`), and what starts the watcher (`bin/lookout.py`).
 - [x] K2, putting a factory together (`bin/together.py`), and what is out of its agents' reach (`hooks/reach.py`,
   `bin/reachcheck.py`).
-- [ ] K3, taking in a project (after part 1's K5).
-- [ ] K4, the check before the first start.
+- [x] K3, taking in a project (`bin/takein.py`).
+- [x] K4, the sorting (`bin/sorting.py`) and the check before the first start (`bin/startcheck.py`).
 - [ ] K5 to K7, the rehearsals and the release, last of all.

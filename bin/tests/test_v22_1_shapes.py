@@ -48,6 +48,14 @@ class Shapes(unittest.TestCase):
         self.addCleanup(test.doCleanups)
         return test
 
+    def test_a_folder_that_a_process_left_behind_made_again_gets_the_shape_itself(self):
+        top = tempfile.mkdtemp(prefix="shape-copy-")
+        self.addCleanup(shutil.rmtree, top)
+        os.makedirs(os.path.join(top, "kept", "vault"))
+        os.makedirs(os.path.join(top, "there", "state"))
+        shapes._copy(os.path.join(top, "kept"), os.path.join(top, "there"))
+        self.assertTrue(os.path.isdir(os.path.join(top, "there", "vault")), os.listdir(os.path.join(top, "there")))
+
     def test_a_test_does_not_see_what_the_one_before_did_to_its_copy(self):
         cls, built = a_shape()
         one = self.begin(cls, "first")

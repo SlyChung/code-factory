@@ -7,7 +7,7 @@ sections of this page.
 ## The jobs
 
 **The kit starts the planner fresh for one job on its list, `factory board jobs <planner>`, and stops it once that job's
-work is filed and it registers idle.** Five things make a job:
+work is filed and it registers idle.** These make a job:
 
 | Job | Made by | The start names |
 | --- | --- | --- |
@@ -17,6 +17,7 @@ work is filed and it registers idle.** Five things make a job:
 | stuck | an order made stuck by denials (`board.denials_before_stuck`) | the order and its task |
 | list | a phase's two lists ask something of you (`method/closing-a-phase.md`) | what they ask |
 | question | a question an agent put to you, which holds its order | the question |
+| sorting | what an older factory left unfinished (`factory board sort`) | how many |
 
 **A spec job plans the phases it touches,** and **a phase job plans its one phase** (Planning a phase). **An orders job writes one task's orders** (Writing a
 task's orders). **A stuck job writes the stuck order's replacement** from the inspector's notes, and withdraws the stuck
@@ -33,6 +34,19 @@ while the spec keeps changing. A task a waiting spec job moves stays behind that
 
 End every job the same way: file what you planned, file a gap for what you could not, then
 `factory board idle <you>`. **A session that files nothing is counted** with the wake-ups that did nothing.
+
+## Sorting
+
+**A factory that took in an older one's project sorts before it plans.** `factory board sort` lists what was left unfinished: each
+goes into a task or is closed, about 20 to a session.
+
+1. Read the old one: `factory board before <its older name>`. Take what it wants, not its words.
+2. Others with the same cause join its task.
+3. **To be done:** `add task` under a goal of its phase, with its requirements (`--spec`), or `list <task> punch`; then
+   `factory board sort <item>,<item> --into <task>`. Write no orders yet.
+4. **Not to be done** (built and proven, overtaken by the spec, no longer wanted): `sort <item> --close "<why>"`, which the owner reads.
+
+What is not sorted counts toward no phase, and no phase is signed open while any is left.
 
 ## Planning a phase
 

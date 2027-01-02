@@ -1412,7 +1412,9 @@ def tracker_pass(config, now):
     tracker that takes a minute to answer holds no turn. Whatever the usage gate says, as it uses no tokens; not in a
     halt. -> [(stem, outcome)]; a failure is one line, and the turn goes on."""
     try:
+        import startcheck
         import tracker
+        startcheck.started(config)
         out = tracker.start_pass(config, now)
         own_failure("tracker")
         return out

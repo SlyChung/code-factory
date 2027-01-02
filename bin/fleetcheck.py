@@ -65,6 +65,7 @@ import vaultnotes as vn  # noqa: E402
 TOP_ALWAYS = (".git", ".obsidian", ".gitignore")
 AGENT_OWN = ("CLAUDE.md", ".claude", ".factory")   # v17.8: .factory/ holds the agent's own handoff note
 RETIRED_KEYS = ("status", "version", "source")
+TAKEN_IN = ("Specs/", "Decisions/", "Questions/", "Glossary.md", "Board/Goals/")       # v2.0.0 (part 6, K3): where a page may name what stayed
 WIKILINK_RE = re.compile(r"!?\[\[([^\[\]\n]*?)\]\]")
 BLOCK_RE = re.compile(r"(?:^|\s)\^([A-Za-z0-9-]+)\s*$")
 HEADING2_RE = re.compile(r"^##\s+\S")
@@ -171,7 +172,7 @@ class Check:
         self.goals, self.tasks = {}, {}        # id -> parsed, as the monitor parses them
         self.marks, self.generated = {}, {}     # v17.7: page title -> {block: mark}; a generated name -> (rel, line)
         self.requirement_ids = set()
-        self._spec_reqs = None
+        self._spec_reqs, self._older, self._older_names = None, None, None
 
     def fail(self, path, line, rule, found):
         self.failures.append({"path": path, "line": line, "rule": rule, "found": shown(found)})
@@ -282,7 +283,7 @@ class Check:
                 elif also is None:             # a system area: plain words, no number standing for order
                     ok = not name[:1].isdigit()
                 else:
-                    ok = name in self.goals or name in also
+                    ok = name in self.goals or name in also or top in ("Decisions", "Questions") and name in self.older_goals()
                 if not ok:
                     self.fail("%s/%s/" % (top, name), 0, "layout.folder",
                               "a folder in %s/ that the layout has no place for: %s" % (top, LAYOUT_SAYS[top]))
@@ -441,6 +442,12 @@ class Check:
         import provisional
         notes = [n for n in self.under("Questions") + self.under("Decisions") if not n.error]
         got = provisional.from_texts([(n.rel, n.text) for n in notes])
+        import board
+        import sorting
+        try:
+            took = sorting.taken_up(self.vault)
+        except board.Unreadable:                  # said where the record is read
+            took = {}
         linked = {}
         for note in self.under(INTERFACES):
             if note.error:
@@ -458,7 +465,7 @@ class Check:
                 continue
             mine = {t for t, task in self.tasks.items() if task["goal"] == gid}
             open_ = sorted(d["title"] for d in got["decisions"].values() if d["provisional"] == "true"
-                           and (gid in d["goals"] or mine & set(d["tasks"])))
+                           and (gid in d["goals"] or mine & {*d["tasks"], *took.get(provisional.plain(d["title"]), ())}))
             if open_:
                 note = self.notes[self.board_rel[gid]]
                 self.fail(note.rel, note.key_line("state"), "board.provisional",
@@ -589,6 +596,27 @@ class Check:
             import specreqs
             self._spec_reqs = {rid for n in self.under("Specs") if not n.error for rid in specreqs.of_page(n.text, n.title)}
         return self._spec_reqs
+
+    def older_names(self):
+        """v2.0.0 (part 6, K3): every name an older factory had that did not come in as a page: a page that did may link to it."""
+        if self._older_names is None:
+            import takein
+            self._older_names = takein.older_names(self.vault)
+        return self._older_names
+
+    def older_goals(self):
+        import takein
+        return takein.older_goals(self.vault)
+
+    def older_blocks(self):
+        import takein
+        return takein.older_blocks(self.vault)
+
+    def older_tasks(self):
+        if self._older is None:
+            import takein
+            self._older = takein.older_tasks(self.vault)
+        return self._older
 
     def after_loops(self):
         seen, done = [], set()
@@ -739,13 +767,16 @@ class Check:
                 task = re.findall(r"\[\[([^\]|#]+)", note.plain[j])
                 if not task:
                     self.fail(note.rel, j + 1, "spec.pending", "a pending callout that names no change order and no task")
-                elif task[0].strip() not in self.tasks:
+                elif task[0].strip() not in self.tasks and not any(task[0].strip() in x for x in self.older_tasks()):
                     self.fail(note.rel, j + 1, "spec.pending", "the callout's task %s is not on the board" % task[0].strip())
             import specreqs
             if state in ("built", "pending"):
+                was_done, was_left = self.older_tasks()
                 if not named:
                     self.fail(note.rel, h + 2, "spec.built", "a %s section that names no task (`tasks::`)" % state)
                 for t in (x.strip() for x in named):
+                    if t in was_done or t in was_left:            # v2.0.0 (part 6, K3): a page taken in names the older tasks; what one left is sorted
+                        continue
                     if t not in self.tasks:
                         self.fail(note.rel, h + 2, "spec.built", "its task %s is not on the board" % t)
                     elif self.tasks[t]["state"] != "done" and not any(        # v2.0.0 (K4): or open again to retire what the spec dropped
@@ -854,7 +885,7 @@ class Check:
             self.fail(rel, line, "link.hold", "%s: no letter or run request of that name in the mail folder" % name)
 
     def link(self, note, line, inner):
-        target = inner.split("|", 1)[0]
+        target = inner.split("|", 1)[0].rstrip("\\")        # in a table the bar is written \|
         name, _, frag = target.partition("#")
         name, frag = name.strip(), frag.strip()
         if "/" in name:
@@ -863,6 +894,8 @@ class Check:
             where = self.titles.get(name) or [r for r in self.notes if r[:-3] == name]
             if not where and name in self.files:
                 return                         # an attachment, by its file name
+            if not where and note.rel.startswith(TAKEN_IN) and name in self.older_names():
+                return                         # `factory board before <name>` reads it
             if not where:
                 self.fail(note.rel, line, "link.unresolved", "[[%s]]: no note of that title" % target)
                 return
@@ -881,6 +914,9 @@ class Check:
             self.fail(note.rel, line, "link.design", "[[%s]] links into Design/, which is never binding" % target)
         if frag and not frag.startswith("^"):
             self.fail(note.rel, line, "link.heading", "[[%s]] links a heading: links point at block IDs" % target)
+        elif frag and frag[1:] not in dest.blocks and note.rel.startswith(TAKEN_IN) and not dest.rel.startswith(
+                ("Specs/", "Decisions/")) and "%s#%s" % (name, frag) in self.older_blocks():
+            return                             # a block of the older page of that name
         elif frag and frag[1:] not in dest.blocks:
             self.fail(note.rel, line, "link.unresolved", "[[%s]]: no block %s on %s" % (target, frag, dest.rel))
 
@@ -1064,7 +1100,7 @@ def provisional_list(config):
 
 USAGE = ("usage: factory check vault [path ...] [--json]\n"
          "       factory check vault --misses <goal>\n       factory check vault --provisional\n       factory check [mail]\n"
-         "       factory check reach")
+         "       factory check reach\n       factory check start")
 
 
 def check_mail(config):
@@ -1297,6 +1333,9 @@ def main(argv, out=sys.stdout, err=sys.stderr):
     if argv == ["reach"]:               # v2.0.0 (part 6, K2): what leads to a closed path, or to another factory
         import reachcheck
         return reachcheck.main(out, err)
+    if argv == ["start"]:               # v2.0.0 (part 6, K4): the day it starts, on one page
+        import startcheck
+        return startcheck.main(out, err)
     if argv[:1] != ["vault"] or any(a.startswith("-") and a not in ("--json", "--misses", "--provisional") for a in argv[1:]):
         print(USAGE, file=err)
         return 2

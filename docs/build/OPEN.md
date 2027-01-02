@@ -584,6 +584,73 @@ K2, putting a factory together:
 - **Limits:** the fence reads command text, and `factory check reach` reads files: a path a program works out as it runs, or a variable set
   elsewhere holds, is seen by neither, and compiled files are counted, not read. The check says so in its list.
 
+K3, taking in a project under way:
+
+- **Only a vault that kept a board record (v19.1 to v21) and has a git repository of its own is taken in.** Any other stops the plan before anything
+  is written.
+- **It is read from the vault's last commit.** A page of the spec, a decision or the glossary that was changed by hand and is in no commit comes in as it
+  reads, and is named; one deleted and not committed comes in as committed, and is named. That holds for the words of the spec alone: where a hand moved, added or
+  took away a section, a requirement or a pending change in no commit, the plan stops and names the page, as which change was built cannot be told from two texts.
+  A spec page or a decision that is a link stops it too, and a pending change kept on another page than the requirement it changes.
+- **History comes in as git's own:** the older vault's last commit becomes a parent of the new vault's, so `git log` of a page reads on. The new vault's repository
+  holds the older one's objects from then on.
+- **What stays, past the brief's list:** the owner's rules page, components, design, and every question but those a provisional decision settles. `factory board before <name>` reads any of
+  them from the new vault. Letters, conformance notes and old figures stay in the older factory's own folders.
+- **An unfinished task stays behind only when it clearly plans something not built,** and nothing of it had begun: its goal is planned anew. Every other goes to
+  the planner. A task merged into another stays, and its requirements count under the one it went into.
+- **A phase not closed comes in unopened, and a goal not signed off comes in planned, with no tasks.** One left open in a closed phase
+  goes to the planner too.
+- **A goal that says no phase stops the plan** until `[take_in.phases]` says it. 8.5 becomes 8b, 0.5 becomes 0b.
+- **A requirement with no spec requirement goes to the vault's list,** except one the vault's own check proved, or one that was replaced.
+- **Each suite has an hour,** and runs in its room's environment once nothing in the rooms leads to a closed path. A test that is skipped, or on
+  the pending list, proves nothing here. A suite that did not run is one thing for the planner, not one for each requirement.
+- **A suite runs as a merge runs it:** in a fresh checkout of the branch's newest commit, in the room's environment, with the modules found where
+  `spaces.<name>.source` says. So what stands in the space's folder in no commit proves nothing and changes nothing, and a run that no merge would count (it loaded
+  none of the space's modules, or another copy of them) proves nothing here either: the planner's line says which setting mends it. A space that holds only its page is no item.
+- **A requirement of a goal signed off there counts as met here,** unless a test of it fails or its record says otherwise.
+- **Each older test that proved a requirement is asked for here,** in whatever language: one whose tag no test that ran here carries leaves it not proven, for the planner. A failure of a
+  finished task is settled by no other task's proof, however late; and one that finished with no result of a requirement is asked about.
+- **A suite that was not run, or could not be read, is run when the millwright asks for the step again** (`factory step suites`), until the list is done.
+- **A requirement is proven here only once every test tagged with it was run and passed.** One the command leaves out (`-m "not slow"`) is named under its
+  suite, for the planner.
+- **A run that breaks off is one thing for the planner too,** with every requirement whose tests it did not come to.
+- **A command that sets `PYTHONPATH` and drops what is there** hides the kit's plugin, as it hides the witness of a merge. Its tests cannot be told apart, so it
+  proves nothing, and the planner's line says how to mend it.
+- **A change of the spec that waits to be built,** with no unfinished task about it, goes to the planner, and what it touches comes in not proven.
+- **`factory board before` shows the record's items and the vault's pages, never an agent's own page** (a folder whose name begins with `_`).
+- **An unfinished task whose words name what is built** (a requirement, a section, or an older requirement, task or goal, by its ID) goes to the planner,
+  and all that the name stands for waits for it. A line that gives an order of work alone ("after clock-t2") does not count, and neither do words that
+  give no ID: a link to a whole page is in nearly every plan.
+- **An open gap, question or run request of the older board, an order of no task that was not done, a goal not signed off, and a decision that is still provisional,** is an item for the planner where it speaks of built work
+  in the same way, and holds that. A goal's `spec::` lines do not count: they say what it is to prove, and it comes in unfinished. The older tasks a provisional decision parked are not on the new board, so an overturn puts the
+  item back on the planner's list.
+- **Limit:** only what pytest runs is told test by test. A suite in another language proves nothing here, and is one thing for the planner.
+- **Which of two older results counts goes by the orders' own times:** a proof settles a failure only where its task began after the failing one had ended, and what a goal carried on only
+  where it began after that goal was signed off; a built change is proven by the tasks of its callout, or by one that began once those had ended. A merge settles nothing by itself. Where two went on at
+  once, or the older board does not say when (an order withdrawn with no pick written down), the planner sorts it: a little more to sort, and nothing lost.
+
+K4, the sorting and the check:
+
+- **"Into a phase, or onto the punch list" is a task of the new board:** the planner adds the task (or names one), and `factory board sort` says which older
+  items it takes up. The task carries that, so nothing is lost when it is renamed or merged.
+- **An item whose task is dropped later is shown as closed,** with the reason of the drop, and holds no phase. The owner may put it back.
+- **Closing an older task lets its requirements go by their tests here:** proven where they pass, held again once the owner puts the
+  task back. One whose change the spec still holds unbuilt is not: its tests are of the words before, so a task of the new
+  board records it, also where the vault takes the change out.
+- **A phase job that ends has planned what was sorted into that phase,** also where it filed nothing.
+- **The planner may close an item by itself, with a reason.** `Board/Sorted.md` lists what was closed first, and only the owner puts one back.
+- **Nothing of this is asked of a phase that is open already.** While none is open, no phase is planned and none is signed open until nothing is left.
+- **The phases of a project taken in are planned one at a time:** the next once you signed the one before it open. All its unfinished goals come in
+  with no task, and the planner would otherwise plan every phase at once.
+- **About 20 a session is said to the planner, not enforced.** The next session's job begins with what is left.
+- **A suite or a requirement whose later run says something new waits to be sorted again,** also after it was closed.
+- **A goal that holds only sorted tasks still gets its phase planned.** While anything is left to sort, no goal is remembered as planned but by its phase's own job, and a task added to a phase not open counts as no plan of its goal, so one may be planned once more.
+- **A requirement one new task proves is not proven** while what took up another older task that held it is still to be done.
+- **A decision overturned before the intake is an item as a provisional one is,** also where the work was done again since: the board does not say. So is a task that says it was opened again
+  after its orders ended.
+- **The check stops nothing.** `factory check start` ends 0 whatever is red: the suites are a starting line. The millwright's last letter carries the page, and the
+  tracker its short form.
+
 Until decided: as built.
 
 ### Q46 · Choices made building v2.0.0's part 3 (2026-12-30, for the owner to check)
@@ -621,7 +688,8 @@ K3 and K4, the push and two at once:
 - **A submodule's own commits are not pushed to its own remote.** The push sends the space's branch; what a submodule points at has to be on
   its remote by its own space's push.
 - **The board never quotes what a program printed,** as it is in git and a failing test may print a password: it says how a suite or a
-  build ended and where its log is. Part 2's reasons, which quoted the last lines, changed with it.
+  build ended and where its log is. Part 2's reasons, which quoted the last lines, changed with it. So is a suite's first run at the intake: its log is
+  `<layout.copies_dir>/<space>/take-in.log`, and stays.
 - **A red branch blames no order, and takes in only what makes it green.** Where a commit made by hand broke the branch, what is confirmed
   waits. An order of tests alone does go in: the code order that repairs the branch begins from its tests.
 

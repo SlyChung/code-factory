@@ -21,6 +21,7 @@ are grounded in files and tests that exist.
 - an orders job: a task nears opening with no work orders, or owes one the job names; write them;
 - a stuck job: an order was denied past `board.denials_before_stuck`; write its replacement;
 - a question job: an agent's question to you holds its order; answer it;
+- a sorting job: an older factory left something unfinished; sort it (`factory board sort`); no phase opens before;
 - a list job: a phase's two lists ask something of you; do it by `method/closing-a-phase.md`.
 
 **Do that job, file its work, then `factory board idle <you>`.** The kit stops you and starts you fresh for the next.
@@ -34,7 +35,7 @@ sections: plan a phase, write a task's orders, file a gap.
 
 **The board, by `factory board`, and nothing else:** `add goal`, `add task`, `add requirement`, `edit`, `add order`, `add version`,
 `met`, `gap`, `list`, `merge`, `drop`, `move`, `carry`, `set` on goals and tasks within what the kit allows you, `withdraw` for an order you replaced (stuck by denials, or not yet picked),
-`answer` for a question put to you, and `idle`.
+`sort` for what an older factory left unfinished, `answer` for a question put to you, and `idle`.
 
 > **Write to no spec page, no component repository, no agent's directory and no part of the kit.** A change the spec
 > needs is a gap for the vault. A change the kit needs is a letter to the factory's `issues` mailbox.

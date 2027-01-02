@@ -155,14 +155,16 @@ VERSIONS_RE = re.compile(r"(?<![A-Za-z0-9_.-])factory\s+versions(?![A-Za-z0-9_-]
 RUNNERS = re.compile(r"^(python[0-9.]*|pypy[0-9.]*|sh|bash|dash|zsh|ksh|env|exec|nohup|timeout|nice|sudo|su|xargs"
                      r"|uv|runuser|setsid|stdbuf|time)$")     # the rulings of 2026-12-05: what runs a script it is given
 READ_ONLY_FACTORY = (["board", "jobs"], ["board", "show"], ["board", "unplanned"],   # v19.3 (K5); the review of #45
+                     ["board", "before"],                                             # v2.0.0 (part 6, K3): an older factory's
                      ["board", "brief"], ["table", "check"],                          # v22.2 (K1): the order-inspector's
                      ["check", "vault"], ["repair", "show"], ["repair", "status"])      # v2.0.0: the repair-reader's
+READ_ONLY_WHOLE = (["board", "sort"], ["board", "sort", "--all"])      # v2.0.0 (part 6, K4): these words and no more; with an item it settles one
 REPAIR_READER = "repair-reader"      # v2.0.0 (part 6, K1): the second reader of a repair, which alone runs `factory repair read`
 
 
 def reads_only(args):
     """`factory` with these arguments changes nothing: a read, or where an order's copy is and its tests (v2.0.0, part 3)."""
-    return args[:2] in READ_ONLY_FACTORY or args[:1] == ["copy"] and args[1:2] != ["submodules"]
+    return args[:2] in READ_ONLY_FACTORY or args in READ_ONLY_WHOLE or args[:1] == ["copy"] and args[1:2] != ["submodules"]
 
 
 READ_ONLY_SUBAGENTS = ("scout", "reader", "second-reader",    # v17.6: named in the hook input's agent_type
@@ -1002,7 +1004,7 @@ class Fence:
                         raise Refusal("HOUSEKEEPER", "`git %s` is not the housekeeper's: it never commits or changes "
                                       "history; lane missed: git to read (%s), and it returns what it changed to its "
                                       "room, which commits" % (verb, ", ".join(HOUSEKEEPER_GIT)))
-                if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY:
+                if c.name == "factory" and c.args[:2] not in READ_ONLY_FACTORY and c.args not in READ_ONLY_WHOLE:
                     raise Refusal("HOUSEKEEPER", "`factory %s` is not the housekeeper's; lane missed: none, it returns "
                                   "to its room, which records the run" % " ".join(c.args[:2]))
             if unresolved:
@@ -1742,8 +1744,8 @@ class Fence:
                     continue
                 name = ("add " + words[1]) if words[:1] == ["add"] and len(words) > 1 else (words[0] if words else "")
                 allowed = list((getattr(self.config, "board", None) or {}).get("may", {}).get(self.kind, []))
-                if name not in ("", "jobs", "show", "unplanned", "brief") and name not in allowed and not (
-                        name == "lists" and len(words) <= 2):       # v19.3 (K3), v22.2 (K1); v22.3: `lists <phase>` only reads
+                if name not in ("", "jobs", "show", "unplanned", "brief", "before") and name not in allowed and not (
+                        name == "lists" and len(words) <= 2) and list(c.args) not in READ_ONLY_WHOLE:       # v19.3 (K3), v22.2 (K1); v22.3: `lists <phase>` only reads
                     raise Refusal("BOARD", "`factory board %s` is not the %s's (board.may); lane missed: %s" % (
                         name, self.kind, ", ".join("factory board " + a for a in allowed) or "factory board jobs and show"))
         if getattr(self, "kind", None) is not None:

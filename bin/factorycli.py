@@ -73,6 +73,8 @@ USAGE = """usage: factory <command> [arguments]
   check citations [--json]          the vault's citations in every crew repository's tracked files; read-only
   check reach                       what in a room's environment, tests, programs and links leads to a closed path or to
                                     another factory of the machine, and what cannot be proved; read-only
+  check start                       one page before the start: what came in, what is not proven, what stayed, what disagrees,
+                                    what is red, and what is the owner's to do; read-only
   table make <page>#^<id> --into <package folder> | table install <file> <destination> | table check <file>
                                     a marked spec table as a generated file: made into an unsent package, installed
                                     byte for byte, checked against the spec (method/generated-files.md)

@@ -11,12 +11,15 @@ import sys
 
 def _start():
     told, names = os.environ.get("COPY_WITNESS"), set(filter(None, os.environ.get("COPY_MODULES", "").split(",")))
-    if not told or not names:
+    if not told:
         return
     try:
         open(told, "a").close()                      # that it was here at all
     except Exception:
         pass
+    outcomes = bool(os.environ.get("KIT_OUTCOMES"))          # a run whose tests are written down one by one (testing/factory_outcomes.py)
+    if not names and not outcomes:
+        return
     said = set()
 
     def say(name, *at):
@@ -36,9 +39,28 @@ def _start():
             return [spec.origin]
         return list(spec.submodule_search_locations or ())
 
+    def one_by_one(spec):
+        """Pytest itself is loaded: the kit's plugin is one of those it has by itself, in this process alone. Named in the environment, a pytest
+        begun from here with a path of its own would ask for it and not find it."""
+        load = spec.loader.exec_module
+
+        def and_the_kits(module):
+            load(module)
+            try:
+                module.default_plugins = tuple(module.default_plugins) + ("factory_outcomes",)
+            except Exception:
+                pass
+        spec.loader.exec_module = and_the_kits
+        return spec
+
     class Witness:
         @staticmethod
         def find_spec(name, path=None, target=None):
+            if outcomes and name == "_pytest.config":
+                for finder in list(sys.meta_path):
+                    spec = finder is not Witness and hasattr(finder, "find_spec") and finder.find_spec(name, path, target)
+                    if spec:
+                        return one_by_one(spec) if hasattr(spec.loader, "exec_module") else spec
             if name in names and path is None:
                 for finder in list(sys.meta_path):
                     look = getattr(finder, "find_spec", None)

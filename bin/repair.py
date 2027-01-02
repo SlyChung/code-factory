@@ -68,6 +68,8 @@ NEVER = (
     ("bin/restarts.py", "the code that carries out the millwright's requests"),
     ("bin/lookout.py", "what starts the watcher again"),
     ("bin/together.py", "what puts a factory together"),
+    ("bin/takein.py", "what of an older factory counts as built and proven"),
+    ("bin/sorting.py", "what of it is left to sort, which holds a phase from being signed open"),
     ("bin/reachcheck.py", "the check of what is closed to every agent"),
     ("bin/kitreport.py", "what a report to kit development may hold"),
     ("bin/vaultnotes.py", "what the write fence reads a note with"),
@@ -143,7 +145,7 @@ NEVER = (
 )
 # The modules above whose code acts for the owner or holds a limit: no other file is made to call one. Those of NEVER that are left out are
 # read all over the kit, or start nothing by being asked, and what matters in them is named by its function below (the test of the list says which).
-_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "roomwatch", "supply", "projectversion", "together", "reachcheck", "reach", "versions", "merging", "pushing", "inspections", "testtags", "housekeep", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
+_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "roomwatch", "supply", "projectversion", "together", "takein", "sorting", "reachcheck", "reach", "versions", "merging", "pushing", "inspections", "testtags", "housekeep", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
                      "outgoing", "spacecode", "kitreport", "presence", "standing", "fleetruns", "fleetconsole", "monitordevices", "factorycli", "fleetkit", "wayback",
                      "typist", "usagecheck", "own_factory", "factory_up_settings", "fleetsettings", "fleetmodels", "kitskills", "devices", "mail_source", "collector"))
 # ... and, in any other file, the code that asks one of these: a changed line that names one, or a line inside a function

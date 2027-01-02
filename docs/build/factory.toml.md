@@ -580,7 +580,8 @@ vault = ["set", "edit", "priority", "gap", "answer", "pick", "done", "stuck", "a
          "agree"]               # v22.3: to a drop of a task that holds a requirement of the spec
 planner = ["add goal", "add task", "add requirement", "edit", "add order", "gap", "set", "withdraw", "met",
            "idle", "fault",
-           "list", "merge", "drop", "move", "carry"]      # v22.3: the two lists of a phase
+           "list", "merge", "drop", "move", "carry",      # v22.3: the two lists of a phase
+           "sort"]              # v2.0.0: what an older factory left unfinished
            # v19.3: the planner writes the board from the spec; the vault the spec
 inspector = ["rule", "checked", "pick", "stuck", "ask", "run", "wait", "idle", "answer", "fault",
              "check"]           # v22.3: the phase check

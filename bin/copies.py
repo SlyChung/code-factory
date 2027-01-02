@@ -519,7 +519,7 @@ def tidy(config, rec):
     over = {merge_log(config, o) for o in rec.orders.values() if o.get("copy") and o.get("status") in ("done", "withdrawn")}
     for log in glob.glob(os.path.join(glob.escape(top(config)), "*", "*.log")):
         with contextlib.suppress(OSError):                         # the merges' own process may take one away
-            if log in over or os.stat(log).st_mtime < old and not os.path.isdir(log.removesuffix(".log")):
+            if log in over or os.path.basename(log) != "take-in.log" and os.stat(log).st_mtime < old and not os.path.isdir(log.removesuffix(".log")):
                 os.unlink(log)
     return out
 
@@ -678,18 +678,18 @@ def judged(told, trees, must=True):
     return None
 
 
-def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), of=None):
+def tests(config, c, folder, test, base, out, minutes=None, args=(), others=(), of=None, wait=None):
     """Run a space's tests in a copy, and prove what they ran on. test: the command; base: the process environment; out: an open file for
     what it says; others: [(space, folder)] whose modules must come from these folders too; of: the space whose suite it is, where it is
-    not the copy's own. -> Run"""
+    not the copy's own; wait: what waits for it in place of the minutes: its exit code, or None, stopped. -> Run"""
     trees = [(n, f, set().union(*(modules(r, deep=r != f or config.spaces[n]["source"] is not None) for r in roots)) if roots else set(), roots) for n, f, roots in (
         (n, f, sources(f, config.spaces[n]["source"])) for n, f in [(of or c["space"], folder)] + list(others))]
     trees[1:] = [(n, f, names - trees[0][2], roots) for n, f, names, roots in trees[1:]]       # a name both have is the suite's own
     with scratch_folder("copy", c) as scratch:
-        return _tests(c, scratch, folder, test, base, out, minutes, args, trees)
+        return _tests(c, scratch, folder, test, base, out, minutes, args, trees, wait)
 
 
-def _tests(c, scratch, folder, test, base, out, minutes, args, trees):
+def _tests(c, scratch, folder, test, base, out, minutes, args, trees, wait=None):
     held, slot = ports(c["slot"])
     c = dict(c, slot=slot)
     try:
@@ -705,7 +705,8 @@ def _tests(c, scratch, folder, test, base, out, minutes, args, trees):
         p = subprocess.Popen([sys.executable, "-I", versions.SPACECODE, "bash", "-c", line], stdin=subprocess.DEVNULL, stdout=out,
                              stderr=subprocess.STDOUT, cwd=folder, env=env, start_new_session=True)
         try:
-            code = p.wait(None if minutes is None else minutes * 60)
+            code = p.wait(None if minutes is None else minutes * 60) if wait is None else wait(p)
+            code = 124 if code is None else code
         except subprocess.TimeoutExpired:
             out.write("stopped after %d minutes\n" % minutes)
             code = 124
@@ -772,6 +773,11 @@ def merge_log(config, o):
     """What the suites said at an order's last merge (bin/merging.py): beside its copy, where its room may read. It goes with the merge; that
     of one not merged stays a while after the copy (tidy)."""
     return path(config, o) + ".log"
+
+
+def suite_log(config, space):
+    """What a space's suite said as it was run once at the intake (bin/takein.py), beside the merges' own."""
+    return os.path.join(top(config), space, "take-in.log")
 
 
 def _env_seen(config, name):

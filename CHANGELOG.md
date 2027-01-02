@@ -581,6 +581,30 @@ anywhere else.
 - **Limit: the fence reads a command's text.** A path a program works out as it runs is not seen, and a spelling the rule does not know may be judged
   wrongly either way. `method/how-the-factory-works.md`, which every charter has its agent read, carries the rule for the rest.
 
+### Taking in a project under way (part 6, K3)
+
+- **`[take_in] vault` in the plan names an older factory's vault,** and the millwright's list takes it in. It is only ever read, and closed to every
+  agent. The spec, its decisions and its glossary come in whole, with their history. Phases and goals get today's names. Finished ones
+  stay finished, with their dates; the rest come in with no tasks.
+- **Every requirement comes in with its state:** proven or not, by which tests, at which commit. What an unfinished task tells of something
+  built is not proven, whatever the older record says. Each old test tag is listed beside the requirement it proves (`Board/Old tags.md`).
+- **Everything is counted by what became of it.** One thing with no fate stops the plan before anything is written.
+- **Then each space's suite is run once,** on a fresh checkout of its branch, as a merge runs it. What passes with a proving tag is proven; what fails is the planner's to sort. It is a starting line, not a
+  gate.
+- **`factory board before [<older name>]`** reads what stayed there: tasks, orders, questions, pages.
+- **Limits.** Only a vault with a board record (v19.1 to v21) and its own git repository. Tests are told one by one through pytest only. The defaults
+  are in `docs/build/OPEN.md` Q45.
+
+### Sorting what is left, and the check before the start (part 6, K4)
+
+- **The planner's first job is the sorting.** `factory board sort` lists what the older factory left unfinished. Each item goes into a task of the new board or is
+  closed with a reason; items with one cause name one task. About 20 to a session, then a fresh one goes on.
+- **No phase is signed open until nothing is left,** and none is planned before. What is not sorted counts toward no phase and no limit.
+- **The owner sees what was closed** in `Board/Sorted.md`, and puts one back: `factory board sort back <item> --why "<why>"`.
+- **`factory check start`** says on one page what came in, what is not proven, what stayed, what disagrees, what is red, and what is the owner's to
+  do. The millwright's last letter carries it, and the owner's tracker gets the short form. It writes nothing and stops nothing.
+- **`board.may`:** the planner's list gained `sort`. A factory that names its own list adds it.
+
 ### Caught up with v21.11 (part 1, K1)
 
 - **`main` at v21.11 is merged in.** The two rules on carried tasks are one: a goal of a phase with no lists gives a task on

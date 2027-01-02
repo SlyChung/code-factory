@@ -1,11 +1,11 @@
 # The board's record
 
 > **The board is one record, kept by the kit in the vault's repository, and changed only by `factory board`.** The goal
-> and task notes are rendered from it. This page is read when a command is needed, not at start.
+> and task notes are rendered from it. Read when a command is needed, not at start.
 
 ## The record
 
-`Board/record/` in the vault's repository holds one JSON file an item, committed there:
+`Board/record/` in the vault's repository holds one JSON file an item:
 
 | Part | File | Holds |
 | --- | --- | --- |
@@ -15,7 +15,7 @@
 | work order | `orders/<order>.json` | one agent's piece of a task, or a kit order: its status, what it comes after, links, covers, report |
 | question | `questions/<question>.json` | what was asked, by whom, of whom, the answer; the orders it holds |
 | run request | `runs/run<n>.json` | a run request an order waits on, and its result |
-| gap | `gaps/<gap>.json` | what could not be planned: its phase, level, kind, what is missing and what it holds up; when it was filed, escalated and closed, and by what |
+| gap | `gaps/<gap>.json` | what could not be planned: phase, level, kind, what is missing, what it holds up; when it was filed, escalated and closed, and by what |
 | log | `log/<YYYY-MM>.jsonl` | every change: what, who, when |
 
 `board.json` carries the schema version. A change to one task rewrites no other goal's data. `numbers.json`
@@ -24,7 +24,7 @@ holds the highest number given of each kind. Every name: `method/naming.md`.
 ## The notes are rendered
 
 The kit renders every goal and task note from the record at every change, at its path and with its block IDs, so
-every link in the vault still resolves. Each note says it is generated, after its front matter. **A
+every vault link still resolves. Each note says it is generated, after its front matter. **A
 rendered note is never read back as the source:** the kit, the check, the monitor and the data tools read the record.
 **The fence refuses a hand edit** of a note or the record, by any tool (`BOARD`).
 
@@ -92,7 +92,7 @@ tried again, and Health names it after `floor.stall_hours`.
 ## A ranked job list for every agent
 
 `factory board jobs <agent>` lists the agent's orders in rank, worked out and never stored: in progress first, then
-those it can take, by their score (`method/the-loop.md`, which order goes next; with `board.score = false`, linked orders
+those it can take, by their score (`method/the-loop.md`; with `board.score = false`, linked orders
 before free ones, by task priority within each), then held, reported, stuck, new; each with its status and what it
 waits on by number, a ready order with its score in words. The inspector's list also holds every order reported to it.
 
@@ -103,7 +103,7 @@ change alone.
 
 | Command | What it does | Whose (`board.may`, by agent type) |
 | --- | --- | --- |
-| `jobs <agent>`, `show <id>`, `brief <wo>`, `unplanned [--phase <n>] [--closed]` | read | anyone's |
+| `jobs <agent>`, `show <id>`, `brief <wo>`, `unplanned [--phase <n>] [--closed]`, `before <name>` | read | anyone's |
 | `add goal p<phase>-<words> "<title>"`, `rename <goal> <new name>` | a goal | the planner |
 | `add task <goal> "<title>" [--component <space>] [--owner <stem>] [--rank <n>] [--chore]` | a task, numbered by the kit | the planner |
 | `add requirement <task> --spec <id>`, or `<task or goal> "<sentence>"` `[--run-owner]` | the spec's, by its ID; or its own, `t212-r1` | the planner |
@@ -124,6 +124,7 @@ change alone.
 | `gap answer <gap> "<answer>"` | an escalation | the owner |
 | `result <run> "<result>"` | a run request's result | the kit, from the console's verdict |
 | `lists <phase>`, `list`, `merge`, `drop`, `agree`, `move`, `carry`, `check`, `points` | a phase's lists and check | see `method/closing-a-phase.md` |
+| `sort` | an older factory's leavings (`method/planning.md`) | the planner |
 | `add phase <n>`, `sign <phase> open` or `close`, `free <wo>` | a phase; a stuck order freed | the owner |
 
 - **An agent never runs an owner's command, by any route:** past the fence and the command's parent check, a process

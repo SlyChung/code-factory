@@ -43,6 +43,7 @@ SHAPES = (
 )
 # ... and these, but where the public kit itself writes the very same one
 UNLESS_THE_KITS = (
+    ("a goal's name", re.compile(r"(?<![^\W_])[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*[-_][gG][0-9]+(?![A-Za-z0-9])")),          # as a factory before v2.0.0 names one, which an intake speaks of
     ("a path outside the kit", re.compile(r"(?<!\w)~\w[\w.-]*/[\w./@+-]*|(?<![\w.])/root(?:/[\w./@+-]+|(?![\w-]))")),
     ("a path outside the kit", re.compile(r"(?:(?<=://)|(?<![\w./~$}*<>%)-]))(?:~|/[\w@+-][\w.@+-]*)(?:/[\w.@+-]+)*(?<![.])")),
     ("a path outside the kit", re.compile(r"(?<=[<>])/[\w@+-][\w.@+-]*(?:/[\w.@+-]+)+")),          # after a tag's sign one word says nothing: </div>

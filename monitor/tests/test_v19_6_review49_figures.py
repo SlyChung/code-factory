@@ -142,6 +142,7 @@ class MovedModel(unittest.TestCase):
         n = self.NOW - 3600
         rows = [srow("s-1", "planner", n, "Opus", "spec@ab12cd34"), srow("s-2", "planner", n + 100, "Sonnet", "orders@t-1"),
                 srow("s-3", "planner", n + 200, "Opus", "phase@3"), srow("s-4", "planner", n + 300, "Sonnet", "stuck@p1-t1501-wo4-store-the-piece")]
+        rows.insert(0, srow("s-0", "planner", n - 100, "Opus", "sorting@40"))          # v2.0.0 (part 6, K4): on spec_model too
         self.assertEqual(self.moved(rows), [])
         rows.append(srow("s-5", "planner", n + 400, "Haiku", "spec@ef56ab78"))
         self.assertEqual([(m["agent"], m["from"], m["to"]) for m in self.moved(rows)], [("planner", "Opus", "Haiku")])

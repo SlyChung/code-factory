@@ -46,6 +46,11 @@ def read(vault):
     return from_texts(items)
 
 
+def plain(title):
+    """A decision's name as an item of what an older factory left has it: with no comma, which parts two items (bin/sorting.py)."""
+    return " ".join(title.replace(",", " ").split())
+
+
 def from_texts(items):
     """items: [(vault-relative path, text)] of Questions/ and Decisions/ notes. -> {"decisions": {title: decision},
     "questions": {title: question}}, the provisional ones only for decisions: {title, rel, provisional
