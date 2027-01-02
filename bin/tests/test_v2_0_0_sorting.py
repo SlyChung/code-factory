@@ -101,7 +101,7 @@ class TheSorting(Sorted):
         done["judged"] = None                     # a suite that was held is run later, and all is judged anew
         put(self.vault, takein.BEFORE, done)
         git(self.vault, "commit", "-qam", "x")
-        takein.suites(self.cfg, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "ended": True, "tests": {"t": {"tags": [], "how": "passed"}}})
+        takein.suites(self.cfg, run=lambda c, name, s: {"commit": "a", "exit": 0, "ended": True, "tests": {"t": {"tags": [], "how": "passed"}}})
         floor.overturned_pass(self.cfg, 6300.0)
         self.assertNotIn("D-0003 Bells Two", self.ids(), "once, whatever is judged anew")
         self.assertEqual(git(self.vault, "status", "--porcelain"), "")
@@ -564,16 +564,16 @@ class TheOnePage(Sorted):
 
     def test_red_is_each_suite_that_fails_or_never_ran(self):
         done = takein.read(self.vault)
-        one = {"commit": "a", "exit": 1, "said": "", "ended": True, "tagged": {}, "unread": []}
+        one = {"commit": "a", "exit": 1, "ended": True, "tagged": {}, "unread": []}
         done["suites"] = {"store": dict(one, tests={"t.py::a": {"how": "failed", "tags": []}, "t.py::b": {"how": "passed", "tags": []}}),
-                          "ledger": dict(one, exit=None, tests={}, none=True), "desk": dict(one, exit=4, tests={}, said="no such file"),
-                          "bell": dict(one, tests={"t.py::a": {"how": "passed", "tags": []}}, said="lint: 1 error", unread=["t.py", "u.py"])}
+                          "ledger": dict(one, exit=None, tests={}, none=True), "desk": dict(one, exit=4, tests={}, log="/x/desk.log"),
+                          "bell": dict(one, tests={"t.py::a": {"how": "passed", "tags": []}}, log="/x/bell.log", unread=["t.py", "u.py"])}
         done["judged"] = 1.0
         put(self.vault, takein.BEFORE, done)
         got = self.page()
-        self.assertEqual(got["Red"], ["bell: no test of it fails, and its command ends with exit 1. Its last words: lint: 1 error",
+        self.assertEqual(got["Red"], ["bell: no test of it fails, and its command ends with exit 1. Its log: /x/bell.log",
                                       "bell: files whose tags are no plain text were not run: u.py",
-                                      "desk: its suite did not come to its end (exit 4). Its last words: no such file",
+                                      "desk: its suite did not come to its end (exit 4). Its log: /x/desk.log",
                                       "ledger has no test command: nothing of it is proven here", "store: 1 of its 2 tests failed: t.py::a"])
         self.assertIn("ledger: give it its test command", "\n".join(got["Yours to do"]))
 

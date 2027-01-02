@@ -519,7 +519,7 @@ def tidy(config, rec):
     over = {merge_log(config, o) for o in rec.orders.values() if o.get("copy") and o.get("status") in ("done", "withdrawn")}
     for log in glob.glob(os.path.join(glob.escape(top(config)), "*", "*.log")):
         with contextlib.suppress(OSError):                         # the merges' own process may take one away
-            if log in over or os.stat(log).st_mtime < old and not os.path.isdir(log.removesuffix(".log")):
+            if log in over or os.path.basename(log) != "take-in.log" and os.stat(log).st_mtime < old and not os.path.isdir(log.removesuffix(".log")):
                 os.unlink(log)
     return out
 
@@ -773,6 +773,11 @@ def merge_log(config, o):
     """What the suites said at an order's last merge (bin/merging.py): beside its copy, where its room may read. It goes with the merge; that
     of one not merged stays a while after the copy (tidy)."""
     return path(config, o) + ".log"
+
+
+def suite_log(config, space):
+    """What a space's suite said as it was run once at the intake (bin/takein.py), beside the merges' own."""
+    return os.path.join(top(config), space, "take-in.log")
 
 
 def _env_seen(config, name):

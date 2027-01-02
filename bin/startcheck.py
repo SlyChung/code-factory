@@ -26,7 +26,7 @@ def count(n, one, many=None):
     return "%d %s" % (n, one if n == 1 else many or one + "s")
 
 
-WORDS = ". Its last words: "                   # what follows is a project's own output: it stays on this machine, as a cut may leave half a secret
+WORDS = ". Its log: "                          # where a project's own output is: it stays on this machine, and so does the place
 
 
 def _red(done):
@@ -43,9 +43,9 @@ def _red(done):
             out.append(("%s: its suite proves nothing here, as %s" % (name, got["held"]), "%s: what held its suite; mended, `factory step suites` runs it" % name))
         elif not takein.told(got):
             out.append(("%s: its suite did not come to its end (%s)%s%s" % (
-                name, "stopped at its limit" if got["exit"] is None else "exit %d" % got["exit"], WORDS, got["said"] or "nothing"), None))
+                name, "stopped at its limit" if got["exit"] is None else "exit %d" % got["exit"], WORDS, got.get("log") or "none"), None))
         elif got["exit"] and not failed:
-            out.append(("%s: no test of it fails, and its command ends with exit %d%s%s" % (name, got["exit"], WORDS, got["said"] or "nothing"), None))
+            out.append(("%s: no test of it fails, and its command ends with exit %d%s%s" % (name, got["exit"], WORDS, got.get("log") or "none"), None))
         ran = {x.split("::")[0] for t, r in got["tests"].items() for x in (t, r.get("at") or t)}
         unread = [f for f in got.get("unread") or [] if takein.told(got) and f not in ran]
         if unread:

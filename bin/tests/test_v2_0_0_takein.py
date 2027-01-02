@@ -418,13 +418,13 @@ class WhatComesIn(Base):
         self.assertEqual([f for f in fleetcheck.check_vault(config) if f["path"].startswith("Board/Goals/p1")], [])
         one = ["p1-clock-r1"]
         for ran in ({}, {"t": {"tags": ["clock-g1-r1"], "how": "skipped"}}):       # none at all: asked for again
-            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0 if ran else 4, "said": "", "tests": ran})
+            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0 if ran else 4, "tests": ran})
             config.version_one = one
             self.assertEqual(projectversion.needs(config, rec)[0][2], True)
         shutil.rmtree(self.root)
         config = self.config("[spaces.store]\nroom = \"shop\"\ntest = \"x\"\n")
         takein.take(config, self.old)
-        takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 1, "said": "", "tests": {"t": {"tags": ["clock-g1-r1"], "how": "failed"}}})
+        takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 1, "tests": {"t": {"tags": ["clock-g1-r1"], "how": "failed"}}})
         config.version_one = ["p1-clock-r1", "p2-ledger-r1"]
         self.assertEqual([x[1:] for x in projectversion.needs(config, rec)], [("not proven: a test of it fails here", False), ("its goal is not signed off", False)])
         out = []
@@ -626,7 +626,7 @@ class WhatComesIn(Base):
         self.older(**self.BUILT)
         takein.take(config, self.old)
         for at, want in ((None, "not proven"), ("t.py::TestTwo::test_it", "proven")):
-            run = lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "ended": True, "tests": {          # noqa: E731
+            run = lambda c, name, s: {"commit": "a", "exit": 0, "ended": True, "tests": {          # noqa: E731
                 "t.py::TestOne::test_it[1]": dict({"tags": ["clock-store-r1", "clock-t2-r1"], "how": "passed"}, **{"at": at} if at else {})}}
             with mock.patch.object(takein, "_tags", return_value={"clock-store-r1": ["t.py::TestOne::test_it", "t.py::TestTwo::test_it"]}):
                 self.ran(config, run=run)
@@ -669,7 +669,7 @@ class WhatComesIn(Base):
         self.older(tasks=self.BUILT["tasks"] + [task("clock-t3", "clock-g1")], more=self.BUILT["more"])
         takein.take(config, self.old)
         for _ in 1, 2:
-            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "ended": True, "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
+            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "ended": True, "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
             done = takein.read(config.vault_dir)
             self.assertEqual([done["requirements"]["clock-store-r%d" % n]["state"] for n in (1, 2)], ["proven", "not proven"])
             self.assertEqual([(p["id"], p["why"]) for p in done["pile"] if p["kind"] == "requirement"], [("clock-store-r2", "a change that is built took it out, and its tests are still here: store: t")])
@@ -701,7 +701,7 @@ class WhatComesIn(Base):
         takein.suites(config, run=run)
 
     def passing(self, *tags, left=(), how="passed"):
-        return lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "ended": True, "left": {"u.py::" + t: [t] for t in left}, "tests": dict(
+        return lambda c, name, s: {"commit": "a", "exit": 0, "ended": True, "left": {"u.py::" + t: [t] for t in left}, "tests": dict(
             {"t.py::other": {"tags": [], "how": "passed"}}, **{"t.py::" + t: {"tags": [t], "how": how} for t in tags})}
 
     def test_a_built_change_is_proven_here_by_a_test_of_its_new_words_alone(self):

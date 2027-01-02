@@ -676,3 +676,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   once it is, so a pytest begun with a `PYTHONPATH` of its own runs as it does at a merge. A run that left no outcomes is told as one whose tests could not be told apart. A space that held only its page is
   run once its code is there. A reason names no folder of one run, so an item that was sorted stays sorted. A full disk is told only where the suite speaks of one, as at a merge.
 - 2027-01-02 part 6, K3 and K4, third review since K2 was taken in: 1 finding, fixed, its test failing on the code before. Which tests carry a tag is read at the commit whose suite ran, as the branch may move on meanwhile.
+- 2027-01-02 part 6, K3 and K4, fourth review since K2 was taken in: 1 finding, fixed, its test failing on the code before. What a suite printed is in a log beside the orders' copies, and the board, in git, says where:
+  a failing test may print a password. The check before the start names the log too, in place of its last words.

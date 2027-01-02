@@ -68,6 +68,27 @@ class TheFolders(S.SuiteBase):
         got = takein.read(config.vault_dir)
         self.assertEqual((got["requirements"]["clock-store-r1"]["state"], [x for x in got["pile"] if x["kind"] == "suite"]), ("proven", []))
 
+    def test_what_a_suite_printed_is_in_its_log_and_not_on_the_board(self):
+        """A test that fails may print a password, and the board is in git."""
+        import copies
+        self.older(**self.BUILT)
+        word = "hunter" + "2"
+        for files in {"test_x.py": "def test_a():\n    v = open('.env').read()\n    assert v == 'x'\n"}, {"conftest.py": "raise RuntimeError(open('.env').read())\n"}:
+            with self.subTest(files=sorted(files)):
+                shutil.rmtree(self.root, ignore_errors=True)
+                config, at = self.space(dict(files, **{".gitignore": ".env\n"}))
+                put(at, ".env", "WORD=%s\n" % word)
+                takein.take(config, self.old)
+                said = takein.suites(config)
+                with open(copies.suite_log(config, "store")) as h:
+                    self.assertIn(word, h.read())
+                self.assertNotIn(word, str(said) + str(takein.read(config.vault_dir)) + git(config.vault_dir, "log", "-p"))
+        self.assertEqual(takein.read(config.vault_dir)["pile"][0]["why"], "its suite did not run (exit 4), as %s says" % copies.suite_log(config, "store"))
+
+    def test_a_command_that_asks_pytest_its_version_first(self):
+        config, _ = self.space({"test_x.py": "def test_a(): pass\n"}, test="%s -m pytest --version && %s" % (sys.executable, self.PYTEST))
+        self.assertTrue(takein.told(self.run_it(config)))
+
     def test_a_reason_is_the_same_each_time(self):
         config, at = self.space({"store.py": "", "test_x.py": "import os, sys\nhere = os.environ['TMPDIR']\nopen(here + '/store.py', 'w').close()\nsys.path.insert(0, here)\nimport store\ndef test_a(): pass\n"})
         first = self.run_it(config)["held"]
@@ -211,7 +232,7 @@ class HowASuiteEnds(S.SuiteBase):
                 config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
                 takein.take(config, self.old)
                 with mock.patch.object(takein, "_tags", lambda c, only=None, at=None: {t: ["t.py::a"] for t in tagged}):
-                    takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": code, "said": "", "tests": {
+                    takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": code, "tests": {
                         "t": {"tags": ["clock-t2-r1"], "how": "passed"}, "u": {"tags": [], "how": "failed"}}})
                 pile = takein.read(config.vault_dir)["pile"]
                 self.assertEqual(len(pile), n, pile)
@@ -223,7 +244,7 @@ class HowASuiteEnds(S.SuiteBase):
         takein.take(config, self.old)
         done = takein.read(config.vault_dir)
         done["requirements"]["clock-store-r1"].update(check=True, state="proven", needs=[])
-        done["suites"] = {"store": {"commit": "a", "exit": 0, "said": "", "ended": True, "tests": {"t": {"tags": [], "how": "passed"}}, "left": {"t.py::slow": ["clock-store-r1"]}}}
+        done["suites"] = {"store": {"commit": "a", "exit": 0, "ended": True, "tests": {"t": {"tags": [], "how": "passed"}}, "left": {"t.py::slow": ["clock-store-r1"]}}}
         takein.judge(config, done)
         self.assertEqual(done["requirements"]["clock-store-r1"]["state"], "not proven")
 
@@ -244,7 +265,7 @@ class HowASuiteEnds(S.SuiteBase):
         takein.take(config, self.old)
         ran = []
         with mock.patch.object(restarts, "no_start", lambda c: "the factory is halted" if ran else None), self.assertRaisesRegex(takein.Wrong, "halted.*from store"):
-            takein.suites(config, run=lambda c, name, s: ran.append(name) or {"commit": "a", "exit": 0, "said": "", "tests": {}})
+            takein.suites(config, run=lambda c, name, s: ran.append(name) or {"commit": "a", "exit": 0, "tests": {}})
         self.assertEqual((ran, list(takein.read(config.vault_dir)["suites"])), (["ledger"], ["ledger"]))
 
     def test_what_the_vault_s_check_proved_and_what_was_failing(self):
@@ -257,7 +278,7 @@ class HowASuiteEnds(S.SuiteBase):
                 config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
                 takein.take(config, self.old)
                 self.assertEqual([p["id"] for p in takein.read(config.vault_dir)["pile"]], ["clock-store-r1"])
-                takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "tests": {
+                takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "tests": {
                     "t": {"tags": ["clock-t2-r1"] if passes else [], "how": "passed"}}})
                 got = takein.read(config.vault_dir)
                 self.assertEqual(got["requirements"]["clock-store-r2"]["state"], "proven")

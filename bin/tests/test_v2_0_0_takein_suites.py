@@ -60,7 +60,7 @@ class TheSuites(SuiteBase):
                                "def test_c():\n    import factory_outcomes\n    os.close(factory_outcomes.FILE[0])\ndef test_d(): pass\n"}), "branch": "main", "test": "%s -m pytest -q -p no:cacheprovider" % sys.executable, "room": "shop"}
         got = takein.run_suite(config, "store", s)
         self.assertEqual({n: t["how"] for n, t in got["tests"].items()}, {"pkg@1/test_x.py::test_" + n: how for n, how in (
-            ("a", "passed"), ("b", "failed"), ("c", "passed"), ("d", "passed"))}, got["said"])
+            ("a", "passed"), ("b", "failed"), ("c", "passed"), ("d", "passed"))}, got)
         self.assertTrue(got["ended"])
 
     def test_what_passes_with_a_proving_tag_is_proven_here(self):
@@ -78,8 +78,8 @@ class TheSuites(SuiteBase):
             ("Conformance/clock-t2.md", conformance("clock-t2", [("clock-t2-r%d" % n, "t.py::x", "passing", "abc1234") for n in (1, 2)]))])
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n[spaces.ledger]\nroom = "shop"\ntest = "x"\n')
         takein.take(config, self.old)
-        ran = {"store": {"commit": "a", "exit": 0, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}},
-               "ledger": {"commit": "b", "exit": 2, "said": "no", "tests": {}}}
+        ran = {"store": {"commit": "a", "exit": 0, "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}},
+               "ledger": {"commit": "b", "exit": 2, "tests": {}}}
         takein.suites(config, run=lambda c, name, s: ran[name])
         self.assertEqual([(p["id"], p["requirements"]) for p in takein.read(config.vault_dir)["pile"]], [("suite of ledger", ["clock-store-r2"])])
 
@@ -88,7 +88,7 @@ class TheSuites(SuiteBase):
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
         takein.take(config, self.old)
         with mock.patch.object(takein, "_tags", lambda c, only=None, at=None: {"clock-t2-r1": ["t.py::a", "t.py::b"]}):
-            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
+            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
         got = takein.read(config.vault_dir)
         self.assertEqual(got["requirements"]["clock-store-r1"]["why"], "not every test of it was run")
         self.assertEqual([p["requirements"] for p in got["pile"]], [["clock-store-r1", "clock-store-r2"]])
@@ -155,7 +155,7 @@ class TheSuites(SuiteBase):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
         takein.take(config, self.old)
-        takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
+        takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
         self.assertIn("stopped at its time limit, 1 tests done", takein.read(config.vault_dir)["pile"][0]["why"])
 
     def test_a_test_in_two_files_and_a_test_that_starts_pytest(self):
@@ -209,23 +209,23 @@ class TheSuites(SuiteBase):
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
         takein.take(config, self.old)
         with mock.patch.object(takein, "_tags", lambda c, only=None, at=None: {"clock-t2-r1": ["t.py::a", "t.py::b"]}):
-            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 139, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "failed"}}})
+            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 139, "tests": {"t": {"tags": ["clock-t2-r1"], "how": "failed"}}})
         self.assertIn("ends with exit 139", takein.read(config.vault_dir)["pile"][0]["why"])
         shutil.rmtree(self.root)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
         takein.take(config, self.old)
         with mock.patch.object(takein, "_tags", lambda c, only=None, at=None: {"clock-t2-r1": ["t"]}):
-            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "skipped"}}})
+            takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "tests": {"t": {"tags": ["clock-t2-r1"], "how": "skipped"}}})
         self.assertEqual({(p["kind"], p["why"]) for p in takein.read(config.vault_dir)["pile"]}, {("requirement", "a test of it waits for the owner's run, or is skipped")})
 
     def test_one_held_is_run_once_it_is_mended(self):
         self.older(**self.BUILT)
         config = self.config('[spaces.store]\nroom = "shop"\ntest = "x"\n')
         takein.take(config, self.old)
-        said = takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "said": "", "tests": {}, "held": "its folder is on wip"})
+        said = takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": None, "tests": {}, "held": "its folder is on wip"})
         self.assertIn("mended, `factory step suites` runs it", said[0])
         self.assertEqual(takein.read(config.vault_dir)["requirements"]["clock-store-r1"]["state"], "not proven")
-        takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "said": "", "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
+        takein.suites(config, run=lambda c, name, s: {"commit": "a", "exit": 0, "tests": {"t": {"tags": ["clock-t2-r1"], "how": "passed"}}})
         got = takein.read(config.vault_dir)
         self.assertEqual((got["requirements"]["clock-store-r1"]["state"], got["pile"]), ("proven", []))
 
@@ -269,26 +269,26 @@ class TheSuites(SuiteBase):
             pile = [takein.requirement_item("beta-r1", "it was failing"), change]
             reqs = {"alpha-r1": dict(one, state="not proven", why="a change", waits="alpha"), "beta-r1": dict(one, state="not proven", why="it was failing")}
             done = {"requirements": reqs, "pile": pile if first else pile[::-1], "vault": [], "suites": {"store": {
-                "commit": "a", "exit": 1, "said": "", "ended": True, "tests": {"t.py::a": {"how": "failed", "tags": ["alpha-r1"]}, "t.py::b": {"how": "passed", "tags": ["beta-r1"]}}}}}
+                "commit": "a", "exit": 1, "ended": True, "tests": {"t.py::a": {"how": "failed", "tags": ["alpha-r1"]}, "t.py::b": {"how": "passed", "tags": ["beta-r1"]}}}}}
             takein.judge(config, done)
             self.assertEqual([(x["id"], x["why"]) for x in done["pile"]], [("alpha", "waits; a test fails here of alpha-r1")])
 
     def test_a_run_that_ends_the_same_way_says_nothing_new(self):
         import sorting
         config, got = self.config(""), []
-        for said, n in (("1 error in 0.11s", 1), ("1 error in 0.13s", 2)):
+        for n in 1, 2:
             for exit_, tests in ((2, {}), (None, {"t.py::%d" % i: {"how": "passed", "tags": []} for i in range(n)})):
-                done = {"requirements": {}, "pile": [], "vault": [], "suites": {"store": {"commit": "a", "exit": exit_, "said": said, "ended": False, "tests": tests}}}
+                done = {"requirements": {}, "pile": [], "vault": [], "suites": {"store": {"commit": "a", "exit": exit_, "log": "/x/store.log", "ended": False, "tests": tests}}}
                 takein.judge(config, done)
                 got.append(sorting.says(done["pile"][0]))
-                self.assertIn(said, done["pile"][0]["why"])
+                self.assertIn(", as /x/store.log says", done["pile"][0]["why"])
         self.assertEqual((got[0], got[1]), (got[2], got[3]))
         self.assertNotEqual(got[0], got[1])
 
     def judged(self, req, tests, pile=(), tagged=None, **more):
         """One requirement, alpha-r1, and one suite judged. tests: {a test: how it went}, each tagged with it."""
         done = {"requirements": {"alpha-r1": req}, "vault": [], "pile": list(pile), "suites": {"store": dict({
-            "commit": "a", "exit": 0, "said": "", "ended": True, "tests": {"t.py::z": {"how": "passed", "tags": []}, **{t: {
+            "commit": "a", "exit": 0, "ended": True, "tests": {"t.py::z": {"how": "passed", "tags": []}, **{t: {
                 "how": how, "tags": ["alpha-r1"]} for t, how in tests.items()}}}, tagged=tagged or {})}, **more}
         takein.judge(self.config(""), done)
         return done, req, [x["why"] for x in done["pile"] if x["kind"] == "requirement"]
@@ -432,7 +432,7 @@ class TheSuites(SuiteBase):
         put(config.vault_dir, takein.BEFORE, done)
         was = {i for i, r in got["requirements"].items() if r["state"] == "proven"}
         self.assertTrue(was)
-        said = takein.suites(config, run=lambda c, name, s: {"commit": "b", "exit": None, "said": "", "tests": {}, "held": "its folder is on wip"})
+        said = takein.suites(config, run=lambda c, name, s: {"commit": "b", "exit": None, "tests": {}, "held": "its folder is on wip"})
         self.assertLessEqual(was, {i for i, r in takein.read(config.vault_dir)["requirements"].items() if r["state"] == "proven"})
         self.assertIn("not run again, as its folder is on wip", said[0])
 

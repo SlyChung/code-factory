@@ -30,6 +30,8 @@ def named(here):
 
 
 named(False)
+if PATH:                                         # that it was here at all: a conftest.py that raises ends pytest before its configuration
+    os.close(OPEN("%s.%d" % (PATH, os.getpid()), HOW, 0o600))
 
 
 def pytest_unconfigure():

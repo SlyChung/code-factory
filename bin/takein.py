@@ -1569,21 +1569,23 @@ def _waited(p, seconds, config, what):
 def run_suite(config, name, s, seconds=SUITE_SECONDS):
     """One space's whole suite, as a merge runs it (copies.tests): on its branch's newest commit, in a checkout that is gone afterwards, so nothing
     that stands in the space's own folder is proven, and nothing there is changed. The kit's plugin comes with the witness of such a run.
-    -> {"commit", "exit" (None: stopped at the limit), "tests": {node: {"tags", "how"}}, "said": its last lines}, and perhaps "held": why it proves nothing"""
+    -> {"commit", "exit" (None: stopped at the limit), "tests": {node: {"tags", "how"}}, "log": the file with what it said, which the board never quotes: it may be a secret}, and
+    perhaps "held": why it proves nothing"""
     import copies
     import merging
     import versions
     commit = copies.commit(s["dir"], "refs/heads/" + s["branch"])
-    of = {"commit": commit and commit[:12], "exit": None, "tests": {}, "said": ""}
+    of = {"commit": commit and commit[:12], "exit": None, "tests": {}}
     if versions.unwritten(s):
         return dict(of, empty=True)
     same = lambda said: re.sub(r"[^\s'\"]*/copy-\d+-kit-\w+", "<the run's folder>", said)          # noqa: E731  each run has another: what is the same is not sorted twice
     c = {"space": name, "name": "take-in", "slot": 0}                 # its own ports, names and scratch folder, as in an order's copy
     with copies.scratch_folder("copy", c) as folder:
-        out, log, at = os.path.join(folder, "outcomes"), os.path.join(folder, "log"), os.path.join(folder, "before", os.path.basename(s["dir"]))
+        out, log, at = os.path.join(folder, "outcomes"), copies.suite_log(config, name), os.path.join(folder, "before", os.path.basename(s["dir"]))
         try:
             merging._clone(name, s["dir"], s["branch"], at, commit)
             copies.bring_env(s["dir"], at, ignored=True)
+            os.makedirs(os.path.dirname(log), exist_ok=True)
             with open(log, "w", encoding="utf-8") as h:
                 got = copies.tests(config, c, at, s["test"], dict(merging._surroundings(config, name), KIT_OUTCOMES=out), h, of=name,
                                    wait=lambda p: _waited(p, seconds, config, "the suite of %s" % name))
@@ -1591,9 +1593,7 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS):
             return dict(of, held=same(str(problem)))
         code = None if got.code == 124 else got.code
         tests, left, ended = _outcomes(folder, at)
-        with open(log, "rb") as h:
-            text = h.read().decode("utf-8", "replace").partition("\n")[2]          # past the line that says the command
-        of.update(exit=code, tests=tests, left=left, ended=code is not None and ended, said=" / ".join(text[-4000:].strip().splitlines()[-3:])[:300])
+        of.update(exit=code, tests=tests, left=left, ended=code is not None and ended, log=log)
         try:
             if got.full:
                 versions.filled_up(log)
@@ -1609,7 +1609,7 @@ def _outcomes(folder, here):
     run: its tags}, whether each run of pytest came to its own end)"""
     tests, ends, here = {}, [], os.path.realpath(here)
     for n in sorted(os.listdir(folder)):
-        if n.startswith("outcomes."):
+        if n.startswith("outcomes.") and os.path.getsize(os.path.join(folder, n)):          # empty: a `pytest --version`, or one that broke off before it began
             found, runs = [], []                  # one process may run pytest more than once: each run begins and ends with a line of its own
             with open(os.path.join(folder, n), encoding="utf-8") as h:
                 for line in h:
@@ -1655,7 +1655,7 @@ def suites(config, now=None, run=run_suite):
         why = restarts.no_start(config)          # a halt, or the owner's down
         if why:
             raise Wrong("%s: the suites go on after it, from %s" % (why, name))
-        got = run(config, name, s) if s["test"] or versions.unwritten(s) else {"commit": None, "exit": None, "tests": {}, "said": "", "none": True}
+        got = run(config, name, s) if s["test"] or versions.unwritten(s) else {"commit": None, "exit": None, "tests": {}, "none": True}
         got["tagged"], got["unread"] = (read_(config, name, got["commit"]) for read_ in (_tags, _unread))          # of what ran: the branch may have moved on
         with board.locked(new):
             done = read(new)                         # as it is now: an hour may have gone
@@ -1714,6 +1714,7 @@ def judge(config, done):
     seen = {name: {_own(x) for t, g in got["tests"].items() for x in (t, g.get("at") or t)} | {_own(t) for t in got.get("left") or {}} for name, got in done["suites"].items()}
     pile, short = done["pile"], []                 # short: the suites that did not run to their end
     for name, got in sorted(done["suites"].items()):
+        says = ", as %s says" % got["log"] if got.get("log") else ""          # where: a room may read it there, and the board quotes nothing of it
         failed = sorted(n for n, t in got["tests"].items() if t["how"] == "failed" and not any(r in known for tag in t["tags"] for r in of(tag)))
         if got.get("empty"):                       # nothing in it yet but its page, and nothing of it to sort
             continue
@@ -1723,17 +1724,17 @@ def judge(config, done):
             why = "its suite proves nothing here: %s" % got["held"]
         elif got.get("blind"):
             why = "its command ends with exit %s, and the kit saw no pytest of it, so no test could be told apart (one that sets PYTHONPATH keeps what is " \
-                "there, PYTHONPATH=<folder>:$PYTHONPATH, in spaces.%s.test or what it calls): %s" % (got["exit"], name, got["said"])
+                "there, PYTHONPATH=<folder>:$PYTHONPATH, in spaces.%s.test or what it calls)%s" % (got["exit"], name, says)
         elif got["exit"] is None:
-            why = "its suite was stopped at its time limit, %d tests done: %s" % (len(got["tests"]), got["said"])
+            why = "its suite was stopped at its time limit, %d tests done%s" % (len(got["tests"]), says)
         elif not got["tests"]:
-            why = "its suite did not run (exit %d): %s" % (got["exit"], got["said"])
+            why = "its suite did not run (exit %d)%s" % (got["exit"], says)
         elif not told(got):
-            why = "its command ends with exit %d, %d tests done: %s" % (got["exit"], len(got["tests"]), got["said"])
+            why = "its command ends with exit %d, %d tests done%s" % (got["exit"], len(got["tests"]), says)
         elif failed:
             why = "%d tests that prove no requirement fail: %s" % (len(failed), ", ".join(failed[:3]))
         elif got["exit"] and not any(t["how"] == "failed" for t in got["tests"].values()):
-            why = "no test of it fails, and its command ends with exit %d: %s" % (got["exit"], got["said"])
+            why = "no test of it fails, and its command ends with exit %d%s" % (got["exit"], says)
         else:
             why = None
         blind = [f for f in got.get("unread") or [] if told(got) and f not in {p for p, _ in seen[name]}]
@@ -1741,8 +1742,7 @@ def judge(config, done):
             why = (why + "; " if why else "") + "files whose tags are no plain text were not run, so what they prove is not known: %s" % ", ".join(blind[:3])
         if why is None:
             continue
-        mark = why.replace(": " + got["said"], "") if got.get("said") else why
-        pile.append(suite_item(name, why, re.sub(r", [0-9]+ tests done", "", mark)))
+        pile.append(suite_item(name, why, re.sub(r", [0-9]+ tests done", "", why)))
         if not told(got):
             short.append(pile[-1])
     fell = []                                      # [(an item of the pile, a requirement it is about that a test here fails)]
