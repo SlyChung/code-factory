@@ -681,3 +681,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-02 part 6, K3 and K4, fifth review since K2 was taken in: 2 findings, both fixed, tests failing on the code before. What a parametrized test was given is a number in its name on the board, as it may be a password.
   The witness adds the kit's plugin to those pytest has by itself, in the one process: no variable names it, so no pytest that is begun from there asks for it.
 - 2027-01-02 part 6, K3 and K4, sixth review since K2 was taken in: 1 finding, fixed, its test failing on the code before. The check before the start says of a suite whose tests could not be told apart what the planner's item says.
+- 2027-01-02 part 6, K3 and K4: the seventh review since K2 was taken in is clear (13 findings in the six before it, all fixed). The full run on the commit to merge is told in the pull request.
