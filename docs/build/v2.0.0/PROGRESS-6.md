@@ -667,4 +667,4 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-02 part 6, K2: the merge's seventh review is clear: 24 findings over the six before it. The full run on `d8b85dd1`: 13,188 run, 13,182 passed, 1 failed (`README.md` was over its 1,200 words), 5
   skipped. `README.md` is cut, and the choices of these reviews are in OPEN Q45. The next full run's counts are in the pull request.
 - 2027-01-02 part 6, K3 and K4: K2 as it stands in its pull request taken in, and with it parts 1, 3 and 4. One rule says which `factory` command only reads (`reads_only`), `method/planning.md` is cut back
-  under its cap, and an older task's name is read by `hooks/names.py` (`OLDER_TASK`).  No repair may touch what is taken in or sorted (`bin/takein.py`, `bin/sorting.py`). The fence's suite: 4,291 checks.
+  under its cap, and an older task's name is read by `hooks/names.py` (`OLDER_TASK`).  No repair may touch what is taken in or sorted (`bin/takein.py`, `bin/sorting.py`). The fence's suite: 4,291 checks. A run of every suite: 13,482 run, 1 failed (a list of the modules `bin/board.py` may ask, which lacked these two; mended), 5 skipped.
