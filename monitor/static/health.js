@@ -810,7 +810,7 @@
     // v11: no "work released by the orchestrator": under v10 only the orchestrator sends work orders
     function rl(name, val, em) { return append(el("div", "rl"), [el("span", null, name), append(el("span"), [el("b", null, val), em ? el("em", null, em) : null])]); }
     append(rn, [rl("Orchestrator on the letter", H.fmt(R.orch, "pct"), "of " + H.thousands(R.between) + " between agents"),
-      rl("Plan traffic", H.fmt(R.plan, "pct")), rl("Trade to trade", H.thousands(R.t2t), "letters"), rl("Inspector activity", H.thousands(R.insp), "letters")]);
+      rl("Plan traffic", H.fmt(R.plan, "pct")), rl("Room to room", H.thousands(R.t2t), "letters"), rl("Inspector activity", H.thousands(R.insp), "letters")]);
     append(rb, [left, rn]);
     sec.appendChild(rb);
     return sec;

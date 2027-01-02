@@ -106,8 +106,8 @@ TABLES = {"project": ("name", "root", "timezone", "slug", "data_dir"), "owner": 
           "folders": ("vault", "factory", "mail", "tools"), "models": ("vault", "planner", "inspector", "millwright", "rooms"),
           "ports": ("monitor", "mcp"), "sessions": ("prefix",), "closed": ("paths",)}
 ROOM = ("dir", "also_dirs", "model", "context", "env")
-SPACE = ("room", "dir", "branch", "test", "orders_at_once", "strict", "from")
-NOT_WORDS = ("room", "from", "also_dirs", "context", "orders_at_once", "strict", "paths", "monitor", "mcp")       # judged below, or by factory.toml's reader
+SPACE = ("room", "dir", "branch", "test", "orders_at_once", "strict", "own_copies", "source", "relies_on", "scan_allows", "remote", "from")
+NOT_WORDS = ("room", "from", "also_dirs", "context", "orders_at_once", "strict", "own_copies", "source", "relies_on", "scan_allows", "paths", "monitor", "mcp")       # judged below, or by factory.toml's reader
 WHOLE = ("tracker", "take_in", "settings", "rooms", "spaces")
 
 
@@ -268,7 +268,7 @@ class Plan:
         for stem, room in d["rooms"].items():
             if stem in agents or stem in factory_config.CORE:
                 self.wrong.append("the room %s has the name of an agent every factory has" % stem)
-            agents[stem] = dict({"type": "trade", "dir": room.pop("dir", stem)},
+            agents[stem] = dict({"type": "room", "dir": room.pop("dir", stem)},
                                 **({"model": d["models"]["rooms"]} if "rooms" in d["models"] else {}))
             agents[stem].update(room)
         spaces = {n: {k: v for k, v in s.items() if k != "from"} for n, s in d["spaces"].items()}
@@ -462,7 +462,8 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
         closed = reach.of(config, kit, planned=True)
         for what, path in [("the folder", plan.root), ("the kit", kit), ("the vault", config.vault_dir), ("the mail", config.correspondence),
                            ("factory.toml", plan.toml), ("the tools folder", config.at_root(config.layout["tools_dir"])),
-                           ("the data folder", config.at_root(config.data_dir))] + [
+                           ("the data folder", config.at_root(config.data_dir)),
+                           ("the folder of the orders' own copies", config.at_root(config.layout["copies_dir"]))] + [
                 ("the space %s" % n, s["dir"]) for n, s in config.spaces.items()] + [
                     ("the folder of %s" % s, config.at_root(d)) for s, a in config.agents.items() for d in [a["dir"]] + a["also_dirs"]]:
             for p in {path, os.path.realpath(path)}:
@@ -555,13 +556,15 @@ def folder_refusals(plan):
     if named:                                    # nor does an agent's session, or the fence of another factory, which then lets nothing through
         out.append("the plan names %s: write the path out, as the timer that does the millwright's steps does not know that variable" % ", ".join(named))
     for what, path in [("the vault", config.vault_dir), ("the mail", config.correspondence), ("factory.toml", plan.toml),
-                       ("the tools folder", tools), ("ops.system_python", config.ops["system_python"])] + [
+                       ("the tools folder", tools), ("the folder of the orders' own copies", config.at_root(config.layout["copies_dir"])),
+                       ("ops.system_python", config.ops["system_python"])] + [
                            ("the folder of %s" % s, config.at_root(d)) for s, a in config.agents.items() for d in [a["dir"]] + a["also_dirs"]]:
         if not PLAIN.match(path):
             out.append("%s, %s, has a character a hook, an import or a timer's line cannot carry (letters, digits and _ . / - only)" % (
                 what, path))
     for what, path in [("the plan's folder", plan.root), ("the factory folder", os.path.dirname(plan.toml)), ("the vault", config.vault_dir),
-                       ("the mail", config.correspondence), ("the tools folder", tools), ("the data folder", config.at_root(config.data_dir))] + [
+                       ("the mail", config.correspondence), ("the tools folder", tools), ("the data folder", config.at_root(config.data_dir)),
+                       ("the folder of the orders' own copies", config.at_root(config.layout["copies_dir"]))] + [
                            ("the folder of %s" % s, config.at_root(d)) for s, a in config.agents.items() for d in [a["dir"]] + a["also_dirs"]]:
         while not os.path.lexists(path) and path != os.path.dirname(path):
             path = os.path.dirname(path)
@@ -577,10 +580,10 @@ def folder_refusals(plan):
     for stem, a in config.agents.items():
         if any(fleetagent.overlaps(os.path.realpath(config.at_root(d)), os.path.realpath(tools)) for d in [a["dir"]] + a["also_dirs"]):
             out.append("the tools folder, %s, is in %s's, or the other way round: the kit's own records are no agent's" % (tools, stem))
-        why = a["type"] == "trade" and fleetagent.name_refusal(config, stem)
+        why = a["type"] == "room" and fleetagent.name_refusal(config, stem)
         if why:
             out.append("the room %s: %s" % (stem, why))
-        for d in [a["dir"]] + a["also_dirs"] if a["type"] == "trade" else []:
+        for d in [a["dir"]] + a["also_dirs"] if a["type"] == "room" else []:
             why = fleetagent.lane_refusal(config, os.path.realpath(config.at_root(d)), [s for s in config.agents if s != stem])
             if why:
                 out.append("the room %s: %s" % (stem, why))
@@ -987,7 +990,7 @@ def step_agents(config):
         page = os.path.join(s["dir"], "CLAUDE.md")
         room = config.agents[s["room"]]
         if os.path.isdir(s["dir"]) and not os.path.lexists(page):
-            values = fleetagent.values_for(config, s["room"], "trade", config.at_root(room["dir"]), room["model"], room["context"])
+            values = fleetagent.values_for(config, s["room"], "room", config.at_root(room["dir"]), room["model"], room["context"])
             text = fleetagent.fill_text(fleetagent.template("component", "CLAUDE.md"), dict(values, component=name))
             with open(page, "x", encoding="utf-8", newline="\n") as h:
                 h.write(text)

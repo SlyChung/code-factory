@@ -56,7 +56,7 @@ CLOCKS = {
     "a goal held from opening": ("bin/floor.py", "openings_waits"),
     "the kit's own writes waiting": ("bin/floor.py", "apply_writes"),
     "the kit's check orders and states failing": ("bin/floor.py", "floor_pass"),
-    "a trade idle with a free order": ("bin/floor.py", "health_at"),
+    "a room idle with a free order": ("bin/floor.py", "health_at"),
     "the planner's daily retry": ("bin/floor.py", "planner_pass"),
     "the housekeeper's limit (at done, and on the loop's pass)": ("bin/housekeep.py", "past_time"),
     "the housekeeper's seven-day turn": ("bin/housekeep.py", "start"),
@@ -87,6 +87,10 @@ WALL = {
     # v22.1 (K3): how long ago a file was written, against the file system's own clock; nothing waits on it
     ("bin/board.py", "_read_kept", "now - SETTLED_NS"): "a file written just now is read again at the next look",
     # v2.0.0 (part 2, K2)
+    ("bin/pushing.py", "due", "now - (had.get('ended') or had.get('tried') or 0)"): "how long between two tries: one due in a halt goes right after it, and harms nothing",
+    ("bin/merging.py", "_no_lock", "time.time() - os.path.getmtime(lock)"): "a git lock's age, as the disk has it: one no git can still hold",
+    ("bin/copies.py", "sweep", "time.time() - is_.st_mtime"): "a folder's age, as the disk has it: one a run has only just made is not held yet",
+    ("bin/copies.py", "tidy", "time.time() - KEEP_PINS"): "a file's age, as the disk has it: which copy a subagent wrote to, swept after a week",
     ("bin/versions.py", "show", "time.time() - 86400"): "the day's new libraries, shown",
     # v21.4 (K3, K5): records and freshness, no wait
     ("bin/fleetwatch.py", "keep_line", "now - (LINES_DAYS - 1) * DAY"): "the days the watcher's own lines are kept",
@@ -115,6 +119,38 @@ WALL = {
     ("bin/places.py", "waited", "now - since"): "the wall clock where the halt record cannot be read",
     ("bin/places.py", "_seen", "now - drawn"): "whether any status line is drawn now: a meter nothing writes says nothing",
     ("bin/places.py", "turning", "now - float(st['t'])"): "the places' freshness: a watcher that stopped gives none",
+    ("bin/places.py", "next_step", "now - st['moved']"):
+        "v2.0.0 (part 4, K5): the spacing of two moves of the number of places, shown",
+    ("bin/places.py", "reading", "now - _seen(config, week, now)"):
+        "how old the week's meter is, against the clock that wrote it",
+    ("bin/roomwatch.py", "room_pass", "now - last['t']"): "v2.0.0 (part 4, K6): the watcher's own pace, between its last two turns: real time",
+    ("bin/theloop.py", "stopped_agents", "now - looked_at"): "the same, as the loop has it",
+    ("bin/roomwatch.py", "room_pass.one", "now - t"): "v2.0.0 (part 4, K6): the spacing of the kit's own starts of a room: real time",
+    ("bin/roomwatch.py", "room_pass.one", "now - tries[-1]"): "the same",
+    ("bin/places.py", "missed", "now - last"): "whether the watcher looked meanwhile: a halt is a time it did not",
+    ("bin/roomwatch.py", "room_pass.one", "now - e['up']"): "how long the session has been up, as tmux says it",
+    ("bin/roomwatch.py", "room_pass.one", "now - o[kind]"): "how long ago another room failed in the same way: what is told, not a wait",
+    ("bin/roomwatch.py", "lent", "now - max(e.get('tries') or [0])"): "how long since the kit's own start of it: real time",
+    ("bin/roomwatch.py", "just_ended", "now - t"): "under a minute since an end: a halt gives no turn of the watcher",
+    ("bin/roomwatch.py", "freed", "now - (x.get('t') or x.get('silent') or 0)"): "a subagent runs on in a halt: how long it has been silent, really",
+    ("bin/roomwatch.py", "being_restarted", "now - at"): "the age of a mark, whose process is asked too",
+    ("bin/roomwatch.py", "spoken_to", "now - (led.get('typed') or 0)"): "a line just gone in, before its lane shows the turn",
+    ("bin/supply.py", "turn", "now - (cost.get('t') or 0)"):
+        "how often the cost is read again: real time",
+    ("bin/supply.py", "turn", "now - st['moved']"):
+        "the spacing of two moves; after a halt one may come at once",
+    ("bin/supply.py", "an_order_takes", "now - WEEK"):
+        "the week of the record that is read",
+    ("bin/supply.py", "figures", "now - since"):
+        "how many days the record has",
+    ("bin/supply.py", "figures", "now - WEEK"):
+        "the week of the record that is read",
+    ("bin/supply.py", "figures", "now - HOUR"):
+        "the record's newest hour; a halted one has no place in it",
+    ("bin/supply.py", "turn", "now - cost['since']"):
+        "how long the monitor's database has not been read",
+    ("bin/supply.py", "figures", "now - newest"):
+        "whether the monitor's ledger is written now",
     ("bin/placelog.py", "history", "now - c['from']"): "v21.7: the part of the hour under way that has passed",
     ("bin/places.py", "stopped", "now - last"): "v21.5: whether the watcher itself stood still, a halt among the causes",
     ("bin/places.py", "why_idle", "now - (o.get('since') or now)"):
@@ -167,7 +203,7 @@ WALL = {
     ("bin/fleetwatch.py", "halt_pass", "now - h['t']"): "the halt's own grace, from the halt: no wait the halt holds",
     ("bin/fleetwatch.py", "main", "now - last_mail"): "the watcher's own spacing of its turns",
     ("bin/floor.py", "spec_jobs", "now - g['t']"): "commits settling before a spec job is made of them",
-    ("bin/floor.py", "trade_numbers_at", "now - st['since']"): "a measure of the past, for figures",
+    ("bin/floor.py", "room_numbers_at", "now - st['since']"): "a measure of the past, for figures",
     ("bin/halt.py", "resume_factory", "now - epoch(since)"): "the halt's own length, said at the resume",
     ("bin/mailclosed.py", "get", "now - self.at"): "a cache's age",
     ("bin/presence.py", "poke_agent", "now - last"): "the owner's poke, once a minute",
@@ -308,8 +344,8 @@ class Resumed(D.Halted):
         import halt
         import theloop
         self.turn(NOW)
-        self.turn(NOW + 5 * MIN)
-        self.halt(NOW + 6 * MIN)
+        self.turn(NOW + MIN // 2)                 # v2.0.0 (part 4, K6): before a room is told to go on (watch.room_notice_minutes)
+        self.halt(NOW + MIN)
         back = NOW + 3 * DAY
         said = self.resume_at(back)
         self.assertEqual(self.typed_to("builders"), [], "the resume types nothing itself: the watcher's turn does")
@@ -416,7 +452,7 @@ class Housekeeping(D.Halted):
         import housekeep
         config = self.config()
         repo = os.path.join(self.root, "builders")
-        runs = {repo: {"trade": "builders", "started": NOW, "head": "abc", "deadline": NOW + 30 * MIN,
+        runs = {repo: {"room": "builders", "started": NOW, "head": "abc", "deadline": NOW + 30 * MIN,
                        "outcome": "open", "returned": None, "ended": None}}
         os.makedirs(housekeep.open_dir(config), exist_ok=True)
         with open(os.path.join(housekeep.folder(config), "runs.json"), "w") as h:

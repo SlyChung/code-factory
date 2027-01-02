@@ -36,7 +36,7 @@ class Endpoint(Toy):
     def spend(self, days, agent, i, activity="code"):
         self.at(days)
         self.store.observe("tool_call", {"id": agent, "t": iso(self.t[0]), "tool": "Edit", "activity": activity})
-        self.store.observe("agent", {"id": agent, "kind": "trade", "model": "Sonnet", "state": "working",
+        self.store.observe("agent", {"id": agent, "kind": "room", "model": "Sonnet", "state": "working",
                                      "last_update": iso(self.t[0]), "tokens": {"input": i, "output": 0}})
 
     def ledger(self):

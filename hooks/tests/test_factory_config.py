@@ -19,7 +19,7 @@ class ConfigCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.sb, True)
         self.path = os.path.join(self.sb, "factory.toml")
 
-    def load(self, agents='[agents.builders]\ntype = "trade"\n', root=None):
+    def load(self, agents='[agents.builders]\ntype = "room"\n', root=None):
         with open(self.path, "w") as h:
             h.write(MINIMAL % (root or self.sb, agents))
         return factory_config.load(self.path)
@@ -63,7 +63,7 @@ class TestDefaults(ConfigCase):
 
     def test_the_planner_is_found_and_escalation_defaults_to_the_owner(self):
         # v19.3 (K10): the gate's letter went to the orchestrator; the planner writes no letters, so the owner's
-        c = self.load('[agents.plans]\ntype = "planner"\n[agents.b]\ntype = "trade"\n')
+        c = self.load('[agents.plans]\ntype = "planner"\n[agents.b]\ntype = "room"\n')
         self.assertEqual(c.planner, "plans")
         self.assertIsNone(c.gate["escalate_to"])
 
@@ -85,7 +85,7 @@ class TestDefaults(ConfigCase):
 
     def test_a_core_table_only_overrides_its_defaults(self):
         c = self.load('[agents.planner]\nmodel = "sonnet"\n[agents.keeper]\ntype = "vault"\ndir = "k"\n'
-                      '[agents.b]\ntype = "trade"\n')
+                      '[agents.b]\ntype = "room"\n')
         self.assertEqual(list(c.agents), ["inspector", "planner", "keeper", "b"])
         self.assertEqual(c.agents["planner"]["type"], "planner")
         self.assertEqual(c.agents["planner"]["model"], "sonnet")
@@ -122,14 +122,14 @@ class TestDefaults(ConfigCase):
                 os.environ[factory_config.ENV] = old
 
 
-class TradeWindow(ConfigCase):
-    """v16.7 (K1): a trade's main session coordinates and its subagents do the heavy reading, so trades default to a
+class RoomWindow(ConfigCase):
+    """v16.7 (K1): a room's main session coordinates and its subagents do the heavy reading, so rooms default to a
     150,000-token window; the core agents stay at 400,000; an agent's own context still wins."""
 
-    def test_a_trade_defaults_to_150k_and_the_core_agents_to_their_own(self):
+    def test_a_room_defaults_to_150k_and_the_core_agents_to_their_own(self):
         # v17.8 (K3): the inspector compacts at 200k; the vault and the millwright stay at 400k; v19.3 (K1): the
         # planner (the orchestrator's place, at 200k) at 400k
-        c = self.load('[agents.builders]\ntype = "trade"\n[agents.keeper]\ntype = "vault"\n'
+        c = self.load('[agents.builders]\ntype = "room"\n[agents.keeper]\ntype = "vault"\n'
                       '[agents.planner]\ntype = "planner"\n[agents.inspector]\ntype = "inspector"\n'
                       '[agents.wright]\ntype = "millwright"\n')
         self.assertEqual(c.agents["builders"]["context"], 150000)
@@ -137,7 +137,7 @@ class TradeWindow(ConfigCase):
             self.assertEqual(c.agents[stem]["context"], n, stem)
 
     def test_an_agent_s_own_context_still_wins(self):
-        c = self.load('[agents.builders]\ntype = "trade"\ncontext = 500000\n')
+        c = self.load('[agents.builders]\ntype = "room"\ncontext = 500000\n')
         self.assertEqual(c.agents["builders"]["context"], 500000)
 
 
@@ -148,30 +148,30 @@ class TestRefusals(ConfigCase):
         self.assertIn(fragment, str(caught.exception))
 
     def test_a_core_default_stem_taken_by_another_type(self):
-        self.assertRefused('[agents.inspector]\ntype = "trade"\n', "give the inspector a table of its own")
+        self.assertRefused('[agents.inspector]\ntype = "room"\n', "give the inspector a table of its own")
 
     def test_unknown_type(self):
         self.assertRefused('[agents.x]\ntype = "wizard"\n', "type is 'wizard'")
 
     def test_a_branch_is_a_space_s(self):
-        trade = '[agents.builders]\ntype = "trade"\n'
-        self.assertRefused(trade + 'branch = "main"\n', "[spaces.<name>]")
-        self.assertEqual(self.load(trade + '[spaces.shop]\nroom = "builders"\nbranch = "release/2"\n').spaces["shop"]["branch"],
+        room = '[agents.builders]\ntype = "room"\n'
+        self.assertRefused(room + 'branch = "main"\n', "[spaces.<name>]")
+        self.assertEqual(self.load(room + '[spaces.shop]\nroom = "builders"\nbranch = "release/2"\n').spaces["shop"]["branch"],
                          "release/2")
         for bad in ("a b", "", "-x", "a;b"):
             with self.subTest(branch=bad):
-                self.assertRefused(trade + '[spaces.shop]\nroom = "builders"\nbranch = "%s"\n' % bad, "branch")
+                self.assertRefused(room + '[spaces.shop]\nroom = "builders"\nbranch = "%s"\n' % bad, "branch")
 
     def test_no_agent_may_be_named_for_the_run_queue(self):
-        self.assertRefused('[agents.runs]\ntype = "trade"\n', "layout.runs")
+        self.assertRefused('[agents.runs]\ntype = "room"\n', "layout.runs")
         self.assertEqual(self.load().layout["runs"], "runs")
 
     def test_the_millwright_reads_the_issues_mailbox(self):
         # v14, K2: a factory's issues mailbox is its one millwright's inbox; no agent takes its name
-        c = self.load('[agents.wright]\ntype = "millwright"\n[agents.builders]\ntype = "trade"\n')
+        c = self.load('[agents.wright]\ntype = "millwright"\n[agents.builders]\ntype = "room"\n')
         self.assertEqual((c.millwright, c.mailbox("wright"), c.mailbox("builders")), ("wright", "issues", "builders"))
         self.assertIsNone(self.load().millwright)
-        self.assertRefused('[agents.issues]\ntype = "trade"\n', "millwright's mailbox")
+        self.assertRefused('[agents.issues]\ntype = "room"\n', "millwright's mailbox")
         self.assertRefused('[agents.a]\ntype = "millwright"\n[agents.b]\ntype = "millwright"\n', "more than one millwright")
 
     def test_the_audience_settings_are_retired(self):
@@ -187,8 +187,8 @@ class TestRefusals(ConfigCase):
                 self.assertIn("read hook", str(caught.exception))
 
     def test_the_specialist_type_is_gone(self):
-        # v10: a specialist is a trade whose crew is one repository. The message says what to write instead.
-        self.assertRefused('[agents.store]\ntype = "specialist"\n', 'type = "trade"')
+        # v10: a specialist is a room whose crew is one repository. The message says what to write instead.
+        self.assertRefused('[agents.store]\ntype = "specialist"\n', 'type = "room"')
         self.assertRefused('[agents.store]\ntype = "specialist"\n', "one repository")
         self.assertNotIn("specialist", factory_config.TYPES)
         self.assertNotIn("specialist", factory_config.TYPE_DEFAULTS)
@@ -207,10 +207,10 @@ class TestRefusals(ConfigCase):
         self.assertEqual(factory_config.load(self.path).session("vault"), "toy-works-vault")
 
     def test_bad_stem(self):
-        self.assertRefused('[agents.Bad-Name]\ntype = "trade"\n', "naming.stem_pattern")
+        self.assertRefused('[agents.Bad-Name]\ntype = "room"\n', "naming.stem_pattern")
 
     def test_bad_also_dirs(self):
-        self.assertRefused('[agents.x]\ntype = "trade"\nalso_dirs = "site"\n', "also_dirs")
+        self.assertRefused('[agents.x]\ntype = "room"\nalso_dirs = "site"\n', "also_dirs")
 
     def test_two_planners(self):
         self.assertRefused('[agents.a]\ntype = "planner"\n[agents.b]\ntype = "planner"\n', "more than one planner")
@@ -225,7 +225,7 @@ class TestRefusals(ConfigCase):
                                ('[project]\nname = "T"\nroot = "/x"\n[owner]\nname = "O"\n[layout]\n', "layout.vault")):
             with self.subTest(fragment):
                 with open(self.path, "w") as h:
-                    h.write(text + '[agents.a]\ntype = "trade"\n')
+                    h.write(text + '[agents.a]\ntype = "room"\n')
                 with self.assertRaises(factory_config.ConfigError) as caught:
                     factory_config.load(self.path)
                 self.assertIn(fragment, str(caught.exception))
@@ -254,7 +254,7 @@ class ContextWindow(unittest.TestCase):
     def load(self, context):
         path = os.path.join(self.sb, "factory.toml")
         with open(path, "w") as h:
-            h.write(MINIMAL % (self.sb, '[agents.builders]\ntype = "trade"\ncontext = %s\n' % context))
+            h.write(MINIMAL % (self.sb, '[agents.builders]\ntype = "room"\ncontext = %s\n' % context))
         return factory_config.load(path)
 
     def test_the_bounds_are_taken(self):

@@ -2555,7 +2555,7 @@
   },
   {
    "id": "pipework",
-   "kind": "trade",
+   "kind": "room",
    "model": "Sonnet",
    "calls": [
     0,
@@ -2859,7 +2859,7 @@
   },
   {
    "id": "parcel",
-   "kind": "trade",
+   "kind": "room",
    "model": "Sonnet",
    "calls": [
     0,

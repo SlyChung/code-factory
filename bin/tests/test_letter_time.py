@@ -42,7 +42,7 @@ type = "orchestrator"
 dir = "orchestrator"
 
 [agents.builders]
-type = "trade"
+type = "room"
 dir = "builders"
 """
 

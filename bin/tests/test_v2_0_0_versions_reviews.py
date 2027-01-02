@@ -113,7 +113,7 @@ class ReviewOne(Made):
         self.assertEqual((r.returncode, self.order(oid)["status"]), (0, "withdrawn"), r.stderr)
         self.assertNotIn("waits", versions.read_state(self.config()))
 
-    def test_only_a_trade_s_environment_is_built_from_the_list(self):
+    def test_only_a_room_s_environment_is_built_from_the_list(self):
         import factory_config
         path = os.path.join(self.root, "factory.toml")
         with open(path) as h:

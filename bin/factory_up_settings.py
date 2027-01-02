@@ -19,6 +19,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "hooks"))
 import factory_config  # noqa: E402
+import order_copies  # noqa: E402
 
 KIT_MARK = "<kit>"
 
@@ -114,7 +115,7 @@ def activity(config, stem):
     return json.dumps({
         "type": agent["type"], "dir": directory, "kit": real(os.path.dirname(HERE)), "mail": mail,
         "runs": os.path.join(mail, config.layout["runs"]), "vault": real(config.vault_dir),
-        "repos": [repo for repo, _ in fleetkit.crew_repositories(config)],
+        "repos": [repo for repo, _ in fleetkit.crew_repositories(config)] + ([order_copies.top(config)] if config.spaces else []),      # and the orders' copies
         "rules": [os.path.join(directory, "CLAUDE.md"), os.path.join(real(config.vault_dir), "_roots", stem + ".md")],
     }, separators=(",", ":"))
 

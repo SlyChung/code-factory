@@ -8,6 +8,7 @@ get. Nothing real is started.
 """
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -120,10 +121,10 @@ dir = "docs/vault"
 type = "planner"
 
 [agents.builders]
-type = "trade"
+type = "room"
 
 [agents.store]
-type = "trade"
+type = "room"
 env = "-"
 model = "opus"
 
@@ -331,9 +332,9 @@ class TestUp(Sandbox):
         self.run_up("up", "builders", "planner")                  # v19.3 (K1): the planner in the orchestrator's place
         root, kit = os.path.realpath(self.root), os.path.dirname(BIN)
         got = json.loads(self.launched()["builders"]["activity"])
-        self.assertEqual(got, {"type": "trade", "dir": os.path.join(root, "builders"), "kit": kit,
+        self.assertEqual(got, {"type": "room", "dir": os.path.join(root, "builders"), "kit": kit,
                                "mail": os.path.join(root, "correspondence"), "runs": os.path.join(root, "correspondence", "runs"),
-                               "vault": os.path.join(root, "docs", "vault"), "repos": [os.path.join(root, "builders", "parser")],
+                               "vault": os.path.join(root, "docs", "vault"), "repos": [os.path.join(root, "builders", "parser"), os.path.join(root, "_copies")],
                                "rules": [os.path.join(root, "builders", "CLAUDE.md"),
                                          os.path.join(root, "docs", "vault", "_roots", "builders.md")]})
         orch = json.loads(self.launched()["planner"]["activity"])
@@ -467,7 +468,10 @@ class TestEnvs(Sandbox):
         open(os.path.join(self.sb, "conda-broken"), "w").close()
         code, out, err = self.run_up("up", "builders")
         self.assertEqual(code, 1)
-        self.assertRegex(err, "!! builders: its environment could not be built: .*no such python")
+        said = re.search(r"!! builders: its environment could not be built: .* as (\S+) says", err)
+        self.assertTrue(said, err)
+        with open(said.group(1), encoding="utf-8") as h:
+            self.assertIn("no such python", h.read(), "what conda printed is in the log")
         self.assertIn("builders: not started", err)
         self.assertEqual(self.sessions(), [])
         self.assertEqual(os.listdir(os.path.join(self.sb, "envs")), [], "nothing half made is left")
@@ -481,7 +485,7 @@ class TestEnvs(Sandbox):
 
     def test_envs_reports_each_and_no_env(self):
         self.make_env("toy_builders")                       # nothing the kit built, so none of a room's
-        self.write_toml(roster=ROSTER + '\n[agents.readers]\ntype = "trade"\n')
+        self.write_toml(roster=ROSTER + '\n[agents.readers]\ntype = "room"\n')
         os.makedirs(os.path.join(self.root, "readers"))
         rows = lambda *a: {l.split()[0]: l.split()[-1] for l in self.run_up("envs", *a)[1].splitlines()[1:]}  # noqa: E731
         got = rows()

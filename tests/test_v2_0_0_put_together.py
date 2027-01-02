@@ -174,7 +174,7 @@ class Made(unittest.TestCase):
         os.makedirs(os.path.join(root, "mail", "vault"))
         for rel, text in (("shop/till.py", "goods = 3\n"), ("mail/vault/a-letter.md", "words\n"), ("factory.toml", (
                 '[project]\nname = "Older"\nroot = "."\nkit_release = "v8"\n[layout]\nvault = "vault"\ncorrespondence = "mail"\n[launcher]\n'
-                'session_prefix = "%s"\n[agents.shop]\ntype = "trade"\ndir = "shop"\n[monitor]\nport = %d\n' % (prefix, port or 8790)))):
+                'session_prefix = "%s"\n[agents.shop]\ntype = "room"\ndir = "shop"\n[monitor]\nport = %d\n' % (prefix, port or 8790)))):
             with open(os.path.join(root, rel), "w") as h:
                 h.write(text)
         os.makedirs(self.lib, exist_ok=True)

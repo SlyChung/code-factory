@@ -1,5 +1,5 @@
 // The Efficiency screen (v15, K5). Reads GET /api/efficiency and draws, from the top: the headline (weighted tokens per
-// requirement proven this week), where the tokens went (a bar a day by activity), the agents (sortable; a trade opens to
+// requirement proven this week), where the tokens went (a bar a day by activity), the agents (sortable; a room opens to
 // its subagents), model changes and trials, startup, and the share outside the fleet; the weights in use and what is
 // approximate at the foot. createElement only (no markup strings). A reading screen: nothing animates.
 // app.js calls FleetEfficiency.show(ctx) when the view opens and FleetEfficiency.tick(ctx) once a second while shown.
@@ -122,7 +122,7 @@
       [el("th", null, "Week of")].concat(l.heads.map(function (h) {
         return append(el("th"), [el("i", "ef-lsw " + h.key), h.text]); }), [el("th", null, "Weighted tokens")]))]),
       append(el("tbody"), l.rows.map(function (r) {
-        var bar = el("span", "ef-share");
+        var bar = el("span", "ef-lshare");
         r.parts.forEach(function (p) { if (p.frac) { var i = el("i", p.key); i.style.flexGrow = String(p.frac); bar.appendChild(i); } });
         return append(el("tr"), [append(el("td"), [r.week, bar])].concat(r.parts.map(function (p) { return el("td", "num", p.text); }),
           [el("td", "num", r.tokens)]));
@@ -627,6 +627,13 @@
     if (!t.rows.length) return [el("p", "ef-note", "No ruling recorded in this window: each is, from v22.2.")];
     return [append(el("div", "ef-scroll"), [plainTable(t)]), t.questions ? el("p", "ef-small", t.questions) : null];
   }
+  // v2.0.0 (part 3, K4): the kit's merges by space
+  function mergesNode(d) {
+    var t = E.merges(d);
+    if (!t.rows.length) return [el("p", "ef-note", "Nothing merged by the kit in this window.")];
+    return [append(el("div", "ef-scroll"), [plainTable(t)]),
+      el("p", "ef-small", "Full: the space held as many orders, from pick to merge, as its orders_at_once.")];
+  }
   function plainTable(t) {
     var table = el("table", "ef-table");
     var hr = el("tr");
@@ -673,9 +680,9 @@
   // v21 (K5): places allowed (a step line) against places used (points), by the hour, with each release marked
   function capacityNode() {
     var c = E.capacity(S.work);
-    if (!c.points.length) return el("p", "ef-note", "No capacity record yet: the watcher writes one line every ten minutes.");
+    if (!c.text) return el("p", "ef-note", "No capacity record yet: the watcher writes one line every ten minutes.");
     var g = svg("svg", { viewBox: "0 0 100 40", preserveAspectRatio: "none", class: "ef-taskline", role: "img",
-                         "aria-label": "extra places allowed and in use, by hour" });
+                         "aria-label": "places allowed and in use, by hour" });
     var y = function (v) { return (38 - 34 * v / c.top).toFixed(2); };
     var X = function (p) { return (2 + 96 * p.x).toFixed(2); };
     c.marks.forEach(function (m) {
@@ -684,18 +691,19 @@
     });
     g.appendChild(svg("polyline", { class: "ef-allowed", points: c.points.map(function (p) {
       return X(p) + "," + y(p.allowed); }).join(" ") }));
-    g.appendChild(svg("polyline", { class: "ef-taskpath", points: c.points.map(function (p) {
-      return X(p) + "," + y(p.used); }).join(" ") }));
-    return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Extra places allowed (grey) and in use (line), by hour"),
+    c.used.forEach(function (s) {
+      g.appendChild(svg("polyline", { class: "ef-taskpath", points: s.map(function (p) { return X(p) + "," + y(p.used); }).join(" ") }));
+    });
+    return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Places allowed (grey) and in use (line), by hour"),
       g, el("p", null, c.text), idleNode(c)]);
   }
 
-  // v21.2 (K3): the trades idle in each class, by hour, a line a class, with each release marked
+  // v21.2 (K3): the rooms idle in each class, by hour, a line a class, with each release marked
   function idleNode(c) {
     var d = c.idle;
     if (!d || !d.points.length) return el("p", "ef-note", d ? d.text : "");
     var g = svg("svg", { viewBox: "0 0 100 40", preserveAspectRatio: "none", class: "ef-taskline", role: "img",
-                         "aria-label": "trades idle in each class, by hour" });
+                         "aria-label": "rooms idle in each class, by hour" });
     var y = function (v) { return (38 - 34 * v / d.top).toFixed(2); };
     var X = function (p) { return (2 + 96 * p.x).toFixed(2); };
     c.marks.forEach(function (m) {
@@ -709,7 +717,7 @@
     });
     var key = el("p", "ef-small");
     d.classes.forEach(function (k, i) { key.appendChild(el("span", "ef-idle-key ef-idle-" + i, d.words[k])); });
-    return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Trades idle, by why, by hour"), g, key,
+    return append(el("div", "ef-taskline-box"), [el("p", "ef-small", "Rooms idle, by why, by hour"), g, key,
       el("p", null, d.text)]);
   }
 
@@ -798,7 +806,8 @@
         S.mode === "lines" ? linesNode(d) : barsNode(d), S.activity ? drillNode(d) : null]),
     ].concat(S.work && W ? spendNodes(d) : [], [
       section("By release", [releaseNode(d), taskLineNode(d), vaultWorkNode(d)]),
-      section("Inspections", inspectionsNode(d))
+      section("Inspections", inspectionsNode(d)),
+      section("Merges by space", mergesNode(d))
     ], S.work ? [section("Places", [capacityNode()])] : [], fold(S.work && W, [
       section("Agents", [tableNode(d)]),
       section("Model changes and trials", modelsNode(d)),

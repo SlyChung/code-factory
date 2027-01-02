@@ -433,7 +433,7 @@ def figures(rows, rec, samples, token_weights, model_weights, now, tz, week_star
         dd = _days(t, tz)
         a["days"][dd] = a["days"].get(dd, 0) + x
 
-    # agents, and a trade's subagents by type
+    # agents, and a room's subagents by type
     agents = {}
     for r, x, t in in_range:
         a = agents.setdefault(r["agent"], {"agent": r["agent"], "weighted": 0, "rework": 0, "overhead": 0, "models": {},

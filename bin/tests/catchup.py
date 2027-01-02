@@ -25,9 +25,9 @@ import test_fleetkit as T  # noqa: E402
 FIXTURES = os.path.join(HERE, "fixtures")
 
 CORE = {"keeper": "vault", "conductor": "orchestrator", "assessor": "inspector", "wright": "millwright"}
-TRADES = ["builders", "readers", "carvers", "weavers", "smiths", "tanners", "dyers"]
+ROOMS = ["builders", "readers", "carvers", "weavers", "smiths", "tanners", "dyers"]
 KINDS = {"carvers": "memory", "weavers": "memory", "tanners": "daemon"}
-TYPES = dict(CORE, **{t: "trade" for t in TRADES})
+TYPES = dict(CORE, **{t: "room" for t in ROOMS})
 # v19.3 (K1): the agents the kit reads: an orchestrator's table is read as retired (factory_config.RETIRED_TYPES), and the
 # kit writes nothing for it, starts it never and sends it nothing; its folder and mailbox stay
 LIVE = {s: k for s, k in TYPES.items() if k != "orchestrator"}
@@ -39,10 +39,10 @@ INSTALLED = {
     "vault": [("agents/vault/reader.md", ".claude/agents/reader.md"),
               ("agents/vault/second-reader.md", ".claude/agents/second-reader.md"),
               ("agents/vault/skills/gap-hunt/SKILL.md", ".claude/skills/gap-hunt/SKILL.md")],
-    "trade": [("agents/trade/scout.md", ".claude/agents/scout.md"),
-              ("agents/trade/test-maker.md", ".claude/agents/test-maker.md"),
-              ("agents/trade/skills/tests-stage/SKILL.md", ".claude/skills/tests-stage/SKILL.md")],
-    "inspector": [("agents/trade/scout.md", ".claude/agents/scout.md")],
+    "room": [("agents/room/scout.md", ".claude/agents/scout.md"),
+              ("agents/room/test-maker.md", ".claude/agents/test-maker.md"),
+              ("agents/room/skills/tests-stage/SKILL.md", ".claude/skills/tests-stage/SKILL.md")],
+    "inspector": [("agents/room/scout.md", ".claude/agents/scout.md")],
 }
 
 TOML = """# the toy factory, as it stands on {release}
@@ -78,12 +78,13 @@ def agents_toml():
     out = []
     for stem, kind in TYPES.items():
         out.append('[agents.%s]\ntype = "%s"\ndir = "%s"\n' % (stem, kind, DIRS.get(stem, stem)))
-        if kind == "trade":
+        if kind == "room":
             out.append("context = 150000\n")
         if stem in KINDS:
             out.append('kind = "%s"\n' % KINDS[stem])
     # v2.0.0 (part 2, K1): the two spaces the board's tasks name, in the room of the agent every one of them is of
-    out += ['[spaces.%s]\nroom = "builders"\n' % name for name in SPACES]
+    # part 3: these factories were begun before orders had copies of their own; a day with them is test_v2_0_0_merging's
+    out += ['[spaces.%s]\nroom = "builders"\nown_copies = false\n' % name for name in SPACES]
     return "\n" + "\n".join(out)
 
 
@@ -295,14 +296,14 @@ def note(kind, tid, goal, state, rank, extra="", title=None, waits=(), component
 
 class Running(Factory):
     """The factory on the day it installs: its board, work in flight, mail, run queue and records, then the install.
-    Orders in flight (each a work order the orchestrator filed in its trade's mailbox):
+    Orders in flight (each a work order the orchestrator filed in its room's mailbox):
 
       A  TOP-5  p1-t20-builders  builders  nothing back yet                                    -> tests out
       G  TOP-6  p1-t19-builders  weavers   nothing back yet: weavers' free order               -> tests out
       B  TOP-4  p1-t21-builders  readers   tests reported (its Order line in capitals), accepted -> code out
       C  TOP-3  p1-t22-builders  carvers   tests reported, with the inspector                  -> tests with the inspector
       D  TOP-2  p1-t23-builders  smiths    a done letter from before the typed lines           -> the orchestrator's to place
-      E  TOP-1  p1-t24-builders  weavers   tests out; the trade's question to the inspector, owed, names it
+      E  TOP-1  p1-t24-builders  weavers   tests out; the room's question to the inspector, owed, names it
       F  TOP    p1-t25-builders  tanners   tests out; the rerun the inspector asked for waits on the owner
       old orders under ten, finished long ago (their tasks done): no record
     """
@@ -433,10 +434,10 @@ class Running(Factory):
         wo = lambda n: "wo%d" % n          # noqa: E731
         orders = {560: ("p1-t19-builders", "weavers"), 561: ("p1-t20-builders", "builders"), 562: ("p1-t21-builders", "readers"), 563: ("p1-t22-builders", "carvers"),
                   564: ("p1-t23-builders", "smiths"), 565: ("p1-t24-builders", "weavers"), 566: ("p1-t25-builders", "tanners")}
-        for n, (task, trade) in orders.items():
-            where = trade if n in (560, 561, 565, 566) else trade + "/handled"
+        for n, (task, room) in orders.items():
+            where = room if n in (560, 561, 565, 566) else room + "/handled"
             self.letter(where, "2026-11-2%d-conductor-%s-the-work.md" % (n % 7, wo(n)),
-                        [("From", "conductor"), ("To", trade), ("Asking for", "a work package: the tests stage"),
+                        [("From", "conductor"), ("To", room), ("Asking for", "a work package: the tests stage"),
                          ("Task", task)], hours_ago=60 - (n - 561) * 4)
         # B: tests in, its Order line in capitals, and accepted; the verdict still in the orchestrator's inbox
         self.letter("conductor/handled", "2026-11-26-readers-%s-done-tests.md" % wo(562),
@@ -452,7 +453,7 @@ class Running(Factory):
         self.letter("conductor/handled", "2026-11-27-smiths-%s-done.md" % wo(564),
                     [("From", "smiths"), ("To", "conductor"), ("Asking for", "awareness, no action")], "Tests in.\n",
                     hours_ago=18)
-        # E: the trade's question to the inspector, owed a reply, naming its order
+        # E: the room's question to the inspector, owed a reply, naming its order
         self.letter("assessor", "2026-11-28-weavers-%s-which-fixture.md" % wo(565),
                     [("From", "weavers"), ("To", "assessor"), ("Asking for", "a reply"), ("Task", "p1-t24-builders")], hours_ago=6)
         # old orders, finished long ago: their work orders and done letters in handled/, their tasks done (the toy's)
@@ -475,12 +476,12 @@ class Running(Factory):
         self.letter("conductor", "2026-11-28-%s-%s-nightly-report.md" % (SCRIPT, wo(561)),
                     [("From", SCRIPT), ("To", "conductor"), ("Asking for", "awareness, no action"), ("Task", "p1-t20-builders")],
                     "The nightly run passed.\n", hours_ago=5)
-        # the rest of the fifty waiting in the orchestrator's mailbox: the trades' notes
+        # the rest of the fifty waiting in the orchestrator's mailbox: the rooms' notes
         waiting = len(self.box("conductor"))
         for i in range(50 - waiting):
-            trade = TRADES[i % len(TRADES)]
-            self.letter("conductor", "2026-11-28-%s-a-note-%02d.md" % (trade, i),
-                        [("From", trade), ("To", "conductor"), ("Asking for", "awareness, no action")], hours_ago=2 + i)
+            room = ROOMS[i % len(ROOMS)]
+            self.letter("conductor", "2026-11-28-%s-a-note-%02d.md" % (room, i),
+                        [("From", room), ("To", "conductor"), ("Asking for", "awareness, no action")], hours_ago=2 + i)
         # ten package folders from two months ago in the inspector's mailbox, no cover letter
         for i in range(10):
             folder = self.P("correspondence/assessor/2026-09-%02d-conductor-package-%d" % (10 + i, i))
@@ -530,7 +531,7 @@ class Running(Factory):
                 h.write(json.dumps(line) + "\n")
 
     def request(self, sender, task, purpose, wo=None):
-        """A run request as a trade writes it (test_fleetruns' own shape), from that trade's folder."""
+        """A run request as a room writes it (test_fleetruns' own shape), from that room's folder."""
         import getpass
         import test_fleetruns as R
         return R.request(task=task, wo=wo if wo is not None else "none", sender=sender, purpose=purpose,
@@ -544,17 +545,17 @@ class Running(Factory):
         with open(os.path.join(watch, "pokes.jsonl"), "w") as h:
             size, i = 0, 0
             while size < 3 * 1024 * 1024:
-                line = json.dumps({"kind": "poke", "agent": TRADES[i % len(TRADES)], "letter": "2026-10-%02d-x-%d.md"
+                line = json.dumps({"kind": "poke", "agent": ROOMS[i % len(ROOMS)], "letter": "2026-10-%02d-x-%d.md"
                                    % (1 + i % 28, i), "t": self.at(24 * 30) + i}) + "\n"
                 h.write(line)
                 size, i = size + len(line), i + 1
         with open(os.path.join(watch, "reads.jsonl"), "w") as h:
             for i in range(7000):
-                h.write(json.dumps({"agent": TRADES[i % len(TRADES)], "letter": "2026-10-%02d-x-%d.md" % (1 + i % 28, i),
+                h.write(json.dumps({"agent": ROOMS[i % len(ROOMS)], "letter": "2026-10-%02d-x-%d.md" % (1 + i % 28, i),
                                     "first_read": "2026-10-%02dT10:00:00Z" % (1 + i % 28)}) + "\n")
         with open(os.path.join(watch, "compactions.jsonl"), "w") as h:
             for i in range(300):
-                h.write(json.dumps({"t": self.at(24 * 20) + i * 600, "agent": TRADES[i % len(TRADES)], "type": "trade",
+                h.write(json.dumps({"t": self.at(24 * 20) + i * 600, "agent": ROOMS[i % len(ROOMS)], "type": "room",
                                     "trigger": "auto", "inbox": i % 3, "running": 0}) + "\n")
 
     # ------------------------------------------------------------ the install, and `factory up` with fakes

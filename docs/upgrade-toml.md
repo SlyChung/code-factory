@@ -92,8 +92,8 @@ so the owner can run it on a schedule (a line in their own crontab, say `factory
 release = "v2.3.0"            # must equal the file's name
 
 [[change]]
-what = "trades import the overlay first"   # one line, shown in the plan and in verify
-agents = "type:trade"                      # "*" (default), a stem, "type:<type>", or a list of those
+what = "rooms import the overlay first"   # one line, shown in the plan and in verify
+agents = "type:room"                      # "*" (default), a stem, "type:<type>", or a list of those
 path = "{dir}/CLAUDE.md"                   # one file per selected agent
 check = "first_line"                       # how verify reads it back
 expect = "@{roots}/{stem}.md"
@@ -114,7 +114,7 @@ expect = "{hooks}/drain_inbox/drain-inbox.sh {stem}"
 | `settings_hook` | the settings file has a hook on `event` (PreToolUse, PostToolUse, Stop, SessionStart, UserPromptSubmit, SubagentStop; PreCompact from v17.8, PostCompact from v17.9) whose command is exactly `expect` |
 | `exists` | the file exists (`expect` not needed) |
 | `settings_value` | the settings file's top-level `key` is the JSON value `expect` gives, of the same type: `expect = "{context}"` passes `400000`, never `"400000"` (v15.4) |
-| `same_as` | the file is byte for byte the kit's file `expect` names (a path in the kit, `agents/trade/review.md`), as the release has it at its tag. For kit-owned files: a check for a string in them passes a rewritten one |
+| `same_as` | the file is byte for byte the kit's file `expect` names (a path in the kit, `agents/room/review.md`), as the release has it at its tag. For kit-owned files: a check for a string in them passes a rewritten one |
 
 ### A whole release's manifest (V20)
 

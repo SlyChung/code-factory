@@ -101,7 +101,7 @@ class OrderCosts:
             elif what in ENDINGS and r["picked"] is not None:
                 if what == "rule confirm" and (e.get("fields") or {}).get("status") in ("picked", "open"):
                     continue                                    # tests accepted, code next: worked on (open: v22.2, it
-                    # had been stuck and freed, and waits for its trade's pick)
+                    # had been stuck and freed, and waits for its room's pick)
                 r["ended"], r["how"] = t, ENDINGS[what]
         before = {}                                             # v21.8: each job's row before its last start
         for e in sorted((e for e in entries if e.get("kind") == "job"), key=lambda e: e.get("t") or 0):

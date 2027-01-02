@@ -78,7 +78,7 @@ The other settings, with their defaults, are in [the settings reference](build/f
 ## What goes up
 
 - **A notice for each thing that waits on you:** a run request, a question put to you, a gap the vault raised, an open question
-  of the vault's, a document from someone else. It says what is wanted and why, what it holds up, the choices with the asker's
+  of the vault's, an order its merge stopped (what the scan found, or a third time back), a document from someone else. It says what is wanted and why, what it holds up, the choices with the asker's
   own default, and where to answer. **One for each thing:** changed, it is replaced; settled, it is taken down. One settled
   within `desk.settle_minutes` never goes up.
 - **A line of progress,** once a day at `desk.day_line` and when a goal or a phase finishes: what finished, each library new to the project with who asked and why, what is under

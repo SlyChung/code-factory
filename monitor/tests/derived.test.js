@@ -46,18 +46,18 @@ test("counts: sample, every agent counted exactly once", () => {
 
 test("sections: sample order, nesting and header text", () => {
   const s = L.sections(snap.agents);
-  assert.deepEqual(s.map((x) => x.title), ["Core", "Trades", "Daemons", "Memory"]);
+  assert.deepEqual(s.map((x) => x.title), ["Core", "Rooms", "Daemons", "Memory"]);
   assert.deepEqual(ids(s[0]), ["vault", "orchestrator", "inspector"]);
   assert.deepEqual(ids(s[1]), ["pipeworks", "pipeworks/gmail_ingest", "pipeworks/attachment_store", "parcels", "parcels/pdf_extract"]);
   assert.deepEqual(s[1].items.map((i) => i.nested), [false, true, true, false, true]);
   assert.deepEqual(ids(s[2]), ["dragline", "sandpit"]);
   assert.deepEqual(ids(s[3]), ["trove", "graph"]);
-  assert.deepEqual(s.map((x) => x.text), ["3 agents", "2 trades · 3 live subagents", "2 agents", "2 agents"]);
+  assert.deepEqual(s.map((x) => x.text), ["3 agents", "2 rooms · 3 live subagents", "2 agents", "2 agents"]);
 });
 
 test("sections: merged view joins Daemons and Memory", () => {
   const s = L.sections(snap.agents, { merge: true });
-  assert.deepEqual(s.map((x) => x.title), ["Core", "Trades", "Daemons & memory"]);
+  assert.deepEqual(s.map((x) => x.title), ["Core", "Rooms", "Daemons & memory"]);
   assert.deepEqual(ids(s[2]), ["dragline", "sandpit", "trove", "graph"]);
   assert.equal(s[2].text, "4 agents");
 });
@@ -72,7 +72,7 @@ test("sections: input order does not matter, input is not mutated", () => {
 test("sections: subagents ordered by state_since, ties by name", () => {
   const t = (s) => new Date(NOW - s * 1000).toISOString();
   const agents = [
-    ag({ id: "pipeworks", name: "pipeworks", kind: "trade" }),
+    ag({ id: "pipeworks", name: "pipeworks", kind: "room" }),
     ag({ id: "pipeworks/c", name: "c", kind: "subagent", parent: "pipeworks", state_since: t(10) }),
     ag({ id: "pipeworks/b", name: "b", kind: "subagent", parent: "pipeworks", state_since: t(100) }),
     ag({ id: "pipeworks/a", name: "a", kind: "subagent", parent: "pipeworks", state_since: t(10) }),
@@ -83,7 +83,7 @@ test("sections: subagents ordered by state_since, ties by name", () => {
 test("sections: unknown agents go after the known ones, alphabetically, in their kind's section", () => {
   const agents = snap.agents.concat([
     ag({ id: "zeta", name: "zeta", kind: "core" }), ag({ id: "alpha", name: "alpha", kind: "core" }),
-    ag({ id: "yarn", name: "yarn", kind: "trade" }), ag({ id: "beta", name: "beta", kind: "trade" }),
+    ag({ id: "yarn", name: "yarn", kind: "room" }), ag({ id: "beta", name: "beta", kind: "room" }),
     ag({ id: "yarn/s", name: "s", kind: "subagent", parent: "yarn", state_since: snap.now }),
     ag({ id: "omega", name: "omega", kind: "daemon" }), ag({ id: "aaa", name: "aaa", kind: "daemon" }),
     ag({ id: "lore", name: "lore", kind: "memory" }),
@@ -94,26 +94,26 @@ test("sections: unknown agents go after the known ones, alphabetically, in their
   assert.deepEqual(ids(s[1]).slice(-2), ["yarn", "yarn/s"]);
   assert.deepEqual(ids(s[2]), ["dragline", "sandpit", "aaa", "omega"]);
   assert.deepEqual(ids(s[3]), ["trove", "graph", "lore"]);
-  assert.equal(s[1].text, "4 trades · 4 live subagents");
+  assert.equal(s[1].text, "4 rooms · 4 live subagents");
 });
 
-test("sections: orphan subagent stays in Trades un-nested; unknown kind goes to Other; empty sections omitted", () => {
+test("sections: orphan subagent stays in Rooms un-nested; unknown kind goes to Other; empty sections omitted", () => {
   const agents = [
     ag({ id: "ghost/s", name: "s", kind: "subagent", parent: "ghost" }),
     ag({ id: "weird", name: "weird", kind: "alien" }),
   ];
   const s = L.sections(agents);
-  assert.deepEqual(s.map((x) => x.title), ["Trades", "Other"]);
+  assert.deepEqual(s.map((x) => x.title), ["Rooms", "Other"]);
   assert.deepEqual(s[0].items.map((i) => i.nested), [false]);
-  assert.equal(s[0].text, "0 trades · 1 live subagent");
+  assert.equal(s[0].text, "0 rooms · 1 live subagent");
   assert.deepEqual(L.sections([]), []);
 });
 
 test("sections: singular header text", () => {
-  const s = L.sections([ag({ id: "vault", name: "vault" }), ag({ id: "pipeworks", name: "pipeworks", kind: "trade" }),
+  const s = L.sections([ag({ id: "vault", name: "vault" }), ag({ id: "pipeworks", name: "pipeworks", kind: "room" }),
     ag({ id: "pipeworks/g", name: "g", kind: "subagent", parent: "pipeworks" })]);
   assert.equal(s[0].text, "1 agent");
-  assert.equal(s[1].text, "1 trade · 1 live subagent");
+  assert.equal(s[1].text, "1 room · 1 live subagent");
 });
 
 test("ages: format and per-state text at snapshot.now", () => {
@@ -565,15 +565,15 @@ test("history: the chart breaks both lines at a reset and knows each week's targ
   assert.equal(L.usageSources({ usage: { points: [] } }), "no readings in this span");
 });
 
-test("history: rows by section; a trade's share includes its types; type rows only when open; the shared maximum", () => {
+test("history: rows by section; a room's share includes its types; type rows only when open; the shared maximum", () => {
   const doc = { usage: { used_pts: 10 }, share_basis: "calls",
     agents: [{ id: "vault", kind: "core", model: "Opus", calls: [5, 1], flags: ["", ""], usage_pts: 5 },
-             { id: "pipeworks", kind: "trade", model: "Sonnet", calls: [1, 1], flags: ["", "wait"], usage_pts: 1 },
+             { id: "pipeworks", kind: "room", model: "Sonnet", calls: [1, 1], flags: ["", "wait"], usage_pts: 1 },
              { id: "x", kind: "weird", calls: [0, 0], flags: ["", ""], usage_pts: 0 }],
     specialists: [{ parent: "pipeworks", name: "a", runs: 2, calls: [9, 0], flags: ["", ""], usage_pts: 1 },
                   { parent: "pipeworks", name: "b", runs: 7, calls: [0, 1], flags: ["", ""], usage_pts: 2 }] };
   const shut = L.historyRows(doc, {});
-  assert.deepEqual(shut.rows.map((r) => r.type === "section" ? "#" + r.title : r.name), ["#Core", "vault", "#Trades", "pipeworks", "#Other", "x"]);
+  assert.deepEqual(shut.rows.map((r) => r.type === "section" ? "#" + r.title : r.name), ["#Core", "vault", "#Rooms", "pipeworks", "#Other", "x"]);
   const p = shut.rows[3];
   assert.deepEqual([p.runs, p.types, p.share, p.open, p.total], [9, 2, 0.4, false, 2]);
   assert.equal(shut.max, 5);

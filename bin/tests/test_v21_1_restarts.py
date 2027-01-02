@@ -48,7 +48,7 @@ socket = "{root}/run/mod.sock"
 history_db = "{root}/state/history.sqlite3"
 
 [agents.builders]
-type = "trade"
+type = "room"
 """
 
 

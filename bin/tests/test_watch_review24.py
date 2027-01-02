@@ -33,7 +33,7 @@ class RollCall(Base):
     """Item 1: the night of 11-15 replayed. Five sessions up, none able to act, two holding mail."""
 
     # v19.3 (K1): the fifth session up was the standing orchestrator; it retired, and the planner is never a standing
-    # session, so the fifth is another trade (t3)
+    # session, so the fifth is another room (t3)
     UP = ("hand3", "builders", "readers", "hand1", "hand2")
 
     def setUp(self):

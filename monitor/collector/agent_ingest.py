@@ -28,6 +28,7 @@ MAX_CTX_TOKENS = 100000000    # v1.3 context_tokens / context_limit upper bound
 # v15 (K2, protocol v1.4): what a call was spent on, as the mod works it out; `rework` is the collector's own, never sent
 ACTIVITIES = ("mail", "spec", "code", "tests", "review", "setup", "orientation", "startup", "other")
 LIMIT_KINDS = ("compaction", "window")
+SUPERSEDED = 75.0             # v2.0.0: ...and with a newer session started as its agent, not heard since for a ping's time and this over
 SWEEP_INTERVAL = 15.0         # seconds between sweeps for dead sessions
 MAX_LINE = 4096
 MAX_BODY = 64 * 1024
@@ -232,6 +233,7 @@ class _Session:
         self.rate = None       # (pct, resets_at epoch | None, received): the last seven_day rate limit (v1.3)
         self.dropped = None    # v17.8 (K1): the plugin's count of this session's lines it could not send
         self.opened = now      # v19.2 (A6): when its hello was first accepted; the newest session is the agent's lane
+        self.started = False   # v2.0.0: whether that hello was of its start, not of one learned again
 
 
 class _Sub:
@@ -508,6 +510,7 @@ class Fleet:
         if rec is None:
             rec = self.recs[agent] = _Rec(agent, kind, list(site.SITE.roster).index(agent), now)
         s = _Session(f["session"], agent, now)
+        s.started = bool(f.get("start"))
         rec.sessions[s.sid] = s
         self.sessions[s.sid] = s
         if f.get("model"):
@@ -642,11 +645,13 @@ class Fleet:
         """Close every session whose last accepted line (ping included) is older than SESSION_TIMEOUT, and drop every
         subagent of a live session that has had no event of its own for that long. A session or subagent with a tool
         call in flight (v1.3) gets RUNNING_TIMEOUT instead: one long tool sends nothing until it ends, and pings may not
-        be able to leave while it runs. -> the number of sessions closed."""
+        be able to leave while it runs. v2.0.0: but not one killed in a call, which said no bye, once its agent was started again: its state and
+        its call would stand as the agent's. -> the number of sessions closed."""
         with self.lock:
             now = self.clock()
             dead = [s for s in self.sessions.values()
-                    if now - s.last_seen > self._timeout(s.running or any(x.running for x in s.subs.values()))]
+                    if now - s.last_seen > self._timeout(s.running or any(x.running for x in s.subs.values()))
+                    or any(n.started and s.last_seen < n.opened <= now - SUPERSEDED for n in self.recs[s.agent].sessions.values())]
             for s in dead:
                 self._close(s)
             for s in list(self.sessions.values()):

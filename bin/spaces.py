@@ -22,10 +22,9 @@ def linked(path):
 
 def has_branch(path, branch):
     """Whether a repository has that branch, or is new and will: it is on it, with no commit yet."""
-    import subprocess
-    git = lambda *args: subprocess.run(["git", "-C", path, *args], capture_output=True, text=True)  # noqa: E731
-    return git("show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0 or \
-        git("symbolic-ref", "--quiet", "HEAD").stdout.strip() == "refs/heads/" + branch
+    import copies
+    return copies.git(path, "show-ref", "--verify", "--quiet", "refs/heads/" + branch).returncode == 0 or \
+        copies.git(path, "symbolic-ref", "--quiet", "HEAD").stdout.strip() == "refs/heads/" + branch
 
 
 def found(config):
@@ -64,12 +63,12 @@ def why_not(config, name):
 
 
 def _in_a_space(config, front, who):
-    """Whether a task's work is in a space: a trade's is, and that of an agent this factory has no more. Settings that name no
+    """Whether a task's work is in a space: a room's is, and that of an agent this factory has no more. Settings that name no
     spaces (a reader's own few) can tell of none."""
     if getattr(config, "spaces", None) is None:
         return False
     return who not in (None, config.owner_mailbox) and (front.get("component") not in ("vault", "owner")
-                                and (config.agents.get(who) or {"type": "trade"})["type"] == "trade")
+                                and (config.agents.get(who) or {"type": "room"})["type"] == "room")
 
 
 def holds(config, front, who, what):
@@ -128,7 +127,7 @@ def unlisted(config):
     vault = os.path.realpath(config.vault_dir)
     out = []
     for stem, a in config.agents.items():
-        if a["type"] == "trade":
+        if a["type"] == "room":
             for top in [a["dir"]] + a["also_dirs"]:
                 out += [(repo, stem) for repo in under(os.path.realpath(config.at_root(top)), mine, lambda folder: (
                     folder == vault or config.agent_of(folder) != stem)) if (repo, stem) not in out]
@@ -138,14 +137,15 @@ def unlisted(config):
 PAGE = "CLAUDE.md"
 
 
-def page(config, name, commit=None):
-    """v2.0.0 (part 2, K3): a space's page, its repository's CLAUDE.md, as it stands or as a commit has it, or None: there is none.
+def page(config, name, commit=None, copy=None):
+    """v2.0.0 (part 2, K3): a space's page, its repository's CLAUDE.md, as it stands (in an order's copy, where one is given) or as a
+    commit has it, or None: there is none.
     Without the import line of an agent whose folder the repository is: that is the agent's own."""
-    import subprocess
+    import copies
     import importline
-    folder = config.spaces[name]["dir"]
+    folder = copy if copy and os.path.isdir(copy) else config.spaces[name]["dir"]
     if commit:
-        r = subprocess.run(["git", "-C", folder, "show", "%s:%s" % (commit, PAGE)], capture_output=True)
+        r = copies.raw(folder, "cat-file", "blob", "%s:%s" % (commit, PAGE))
         text = r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
     else:
         try:
@@ -167,6 +167,10 @@ def check_page(config, name):
     if n > most:
         out.append(("space.page-long", "the page of spaces.%s is %d words, past board.page_words, %d: every subagent sent there "
                     "reads it" % (name, n, most)))
+    import copies
+    if copies.on(config, name) and page(config, name, commit="refs/heads/" + config.spaces[name]["branch"]) != text:
+        out.append(("space.page-uncommitted", "the page of spaces.%s is not on its branch %s as it stands in %s, and every order's copy is "
+                    "made from the branch: commit it there" % (name, config.spaces[name]["branch"], config.spaces[name]["dir"])))
     if re.search(r"(?:^|\s)_\(", text):
         out.append(("space.page-blank", "the page of spaces.%s still holds the template's blanks, _(...)_: write what they ask for, or "
                     "take them out" % name))

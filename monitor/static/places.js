@@ -1,5 +1,5 @@
 // v21.7: the Places screen. Reads GET /api/places and draws, from the top: five counts, where every place is (the pool,
-// each trade, the inspector), and the history over 24 hours or 14 days. Read-only; createElement only. app.js calls
+// each room and the inspection), and the history over 24 hours or 14 days. Read-only; createElement only. app.js calls
 // FleetPlaces.show(ctx) when the view opens and tick(ctx) once a second. places-logic.js words it.
 (function () {
   "use strict";
@@ -12,56 +12,32 @@
   function append(p, kids) { kids.forEach(function (k) { if (k) p.appendChild(k); }); return p; }
   function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
   function label(n, text) { n.setAttribute("aria-label", text); n.title = text; return n; }
-  function mark(m) { return m ? label(el("span", "pl-mark", String(m)), "lent place " + m) : null; }
-
   function tile(t, tone) {
-    return append(el("div", "pl-tile" + (t.stripe ? " stripe-stale-soft" : "")),
+    return append(el("div", "pl-tile"),
       [el("span", "pl-lbl" + (tone ? " pl-good" : ""), t.label), el("span", "pl-num", String(t.n)), el("span", "pl-mut", t.note)]);
   }
   function panel(title, note, kids) {
     return append(el("div", "pl-pn"), [append(el("div", "pl-pn-h"), [el("h4", "pl-cap", title), el("span", "pl-mut", note)])].concat(kids));
   }
-  function squares(list) {
-    return append(el("ul", "pl-sqs"), list.map(function (s) {
-      return label(el("li", "pl-sq is-" + s.state + (s.stripe ? " stripe" : "")), P.squareWord(s));
-    }));
-  }
   function poolNode(d) {
-    var off = !d.ceiling && !d.pool.length;
     return append(el("div", "pl-col"), [
-      panel("Extra pool", off ? "off" : d.pool.length + " of " + (d.ceiling || 0), [append(el("div", "pl-pn-b"), off
-        ? [el("span", "pl-mut", "Extra places are off: board.extra_places_max is not set.")]
-        : [squares(d.pool), el("span", "pl-mut", P.tally(d.pool)), d.next ? el("span", "pl-mut", d.next) : null])]),
-      panel("Own places", String(d.own.length), [append(el("div", "pl-pn-b"), [squares(d.own), el("span", "pl-mut", P.tally(d.own))])])]);
+      panel("Every place", d.counts.open + " open", [append(el("div", "pl-pn-b"), [
+        append(el("ul", "pl-sqs"), P.squares(d).map(function (s) { return label(el("li", "pl-sq is-" + s.state), P.squareWord(s)); })),
+        el("span", "pl-mut", P.tally(d)), d.next ? el("span", "pl-mut", d.next) : null])]),
+      panel("Reports", "", [append(el("div", "pl-pn-b"), [el("span", "pl-mut", P.reports(d))])])]);
   }
-  function rowNode(d, r) {
-    var v = P.row(d, r), a = el("a", "pl-order", v.order);
-    a.setAttribute("href", v.href);
-    return append(el("div", "pl-row is-" + v.cls), [el("span", "pl-lbl", v.place), a,
-      append(el("span", "pl-what"), [el("span", null, v.repo), el("span", "pl-mut", v.detail)]),
-      append(el("span", "pl-lbl pl-state"), [mark(v.mark), el("span", null, v.state)])]);
+  function rowNode(r) {
+    var a = el("a", "pl-order", r.order);
+    a.setAttribute("href", r.href);
+    return append(el("div", "pl-row is-" + r.cls), [a,
+      append(el("span", "pl-what"), [el("span", null, r.what), el("span", "pl-mut", r.detail)]), el("span", "pl-lbl pl-state", r.state)]);
   }
-  function tradesNode(d) {
-    var out = d.trades.map(function (t) {
-      return panel(t.agent, P.tradeHead(t), t.rows.map(function (r) { return rowNode(d, r); }).concat(
-        t.more ? [el("p", "pl-mut pl-more", "and " + t.more + " more waiting")] : []));
-    });
+  function agentsNode(d) {
+    var out = d.agents.map(function (a) { return panel(a.agent, P.agentHead(a), P.rows(d, a).map(rowNode)); });
     if (d.folded.agents.length) out.push(append(el("div", "pl-fold"), [el("b", "pl-cap", d.folded.agents.join(" · ")),
       el("span", "pl-mut", P.foldNote(d))]));
     return append(el("div", "pl-col"), out);
   }
-  function slotNode(s) {
-    return append(el("div", "pl-slot" + (s.free ? "" : " lent")), [s.free ? el("b", null, s.title)
-      : append(el("span"), [mark(s.mark), el("strong", null, s.title)]), el("span", "pl-mut", s.detail)]);
-  }
-  function inspectorNode(d) {
-    var i = d.inspector, q = P.queue(d);
-    return append(el("div", "pl-col"), [panel(i.names.join(", ") || "Inspector", P.ruled(i), [
-      append(el("div", "pl-pn-b"), P.slots(d).map(slotNode).concat([el("span", "pl-mut", P.queueNote(d))], q.map(function (s) {
-        return append(el("div"), [append(el("span"), [mark(s.mark), el("strong", null, s.title)]), el("div", "pl-mut", s.detail)]);
-      })))])]);
-  }
-  function arrow(on) { var n = el("div", "pl-arrow" + (on ? " on" : ""), "→"); n.setAttribute("aria-hidden", "true"); return n; }
   function head(title, note, more) {
     return append(el("div", "pl-sec-h"), [el("h3", "pl-cap", title), note ? el("span", "pl-mut", note) : null, more]);
   }
@@ -129,13 +105,13 @@
     var onRange = !!at && !was && b.querySelectorAll && Array.prototype.indexOf.call(b.querySelectorAll(".seg-ctl button"), at) !== -1;
     clear(b);
     if (!S.doc) { b.appendChild(el("p", "pl-mut", S.error ? "Places unavailable: " + S.error : "Reading the places…")); return; }
-    var d = S.doc, still = P.status(d), tones = { working: 1, lent: 1 };
+    var d = S.doc, still = P.status(d), tones = { own: 1, borrowed: 1 };
     append(b, [
       S.error ? el("p", "pl-bad", "Not read again since " + P.clock(d, d.now) + ": " + S.error) : null,
       still ? el("p", still.bad ? "pl-bad" : null, still.text) : null,
       append(el("div", "pl-tiles"), P.counts(d).map(function (t) { return tile(t, tones[t.key]); })),
-      append(el("section", "pl-sec"), [head("Where every place is", d.why || (d.ceiling ? null : "Each trade has its own place; extra places are off")),
-        append(el("div", "pl-flow"), [poolNode(d), arrow(false), tradesNode(d), arrow(d.counts.lent > 0), inspectorNode(d)]),
+      append(el("section", "pl-sec"), [head("Where every place is", d.why),
+        append(el("div", "pl-flow"), [poolNode(d), agentsNode(d)]),
         el("p", "pl-mut", "As read at " + (d.now_iso || "").slice(11, 19) + "." + (kept ? " " + kept : ""))]),
       historyNode(d)]);
     if (was && b.querySelectorAll) Array.prototype.forEach.call(b.querySelectorAll(".pl-order"), function (n) {

@@ -38,7 +38,7 @@ class FourJobs(unittest.TestCase):
 
 
 class NoOrchestratorLive(unittest.TestCase):
-    PAGES = ("agents/vault/skeleton/Components.md", "agents/trade/implementation.md", "mail/PROTOCOL.md",
+    PAGES = ("agents/vault/skeleton/Components.md", "agents/room/implementation.md", "mail/PROTOCOL.md",
              "hooks/usage_gate/meter_status.py", "hooks/usage_gate/usage_gate.py")
 
     def test_no_page_names_it_as_working(self):

@@ -30,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import day as D  # noqa: E402
 
-TYPES = ("trade", "inspector", "vault", "millwright", "planner")
+TYPES = ("room", "inspector", "vault", "millwright", "planner")
 TO_DO = re.compile(r"factory \w+|look at|tmux |-> ")
 
 

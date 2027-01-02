@@ -102,7 +102,6 @@ LONG = {
     "bin/tests/test_v19_catchup.py": "80: whole installs over several releases, and a real factory-up",
     "bin/tests/test_v21_5_fill.py": "80: a hundred turns of the watcher and more, one at a time",
     "bin/tests/test_factory_up.py": "56: 51 real runs of factory-up, which waits between its steps",
-    "bin/tests/test_v21_7_placelog.py": "50: some hundred turns of the watcher with its record",
     "bin/tests/test_v21_6_usage_check.py": "45: checks sent through the watcher's loop, each a session's answer",
     "tests/test_v20_2_test_command.py": "42: whole suites at the longest folder name allowed, and limits waited out",
     "bin/tests/test_v20_review48_second.py": "42: installs broken part way and made again",
@@ -155,6 +154,7 @@ COVERS = {
     "mail": KIT_PAGES,
     "examples": ("tests/test_v20_names.py", "tests/test_toy_factory.py"),
     "docs": ("tests/test_agents.py", "tests/test_public_docs.py"),
+    "bin/letters": ("bin/tests/test_letter_time.py", "bin/tests/test_v2_0_0_merging.py"),
     "upgrades": ("bin/tests/test_v2_0_0_versions.py", "bin/tests/test_v20_install.py"),
     "run_tests.py": ("tests/test_run_tests.py", "tests/test_v20_2_test_command.py", "tests/test_v22_1_fast_tests.py"),
     ".github": ("tests/test_v22_1_fast_tests.py",),
@@ -680,6 +680,18 @@ def stop_tmux(tmp):
             pass
 
 
+def clear(folder):
+    """Remove a scratch folder, with the read-only folders a test left in it (v2.0.0: a built version of an environment is one)."""
+    for at, dirs, _files in os.walk(folder):         # it follows no link; a folder is opened up before it is listed
+        for name in [at] + [os.path.join(at, d) for d in dirs]:
+            if not os.path.islink(name):
+                try:
+                    os.chmod(name, 0o700)
+                except OSError:
+                    pass
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 class Run:
     def __init__(self, root, pieces, workers, timeout, python, quiet=False, out=sys.stdout, serial=False):
         self.root, self.pieces, self.workers, self.timeout, self.python = root, pieces, workers, timeout, python
@@ -764,7 +776,7 @@ class Run:
             else:
                 piece.status = "ok"
         shutil.rmtree(where, ignore_errors=True)
-        shutil.rmtree(tmp, ignore_errors=True)
+        clear(tmp)
         self.report(piece)
 
     def read_result(self, piece, where):
@@ -832,7 +844,7 @@ class Run:
             raise
         finally:
             stop_processes(None, self.mark)
-            shutil.rmtree(self.base, ignore_errors=True)
+            clear(self.base)
 
 
 # ---------------------------------------------------------------------------------------------------------------------

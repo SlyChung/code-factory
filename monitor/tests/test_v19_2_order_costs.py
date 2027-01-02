@@ -48,7 +48,7 @@ class Costs(unittest.TestCase):
         self.store = H.HistoryStore(self.path, iso, clock=lambda: self.t[0], repo=REPO)
         self.fleet = agent_ingest.Fleet(lambda e, d: self.store.observe(e, json.loads(json.dumps(d))), iso,
                                         clock=lambda: self.t[0])
-        self.costs = order_costs.OrderCosts(self.vault, types={WHO: "trade"})
+        self.costs = order_costs.OrderCosts(self.vault, types={WHO: "room"})
         self.store.track_orders(self.costs.order_of)
 
     def tearDown(self):
@@ -108,7 +108,7 @@ class TheAgentThatPicked(Costs):
         with board.locked(self.vault):
             rec = board.load(self.vault)
             board._save_many(self.vault, rec, [("orders", dict(rec.orders[oid], agent="parcels", status="open"))], "kit", T0 + 20, "test")
-        self.assertEqual((self.costs.info()[oid]["agent"], self.costs.info()[oid]["type"]), (WHO, "trade"))
+        self.assertEqual((self.costs.info()[oid]["agent"], self.costs.info()[oid]["type"]), (WHO, "room"))
 
 
 class EachEvent(Costs):
@@ -180,7 +180,7 @@ class OneOrder(Costs):
         self.assertEqual(list(rows), [oid])
         r = rows[oid]
         self.assertEqual((r["agent"], r["type"], r["model"], r["sessions"], r["start_sizes"]),
-                         (WHO, "trade", "Sonnet", ["s-1"], [21000]))
+                         (WHO, "room", "Sonnet", ["s-1"], [21000]))
         self.assertEqual((r["input"], r["output"], r["cache_read"], r["cache_write"], r["calls"]), (1500, 80, 90000, 0, 2))
         self.assertEqual((r["picked"], r["ended"], r["how"], r["sessions_on_record"]), (T0 + 20, T0 + 50, "done", True))
 

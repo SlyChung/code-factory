@@ -9,7 +9,8 @@ const L = require("../static/logic.js");
 const doc = () => S.load("fleet-monitor-work", "sample-work.json");
 
 test("a lane names the order its agent has picked and that order's status", () => {
-  assert.deepEqual(W.laneOrder(doc(), "builders"), { order: "p1-t1501-wo4-store-the-piece", status: "picked", text: "p1-t1501-wo4-store-the-piece · picked" });
+  assert.deepEqual(W.laneOrder(doc(), "builders"), { order: "p1-t1501-wo4-store-the-piece", status: "picked", text: "p1-t1501-wo4-store-the-piece · picked",
+    chips: ["p1-t1501-wo4-store-the-piece · picked"] });
   assert.deepEqual(W.laneOrder(doc(), "inspector").text, "wo14-merge · picked");
 });
 
@@ -28,7 +29,7 @@ test("a subagent's lane names the subagent's parent and the subagent's own model
   assert.equal(W.subagentLabel(sub, null), "subagent of builders · Sonnet", "without a record: the model the lane reports");
   assert.equal(W.subagentLabel({ kind: "subagent", name: "triage", parent: "builders", model: null }, null),
     "subagent of builders · model not reported");
-  assert.equal(W.subagentLabel({ kind: "trade", name: "builders", model: "Sonnet" }, doc()), null);
+  assert.equal(W.subagentLabel({ kind: "room", name: "builders", model: "Sonnet" }, doc()), null);
 });
 
 const MAIL = [

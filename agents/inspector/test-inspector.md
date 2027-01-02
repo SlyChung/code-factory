@@ -15,7 +15,7 @@ return findings, **never a ruling:** the verdict is the inspector's. You end whe
 ## What the brief gives you
 
 - The requirements, word for word, each with its ID, and those whose frozen tests this order may change.
-- The repository, the tests commit and the commit before it. The latter is current code; light or strict. No trade's notes, no earlier ruling.
+- The repository, the tests commit and the commit before it. The latter is current code; light or strict. No room's notes, no earlier ruling.
 
 ## How you run anything
 
@@ -28,7 +28,7 @@ Every question is asked of every test. **There is no sampling.**
 1. **Accept a test only if** every requirement in the order has a test tagged with its ID (none, if removed), each test really
    exercises its requirement and not something easier, and each fails on the current code. A test marked as covering
    existing behaviour must pass instead; return that requirement as already met.
-2. **Each new test must also be able to pass:** check the trade's "passes when" lines against each other and against
+2. **Each new test must also be able to pass:** check the room's "passes when" lines against each other and against
    the task's frozen tests. Two that cannot both hold, a fixture that contradicts its own assertion, or a test
    that pins more than its requirement (setup asserted as outcome) is a refusal, naming the pair or the line.
 3. **A requirement that can't be tested as written is not accepted:** say why.

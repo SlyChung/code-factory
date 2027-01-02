@@ -34,7 +34,8 @@ PAGES = (
     "vault-workers.md",      # v18.3 (K3): how the vault briefs its workers
     "change-orders.md",      # v19.3 (K6): a change to the spec as a list of deltas, applied whole
     "inspection.md",         # v19.4 (K2): how the inspector works each kind of order, from what its subagents return
-    "housekeeping.md",       # v19.4 (K5): a trade's housekeeper, bounded by the kit
+    "merging.md",            # v2.0.0 (part 3): an order's own copy, and the kit's merge
+    "housekeeping.md",       # v19.4 (K5): a room's housekeeper, bounded by the kit
 )
 TEMPLATES = ("issue.md", "install-report.md")   # v18.2: no report.md; v19.2 (K7): no done, blocked, work order or question
 PAGE_WORDS = 2000  # a method page or the protocol
@@ -217,7 +218,7 @@ class TestMillwrightRunRequest(unittest.TestCase):
 class TestWorkingWithTheOwner(unittest.TestCase):
     """v14, K3: design is finished before a goal opens; the build asks nothing; one letter a day, the digest."""
 
-    CHARTERS = ("vault", "planner", "trade", "inspector")       # v19.3: the planner in the orchestrator's place
+    CHARTERS = ("vault", "planner", "room", "inspector")       # v19.3: the planner in the orchestrator's place
 
     def setUp(self):
         self.path = METHOD / "working-with-the-owner.md"
@@ -441,7 +442,7 @@ class TestSpecSystem(unittest.TestCase):
 
 
 class TestSetup(unittest.TestCase):
-    """v14, K4: a goal states its setup, and the trades file it in two batches."""
+    """v14, K4: a goal states its setup, and the rooms file it in two batches."""
 
     def test_spec_system_describes_the_setup_block(self):
         text = " ".join((METHOD / "spec-system.md").read_text().split())
@@ -556,24 +557,24 @@ class TestDecisionBy(unittest.TestCase):
 
 class TestRunRequestsChecked(unittest.TestCase):
     """v16.3 (K1): a run request filed by the Write tool is checked as it is written; one by Bash is not, and the
-    trades' charter and the run-request page say so in one line."""
+    rooms' charter and the run-request page say so in one line."""
 
-    def test_the_trades_charter_and_the_page(self):
-        for path in (REPO / "agents" / "trade" / "charter.md", METHOD / "how-the-factory-works.md"):
+    def test_the_rooms_charter_and_the_page(self):
+        for path in (REPO / "agents" / "room" / "charter.md", METHOD / "how-the-factory-works.md"):
             text = " ".join(path.read_text().split())
             with self.subTest(page=path.name):         # v19.2 (K2): the form checks it as the console would
                 self.assertIn("its form, `factory board run`", text)
+                if path.name == "charter.md":             # v2.0.0 (part 4, K1): the form says the rest itself
+                    continue
                 self.assertRegex(text, r"(?i)the console")
                 if path.name == "how-the-factory-works.md":
                     # R0967 (v19.7, to code; its whole sentence cut, ruled 2026-12-11): the form refuses with the fix
                     self.assertNotIn("The form checks it as the console does", text)
-                    continue
-                self.assertIn("with its fix", text)
 
 
 class TestRunNumbersNamed(unittest.TestCase):
     """v16.5 (K2): once a run request has a number, letters refer to it as run57. The protocol lists it with the other
-    references a letter may use; the trades' charter and the run-request page say it in one line; the template carries
+    references a letter may use; the rooms' charter and the run-request page say it in one line; the template carries
     the optional refiles: field. The mailroom's own reading of a name never takes run57 for a task."""
 
     def test_the_protocol_the_charter_and_the_page(self):
@@ -581,7 +582,7 @@ class TestRunNumbersNamed(unittest.TestCase):
         self.assertIn("`run57`", protocol)
         self.assertIn("`D-0042`", protocol)
         self.assertLess(words(MAIL / "PROTOCOL.md"), PAGE_WORDS)
-        for path in (REPO / "agents" / "trade" / "charter.md", METHOD / "how-the-factory-works.md"):
+        for path in (REPO / "agents" / "room" / "charter.md", METHOD / "how-the-factory-works.md"):
             text = " ".join(path.read_text().split())
             with self.subTest(page=path.name):
                 self.assertIn("`run57`", text)
@@ -617,12 +618,12 @@ class TestLetterTime(unittest.TestCase):
 
 
 class TestWithdrawn(unittest.TestCase):
-    """v16.8 (K6): a run request can be withdrawn by its requester: the mail README's run-request row and the trades'
+    """v16.8 (K6): a run request can be withdrawn by its requester: the mail README's run-request row and the rooms'
     charter say how (a plain `mv` into the queue's withdrawn/, then `withdrawn: <reason>` by the Edit tool)."""
 
-    def test_the_readme_and_the_trades_charter_say_how(self):
+    def test_the_readme_and_the_rooms_charter_say_how(self):
         row = (MAIL / "README.md").read_text().split("`factory board run`", 1)[1].split("\n", 1)[0]   # v19.2: the form
-        charter = " ".join((REPO / "agents" / "trade" / "charter.md").read_text().split())
-        for text in (row, charter):
+        form = " ".join((REPO / "agents" / "room" / "skills" / "file-a-run-request" / "SKILL.md").read_text().split())   # v2.0.0 (part 4)
+        for text in (row, form):
             self.assertIn("withdrawn/", text)
             self.assertIn("`withdrawn: <reason>`", text)

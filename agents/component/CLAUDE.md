@@ -22,7 +22,7 @@ _(What this repository must never write, import or change, and whose it is inste
 ```
 
 **Run with the kit's requirement plugin,** so the pending list and the tags are checked:
-`PYTHONPATH={{kit}}/testing python -m pytest -p factory_req`. _(What the suite does not cover, and what must never
+`PYTHONPATH={{kit}}/testing:$PYTHONPATH python -m pytest -p factory_req`. _(What the suite does not cover, and what must never
 run against real data.)_
 
 - **Every test proves a requirement and is tagged with its ID:** `@pytest.mark.req("clock-store-commits-r1")`; `existing=True` where the

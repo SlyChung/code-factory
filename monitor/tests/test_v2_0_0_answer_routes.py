@@ -39,7 +39,7 @@ type = "vault"
 dir = "vault"
 
 [agents.builders]
-type = "trade"
+type = "room"
 dir = "builders"
 """
 NOTE = """---
@@ -207,7 +207,7 @@ class Answers(unittest.TestCase):
         own = collector.mailboxes_of(self.config)
         self.assertNotIn("readers", own())
         with open(self.config.path, "a") as h:
-            h.write('\n[agents.readers]\ntype = "trade"\ndir = "readers"\n')
+            h.write('\n[agents.readers]\ntype = "room"\ndir = "readers"\n')
         os.makedirs(os.path.join(self.root, "readers"), exist_ok=True)
         self.assertIn("readers", own())
         with open(self.config.path, "a") as h:

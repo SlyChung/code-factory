@@ -4,7 +4,7 @@ and the meter's readings, never stored.
   Headline   weighted tokens per requirement proven this week and last, overhead included; per task done beside it;
              the change; a requirement's share of the week through the fit, or why there is none
   Agents     per agent: model, tasks done, requirements proven, tokens per requirement and per task, rework share,
-             mistakes per 10 tasks by kind, overhead share, a weekly series; a trade's subagents by type, summed into it
+             mistakes per 10 tasks by kind, overhead share, a weekly series; a room's subagents by type, summed into it
              once, each with its model and the mistakes counted to it
   Days       the share by activity per day, rework apart
   Models     a model change marked, with the weeks either side; fewer than 10 requirements on a side: not enough to judge
@@ -71,7 +71,7 @@ class Figures(unittest.TestCase):
         self.assertIsNone(h["this"]["share"], "no fit")
         self.assertEqual(self.doc["fit"]["reason"], "too few readings to fit: 0 of the 8 needed")
 
-    def test_a_trade_s_row_sums_its_subagents_once_and_keeps_them_apart(self):
+    def test_a_room_s_row_sums_its_subagents_once_and_keeps_them_apart(self):
         b = next(a for a in self.doc["agents"] if a["agent"] == "builders")
         self.assertEqual(b["weighted"], 3000 + 600 + 1500 + 300 + 6000)
         self.assertEqual((b["tasks"], b["proven"]), (2, 5))
@@ -128,7 +128,7 @@ class Models(unittest.TestCase):
 
 class TheFleetsOwn(unittest.TestCase):
     """v15 re-review: the vault, the orchestrator and the inspector serve every task, so they are measured against the
-    whole fleet's requirements (and tasks); a trade is unchanged; the vault's own chores count once."""
+    whole fleet's requirements (and tasks); a room is unchanged; the vault's own chores count once."""
 
     def doc(self, rows, proven, done=(), mistakes=(), now=W0 + 3 * DAY):
         return E.figures(rows, records(proven, done, mistakes), [], TW, MW, now=now, tz=UTC, week_start=W0,
@@ -144,7 +144,7 @@ class TheFleetsOwn(unittest.TestCase):
         self.assertEqual((a["orchestrator"]["proven"], a["orchestrator"]["per_req"]), (6, 3000 / 6))
         self.assertEqual((a["orchestrator"]["tasks"], a["orchestrator"]["per_task"]), (2, 3000 / 2))
         self.assertEqual(a["vault"]["proven"], 6, "the vault's own chore counted once, with the fleet's")
-        self.assertEqual(a["builders"]["proven"], 4, "a trade is unchanged")
+        self.assertEqual(a["builders"]["proven"], 4, "a room is unchanged")
         self.assertEqual([w["per_req"] for w in a["orchestrator"]["weeks"]], [3000 / 6])
         self.assertTrue(a["orchestrator"]["fleet"] and not a["builders"]["fleet"])
         self.assertEqual(doc["fleet_measured"], ["inspector", "orchestrator", "vault"])

@@ -45,6 +45,40 @@ class TheWhole(R.Base):
         self.assertEqual(w.said(), ["close --everything", "up builders", "up readers", "up wright", "begin rest"])
         self.assertTrue(all(e.get("FACTORY_START_WAIT") for a, e in w.calls if a[0] == "up"), "it undoes no owner's down")
 
+    def test_what_an_ended_session_was_told_its_new_one_is_told(self):
+        """An inspector rules on a report and picks nothing."""
+        import restarts
+        said = []
+        with World(self) as w:
+            self.assertEqual(self.go(w)[0], "done")
+        restarts.tell_again(self.config(), said.extend)
+        self.assertEqual(said, ["builders", "readers", "wright"])
+        restarts.tell_again(self.config(), said.extend)
+        self.assertEqual(len(said), 3)
+        for code, more in ((1, 0), (0, 1)):        # one agent alone, or after a reboot
+            with World(self):
+                restarts.start_agent(self.config(), "readers", "", lambda c, a, e: (code, ""))
+            restarts.tell_again(self.config(), said.extend)
+            self.assertEqual(len(said), 3 + more)
+        restarts.put_off(self.config(), "readers")
+        with mock.patch.object(restarts, "stopped", lambda c, stem=None: stem == "readers"):
+            restarts.tell_again(self.config(), said.extend)
+        self.assertEqual(len(said), 4, "the owner has taken it down")
+        restarts.tell_again(self.config(), said.extend)
+        self.assertEqual(len(said), 5)
+
+    def test_no_session_of_a_room_its_owner_reads_is_ended_and_another_s_is_started_again(self):
+        """The seventh review of the merge with part 4: no pass starts a millwright or an inspector once the terminal is closed."""
+        import agentup
+        import restarts
+        c, now = self.config(), time.time()
+        c.agents["builders"] = dict(c.agents["builders"], type="room")
+        with World(self), mock.patch("roomwatch.looked_at", lambda session: True), \
+                mock.patch.object(agentup, "states", lambda **k: {c.session(s): agentup.IDLE for s in self.idle}):
+            for self.idle, theirs in ((["builders"], True), (["wright"], False)):
+                self.assertEqual(restarts.agent_down(c, self.idle[0], now), ("no claude runs in its session", theirs))
+                self.assertEqual("a terminal is open" in (restarts.in_use(c) or ""), theirs)
+
     def test_one_that_keeps_failing_is_given_up_and_told(self):
         import restarts
         restarts.begin(self.config(), "start", ["builders"])
@@ -93,6 +127,15 @@ class TheWhole(R.Base):
             w.up.clear()
             with mock.patch.object(restarts, "judge", lambda *a: None), mock.patch.object(repair, "tell_millwright"):
                 self.assertIn("ended: the owner's factory down", restarts.do(self.config(), r)[0])
+
+    def test_the_way_out_is_kept_for_the_suites_and_no_password(self):
+        import restarts
+        env = {"HTTPS_PROXY": "http://proxy.example.invalid:3128", "no_proxy": "localhost", "SSL_CERT_FILE": "/etc/ca.pem", "PIP_INDEX_URL": "https://pip.example.invalid/x",
+               "HTTP_PROXY": "http://me:wo/rd@proxy.example.invalid", "ALL_PROXY": "me:word@proxy.example.invalid:3128", "STORE_WORD": "x"}
+        with mock.patch.dict(os.environ, env):
+            restarts.note_running(self.config(), time.time(), set())
+            got = restarts.was_running(self.config())["env"]
+        self.assertEqual({k: got.get(k) for k in env}, dict(env, PIP_INDEX_URL=None, HTTP_PROXY=None, ALL_PROXY=None, STORE_WORD=None))
 
     def test_the_variables_the_settings_paths_begin_with_are_kept(self):
         import factory_config
@@ -720,7 +763,7 @@ class WhoWatchesIt(R.Base):
         import factory_up_settings
         import restarts
         config = self.config()
-        for stem, kind in (("desk", "desk"), ("menders", "trade")):
+        for stem, kind in (("desk", "desk"), ("menders", "room")):
             config.agents[stem] = dict(config.agents["builders"], type=kind, standing=False)
         mine = ["builders", "desk", "menders", "planner"]
         for on, kept in ((True, ["builders"]), (False, ["builders", "menders", "planner"])):
@@ -878,14 +921,28 @@ class WhoWatchesIt(R.Base):
 
     def test_silence_is_no_reason_while_nobody_can_say_what_it_does_or_it_works(self):
         import restarts
+        import seats
         c, now = self.config(), time.time()
+        os.makedirs(seats.count.folder(c), exist_ok=True)
         for lanes, state, down in (({}, None, None), ({"builders": {}}, "working", None), ({"builders": {}}, "over", "it does not answer"),
                                    ({"builders": {}}, None, "it does not answer")):
-            with self.subTest(lanes=lanes, state=state), World(self, ("builders",)), \
+            with self.subTest(lanes=lanes, state=state), World(self, ("builders",)), mock.patch("agentup.commands", lambda s: False), \
                     mock.patch("fleetwatch.silent_agents", lambda config, now: {"builders": 1.0}), \
                     mock.patch("fleetfresh.read_lanes", lambda config, now=None: lanes), \
                     mock.patch("typist.turn_state", lambda *a, **k: state):
                 self.assertEqual(restarts.agent_down(c, "builders", now), (down, False))
+
+    def test_a_room_the_watcher_could_not_bring_back_is_down_whatever_its_lane_says(self):
+        import restarts
+        import seats
+        import roomwatch
+        c, now = self.config(), time.time()
+        os.makedirs(seats.count.folder(c), exist_ok=True)
+        with World(self, ("builders",)), mock.patch("fleetfresh.read_lanes", lambda config, now=None: {"builders": {}}), \
+                mock.patch("typist.turn_state", lambda *a, **k: "working"), mock.patch("agentup.commands", lambda s: False):
+            self.assertEqual(restarts.agent_down(c, "builders", now), (None, False))
+            roomwatch._write(c, {"builders": {"up": now - 900, "failing": now - 60, "tries": [now - 900]}})
+            self.assertEqual(restarts.agent_down(c, "builders", now), ("the watcher started it again, and that did not take", False))
 
     def test_a_request_the_kit_cannot_carry_out_holds_up_no_other(self):
         import restarts
@@ -995,13 +1052,24 @@ class WhoWatchesIt(R.Base):
 
     def test_an_agent_that_stays_down_is_a_letter_to_the_millwright_once(self):
         import restarts
+        import roomwatch
         c, now = self.config(), time.time()
         with World(self) as w:
+            w.up.add(c.session("keeper"))
+            roomwatch._write(c, {roomwatch.PASS: {"t": now + 660}, "builders": {"up": now}, "readers": {"up": now, "waits": "its environment is being built"}})
             self.ran(w)
-            w.up.discard(c.session("builders"))
+            for stem in ("keeper", "builders", "readers"):
+                w.up.discard(c.session(stem))
             for n in range(12):
                 restarts.watch_over(c, now + 60 * n, spawn=lambda *a: True)
-        self.assertIn("factory repair restart builders", self.letter("issues", "builders-down"))
+        self.assertIn("factory repair restart keeper", self.letter("issues", "keeper-down"))
+        self.assertIn("factory repair restart readers", self.letter("issues", "readers-down"), "one the watcher cannot start")
+        self.assertEqual(len(self.letters("issues")), 2, "a room the watcher starts again itself has none: that tells of it where it fails (bin/roomwatch.py)")
+        roomwatch._write(c, {})
+        with World(self, ("keeper", "readers")):
+            for n in range(20, 32):
+                restarts.watch_over(c, now + 60 * n, spawn=lambda *a: True)
+        self.assertIn("factory repair restart builders", self.letter("issues", "builders-down"), "one the watcher never saw up")
 
     def test_the_note_of_what_runs_holds_no_secret(self):
         with World(self) as w, mock.patch.dict(os.environ, {"SOME_TOKEN": "abc", "PATH": "/x:/usr/bin"}):

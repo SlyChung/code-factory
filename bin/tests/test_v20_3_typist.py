@@ -58,7 +58,7 @@ class Pane(L.Loop):
         super().setUp()
         self.write_config(
             '\n[agents.inspector]\ntype = "inspector"\ndir = "inspector"\n'
-            '\n[board.may]\ntrade = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n'
+            '\n[board.may]\nroom = ["pick", "done", "stuck", "ask", "run", "wait", "idle"]\ninspector = ["rule"]\n'
             '\n[launcher]\nenter_pause_seconds = %s\nclear_seen_seconds = 5\n'
             '\n[drain]\nstate_dir = "%s/drain"\n' % (PAUSE, self.root))
         self.sock = tempfile.mkdtemp(prefix="tx", dir="/tmp")

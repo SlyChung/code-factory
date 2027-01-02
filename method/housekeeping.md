@@ -1,8 +1,8 @@
 # Housekeeping a repository
 
-A trade's housekeeper tidies one of its repositories while the trade has nothing open or waiting for its verdict,
-within limits the kit holds. This page is the trade's procedure; the housekeeper's own definition
-(`agents/trade/housekeeper.md`) is what it is told.
+A room's housekeeper tidies one of its repositories while the room has nothing open or waiting for its verdict,
+within limits the kit holds. This page is the room's procedure; the housekeeper's own definition
+(`agents/room/housekeeper.md`) is what it is told.
 The settings are `housekeeping.every_days` and `housekeeping.minutes` (`docs/build/factory.toml.md`).
 
 ## When
@@ -13,7 +13,8 @@ repository a housekeeping.** It starts none while an order is on your list or a 
 
 ## The brief
 
-**One repository per spawn:** the one the kit named, its path, the time the run has (`housekeeping.minutes`), and its
+**One repository per spawn:** the one the kit named, the folder it printed (the run's own copy, where the space has them:
+`method/merging.md`), the time the run has (`housekeeping.minutes`), and its
 linter and formatter commands from the repository's own `CLAUDE.md`, as a command, not as prose.
 
 ## What it may change
@@ -24,11 +25,12 @@ past its time; it never commits.
 
 ## What it returns, and what you do with it
 
-- What it fixed: read the diff. A change that is not tidying is put back (`git checkout -- <path>`), not committed.
+- What it fixed: read the diff, in that folder. A change that is not tidying is put back (`git checkout -- <path>`), not committed.
   **Commit the rest as one commit whose message starts `housekeeping`,** naming the paths, before the run's time is
   up. The kit's commit-msg hook refuses a housekeeping commit that touches a test or a file that sets behaviour by its
   path (a manifest, a lockfile, the CI's), one past the run's time, and, while the run is open, any commit that does
-  not say it is housekeeping. The commit is a merge like any other: the inspector's merge order checks it.
+  not say it is housekeeping. From a copy the kit merges it once the run is recorded, and says so on Health where it does not fit;
+  the inspector's merge order checks it.
 - What it filed: each behaviour finding, with `path:line` and why. **Never fixed quietly:** a behaviour change
   needs an order and a test, and housekeeping has neither.
 - What it quarantined: each security finding outside its limits, with its path. **Nothing deleted, nothing
@@ -47,6 +49,6 @@ Don't restore the stash: the next housekeeping starts again from a clean tree.
 
 ## A long output
 
-**Give any output over `trade.log_lines` lines to your `log-reader`,** with the command that wrote it, so a long log
+**Give any output over `room.log_lines` lines to your `log-reader`,** with the command that wrote it, so a long log
 fills its context, not yours, and read what it returns: the failing lines, each with its place and a one-line cause. It
 changes nothing.

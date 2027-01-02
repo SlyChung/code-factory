@@ -1,0 +1,204 @@
+{
+  "model": "{{model}}",
+  "env": {
+    "FACTORY_TOML": "{{config}}"
+  },
+  "autoCompactWindow": "{{context}}",
+  "permissions": {
+    "additionalDirectories": [
+      "{{correspondence}}",
+      "{{vault}}",
+      "{{copies}}"
+    ],
+    "allow": [
+      "Bash(git commit *)",
+      "Agent",
+      "{{allow}}"
+    ],
+    "deny": [
+      "Bash(git commit -a*)",
+      "Bash(git commit --all*)",
+      "{{deny}}"
+    ]
+  },
+  "hooks": {
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/compact_keep/keep.py room",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{hooks}}/drain_inbox/drain-inbox.sh --python {{python}} --config {{config}} {{stem}}",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/compact_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task|SendMessage",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/permission_record/record.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Agent|Task|SendMessage",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c '{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}; rc=$?; [ \"$rc\" -eq 0 ] && exit 0; [ \"$rc\" -eq 2 ] || echo \"REFUSED: the count of the places did not run (status $rc). Do not try again: write to issues, and go on without it.\" >&2; exit 2'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Agent|Task|SendMessage",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{python}} {{hooks}}/place_count/count.py --config {{config}} {{stem}}",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "crossSessionInbound": "accept",
+  "statusLine": {
+    "type": "command",
+    "command": "{{python}} {{hooks}}/usage_gate/statusline_meter.py --config {{config}}",
+    "refreshInterval": 60
+  }
+}

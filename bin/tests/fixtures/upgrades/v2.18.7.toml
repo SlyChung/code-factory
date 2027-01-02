@@ -30,8 +30,8 @@ check = "first_line"
 expect = "@{roots}/{stem}.md"
 
 [[change]]
-what = "a trade reads the protocol, handoff and naming pages' new name through its one import"
-agents = "type:trade"
+what = "a room reads the protocol, handoff and naming pages' new name through its one import"
+agents = "type:room"
 path = "{dir}/CLAUDE.md"
 check = "first_line"
 expect = "@{roots}/{stem}.md"

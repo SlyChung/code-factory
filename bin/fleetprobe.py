@@ -38,7 +38,7 @@ def lib():
 
 def definitions():
     """[(type, name)]: every subagent definition the kit ships, each once, under the type whose folder holds its file
-    (the inspector's scout is the trade's file, so the trade's)."""
+    (the inspector's scout is the room's file, so the room's)."""
     sys.path[:0] = [p for p in (os.path.join(KIT, "hooks"),) if p not in sys.path]
     import factory_config
     return [(kind, name) for kind, names in factory_config.SUBAGENTS_BY_TYPE.items() for name in names

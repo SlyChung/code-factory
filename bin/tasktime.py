@@ -5,7 +5,7 @@ a hold with whom it waits on: `on`), each order's issue and moves. Every hour of
 line to its `done` line (or now), falls in one bucket, so the buckets sum to the span:
 
   held       on the owner, else a design session, else another agent (`on`)
-  trade      an order of the task waits on its trade (issued, tests out, tests returned, code out)
+  room      an order of the task waits on its room (issued, tests out, tests returned, code out)
   inspector  an order's tests are with the inspector, or the task is proposed done
   waiting    the task is open or planned: nobody has started it
   grounding  the orchestrator's: claimed with no order out (grounding, and between orders)
@@ -21,7 +21,7 @@ import sys
 sys.path[:0] = [p for p in (os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks"),) if p not in sys.path]
 import names as naming  # noqa: E402
 
-BUCKETS = ("waiting", "grounding", "trade", "inspector", "design", "owner", "agent")
+BUCKETS = ("waiting", "grounding", "room", "inspector", "design", "owner", "agent")
 HOUR = 3600.0
 INSPECTOR_STAGES = ("tests with the inspector",)
 QUIET_STAGES = ("code done", "withdrawn")
@@ -61,7 +61,7 @@ def bucket(state, on, stages):
         on = on or []
         return "owner" if "owner" in on else "design" if "design" in on else "agent"
     if any(s not in INSPECTOR_STAGES and s not in QUIET_STAGES for s in stages.values()):
-        return "trade"
+        return "room"
     if any(s in INSPECTOR_STAGES for s in stages.values()) or state == "proposed done":
         return "inspector"
     if state in (None, "open", "planned"):
@@ -116,7 +116,7 @@ def of_goal(record, tasks, now):
     return out
 
 
-LABEL = {"waiting": "waiting to start", "grounding": "grounding", "trade": "with the trade",
+LABEL = {"waiting": "waiting to start", "grounding": "grounding", "room": "with the room",
          "inspector": "with the inspector", "design": "held on a design session", "owner": "held on the owner",
          "agent": "held on another agent"}
 

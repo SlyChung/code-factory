@@ -299,7 +299,7 @@ def look(config, kit=None, home=None, cron=cron_lines):
     kit = kit or os.path.dirname(BIN)
     home = home or os.path.expanduser("~")
     seen = Seen(reaching.of(config, kit), home)
-    rooms = [s for s, a in config.agents.items() if a["type"] == "trade"]
+    rooms = [s for s, a in config.agents.items() if a["type"] == "room"]
     lines = cron()
     if lines is None:
         seen.blind.append("the owner's cron lines cannot be read")

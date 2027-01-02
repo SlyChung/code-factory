@@ -6,7 +6,7 @@ How a factory's vault writes what it is aiming at and how it gets there.
 | --- | --- | --- | --- |
 | Says | how the finished system works, and the requirements it meets | what to build, and in what order | that a requirement holds in the code |
 | Written as | a manual, in the present tense | one note per goal and per task | tests, tagged with requirement IDs |
-| Written by | the vault | the planner | the trade's test-maker |
+| Written by | the vault | the planner | the room's test-maker |
 
 **Everything marked done is provable by tests or the vault check at any moment.**
 
@@ -35,7 +35,7 @@ Where each note lives: `method/vault-layout.md`. Generated files: `method/genera
   are `factory board`'s writes and `Conformance/`: the inspector's own git repository inside the vault folder, ignored
   by the vault's.
 - Who reads what: everyone reads the vault, except `Design/` (the owner and the vault) and the millwright
-  (only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` and `_roots/`). Each trade reads only
+  (only `Home.md`, `Rules.md`, `Components.md`, `Glossary.md`, `Questions/` and `_roots/`). Each room reads only
   its own overlay.
 - Git is the history: a retired page is deleted.
 
@@ -192,7 +192,7 @@ setup::
 - `setup::` lists what the goal's repositories need on the machine, never a library (`factory board add version`):
   `- unit: <name> · <repository>`, `- crontab: <block> · <repository>`,
   `- promotion: <ENV> · <repository>`, and `- owner: <what the owner does> · <a short id>` for a step no command does,
-  ticked `· done <date>`; else `setup:: none`. The trades file the rest in two
+  ticked `· done <date>`; else `setup:: none`. The rooms file the rest in two
   batches of run requests. **A task's `waits_for` may name one as `setup:<id>`:** the task stays planned until
   it is ticked.
 

@@ -20,7 +20,7 @@ class Planner(unittest.TestCase):
         factory_site.use(factory_site.Site(owner="amelia", roster=[
             ("vault", "core", "vault"), ("planner", factory_site.monitor_kind({"type": "planner"}), "planner"),
             ("inspector", "core", "inspector"), ("orchestrator", "core", "orchestrator"),
-            ("parcels", "trade", "trade")]))
+            ("parcels", "room", "room")]))
 
     def test_the_planner_is_core_with_its_own_column(self):
         self.assertEqual(factory_site.SITE.roster["planner"], "core")

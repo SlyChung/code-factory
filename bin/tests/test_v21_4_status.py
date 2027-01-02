@@ -26,7 +26,7 @@ class Status(V.Places):
         self.addCleanup(setattr, statusfile, "installed_cli", statusfile.installed_cli)
         statusfile.installed_cli = lambda: "2.1.360"
         # the fixture's orders are stamped by the machine's clock, long before NOW: no limit of theirs is reached
-        self.write_config(V.Wd.CONFIG + "\n[floor]\nstall_hours = 99999\n\n[board]\nextra_places_max = 3\n"
+        self.write_config(V.Wd.CONFIG + "\n[floor]\nstall_hours = 99999\n\n[places]\nmost = 24\n\n[board]\n"
                           "held_limit_hours = 99999\n")
         V.write_meter(self.config(), 40, NOW)
         self.database(NOW)                        # the monitor's collector, running

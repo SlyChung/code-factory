@@ -57,7 +57,7 @@ class TheEntrysWords(unittest.TestCase):
 
     def test_the_rules_held_by_their_words_alone_are_counted_from_the_table(self):
         S = step2()
-        rows = S.signed_table_read()["rows"]
+        rows = S.as_signed()["rows"]
         alone = {k: sum(1 for r in rows if r["proposal"] == k and r["held"].startswith("prose only"))
                  for k in ("keep", "label")}
         kept = sum(1 for r in rows if r["proposal"] in ("keep", "label"))
@@ -93,7 +93,7 @@ class TheAmendment(unittest.TestCase):
 
     def test_the_counts_follow_amendment_1(self):
         S = step2()
-        t = S.signed_table_read()
+        t = S.as_signed()                # as the release said it: the trade's page is among them (v2.0.0, part 4)
         moved = sum(1 for r in t["rows"] if S.applied_row(r, t) and r["proposal"] == "to code")
         off = [r for r in t["rows"] if S.bold_off(r) and r["id"] not in S.STOPPED]
         changed = part("What changed, by charter and page")
@@ -194,7 +194,7 @@ class TheSecondReview(unittest.TestCase):
             with self.subTest(row=rid):
                 self.assertIsNotNone(line, rid)
                 for path, name in sorted({s for r in rows for s in S.SHOWN[r]}):
-                    self.assertIn(name, line.group(1))
+                    self.assertIn(name, S.as_a_room(line.group(1)))
                     self.assertIn("`%s`" % path, line.group(1))
 
 

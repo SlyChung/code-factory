@@ -840,7 +840,7 @@ def listing_at(where, ran, now):
 
 # ---------------------------------------------------------------- `factory standing`
 STANDING_USAGE = ("usage: factory standing candidates | approve <C-n> [--name N] [--cap N | --no-cap] "
-                  "[--kind b1=path|name|choice] [--roots b1=/a,/b] [--agents trade,inspector] | list | "
+                  "[--kind b1=path|name|choice] [--roots b1=/a,/b] [--agents room,inspector] | list | "
                   "suspend <name> | resume <name> | remove <name> | add <name> <blank> <value>")
 
 

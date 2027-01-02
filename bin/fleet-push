@@ -1,0 +1,248 @@
+#!/usr/bin/python3 -I
+"""fleet-push <space>: push one space's branch and its version tags to its remote, with a key no agent can read (v2.0.0, part 3, K3).
+
+Runs as root, through one sudoers line for its absolute path. Its installed copy is root-owned, mode 0755. It imports nothing from the kit,
+and PUSH_DIR below is filled in when the owner installs it (`factory push setup`); this template refuses every call.
+
+It takes a space's name and nothing else, and pushes what the kit has scanned: refs/push/scanned/branch in the space, which has to
+be a commit its branch holds, and refs/push/scanned/tags/. Where the space is, its branch and its remote are in PUSH_DIR/settings.json, and the key is in
+PUSH_DIR/key.json: both root's, written by the owner's own commands, never read from factory.toml. An agent runs as the owner's own user, so
+a file that only that user can read would be no wall.
+
+A repository an agent can write is never opened by git as root: its own settings can name a program to run. So git reads the space as the
+user who called, and hands its commits over a pipe to a bare repository here that is root's; every push goes out from there. A remote that is
+a folder is written the same way round: git's receiving end runs as that user, with his groups, as his own push would.
+Nothing is ever forced and nothing is deleted: a remote that has moved on refuses the push, and that is said.
+Prints one line of JSON. Exit 0 pushed, or nothing to push; 2 refused; 1 the push failed.
+"""
+import contextlib
+import base64
+import datetime
+import fcntl
+import json
+import os
+import pwd
+import re
+import shlex
+import shutil
+import stat
+import subprocess
+import sys
+
+PUSH_DIR = "@PUSH_DIR@"
+SPACE = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
+BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*\Z")
+WEB = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._~/-]+\Z")
+GIVEN = "refs/push/scanned/"
+PLACE = re.compile(r"/[A-Za-z0-9._~/-]+\Z")
+FOLDER = re.compile(r"/[^\x00-\x1f\x7f]+\Z")           # a space's own, whatever the owner named it: git is handed it as one word, and quotes it
+VERSION = re.compile(r"refs/tags/v[0-9]+\.[0-9]+\.[0-9]+\Z")
+SECONDS = 900
+PUSH_SECONDS = 6 * 3600          # a first push carries a whole history, and git begins it again each time; a line that is dead ends it sooner (below)
+PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+
+class Refused(Exception):
+    pass
+
+
+class Failed(Exception):
+    pass
+
+
+def an_agent(pid=None, proc="/proc"):
+    """Whether a Claude Code process is among the callers, or the one the kit runs a space's own code under (bin/spacecode.py), or a repair's
+    tests (bin/restarts.py, which whatever a test leaves behind comes back to; and in their environment, repair.clean_env's word, where root may
+    read it: in a container it may not): no agent pushes, and nothing an agent wrote. Refused where that cannot be told."""
+    pid = os.getppid() if pid is None else pid
+    for _ in range(1024):
+        if pid <= 0:                                   # process 1 is one of them: a session may be all a container runs
+            return False
+        try:
+            with open(os.path.join(proc, str(pid), "cmdline"), "rb") as h:
+                argv = [a.decode("utf-8", "replace") for a in h.read().split(b"\0")[:3]]
+            with open(os.path.join(proc, str(pid), "stat"), encoding="utf-8", errors="replace") as h:
+                text = h.read()
+        except OSError as problem:
+            raise Refused("who calls it cannot be told: process %d cannot be read (%s)" % (pid, type(problem).__name__))
+        comm, rest = text[text.index("(") + 1:text.rindex(")")], text[text.rindex(")") + 1:].split()
+        with contextlib.suppress(OSError), open(os.path.join(proc, str(pid), "environ"), "rb") as h:
+            if any(v.startswith(b"FACTORY_REPAIR_TESTS=") for v in h.read().split(b"\0")):
+                return True
+        if {"spacecode.py", "restarts.py"} & {os.path.basename(a) for a in argv}:
+            return True
+        argv = argv[:2]
+        if "claude" in [comm] + [os.path.basename(a) for a in argv] or any("@anthropic-ai/claude-code" in a for a in argv):
+            return True
+        pid = int(rest[1])
+    raise Refused("who calls it cannot be told: too many callers")
+
+
+def root_s(path, secret=False, owner=0):
+    """What a file of root's holds, as JSON; refused where anyone else could have written it, or read it where it is secret."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, encoding="utf-8") as h:
+        info = os.fstat(h.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != owner or info.st_mode & (0o077 if secret else 0o022):
+            raise Refused("%s is not root's alone: run `factory push setup`" % path)
+        return json.load(h)
+
+
+def the_space(settings, name):
+    """The space's entry, each of its three values one this will use."""
+    s = (settings.get("spaces") or {}).get(name)
+    if not isinstance(s, dict):
+        raise Refused("%s has no remote in the settings installed: `spaces.%s.remote` in factory.toml, then `factory push setup`" % (name, name))
+    folder, branch, remote = (str(s.get(k) or "") for k in ("dir", "branch", "remote"))
+    if not FOLDER.match(folder) or ".." in folder.split("/"):
+        raise Refused("the folder of %s is no plain absolute path" % name)
+    if not BRANCH.match(branch) or ".." in branch or branch.endswith((".lock", "/", ".")) or "//" in branch:
+        raise Refused("the branch of %s is no branch's name" % name)
+    if not (WEB.match(remote) or PLACE.match(remote)) or ".." in remote.split("/"):
+        raise Refused("the remote of %s is no https address and no folder" % name)
+    return folder, branch, remote
+
+
+def surroundings(home, more=None):
+    """git's process environment: none of the caller's, and no settings file but the repository's own."""
+    return dict({"PATH": PATH, "HOME": home, "LC_ALL": "C", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0"},
+                **(more or {}))
+
+
+def as_user(program, user, home, own=False):
+    """The command that runs one end of git as the user who called. own: with his own settings, as the end that writes in his folder has."""
+    if os.geteuid() != 0:
+        return "umask 022; " + program
+    setpriv = shutil.which("setpriv", path=PATH)
+    if setpriv is None:
+        raise Failed("setpriv is not installed, so git cannot run as the space's own user")
+    return "umask 022; %s --reuid=%d --regid=%d --init-groups env %sHOME=%s %s" % (
+        setpriv, user[0], user[1], "-u GIT_CONFIG_NOSYSTEM -u GIT_CONFIG_GLOBAL " if own else "", shlex.quote(home), program)
+
+
+# What the far end's own files could name to run, in a folder that whoever runs as him can write: it would run with no session among its callers.
+NOTHING_RUN = "git -c core.hooksPath=/dev/null -c core.alternateRefsCommand=true -c receive.autogc=false -c receive.denyCurrentBranch=refuse -c core.fsmonitor=false "
+
+
+def git(args, env, hide=(), seconds=None):
+    """Run git. -> what it says, or Failed with why."""
+    what = args[2] if args[0] == "--git-dir" else args[0]
+    try:
+        got = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never"] + args, env=env, cwd="/", capture_output=True,
+                             stdin=subprocess.DEVNULL, text=True, errors="replace", timeout=seconds or SECONDS)
+    except subprocess.TimeoutExpired:
+        raise Failed("git %s was stopped after %d minutes" % (what, (seconds or SECONDS) // 60))
+    except OSError as problem:
+        raise Failed("git cannot be run: %s" % problem)
+    if got.returncode:
+        said = " ".join((got.stderr or got.stdout).split())
+        for word in hide:                              # before it is cut: half a key is none of the words
+            said = said.replace(word, "(the key)")
+        raise Failed(said[-400:] or "git %s failed (exit %d)" % (what, got.returncode))
+    return got.stdout
+
+
+def handed_over(name, folder, branch, user, home):
+    """Bring what the space's branch is to be pushed at, and its version tags, into the bare repository here, root's. -> its folder."""
+    mirror = os.path.join(PUSH_DIR, "repositories", name + ".git")
+    if os.path.lexists(os.path.join(folder, ".git", "shallow")):
+        raise Failed("%s holds its history cut short, which git hands to nobody: `git -C %s fetch --unshallow`" % (folder, shlex.quote(folder)))
+    os.makedirs(os.path.dirname(mirror), mode=0o700, exist_ok=True)
+    for at, _, names in os.walk(mirror):               # git's own locks, left where one was killed: no other push runs now (main's lock)
+        for left in names:
+            if left.endswith(".lock"):
+                os.remove(os.path.join(at, left))
+    git(["init", "-q", "--bare", mirror], surroundings(PUSH_DIR))                  # again each time: one half made is put right
+    git(["--git-dir", mirror, "fetch", "-q", "--no-tags", "--prune", "--no-write-fetch-head", "--upload-pack", as_user("git-upload-pack", user, home), folder,
+         "+%s*:%s*" % (GIVEN, GIVEN), "+refs/heads/%s:refs/push/branch" % branch], surroundings(PUSH_DIR), seconds=PUSH_SECONDS)
+    return mirror
+
+
+def push(name, settings, key, user, home, today):
+    """-> {"space", "branch": the commit pushed, "tags": those pushed now, "elsewhere": those the remote has as something else, "refused": why
+    the others did not go, or None}"""
+    folder, branch, remote = the_space(settings, name)
+    env, hide, reads, writes = surroundings(PUSH_DIR), (), [], []
+    if WEB.match(remote):
+        token, expires, host = (key or {}).get("key"), (key or {}).get("expires"), remote.split("/")[2]
+        if not token:
+            raise Refused("there is no key: the owner runs `factory push key`")
+        if key.get("host") != host:                    # one place's key is shown to no other
+            raise Refused("the key is for %s, not for %s: the owner runs `factory push key`" % (key.get("host"), host))
+        if expires and expires <= today:
+            raise Refused("the key expired on %s: the owner runs `factory push key` with a new one" % expires)
+        secret = base64.b64encode(("x-access-token:" + token).encode()).decode()
+        hide = (secret, token)
+        env.update(GIT_CONFIG_COUNT="5", GIT_CONFIG_KEY_0="http.%s.extraHeader" % re.match(r"https://[^/]+/", remote).group(0),
+                   GIT_CONFIG_VALUE_0="Authorization: Basic " + secret, GIT_CONFIG_KEY_1="http.followRedirects", GIT_CONFIG_VALUE_1="false",
+                   GIT_CONFIG_KEY_2="credential.helper", GIT_CONFIG_VALUE_2="", GIT_CONFIG_KEY_3="http.lowSpeedLimit", GIT_CONFIG_VALUE_3="1000",
+                   GIT_CONFIG_KEY_4="http.lowSpeedTime", GIT_CONFIG_VALUE_4="600")
+    else:
+        reads, writes = ["--upload-pack", as_user(NOTHING_RUN + "upload-pack", user, home, True)], ["--receive-pack", as_user(NOTHING_RUN + "receive-pack", user, home, True)]
+    said = ["--git-dir", handed_over(name, folder, branch, user, home)]
+    tip = git(said + ["rev-parse", "--verify", GIVEN + "branch^{commit}"], env, hide).strip()
+    if git(said + ["rev-list", "--max-count=1", tip, "^refs/push/branch"], env, hide).strip():
+        raise Failed("the branch %s holds the scanned commit %s no more" % (branch, tip[:12]))
+    there = dict(reversed(line.split("\t", 1)) for line in git(said + ["ls-remote", "--heads", "--tags"] + reads + [remote], env, hide).splitlines() if "\t" in line)
+    if there.get("refs/heads/" + branch) != tip:
+        git(said + ["push", "-q", "--no-follow-tags", "--no-verify"] + writes + [remote, "%s:refs/heads/%s" % (tip, branch)], env, hide, PUSH_SECONDS)
+    mine = git(said + ["for-each-ref", "--format=%(refname) %(objectname)", "--merged", tip, GIVEN + "tags"], env, hide).splitlines()
+    mine = {"refs/" + ref[len(GIVEN):]: sha for ref, sha in (line.split() for line in mine)}
+    tags = [t for t in mine if VERSION.match(t) and t not in there]
+    refused = None
+    if tags:
+        try:
+            git(said + ["push", "-q", "--no-verify"] + writes + [remote] + ["%s%s:%s" % (GIVEN, t[len("refs/"):], t) for t in tags], env, hide)
+        except Failed as why:                          # the branch is there all the same, and that is said
+            tags, refused = [], str(why)
+    other = [t for t in mine if there.get(t, mine[t]) != mine[t]]
+    if other:                                          # a tag made again has another date, and is the same version where its commit is
+        ours = git(said + ["rev-parse"] + [GIVEN + t[len("refs/"):] + "^{commit}" for t in other], env, hide).split()
+        other = [t for t, sha in zip(other, ours) if there.get(t + "^{}", there[t]) != sha]
+    return {"space": name, "branch": tip, "tags": [t[len("refs/tags/"):] for t in tags],
+            "elsewhere": [t[len("refs/tags/"):] for t in other], "refused": refused}
+
+
+def main(argv=None, environ=None, geteuid=os.geteuid, agent=an_agent, owner=0, today=None):
+    argv, environ = list(sys.argv[1:] if argv is None else argv), os.environ if environ is None else environ
+    try:
+        if "@" in PUSH_DIR or not PUSH_DIR.startswith("/"):
+            raise Refused("this copy was never filled in: the owner runs `factory push setup`")
+        if geteuid() != 0:
+            raise Refused("run it through sudo, as the sudoers line allows")
+        if "CLAUDECODE" in environ or agent():
+            raise Refused("no agent pushes: the kit does, after a merge")
+        try:
+            record = pwd.getpwnam(environ.get("SUDO_USER") or "")
+        except KeyError:
+            raise Refused("SUDO_USER is not set to a known user: run it with sudo from the owner's own account")
+        if record.pw_uid == 0:
+            raise Refused("run it with sudo from the owner's own account, not from root's: git opens the space as whoever called")
+        if len(argv) != 1 or not SPACE.match(argv[0]):
+            raise Refused("usage: fleet-push <space>  (one space's name, and nothing else)")
+        os.umask(0o077)
+        try:
+            settings = root_s(os.path.join(PUSH_DIR, "settings.json"), owner=owner)
+        except (OSError, ValueError) as problem:
+            raise Refused("its settings cannot be read (%s): the owner runs `factory push setup`" % problem)
+        try:
+            key = root_s(os.path.join(PUSH_DIR, "key.json"), secret=True, owner=owner)
+        except FileNotFoundError:
+            key = None
+        except (OSError, ValueError) as problem:
+            raise Refused("the key cannot be read (%s): the owner runs `factory push key`" % type(problem).__name__)
+        with open(os.path.join(PUSH_DIR, "lock-" + argv[0]), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            print(json.dumps(push(argv[0], settings, key, (record.pw_uid, record.pw_gid), record.pw_dir,
+                                  today or datetime.datetime.now(datetime.timezone.utc).date().isoformat())))
+        return 0
+    except Refused as why:
+        print("fleet-push: refused: %s" % why, file=sys.stderr)
+        return 2
+    except Failed as why:
+        print("fleet-push: failed: %s" % why, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -30,8 +30,8 @@ key = "autoCompactWindow"
 expect = "{context}"
 
 [[change]]
-what = "each trade's compaction window, as a number Claude Code takes"
-agents = "type:trade"
+what = "each room's compaction window, as a number Claude Code takes"
+agents = "type:room"
 path = "{dir}/.claude/settings.json"
 check = "settings_value"
 key = "autoCompactWindow"

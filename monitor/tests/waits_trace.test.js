@@ -11,7 +11,7 @@ const ago = (days, hours) => new Date(NOW - ((days || 0) * 86400 + (hours || 0) 
 const FACTORY = {
   owner: { mailbox: "amelia", name: "Amelia" },
   roster: [{ name: "vault", kind: "core" }, { name: "orchestrator", kind: "core" }, { name: "inspector", kind: "core" },
-    { name: "builders", kind: "trade" }],
+    { name: "builders", kind: "room" }],
   outside: [], mailboxes: {}, waiting_stale_days: 7,
 };
 function snap(awaiting) {

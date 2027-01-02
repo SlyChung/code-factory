@@ -41,7 +41,7 @@ class After(C.Board):
         jobs = self.run_board("jobs", "builders", where="builders").stdout
         self.assertIn("%s · held" % second, jobs)
         self.assertIn("waits on %s" % first, jobs)
-        floor.move(self.config(), second, "code out", "kit", now=W.NOW)          # the trade starts it all the same
+        floor.move(self.config(), second, "code out", "kit", now=W.NOW)          # the room starts it all the same
         self.assertEqual(self.status(second), "held", "the floor's stage does not lift what it comes after")
         floor.move(self.config(), first, "code out", "kit", now=W.NOW)
         floor.move(self.config(), first, "code done", "kit", now=W.NOW)

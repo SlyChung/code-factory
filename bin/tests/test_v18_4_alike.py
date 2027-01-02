@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v18.4 (K4): the first of a kind runs alone. Requests from one sender whose blocks differ only in a few words, with
 no after: between them, are shown as "N alike: run one first"; running them all stops at the first failure, as now.
-The trade's page says to file the first alone and the rest after: it; implementation.md says a change to a live
+The room's page says to file the first alone and the rest after: it; implementation.md says a change to a live
 schedule or service is a script, tested with a dry run, that the request calls.
 
     python3 -m unittest discover -s bin/tests -p 'test_v18_4_alike.py'
@@ -63,13 +63,15 @@ class Pages(unittest.TestCase):
             text = h.read()
         return len(text.split()), " ".join(text.replace("**", "").split())
 
-    def test_the_trade_s_rule(self):
-        n, text = self.words("agents", "trade", "charter.md")
+    def test_the_room_s_rule(self):
+        n, text = self.words("agents", "room", "charter.md")
         self.assertLess(n, 1500)
-        self.assertIn("Several requests of one shape: file the first alone and the rest `--after` it.", text)  # v19.2
+        # v19.2; v2.0.0 (part 4, K1): in the room's skill for a run request
+        text = self.words("agents", "room", "skills", "file-a-run-request", "SKILL.md")[1]
+        self.assertIn("Several of one shape: file the first alone and the rest `--after` it.", text)
 
     def test_the_implementation_sentence(self):
-        n, text = self.words("agents", "trade", "implementation.md")
+        n, text = self.words("agents", "room", "implementation.md")
         self.assertLess(n, 1500)
         self.assertIn("A change to a live schedule or service is a script, tested with a dry run, that the request "
                       "calls.", text)

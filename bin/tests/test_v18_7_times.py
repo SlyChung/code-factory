@@ -39,7 +39,7 @@ class Stats(unittest.TestCase):
 class OrderStages(unittest.TestCase):
     def test_each_stage_and_the_one_still_open(self):
         n = "wo1"
-        log = [{"kind": "issue", "order": n, "task": "p1-t2-builders", "trade": "builders", "t": T0},
+        log = [{"kind": "issue", "order": n, "task": "p1-t2-builders", "room": "builders", "t": T0},
                {"kind": "move", "order": n, "from": "issued", "to": "tests out", "t": T0 + 1 * H},
                {"kind": "move", "order": n, "from": "tests out", "to": "tests with the inspector", "t": T0 + 4 * H},
                {"kind": "move", "order": n, "from": "tests with the inspector", "to": "code out", "t": T0 + 6 * H}]
@@ -125,9 +125,9 @@ class TheRest(unittest.TestCase):
         import floor
         os.makedirs(os.path.dirname(floor.log_path(config)), exist_ok=True)
         with open(floor.log_path(config), "w") as h:
-            for e in ({"kind": "issue", "order": "wo1", "task": "p1-t2-builders", "trade": "builders", "t": T0},
+            for e in ({"kind": "issue", "order": "wo1", "task": "p1-t2-builders", "room": "builders", "t": T0},
                       {"kind": "move", "order": "wo1", "from": "issued", "to": "tests out", "t": T0 + 2 * H},
-                      {"kind": "issue", "order": "wo2", "task": "p1-t9-builders", "trade": "readers", "t": T0},
+                      {"kind": "issue", "order": "wo2", "task": "p1-t9-builders", "room": "readers", "t": T0},
                       {"kind": "move", "order": "wo2", "from": "issued", "to": "tests out", "t": T0 + 1 * H}):
                 h.write(json.dumps(e) + "\n")
         got = factorytimes.collect(config, now=T0 + 3 * H)
@@ -170,7 +170,7 @@ class TheRest(unittest.TestCase):
         import floor
         os.makedirs(os.path.dirname(floor.log_path(config)), exist_ok=True)
         with open(floor.log_path(config), "w") as h:
-            for e in ({"kind": "issue", "order": "wo1", "task": "p1-t2-builders", "trade": "builders", "t": T0},
+            for e in ({"kind": "issue", "order": "wo1", "task": "p1-t2-builders", "room": "builders", "t": T0},
                       {"kind": "move", "order": "wo1", "from": "issued", "to": "tests out", "t": T0 + 2 * H},
                       {"kind": "task", "task": "p1-t2-builders", "state": "done", "t": T0 + 5 * H}):
                 h.write(json.dumps(e) + "\n")

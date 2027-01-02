@@ -46,7 +46,7 @@ class Routes(unittest.TestCase):
         self.addCleanup(factory_site.use, before)
         factory_site.use(factory_site.Site(
             owner="amelia", roster=[("keeper", "core", "vault"), ("conductor", "core", "orchestrator"),
-                                    ("builders", "trade", "trade")],
+                                    ("builders", "room", "room")],
             aliases={"shopfront": "builders"}, installs=self.record, changelog=os.path.join(self.tmp, "none.md")))
         self.now = ts("2026-11-10T12:00:00")
 

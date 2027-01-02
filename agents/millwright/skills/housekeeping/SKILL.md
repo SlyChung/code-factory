@@ -11,5 +11,5 @@ description: Mailbox, repositories, then idle. Use when your job list has nothin
 
 1. Your mailbox: read each letter, act on it, file it in `handled/`. Leave nothing at the top.
 2. Your repositories: each tree clean, on its branch; anything else is an order to file, never a quiet fix.
-3. A trade, its housekeeper: `factory housekeep start`, then by `method/housekeeping.md`.
+3. A room, its housekeeper: `factory housekeep start`, then by `method/housekeeping.md`.
 4. Then register idle: `factory board idle <you>`.

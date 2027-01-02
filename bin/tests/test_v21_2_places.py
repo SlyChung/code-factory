@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""v21.2 (K2, K3): a place travels with its order, and the measure says why an agent is idle.
+"""v21.2 (K2, K3): what the inspector rules at once, and the measure says why an agent is idle.
 
-K2  A work order holds one place from its pick to its verdict, never two: at the report the place is the inspector's to
-    rule with, at the verdict it goes back to the trade. The inspector rules up to board.inspector_rulings (4) reports
+K2  A report holds no place of its room's (v2.0.0, part 4). The inspector rules up to board.inspector_rulings (4) reports
     at once, one to a repository, the longest waiting first; past that a report queues. No ceiling: as v20.6.
-K3  Every trade in exactly one class, in this order: working, waiting on a verdict, idle with an order it could pick,
+K3  Every room in exactly one class, in this order: working, waiting on a verdict, idle with an order it could pick,
     idle held behind another agent's order, idle held on a question or a run request, idle with no work.
 
     python3 -m unittest discover -s bin/tests -p 'test_v21_2_places.py'
@@ -12,6 +11,7 @@ K3  Every trade in exactly one class, in this order: working, waiting on a verdi
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -28,7 +28,7 @@ class Travels(V.Several):
         self.tasks[name] = self.new_task("a piece in %s" % name, component=name)
 
     def capped(self, n):
-        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 3\ninspector_rulings = %d\n" % n)
+        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[places]\nmost = 24\n\n[board]\ninspector_rulings = %d\n" % n)
 
     def as_smiths(self, *args):
         r = self.run_board(*args, where="smiths")
@@ -40,15 +40,29 @@ class Travels(V.Several):
         self.board.report_done(self.vault, oid, "abc1234", {}, agent, t)
         return oid
 
-    def test_a_trade_s_two_reports_in_two_repositories_hold_one_extra_place(self):
+    def test_a_room_s_two_reports_hold_no_place_and_the_inspection_keeps_one_for_each(self):
+        """v2.0.0 (part 4): before, the order's place was lent to the inspector until the verdict."""
         self.give(3)
         self.reported_at("alpha", "smiths", NOW)
         self.reported_at("beta", "smiths", NOW)
         rec = self.board.load(self.vault)
         sh = self.places.share(self.config(), rec, now=NOW)
-        self.assertEqual((sh["used"], sh["inspector"], sh["lent"]), (1, 0, 2), "v21 read 2 in use")
+        self.assertEqual((sh["loads"]["smiths"], sh["wants"]["smiths"], sh["wants"]["inspector"], sh["waiting"]), (0, 0, 2, 2))
         view = self.places.lanes_view(self.config(), rec, now=NOW)
-        self.assertEqual((view["used"], view["lent"]), (1, 2))
+        self.assertEqual((view["used"], view["waiting"]), (0, 2), "no subagent runs")
+
+    def test_lanes_names_the_subagents_that_run_on_each_order(self):
+        """v2.0.0 (part 4, K7): by the order's number, the room's own only, in the order they started."""
+        self.give(3)
+        one, two = self.reported_at("alpha", "smiths", NOW), self.reported_at("beta", "smiths", NOW)
+        said = lambda oid: "wo%d" % self.places.naming.number_in("orders", oid)          # noqa: E731
+        runs = [{"stem": "smiths", "order": said(one), "type": "scout", "since": NOW + 2, "agent": "a1"},
+                {"stem": "smiths", "order": said(one), "type": "builder", "since": NOW + 1, "agent": "a2"},
+                {"stem": "smiths", "order": None, "type": "scout", "since": NOW, "agent": "a3"},
+                {"stem": "readers", "order": said(two), "type": "reader", "since": NOW, "agent": "a4"}]
+        with mock.patch("seats.counted", return_value=(runs, [], None)):
+            view = self.places.lanes_view(self.config(), self.board.load(self.vault), now=NOW)
+        self.assertEqual({o["order"]: o["subagents"] for o in view["agents"]["smiths"]}, {one: ["builder", "scout"], two: []})
 
     def test_with_no_extra_place_free_the_inspector_is_told_to_rule_both(self):
         self.give(0)
@@ -64,7 +78,7 @@ class Travels(V.Several):
     def test_five_reports_four_told_the_longest_waiting_first_the_fifth_queued(self):
         self.capped(4)                                             # v22.2 (K2): the owner's own number, no default now
         self.add_repo("epsilon")
-        self.give(0)
+        self.give(6)                                               # v2.0.0 (part 4, K4): and places free for four
         self.turn(NOW)
         got = {}
         for n, repo in enumerate(("epsilon", "delta", "gamma", "beta", "alpha")):
@@ -77,7 +91,7 @@ class Travels(V.Several):
         self.assertNotIn(got["alpha"], said[0].split("(")[1].split(")")[0])
         rec = self.board.load(self.vault)
         line = self.places.why_idle(self.config(), rec, NOW + 10 * MIN)
-        self.assertEqual((line["queued"], line["lent"], line["longest_wait"]), (1, 5, 10.0))
+        self.assertEqual((line["queued"], line["longest_wait"]), (1, 10.0))
 
     def test_two_reports_of_one_repository_are_ruled_in_turn(self):
         self.give(0)
@@ -98,7 +112,7 @@ class Travels(V.Several):
         self.board.rule(self.vault, first, "deny", "no", "inspector", NOW)
         self.assertEqual(self.status(first), "picked")
         rec = self.board.load(self.vault)
-        self.assertEqual(self.places.share(self.config(), rec, now=NOW)["used"], 0, "on its own place")
+        self.assertEqual(self.places.share(self.config(), rec, now=NOW)["loads"]["smiths"], 1)
         self.refused(second, "%s was denied and is back in work on its place" % first, stem="smiths")
         self.as_smiths("done", first, "--commit", "abc1235")
         self.picked(second, "smiths")
@@ -114,31 +128,13 @@ class Travels(V.Several):
         r = self.pick(self.order("gamma"))                       # builders has the toy board's order picked
         self.assertIn("one order a session", r.stderr)
 
-    def test_holds_no_longer_speaks_of_places_held_by_reports(self):
+    def test_holds_says_who_has_or_wants_the_places(self):
         self.give(1)
         self.reported_at("alpha", "readers", NOW)
         self.reported_at("beta", "masons", NOW)
         rec = self.board.load(self.vault)
         words = self.places.holds(self.config(), rec, now=NOW)
-        self.assertNotIn("reports", words)
-        self.assertIn("held by trades' second orders", words)
-
-
-class TheSubagentLimit(V.Several):
-    def test_the_inspector_is_sized_for_four_rulings_never_over_the_cli_s_default(self):
-        import factory_config
-        import fleetsettings
-        cli = factory_config.cli_subagents()
-        limit = lambda stem: fleetsettings.desired(self.config(), stem)["env"]["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"]
-        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 1\n")
-        self.assertEqual({s: limit(s) for s in ("builders", "inspector")}, {"builders": "6", "inspector": str(cli)},
-                         "v22.2 (K2): no cap of the owner's: every report the CLI has room for")
-        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 1\ninspector_rulings = 4\n")
-        self.assertEqual(limit("inspector"), "16", "v22.2: 1 + 3 for each of the four")
-        self.write_config(V.Wd.CONFIG + V.EXTRA + "\n[board]\nextra_places_max = 1\ninspector_rulings = 99\n")
-        self.assertEqual(limit("inspector"), str(cli), "never past the CLI's own")
-        self.write_config(V.Wd.CONFIG + V.EXTRA)
-        self.assertEqual(limit("inspector"), "4", "no ceiling: one order-inspector and its three (v22.2)")
+        self.assertIn("held or wanted by builders 1, inspector 2", words)
 
 
 class WhyIdle(unittest.TestCase):
@@ -146,8 +142,8 @@ class WhyIdle(unittest.TestCase):
 
     def classes(self, b, **agents):
         import places
-        cfg = S.config(dict({"t": "trade", "o": "trade"}, **agents))
-        return places.trade_classes(cfg, b.rec)["t"]
+        cfg = S.config(dict({"t": "room", "o": "room"}, **agents))
+        return places.room_classes(cfg, b.rec)["t"]
 
     def test_one_board_for_each_class(self):
         b = S.Board()
@@ -207,11 +203,11 @@ class TheRecord(V.Several):
         self.reported_at("alpha", "readers", NOW)
         self.places.measure(self.config(), NOW + 5 * MIN, changed=True)
         line = self.places.read_lines(self.places.capacity_path(self.config()))[-1]
-        for k in ("trades", "lent", "queued", "longest_wait", "ready", "ready_idle"):
+        for k in ("rooms", "queued", "longest_wait", "ready", "ready_idle"):
             self.assertIn(k, line)
-        self.assertEqual(sorted(line["trades"]), ["builders", "masons", "readers", "smiths"])
-        self.assertEqual(line["trades"]["readers"], "verdict")
-        self.assertEqual((line["lent"], line["longest_wait"]), (1, 5.0))
+        self.assertEqual(sorted(line["rooms"]), ["builders", "masons", "readers", "smiths"])
+        self.assertEqual(line["rooms"]["readers"], "verdict")
+        self.assertEqual((line["waiting"], line["longest_wait"]), (1, 5.0))
         self.assertEqual(sorted(line["ready"]), sorted(("finishes", "continues", "single", "starts")))
 
     def test_a_growing_wait_alone_writes_no_new_line(self):
@@ -226,7 +222,7 @@ class TheRecord(V.Several):
         self.give(1)
         Travels.reported_at(self, "alpha", "readers", NOW)
         line = self.places.status_line(self.config(), now=NOW + 3 * MIN)
-        self.assertIn("1 lent to the inspector, 0 reports queued, the longest waiting 3.0 min", line)
+        self.assertIn("0 reports queued, the longest waiting 3.0 min", line)
 
 
 if __name__ == "__main__":

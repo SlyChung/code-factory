@@ -28,7 +28,7 @@ SCRIPTS = {
 COMMANDS = ("init", "help") + tuple(SCRIPTS) + ("new", "retire", "runs", "run", "deny", "check", "trial", "monitor",
                                                "fresh", "watch", "mail", "table", "window", "order", "floor", "here",
                                                "poke", "standing", "mcp", "board", "ledger", "spec",
-                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage", "versions",
+                                               "housekeep", "rehearsal", "probe", "halt", "resume", "repair", "usage", "versions", "copy", "push",
                                                "tracker", "desk", "put-together", "step")
 
 USAGE = """usage: factory <command> [arguments]
@@ -38,8 +38,8 @@ USAGE = """usage: factory <command> [arguments]
                                     a whole factory from one plan file (v2.0.0): what needs root, a key or your shell, then
                                     the millwright does the rest step by step; run again, it goes on where it stopped
   step [next | <name>]              the millwright's: that list, its next step, or one step again; the kit does each
-  new trade [name] [--dir D] [--apply]
-                                    add a trade, of one repository or several (directory: here; name: the
+  new room [name] [--dir D] [--apply]
+                                    add a room, of one repository or several (directory: here; name: the
                                     directory's); a dry run unless --apply
   retire <name> [--apply]           retire one; nothing is deleted
   up | down | restart | status | envs | attach [agent...]
@@ -56,8 +56,11 @@ USAGE = """usage: factory <command> [arguments]
   verify                            read a kit release back and close its update window; report every agent
                                     whose settings differ from what factory.toml gives, as a diff
   repo-new <room> <name> ...        a new space: its repository and its [spaces.<name>]
+  push [show] | push setup | push key   what goes to each space's remote; the helper that pushes, by sudo; its key
   versions [show] | versions back   every library's one version and each room's environment; back: the set before this
                                     one in use again. A change is an order: factory board add version
+  copy <order> | copy test <order> [arguments] | copy submodules <order>
+                                    an order's own copy of its space; its space's tests there
   runs [--list]                     the console: the run requests waiting, driven with the arrow keys
                                     (--list prints them, numbered; off a terminal, runs prints them)
   run <number|id> [--chain]  |  run --batch <name>
@@ -85,7 +88,7 @@ USAGE = """usage: factory <command> [arguments]
                                     at each order's end and starts the planner for each job (--watch: the same loop
                                     as `factory watch`)
   mcp settings [--from <file>]      the [mcp] table to paste, from the old mailroom.json; writes nothing
-  order new <task> <trade> | order place <number> <stage> | order withdraw <number> | floor move <number> <stage>
+  order new <task> <room> | order place <number> <stage> | order withdraw <number> | floor move <number> <stage>
                                     the work-order numbers and stages of a board not converted yet (v19.1); on a
                                     converted board an order is `factory board add order`, `withdraw` and `free`
   board <command> ...               the board's record: jobs <agent>, show <id>; one command a change, run by
@@ -117,7 +120,7 @@ USAGE = """usage: factory <command> [arguments]
                                     pages, or change nothing and print the reply to send; committed alone, its
                                     trailers listing the requirements that moved
   housekeep start | done [--fixed W]... [--behaviour W]... [--security W]...
-                                    a trade's: the repository its housekeeper tidies (one a housekeeping, each at
+                                    a room's: the repository its housekeeper tidies (one a housekeeping, each at
                                     most once in housekeeping.every_days), and what it returned (v19.4)
   ledger repair [--apply]           mark the ledger rows the fault before v19.2 wrote (one agent's minute above
                                     monitor.ledger_minute_bound): kept, and left out of every figure; a dry run unless
@@ -196,7 +199,7 @@ def run(command, argv, prog=None):
     if command == "table":               # v17.7: a spec table reaching a repository as a generated file
         import factorytable
         return factorytable.main(argv)
-    if command == "fresh":               # v16.7 (K3): an idle, large trade starts fresh
+    if command == "fresh":               # v16.7 (K3): an idle, large room starts fresh
         import fleetfresh
         return fleetfresh.main(argv)
     if command == "watch":               # v16.8 (K1): no letter waits on an idle agent
@@ -216,9 +219,12 @@ def run(command, argv, prog=None):
     if command == "spec":                # v19.3 (K6): a change order applied whole; the vault's, or the owner's
         import changeorder
         return fleetagent.main(prog or "factory spec", changeorder.spec_body, argv, agents_run_it=("vault",))
-    if command == "housekeep":           # v19.4 (K5): a trade's housekeeper, bounded by the kit; the trade's
+    if command == "copy":                # v2.0.0 (part 3, K1): an order's own copy, and its tests there
+        import copies
+        return fleetagent.main(prog or "factory copy", copies.body, argv, agents_run_it=("room", "inspector"))
+    if command == "housekeep":           # v19.4 (K5): a room's housekeeper, bounded by the kit; the room's
         import housekeep
-        return fleetagent.main(prog or "factory housekeep", housekeep.housekeep_body, argv, agents_run_it=("trade",))
+        return fleetagent.main(prog or "factory housekeep", housekeep.housekeep_body, argv, agents_run_it=("room",))
     if command in ("halt", "resume"):    # V20, the halt addendum (H1): the owner's alone
         import halt
         return fleetagent.main(prog or "factory " + command, halt.halt_body if command == "halt" else halt.resume_body, argv)
@@ -228,6 +234,9 @@ def run(command, argv, prog=None):
     if command == "probe":               # v19.6 (K2): each subagent's start size, measured once; the owner's
         import fleetprobe
         return fleetagent.main(prog or "factory probe", fleetprobe.probe_body, argv)
+    if command == "push":                # v2.0.0 (part 3, K3): the owner's
+        import pushing
+        return fleetagent.main(prog or "factory push", pushing.body, argv, log_args=pushing.log_args)
     if command == "versions":            # v2.0.0 (part 2, K2): the owner's
         import versions
         return fleetagent.main(prog or "factory versions", versions.body, argv)
@@ -298,7 +307,7 @@ def standing():
     print(fleetkit.behind_line(b))
     for m in b["missed"]:
         print("  %s · %s" % (m["release"], m["title"]))
-    try:                                       # v21 (K5): the extra places in one line
+    try:                                       # v21 (K5): the places in one line
         import places
         print(places.status_line(fleetlib.config()))
     except Exception:

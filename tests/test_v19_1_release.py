@@ -68,6 +68,7 @@ class TheCharters(unittest.TestCase):
             self.skipTest("no v19 tag in this checkout (CI fetches none)")
         new = read("agents/vault/charter.md")
         import test_v19_2_pages as V19_2        # v19.2 lists what it replaced, with reasons
+        old = old.replace("trade", "room")                # v2.0.0 (part 4, K1)
         self.assertEqual({b for b in bold(old) - bold(new) if not V19_2.removed_by_v19_2("agents/vault/charter.md", b)},
                          set(), "every rule kept, word for word")
         # v19.3 (K8): the planner writes the board; the vault still changes it only with `factory board`
@@ -99,7 +100,7 @@ class TheMethodPage(unittest.TestCase):
             self.assertIn("`%s" % name.split()[0], text, name)
 
     def test_it_is_not_read_at_start(self):
-        for kind in ("vault", "planner", "inspector", "trade", "millwright"):       # v19.3: the planner
+        for kind in ("vault", "planner", "inspector", "room", "millwright"):       # v19.3: the planner
             governs = read("agents/%s/charter.md" % kind)
             head = governs[governs.find("## What governs"):]
             head = head[:head.find("\n## ", 5)]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """v18.5 addendum (K9): the record says which order is held, and on whom. An order named by a waiting run request, or
 by a letter owed a reply, is held: the record says so and on whom (the owner, a design session, or an agent); its
-stage does not change. A held order's stall is never poked to its trade. When the hold lifts it waits on its trade
+stage does not change. A held order's stall is never poked to its room. When the hold lifts it waits on its room
 again and its stall clock starts fresh. A hold naming only the task holds the task as today, and no order.
 
     python3 -m unittest discover -s bin/tests -p 'test_v18_5_held_orders.py'
@@ -55,7 +55,7 @@ class HeldOrders(F.Floor):
         self.with_holds(waiting=[run_request(n)], now=NOW + 25 * HOUR)
         self.assertEqual(self.to("builders"), [], "no stall poke while held")
 
-    def test_the_request_runs_and_it_waits_on_the_trade_again_its_clock_fresh(self):
+    def test_the_request_runs_and_it_waits_on_the_room_again_its_clock_fresh(self):
         n = self.first_order_out()
         self.with_holds(waiting=[run_request(n)], now=NOW + HOUR)
         self.with_holds(now=NOW + 20 * HOUR)                    # it ran: the queue no longer has it
@@ -82,13 +82,13 @@ class HeldOrders(F.Floor):
 
 
 class FreeOrder(HeldOrders):
-    """K10: when an order becomes held and its trade has another that is free, the kit says so to the trade, once."""
+    """K10: when an order becomes held and its room has another that is free, the kit says so to the room, once."""
 
-    def two(self, trade2="builders"):
+    def two(self, room2="builders"):
         a = self.issue()
         self.work_order(a)
-        b = self.issue(trade=trade2)
-        self.work_order(b, trade=trade2)
+        b = self.issue(room=room2)
+        self.work_order(b, room=room2)
         self.floor_pass()
         self.poked = []
         return a, b
@@ -110,8 +110,8 @@ class FreeOrder(HeldOrders):
         self.with_holds(waiting=[run_request(a), run_request(b)], now=NOW + HOUR)
         self.assertEqual(self.lines(), [])
 
-    def test_none_when_the_second_is_another_trade_s(self):
-        a, b = self.two(trade2="readers")
+    def test_none_when_the_second_is_another_room_s(self):
+        a, b = self.two(room2="readers")
         self.with_holds(waiting=[run_request(a)], now=NOW + HOUR)
         self.assertEqual(self.lines("builders") + self.lines("readers"), [])
 
@@ -135,23 +135,23 @@ class OnHealth(HeldOrders):
 class RealFiles(HeldOrders):
     """The review of #39, item 1: holds read from real files through the real readers (taskholds.inputs, not a stand-in),
     whose order numbers come back as numbers. A question letter naming the order holds it on its reader; a waiting run
-    request naming it holds it on the owner; the order's own work-order letter, in its trade's mailbox, never holds it."""
+    request naming it holds it on the owner; the order's own work-order letter, in its room's mailbox, never holds it."""
 
-    def question(self, n, box="keeper", task="p1-t2-builders", trade="builders"):
-        return self.put(box, "2026-11-13-%s-%s-which-bound.md" % (trade, F.short(n)),
-                        [("From", trade), ("To", box), ("Asking for", "a decision"), ("Task", task),
+    def question(self, n, box="keeper", task="p1-t2-builders", room="builders"):
+        return self.put(box, "2026-11-13-%s-%s-which-bound.md" % (room, F.short(n)),
+                        [("From", room), ("To", box), ("Asking for", "a decision"), ("Task", task),
                          ("Subject", "which bound")], "Which bound applies?\n")
 
-    def run_waiting(self, n, task="p1-t2-builders", trade="builders"):
+    def run_waiting(self, n, task="p1-t2-builders", room="builders"):
         import test_fleetruns as R
         folder = os.path.join(self.root, "mail", "runs")
         os.makedirs(folder, exist_ok=True)
-        path = os.path.join(folder, "2026-11-13-%s-%s-ci.md" % (trade, F.short(n)))
+        path = os.path.join(folder, "2026-11-13-%s-%s-ci.md" % (room, F.short(n)))
         with open(path, "w") as h:
             import getpass
-            cwd = os.path.join(self.root, self.config().agents[trade]["dir"])
+            cwd = os.path.join(self.root, self.config().agents[room]["dir"])
             os.makedirs(cwd, exist_ok=True)
-            h.write(R.request(task=task, wo=F.short(n)[2:], sender=trade, cwd=cwd, user=getpass.getuser()))
+            h.write(R.request(task=task, wo=F.short(n)[2:], sender=room, cwd=cwd, user=getpass.getuser()))
         return path
 
     def test_a_question_letter_naming_the_order_holds_it_on_its_reader(self):
@@ -177,13 +177,13 @@ class RealFiles(HeldOrders):
         self.floor_pass(now=NOW + 25 * HOUR)
         self.assertEqual(len(self.to("builders")), 1, self.poked)
 
-    def test_a_letter_in_the_trade_s_own_mailbox_never_holds_its_order(self):
+    def test_a_letter_in_the_room_s_own_mailbox_never_holds_its_order(self):
         n = self.first_order_out()
-        self.question(n, box="builders", trade="orchestrator")
+        self.question(n, box="builders", room="orchestrator")
         self.floor_pass(now=NOW + HOUR)
         self.assertNotIn("held", self.order(n))
 
-    def test_the_free_order_line_reaches_the_trade_end_to_end(self):
+    def test_the_free_order_line_reaches_the_room_end_to_end(self):
         a = self.issue()
         self.work_order(a)
         b = self.issue()
@@ -210,9 +210,9 @@ class RealFiles(HeldOrders):
         self.assertEqual(self.order(n)["waits_on"], "builders")
 
 
-class TheTradesPage(unittest.TestCase):
-    def test_the_trade_no_longer_writes_that_an_order_is_held(self):
-        with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "agents", "trade", "charter.md")) as h:
+class TheRoomsPage(unittest.TestCase):
+    def test_the_room_no_longer_writes_that_an_order_is_held(self):
+        with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "agents", "room", "charter.md")) as h:
             text = " ".join(h.read().replace("**", "").split())
         self.assertNotIn("the order is held", text)
         self.assertEqual(text.count("the task ID and the order's number in the filename"), 0)   # v19.2: the form names it
@@ -233,7 +233,7 @@ if __name__ == "__main__":
 
 
 class ParkItAndMoveOn(unittest.TestCase):
-    """K11: the three rules for a trade with an order held, a page's (no hook can see them), and K10.4's order."""
+    """K11: the three rules for a room with an order held, a page's (no hook can see them), and K10.4's order."""
 
     def test_the_page_holds_the_three_rules_and_the_counts(self):
         path = os.path.join(os.path.dirname(os.path.dirname(HERE)), "method", "how-the-factory-works.md")

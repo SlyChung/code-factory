@@ -82,8 +82,8 @@ class PunchListOrders(P.Phases):
         self.assertEqual(self.o(oid)["status"], "stuck")
         self.assertEqual(self.jobs("stuck"), ["stuck@" + oid])
 
-    def test_the_trade_s_session_is_cleared_for_it_as_for_any_ending(self):
-        for extra in (P.CONFIG, P.CONFIG.replace("extra_places_max = 3\n", "")):
+    def test_the_room_s_session_is_cleared_for_it_as_for_any_ending(self):
+        for extra in (P.CONFIG, P.NONE):
             self.write_config(extra)
             oid = self.work(self.b, "smiths")
             self.up.add("smiths")

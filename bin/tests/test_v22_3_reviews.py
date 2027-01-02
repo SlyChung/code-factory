@@ -7,6 +7,7 @@ import fcntl
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -317,7 +318,9 @@ class ExtraPlaces(P.Phases):
             self.board.pick(self.vault, self.work(t, "smiths"), "smiths", NOW)
         self.board.pick(self.vault, self.work("p5-t1001-smiths", "masons"), "masons", NOW)
         self.work("p5-t1002-smiths", "masons")
-        self.assertEqual(self.closing.demand(self.config(), self.rec()), 2)
+        with mock.patch.object(self.closing, "lent", lambda *_: 0):
+            self.assertEqual(self.closing.demand(self.config(), self.rec()), 2)
+        self.assertEqual(self.closing.demand(self.config(), self.rec()), 0, "the other rooms have nothing to do: theirs are lent")      # v2.0.0 (part 4, K3)
 
 
 class SetAside(P.Phases):

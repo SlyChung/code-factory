@@ -35,20 +35,21 @@ class Limits(F.Floor):
 
     def test_every_type_carries_both_limits_by_default(self):
         got = self.settings()
-        self.assertEqual(sorted(got), ["inspector", "millwright", "planner", "trade", "vault"])
+        self.assertEqual(sorted(got), ["inspector", "millwright", "planner", "room", "vault"])
         for kind, env in got.items():
             # v22.2 (K1): the inspector's order-inspector starts three of its own
-            self.assertEqual((env.get(CON), env.get(DEPTH)), ("4", "2") if kind == "inspector" else ("3", "1"), kind)
+            # v2.0.0 (part 4): a room's subagent may start a helper on its own place
+            self.assertEqual((env.get(CON), env.get(DEPTH)), {"inspector": ("4", "2"), "room": ("3", "2")}.get(kind, ("3", "1")), kind)
 
     def test_the_table_sets_every_type_and_a_type_s_table_its_own(self):
-        got = self.settings("\n[subagents]\nconcurrent = 5\n\n[subagents.trade]\ndepth = 2\n")
-        self.assertEqual((got["trade"][CON], got["trade"][DEPTH]), ("5", "2"))
+        got = self.settings("\n[subagents]\nconcurrent = 5\n\n[subagents.room]\ndepth = 2\n")
+        self.assertEqual((got["room"][CON], got["room"][DEPTH]), ("5", "2"))
         self.assertEqual((got["vault"][CON], got["vault"][DEPTH]), ("5", "1"))
 
     def test_a_limit_is_a_whole_number_of_one_or_more(self):
         self.refused("\n[subagents]\nconcurrent = 0\n", "subagents.concurrent")
         self.refused('\n[subagents]\ndepth = "one"\n', "subagents.depth")
-        self.refused("\n[subagents.trade]\ndepth = true\n", "subagents.trade.depth")
+        self.refused("\n[subagents.room]\ndepth = true\n", "subagents.room.depth")
 
     def test_only_the_two_limits_and_the_kit_s_types(self):
         self.refused("\n[subagents]\nwidth = 2\n", "subagents.width")

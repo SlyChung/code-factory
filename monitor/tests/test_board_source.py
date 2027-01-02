@@ -216,8 +216,8 @@ class Holds(Board):
     def test_a_loop_and_a_stale_agent_and_the_order_of_holds(self):
         self.loops = [["parcels", "pipeworks"]]
         long_ago = datetime.datetime.fromtimestamp(NOON - 600, TZ).isoformat()
-        self.agents = [{"name": "parcels", "kind": "trade", "state": "working", "last_update": long_ago},
-                       {"name": "pipeworks", "kind": "trade", "state": "working",
+        self.agents = [{"name": "parcels", "kind": "room", "state": "working", "last_update": long_ago},
+                       {"name": "pipeworks", "kind": "room", "state": "working",
                         "last_update": datetime.datetime.fromtimestamp(NOON, TZ).isoformat()}]
         doc = self.board()
         kinds = [h["kind"] for h in self.task(doc, "p1-t5-builders")["holds"]]

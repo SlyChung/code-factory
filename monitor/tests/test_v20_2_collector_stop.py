@@ -51,7 +51,7 @@ class Base(unittest.TestCase):
         self.release.wait(30)
         return "wo7"
 
-    def call(self, aid="trade-a", session="s1", t=None):
+    def call(self, aid="room-a", session="s1", t=None):
         self.store.observe("tool_call", {"id": aid, "t": iso(self.t[0] if t is None else t), "session": session,
                                          "activity": "code", "tool": "Edit"})
 
@@ -71,7 +71,7 @@ class Base(unittest.TestCase):
 class NothingWaitsUnderTheLock(Base):
     def test_a_record_read_that_never_returns_does_not_stop_the_beat(self):
         self.store.track_orders(self.never_returns)
-        self.store.observe("agent", agent("trade-a", tokens={"input": 10, "output": 1}))
+        self.store.observe("agent", agent("room-a", tokens={"input": 10, "output": 1}))
         self.in_thread(self.call, bound=0.2)          # the poll thread's event, its read stuck
         self.t[0] = T0 + 15
         finished, _ = self.in_thread(self.store.tick, bound=5.0)
@@ -89,7 +89,7 @@ class NothingWaitsUnderTheLock(Base):
         self.store.flush()
         con = sqlite3.connect(self.path)
         try:
-            calls = con.execute("SELECT SUM(calls) FROM session_minutes WHERE agent = 'trade-a' AND ord = ''") \
+            calls = con.execute("SELECT SUM(calls) FROM session_minutes WHERE agent = 'room-a' AND ord = ''") \
                 .fetchone()[0]
         finally:
             con.close()
@@ -97,12 +97,12 @@ class NothingWaitsUnderTheLock(Base):
         self.assertGreaterEqual(self.store.orders_unread, 1)
 
     def test_a_read_that_answers_is_used_as_before(self):
-        self.store.track_orders(lambda stem: "wo7" if stem == "trade-a" else None)
+        self.store.track_orders(lambda stem: "wo7" if stem == "room-a" else None)
         self.call()
         self.store.flush()
         con = sqlite3.connect(self.path)
         try:
-            got = con.execute("SELECT ord, SUM(calls) FROM session_minutes WHERE agent = 'trade-a' "
+            got = con.execute("SELECT ord, SUM(calls) FROM session_minutes WHERE agent = 'room-a' "
                               "GROUP BY ord").fetchall()
         finally:
             con.close()
@@ -111,9 +111,9 @@ class NothingWaitsUnderTheLock(Base):
     def test_the_read_is_never_made_while_the_lock_is_held(self):
         held = []
         self.store.track_orders(lambda stem: held.append(self.store.lock.locked()) or None)
-        self.store.observe("agent", agent("trade-a", tokens={"input": 10, "output": 1}))
+        self.store.observe("agent", agent("room-a", tokens={"input": 10, "output": 1}))
         self.t[0] = T0 + 60
-        self.store.observe("agent", agent("trade-a", t=T0 + 60, tokens={"input": 50, "output": 9}))
+        self.store.observe("agent", agent("room-a", t=T0 + 60, tokens={"input": 50, "output": 9}))
         self.call()
         self.assertTrue(held, "the read was made")
         self.assertEqual(set(held), {False})

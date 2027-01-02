@@ -2,7 +2,7 @@
 """v19.4, brought down from v20 (package 10, the second review of #48, finding 1): verdicts wait their turn.
 
 #46's second review tells the inspector the top of its job list in rank. In the reported group that rank was the
-task's priority, linked before free, so while the trades kept reporting, a verdict on a low-priority or a free task
+task's priority, linked before free, so while the rooms kept reporting, a verdict on a low-priority or a free task
 never reached the top. Reported orders are now one group, linked or free: the longest waiting first, then by number.
 The open groups keep task priority. v20 found it first (`test_v20_merge49.VerdictsWaitTheirTurn`).
 

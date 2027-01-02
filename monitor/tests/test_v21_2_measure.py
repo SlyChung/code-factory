@@ -1,8 +1,8 @@
 """v21.2 (K1, K3): the dashboard and the export say which order goes next and why an agent is idle.
 
   - the export's new columns, empty on a line written before v21.2 (not measured, never zero)
-  - Efficiency's hours carry the trade-hours in each idle class, None for an hour of v21 lines
-  - Lanes' places carry the places lent, the reports queued and each idle trade's reason
+  - Efficiency's hours carry the room-hours in each idle class, None for an hour of v21 lines
+  - Lanes' places carry the reports waiting, the reports queued and each idle room's reason
   - the work document gives each ready order its score, and names each report waiting past the verdict wait
 
     python3 -m unittest discover -s tests -p 'test_v21_2_measure.py'     (in monitor/)
@@ -24,8 +24,8 @@ from test_v19_2_order_costs import UTC, T0
 sys.path.insert(0, os.path.join(os.path.dirname(REPO), "bin", "tests"))
 sys.path.insert(0, os.path.join(os.path.dirname(REPO), "bin"))
 
-NEW = ("trades_working", "trades_verdict", "trades_can_pick", "trades_behind", "trades_question", "trades_no_work",
-       "lent", "queued", "longest_wait_minutes", "ready_finishes", "ready_continues", "ready_single", "ready_starts",
+NEW = ("rooms_working", "rooms_verdict", "rooms_can_pick", "rooms_behind", "rooms_question", "rooms_no_work",
+       "queued", "longest_wait_minutes", "ready_finishes", "ready_continues", "ready_single", "ready_starts",
        "ready_idle")
 
 
@@ -35,7 +35,7 @@ def v21_line(t):
 
 
 def v21_2_line(t):
-    return dict(v21_line(t), trades={"builders": "working", "readers": "behind", "masons": "behind",
+    return dict(v21_line(t), rooms={"builders": "working", "readers": "behind", "masons": "behind",
                                      "smiths": "question"},
                 lent=2, queued=1, longest_wait=12.5, ready={"finishes": 1, "continues": 0, "single": 2, "starts": 3},
                 ready_idle=1)
@@ -55,7 +55,7 @@ class TheExport(unittest.TestCase):
         cols = base_export.CAPACITY_COLS
         old, new = (dict(zip(cols, r)) for r in rows)
         self.assertEqual({k: old[k] for k in NEW}, dict.fromkeys(NEW, ""), "not measured, never zero")
-        self.assertEqual([new[k] for k in NEW], [1, 0, 0, 2, 1, 0, 2, 1, 12.5, 1, 0, 2, 3, 1])
+        self.assertEqual([new[k] for k in NEW], [1, 0, 0, 2, 1, 0, 1, 12.5, 1, 0, 2, 3, 1])
 
         class Store:
             def ledger_rows(self, lo, hi, marked=False):
@@ -68,19 +68,21 @@ class TheExport(unittest.TestCase):
         with open(os.path.join(out, "capacity-%s.csv" % day.isoformat())) as h:
             got = list(csv.reader(h))
         self.assertEqual(tuple(got[0]), cols)
-        self.assertEqual(got[1][cols.index("lent")], "")
-        self.assertEqual(got[2][cols.index("lent")], "2")
+        self.assertEqual(got[1][cols.index("rooms_verdict")], "")
+        self.assertEqual(got[2][cols.index("queued")], "1")
 
 
 class TheWorkDocument(unittest.TestCase):
     def source(self, d, now, lines):
         import places
+        import factory_config
         import work_source
 
         class Config:
-            board = {"extra_places_max": 2}
+            board, places = {}, dict(factory_config.DEFAULTS["places"], most=2)
+            baseline = factory_config.Config.baseline
             gate = {"threshold": 87, "meter_file": os.path.join(d, "meter.json")}
-            agents = {"builders": {"type": "trade"}, "readers": {"type": "trade"}}
+            agents = {"builders": {"type": "room"}, "readers": {"type": "room"}}
             vault_dir = d
             layout = {"tools_dir": d}              # v22.3: the wait of a report leaves a halt out
 
@@ -90,7 +92,7 @@ class TheWorkDocument(unittest.TestCase):
         places._folder = lambda config: d
         self.addCleanup(lambda: setattr(places, "_folder", old))
         with open(os.path.join(d, "places.json"), "w") as h:
-            json.dump({"places": 1, "t": now, "landing": {"landing": 50.0, "ceiling": 87}}, h)
+            json.dump({"places": 1, "own": {}, "t": now, "landing": {"landing": 50.0, "ceiling": 87}}, h)
         with open(os.path.join(d, "capacity.jsonl"), "w") as h:
             for line in lines:
                 h.write(json.dumps(line) + "\n")
@@ -101,7 +103,7 @@ class TheWorkDocument(unittest.TestCase):
     def test_idle_classes_by_the_hour_and_an_hour_of_v21_lines_not_measured(self):
         d = tempfile.mkdtemp(prefix="fm-v21-2w-")
         now = 1800000000.0
-        src = self.source(d, now, [v21_line(now - 7200), v21_2_line(now - 100), dict(v21_2_line(now - 50), trades={
+        src = self.source(d, now, [v21_line(now - 7200), v21_2_line(now - 100), dict(v21_2_line(now - 50), rooms={
             "builders": "working", "readers": "no work", "masons": "behind", "smiths": "question"})])
         import board
         rec = board.Record()
@@ -110,14 +112,14 @@ class TheWorkDocument(unittest.TestCase):
         self.assertEqual(cap["hours"][1]["classes"], {"can pick": 0.0, "behind": 1.5, "question": 1.0,
                                                       "no work": 0.5})
         self.assertEqual(cap["classes"], ["can pick", "behind", "question", "no work"])
-        for k in ("lent", "queued", "longest_wait", "idle"):
+        for k in ("waiting", "queued", "longest_wait", "idle"):
             self.assertIn(k, view)
 
     def test_an_hour_s_classes_are_by_time_and_not_by_the_number_of_lines(self):
         """v21.7: a line is written at every change, the target's too: ten in ten minutes weigh no more than those."""
         d = tempfile.mkdtemp(prefix="fm-v21-7w-")
         lo = 1800000000.0
-        at = lambda m, cls: dict(v21_2_line(lo + 60 * m), trades={"builders": cls})      # noqa: E731
+        at = lambda m, cls: dict(v21_2_line(lo + 60 * m), rooms={"builders": cls})      # noqa: E731
         lines = [at(m, "no work") for m in range(0, 50, 5)] + [at(50 + m, "can pick") for m in range(10)]
         import board
         _, cap = self.source(d, lo + 7200, lines).places(board.Record(), lo + 7200)
@@ -128,7 +130,7 @@ class TheWorkDocument(unittest.TestCase):
     def test_no_time_of_a_halt_is_time_in_a_class(self):
         d = tempfile.mkdtemp(prefix="fm-v21-7h-")
         lo = 1800000000.0
-        at = lambda m, cls: dict(v21_2_line(lo + 60 * m), trades={"builders": cls})      # noqa: E731
+        at = lambda m, cls: dict(v21_2_line(lo + 60 * m), rooms={"builders": cls})      # noqa: E731
         with open(os.path.join(d, "place-events.jsonl"), "w") as h:
             h.write(json.dumps({"t": lo + 6 * 60, "event": "stopped", "why": "halt"}) + "\n")
         import board
@@ -136,7 +138,7 @@ class TheWorkDocument(unittest.TestCase):
         got = cap["hours"][0]["classes"]
         self.assertEqual((got["no work"], got["can pick"]), (0.2, 0.8), "1 minute before it, 4 after it")
 
-    def test_lanes_say_each_idle_trade_s_reason(self):
+    def test_lanes_say_each_idle_room_s_reason(self):
         d = tempfile.mkdtemp(prefix="fm-v21-2l-")
         now = 1800000000.0
         src = self.source(d, now, [])
@@ -148,9 +150,10 @@ class TheWorkDocument(unittest.TestCase):
         b.o(W(3), "builders", "reported", repo="r9", since=now - 600)
         view, _ = src.places(b.rec, now)
         self.assertEqual(view["idle"], {"readers": "idle, held behind another agent's order"})
-        self.assertEqual((view["lent"], view["longest_wait"]), (1, 10.0))
+        self.assertEqual((view["waiting"], view["longest_wait"]), (1, 10.0))
 
     def test_each_ready_order_s_score_and_the_late_verdicts(self):
+        import factory_config
         import work_source
         import test_v21_2_score as S
         W = S.W

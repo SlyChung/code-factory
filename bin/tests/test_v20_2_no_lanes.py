@@ -6,7 +6,7 @@ told no idle agent its next order for about 35 minutes. The kit has its own evid
 pane (quiet PANE_QUIET_SECONDS) and the Stop hook's stamp since it last printed, which the millwright's lane has used
 since the fourth review of #44. With no monitor lanes at all, every list-working agent gets that lane.
 
-  told      an idle trade whose order ended, with work left on its list, is cleared and told in one pass
+  told      an idle room whose order ended, with work left on its list, is cleared and told in one pass
   mid-turn  a session whose pane still prints is never typed into
   unread    an agent whose pane cannot be read is left alone, and Health names it
 
@@ -45,7 +45,7 @@ class Frozen(F4.Fourth):
         self.assertEqual(r.returncode, 0, r.stderr)
         return a, b
 
-    def test_an_idle_trade_whose_order_ended_is_cleared_and_told_in_one_pass(self):
+    def test_an_idle_room_whose_order_ended_is_cleared_and_told_in_one_pass(self):
         import theloop
         self.ended_stuck_with_one_left()
         self.pane["readers"], self.ended["readers"] = NOW + 2 * MIN, NOW + 2 * MIN + 5     # its turn ended

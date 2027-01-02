@@ -3,10 +3,10 @@
 (function () {
   "use strict";
   // The routing groups; the last is the owner's mailbox (configure), "owner" until a factory block arrives.
-  var GROUPS = ["vault", "planner", "inspector", "trades", "daemons", "design", "owner"];
-  var SHORT = { vault: "vault", planner: "plan", inspector: "insp", trades: "trades", daemons: "daemons", design: "design", owner: "owner" };
+  var GROUPS = ["vault", "planner", "inspector", "rooms", "daemons", "design", "owner"];
+  var SHORT = { vault: "vault", planner: "plan", inspector: "insp", rooms: "rooms", daemons: "daemons", design: "design", owner: "owner" };
   var OWNER = { mailbox: "owner", name: "Owner" };
-  var FLEET = [0, 1, 2, 3, 4];               // §6: between fleet agents = vault, planner, inspector, trades, daemons & memory
+  var FLEET = [0, 1, 2, 3, 4];               // §6: between fleet agents = vault, planner, inspector, rooms, daemons & memory
   var BEFORE_WD = 4;                          // §4.8 / §4.1: up to 4 working days on each side
   var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -163,7 +163,7 @@
   // v18.2 (K4): the floor, the kit's work-order pass: an order two floor.stall_hours windows at one stage (red), what the
   // pass could not decide, for as long as the kit keeps it (until its cause is gone: the review of #35, item 10) (amber),
   // and today's counts (doc.now's date). [{tone, text}]
-  // v19 (K2): most urgent first: an order stalled, a trade idle with a free order, what the floor left, an order held,
+  // v19 (K2): most urgent first: an order stalled, a room idle with a free order, what the floor left, an order held,
   // then the counts that only inform
   function floorLines(f, now) {
     if (!f) return [];
@@ -180,8 +180,8 @@
       out.push({ tone: "red", text: "stalled: " + o.order + " (" + o.task + ") at " + o.stage + " since " +
         String(o.since || "").slice(5, 10) + (o.waits_on ? ", waits on " + o.waits_on : "") });
     });
-    free(f.idle_free).forEach(function (t) {     // v18.5 (K12): a trade idle with a free order, past stall_hours
-      out.push({ tone: "red", text: t.trade + ": idle " + t.hours + " h with a free order, " + t.free });
+    free(f.idle_free).forEach(function (t) {     // v18.5 (K12): a room idle with a free order, past stall_hours
+      out.push({ tone: "red", text: t.room + ": idle " + t.hours + " h with a free order, " + t.free });
     });
     (f.findings || []).forEach(function (x) {
       if (x.tone === "red") return;                // V20 (K3): an agent not working is a loop line (loopLines)
@@ -195,9 +195,9 @@
       out.push({ tone: "amber", text: "held: " + o.order + " (" + o.task + ") at " + o.stage + " since " +
         String(o.since || "").slice(5, 10) + ", on " + (o.who === "owner" ? "the owner" : o.who) });
     });
-    Object.keys(f.trades_today || {}).sort().forEach(function (trade) {
-      var r = f.trades_today[trade];
-      out.push({ tone: "", text: trade + " today: idle with a free order " + r.idle_free_hours + " h \u00b7 holds filed " +
+    Object.keys(f.rooms_today || {}).sort().forEach(function (room) {
+      var r = f.rooms_today[room];
+      out.push({ tone: "", text: room + " today: idle with a free order " + r.idle_free_hours + " h \u00b7 holds filed " +
         "in an order's first hour " + r.holds_first_hour + ", later " + r.holds_later });
     });
     var today = String(now || "").slice(0, 10);
@@ -251,7 +251,7 @@
   // v17 (K2), v18 (K2), v19 (K2): the signals the point releases added, in one list, most urgent first, not a release at
   // a time: a part of the collector that keeps failing (what follows may be stale), the watcher (the alarm, the watcher
   // or a session down), the meter (sessions not counted: the spend shown is short), a session stopped at a permission
-  // prompt (refusals alone amber), letters stuck after the watcher's pokes, the floor (an order stalled, a trade idle
+  // prompt (refusals alone amber), letters stuck after the watcher's pokes, the floor (an order stalled, a room idle
   // with a free order, what the floor left, an order held, then its counts), the factory's MCP server, provisional
   // decisions, standing approvals, the issues mailbox by age, the mailboxes, calls without tokens, verdict lines; then
   // what only informs: the compactions, the vault's decision notes and citations, the idle-compaction settings.
@@ -563,7 +563,7 @@
     sameDay: { label: "Same-day close", better: "higher", f: function (s) { return ratio(s.wos.filter(function (w) { return w.a === w.b; }).length, s.wos.length); }, fmt: "pct" },
     orch: { label: "Orchestrator on the letter", better: "lower", f: function (s) { var m = mxSum(s.cmp ? s.wd : s.all), o = 0; FLEET.forEach(function (i) { FLEET.forEach(function (j) { if (i === 1 || j === 1) o += m[i * 7 + j]; }); }); return ratio(o, between(m)); }, fmt: "pct" },
     plan: { label: "Plan traffic", better: "lower", f: function (s) { var m = mxSum(s.cmp ? s.wd : s.all); return ratio(m[1] + m[7], between(m)); }, fmt: "pct" },
-    t2t: { label: "Trade to trade", better: "neither", f: function (s) { var m = mxSum(s.cmp ? s.wd : s.all); return m[3 * 7 + 3] + m[3 * 7 + 4] + m[4 * 7 + 3] + m[4 * 7 + 4]; }, fmt: "int" },
+    t2t: { label: "Room to room", better: "neither", f: function (s) { var m = mxSum(s.cmp ? s.wd : s.all); return m[3 * 7 + 3] + m[3 * 7 + 4] + m[4 * 7 + 3] + m[4 * 7 + 4]; }, fmt: "int" },
     insp: { label: "Inspector activity", better: "neither", f: function (s) { var m = mxSum(s.cmp ? s.wd : s.all), t = 0; for (var j = 0; j < 7; j++) t += m[2 * 7 + j] + m[j * 7 + 2]; return t - m[16]; }, fmt: "int" }
   };
   // A set of days for the metrics: {wd, all, wos, cmp (true for before/after sides: working days only, §6)}.

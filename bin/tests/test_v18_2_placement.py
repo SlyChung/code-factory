@@ -36,8 +36,8 @@ class Placement(F.Floor):
             [("From", "builders"), ("To", "orchestrator"), ("Asking for", "awareness, no action")], "Tests in.\n", 90))
         self.poked = []
 
-    def work_order(self, number, task="p1-t2-builders", trade="builders", minutes=10):
-        path = super().work_order(number, task=task, trade=trade)
+    def work_order(self, number, task="p1-t2-builders", room="builders", minutes=10):
+        path = super().work_order(number, task=task, room=room)
         os.utime(path, (NOW - minutes * 60, NOW - minutes * 60))
         return path
 

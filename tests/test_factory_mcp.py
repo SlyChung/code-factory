@@ -73,11 +73,11 @@ type = "vault"
 dir = "vault"
 
 [agents.builders]
-type = "trade"
+type = "room"
 dir = "builders"
 
 [agents.quiet]
-type = "trade"
+type = "room"
 dir = "quiet"
 poke = false
 """
@@ -268,6 +268,22 @@ class FileRootTests(Mailroom):
             self.assertNotIn(name, everything, name)
         self.assertEqual(self.m.files_search("toyworks", "kit", "SECRETWORD")["matches"], [])
 
+    def test_the_orders_own_copies_are_served_by_no_root(self):
+        """v2.0.0 (part 3): unmerged work is not the product's, and a merge's log holds whatever its tests printed."""
+        for rel in ("_copies/store/p1-t2-wo7-keep-old-store.log", "_copies/store/p1-t2-wo7-keep-old-store/clock.py", "store/clock.py",
+                    "_tools/versions/logs/1.log", "_tools/merging/store.log"):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w") as h:
+                h.write("tick\n")
+        for form in ({"factory": self.toml}, {"root": os.path.join(self.root, "correspondence")}):
+            m = self.load({"projects": {"toyworks": dict(form, file_roots={"kit": self.root})}})
+            for rel in ("_copies", "_copies/store/p1-t2-wo7-keep-old-store.log", "_copies/store/p1-t2-wo7-keep-old-store/clock.py",
+                        "_tools/versions/logs/1.log", "_tools/merging/store.log"):
+                with self.subTest(rel=rel, form=form), self.assertRaisesRegex(m.MailError, "no such file"):
+                    m.files_read("toyworks", "kit", rel)
+            self.assertEqual(m.files_read("toyworks", "kit", "store/clock.py")["text"], "tick")
+            self.assertEqual(m.files_search("toyworks", "kit", "tick")["matches"], ["store/clock.py:1: tick"])
+
     def test_a_factorys_tracker_folder_is_served_by_no_root(self):
         """v2.0.0 (part 5, K4): a document held for the owner's word is there, and who posted it."""
         for rel in ("_tools/tracker/documents/d1", "_tools/tracker/desk.json", "_tools/notes.md"):
@@ -434,7 +450,7 @@ class FactoryMode(Mailroom):
         m._project(name)
         os.makedirs(os.path.join(self.root, "correspondence", "pipes"))
         with open(self.toml, "a") as h:
-            h.write('\n[agents.pipes]\ntype = "trade"\ndir = "pipes"\n')
+            h.write('\n[agents.pipes]\ntype = "room"\ndir = "pipes"\n')
         os.utime(self.toml, (2000000000, 2000000000))
         self.assertIn("pipes", m.list_projects()[name]["mailboxes"])
         with open(self.toml, "a") as h:
@@ -538,7 +554,7 @@ class FiguresServed(FactoryMode):
         folder = os.path.join(self.root, "_tools", "monitor")
         os.makedirs(folder)
         with open(os.path.join(folder, "figures.json"), "w") as h:
-            json.dump({"taken": time.time(), "snapshot": {"agents": [{"id": "builders", "kind": "trade",
+            json.dump({"taken": time.time(), "snapshot": {"agents": [{"id": "builders", "kind": "room",
                                                                        "state": "idle"}]}}, h)
         got = m.agents("toyworks")
         self.assertEqual([r["agent"] for r in got["rows"]], ["builders"])

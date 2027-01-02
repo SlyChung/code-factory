@@ -8,7 +8,7 @@ description: The test-runner from the commit last checked to the newest, the row
 ## Working a merge order
 
 A merge order names a repository and its newest commit; the kit makes one for each repository with a commit you
-have not checked, and moves its commit while it waits. It is never reported done and never ruled on.
+have not checked, and moves its commit while it waits; its own merges of what you confirmed make none. It is never reported done and never ruled on.
 
 1. **Brief the `test-runner`** with the repository, the commit you last checked there (the order's `from`), the
    order's commit and the whole suite; it reads the pending list there and returns its IDs, and each test with no

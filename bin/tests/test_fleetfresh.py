@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""v16.7 (K3): a trade starts fresh when it is idle and its context is large (claude_code_dev's V16.7-BRIEF;
+"""v16.7 (K3): a room starts fresh when it is idle and its context is large (claude_code_dev's V16.7-BRIEF;
 bin/fleetfresh.py, `factory fresh`). An owner-side watcher, never the agent and never the monitor's collector:
 
-  When     a trade's main session idle (no tool call) for fresh.idle_minutes, its context over fresh.threshold, its
+  When     a room's main session idle (no tool call) for fresh.idle_minutes, its context over fresh.threshold, its
            inbox empty, no subagent of it running, no request it filed running. Each condition alone blocks it
   How      one line to the session ("Write your handoff note now (at most N words), then stop.", N the type's cap), the note's change awaited (3 minutes),
            the conditions checked again (a letter that arrived cancels, the note stays), `factory restart <agent>`,
            one log line (agent, context before, the note's size, the time)
-  Who      every trade by default; a core agent only when fresh.agents names it
+  Who      every room by default; a core agent only when fresh.agents names it
   Dry run  --once --dry-run prints what it would do and changes nothing
 
-v19.2 (K6): a type that works from its job list (a trade, the inspector, the vault, the millwright) is no longer
+v19.2 (K6): a type that works from its job list (a room, the inspector, the vault, the millwright) is no longer
 restarted: the kit clears its session at each order's end. v19.3 (K1, K10): the standing orchestrator was the one type
 the pass still restarted; it retired, and the planner, on demand only, is never one of the pass's agents. No agent
 reaches the restart now: the tests of its mechanics (the note, a letter cancelling, the time-out, the dry run's "would
@@ -55,11 +55,11 @@ type = "planner"
 dir = "planner"
 
 [agents.builders]
-type = "trade"
+type = "room"
 dir = "builders"
 
 [agents.readers]
-type = "trade"
+type = "room"
 dir = "readers"
 {extra}"""
 
@@ -204,7 +204,7 @@ class Lanes(Fresh):
         iso = lambda t: __import__("datetime").datetime.fromtimestamp(t, __import__("datetime").timezone.utc).isoformat()  # noqa: E731
         t = [NOW - 900]
         store = history_store.HistoryStore(db, iso, clock=lambda: t[0])
-        store.observe("agent", {"id": "builders", "name": "builders", "kind": "trade", "parent": None, "model": "Sonnet",
+        store.observe("agent", {"id": "builders", "name": "builders", "kind": "room", "parent": None, "model": "Sonnet",
                                 "state": "idle", "last_update": iso(t[0]), "state_since": iso(t[0]),
                                 "context_tokens": 184000})
         store.observe("tool_call", {"id": "builders", "t": iso(t[0]), "tool": "Edit", "activity": "code"})

@@ -55,17 +55,18 @@ sections: plan a phase, write a task's orders, file a gap.
 
 ## Grounding an order
 
-**An order is a requirement turned into work against the real code:** the repository, the paths, the sequence, and how
-each requirement will be verified against files and tests that exist.
+**An order says what must be true when it is done, never how:** its requirements word for word, its space, what it waits on, its
+risk, and the traps known there. You read the code to plan: what is already true, which space, what comes first, what cannot be
+tested. How it is built is its room's to decide.
 
 - **Each piece is two orders, tests then code;** (one order in two phases where `board.tests_and_code` is "one")
   `factory board add order` writes both.
 - **An order whose task names a marked table (`tables:`) is a package carrying each file,** made by `factory table
-  make` into the package before you write the order, and named in the tests order's text; you never write or edit one
+  make` into the package before you write the order, and named in its `--traps`; you never write or edit one
   by hand (`method/generated-files.md`).
 - **A requirement already true in the code gets no order;** it is recorded against the requirement, with where.
-- **What you found in the code goes in the order's text,** within `board.text_words`, where its agent reads it at the
-  pick. **Never in a letter.**
+- **An order's text and traps are `board.order_words` words (120) at most,** and name no function and no line; a trap may name a
+  file. What its room needs to know goes there, **never in a letter.**
 - **Mark each order's risk (`--risk`):** stored data, access, a contract other repositories depend on, or none.
 - **Where `board.order_budget` names the order's kind,** split an order you expect to exceed it.
 
@@ -84,7 +85,7 @@ each requirement will be verified against files and tests that exist.
 - **Write the spec.** The vault writes it, from the owner's and the design sessions' decisions.
 - **Change a requirement.** Reword, drop or add one, and the inspector is checking something nobody decided.
 - **Decide what to build.** Decisions come from the owner and the design sessions.
-- The trade briefs its own test-maker and implementation.
+- The room briefs its own test-maker and implementation.
 - The inspector rules; you never direct it.
 - **Change the factory.** The write fence, its lanes, the hooks and the kit are not yours. A problem with the factory is
   a letter to its `issues` mailbox.

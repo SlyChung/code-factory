@@ -106,11 +106,19 @@ class ThePlan(Base):
         two = "[rooms.shop]\n[rooms.dock]\n"
         for rooms, words in ((two + '[folders]\nvault = "../other/vault"\n', "the vault, "), (two + '[folders]\nmail = "../other/mail"\n', "the mail, "),
                              (two + '[folders]\ntools = "../other/tools"\n', "the tools folder, "),
+                             (two + '[settings.layout]\ncopies_dir = "../other/copies"\n', "the folder of the orders' own copies, "),
                              (two + 'also_dirs = ["vault"]\n', "overlaps"), (two + 'also_dirs = ["shop/x"]\n', "overlaps"),
                              (two + 'also_dirs = ["../elsewhere"]\n', "not inside"), (two + 'also_dirs = ["../other/x"]\n', "not inside")):
             with self.subTest(rooms=rooms):
                 plan = self.plan(rooms=rooms)
                 self.assertTrue(plan.wrong or any(words in w for w in self.refusals(plan)), (plan.wrong, plan.config and self.refusals(plan)))
+
+    def test_what_a_space_may_say_is_what_the_settings_read(self):
+        import factory_config
+        self.assertEqual(set(together.SPACE) - {"room", "dir", "from"}, set(factory_config.SPACE_DEFAULTS))
+        plan = self.plan(rooms='[rooms.shop]\n[rooms.dock]\n[spaces.stock]\nroom = "shop"\nown_copies = false\nrelies_on = ["store"]\nscan_allows = ["samples/"]\n')
+        self.assertEqual(plan.wrong, [])
+        self.assertIs(plan.config.spaces["stock"]["own_copies"], False)
 
     def test_what_no_release_does_and_no_zone(self):
         self.assertIn("[take_in]", " ".join(self.plan(more="[take_in]\nplan = 'x'\n").wrong))
@@ -147,7 +155,7 @@ class ThePlan(Base):
             json.dump({"factories": {"other": {"root": other, "config": os.path.join(other, "factory.toml")}}}, h)
 
     def test_an_environment_another_factory_built(self):
-        self.neighbour('[agents.shop]\ntype = "trade"\n')
+        self.neighbour('[agents.shop]\ntype = "room"\n')
         for env, theirs in (("other_shop__3", True), ("other_shop", True), ("other_till__3", False)):
             said = " ".join(self.refusals(self.plan(rooms='[rooms.shop]\n[rooms.dock]\nenv = "%s"\n' % env)))
             self.assertEqual("another factory's (other)" in said, theirs, env)
@@ -337,10 +345,10 @@ class ThePlan(Base):
 
     def test_a_closed_path_above_a_part_of_the_factory(self):
         import factory_config
-        text = '[project]\nname = "T"\nroot = "."\ndata_dir = "in/data"\n[owner]\nname = "O"\n[layout]\nvault = "vault"\ncorrespondence = "mail"\n[agents.shop]\ntype = "trade"\ndir = "shop"\nalso_dirs = ["x/extra"]\n' \
+        text = '[project]\nname = "T"\nroot = "."\ndata_dir = "in/data"\n[owner]\nname = "O"\n[layout]\nvault = "vault"\ncorrespondence = "mail"\n[agents.shop]\ntype = "room"\ndir = "shop"\nalso_dirs = ["x/extra"]\n' \
             '[spaces.store]\nroom = "shop"\n[reach]\nclosed = ["%s"]\n'
         import tomllib
-        for closed, wrong in (("x", True), ("in", True), ("shop/store", True), ("shop/old", False)):
+        for closed, wrong in (("x", True), ("in", True), ("shop/store", True), ("_copies", True), ("shop/old", False)):
             try:
                 factory_config.Config(tomllib.loads(text % closed), os.path.join(self.root, "factory.toml"))
                 self.assertFalse(wrong, closed)

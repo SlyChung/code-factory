@@ -70,17 +70,19 @@ missing and where you looked; stop at the first "no" for that part of the phase.
 | --- | --- | --- |
 | Already true in the code? | no order: record it against the requirement, with where it is true | next |
 | Can it be tested as written? | next | a `task` gap for the vault |
-| Does it touch more than one trade? | a task for each trade, this one its own part | one task |
-| Does a piece need another order's result? | linked after that order | a free order |
+| Does it touch more than one room? | a task for each room, this one its own part | one task |
+| Does a piece need another order's result, or change the same part of the code as one? | linked after that order | a free order |
 
 - **Each piece is a tests order and a code order:** `factory board add order <task> <what-it-does> --covers <requirements>
-  --after <wo>,... --text "<what you found>"` writes both, the code order after the tests order (one order in two phases
+  --after <wo>,... --text "<what must be true>" --traps "<what goes wrong there>"` writes both, the code order after the tests order (one order in two phases
   where `board.tests_and_code` is "one").
 - **Mark each order's risk, `--risk`: `data` where it touches stored data, `access` keys, sign-in or permissions,
   `contract` a contract other repositories depend on; several joined by commas, or `none`.** One so marked is inspected
   strictly, any other lightly; the inspection may raise your mark, never lower it.
-- **What you found in the code goes in the order's `--text`,** within `board.text_words`, where its agent reads it at
-  the pick. **Never in a letter.**
+- **An order says what must be true when it is done, never how:** its requirements word for word, its space, what it waits on,
+  its risk, and the traps known there. **No function, line, file or method:** the room finds where the work goes, and decides how.
+  Its text and traps are `board.order_words` words (120) at most, together; one that names a function or a line is refused.
+  A trap may name a file. What the room needs to know goes in the order, **never in a letter.**
 - **Every requirement of the task is covered by exactly one order, or recorded as already true.** The kit's coverage
   rows on the unplanned board name one that is not, and an order that covers none.
 - **A library the project lacks, or another version of one, is an order of its own,** which the kit works: `factory board add version
@@ -92,14 +94,15 @@ missing and where you looked; stop at the first "no" for that part of the phase.
   requirements and its orders, as any task's; or where it is no fault, close it: `factory board set <task> state=done
   why="<why>"`; in a phase with lists, `factory board drop <task> --why "<why>"`.
 - **A chore of the owner's with a `run:: owner` requirement needs an agent to ask for the run.** Write its orders for the
-  trade whose work the run is for: the first files the run request (`factory board run`), and its text says what it runs.
+  room whose work the run is for: the first files the run request (`factory board run`), and its text says what it runs.
+  For a room with more than one space, `--space <space>` says where its tests and code go.
   One he ran already is recorded met, not ordered. A step he takes himself is a chore of its own: beside it, the run is
   asked for only once that step is recorded met.
 - **`order-writer` drafts; you check each draft against the table before you file it.**
 
 ## Filing a gap
 
-**A gap is anything a trade would have to ask about or guess:** a requirement that can't be tested as written, two that
+**A gap is anything a room would have to ask about or guess:** a requirement that can't be tested as written, two that
 contradict, a contract that isn't written down, a step only the owner can take, a value nobody has decided.
 
 `factory board gap add <phase> <level> "<what is missing, and where you looked>" --kind <kind> --holds <id>,...`

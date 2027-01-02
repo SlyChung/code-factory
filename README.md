@@ -24,7 +24,7 @@ your own Claude Code account, with no hosted service.
 - a **planner**, started by the kit for one job a session, plans the board from the spec and writes each task's work
   orders, carrying its requirements word for word; what it cannot plan is a gap
   ([agents/planner/charter.md](agents/planner/charter.md), [method/planning.md](method/planning.md)).
-- **trades** build, one per crew of repositories, through their own subagents.
+- **rooms** build, one per crew of repositories, through their own subagents.
 - an **inspector** accepts the tests before any code, reruns them on every merge, and alone calls a task done.
 - a **millwright**, idle until needed, installs releases, mends faults, restarts what stopped.
 - a **desk**, optional, words [your tracker](docs/tracker.md)'s notices.
@@ -71,7 +71,7 @@ asks seven questions and writes `factory/factory.toml` and the core agents. The 
 | --- | --- |
 | `put-together <plan.toml>`, `step` | a whole factory from one plan |
 | `init` | set one up by hand |
-| `new trade` | add a trade for the folder you're in |
+| `new room` | add a room for the folder you're in |
 | `retire <name>` | retire one, deleting nothing |
 | `up`, `down`, `restart`, `status`, `envs`, `attach <agent>` | the agents' tmux sessions |
 | `apply kit vN`, `verify`, `window check` | install a kit release and the fence; read it back |
@@ -81,8 +81,8 @@ asks seven questions and writes `factory/factory.toml` and the core agents. The 
 | `watch`, `fresh` | the loop `factory up` starts: the floor, each agent's list, mail |
 | `board <command>` | the board: read it; each change is one command |
 | `check vault` | check the spec and the board; read-only |
-| `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `versions`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `probe`, `halt`, `resume`, `monitor devices`, `monitor front-door`, `mcp settings`, `usage check`, `tracker`, `desk`, `help` | the rest: `factory help` |
-| `mail sweep`, `mail sweep --old-names` | file finished letters |
+| `order`, `floor`, `standing`, `here`, `poke`, `trial`, `repo-new`, `copy`, `versions`, `push`, `spec apply`, `housekeep`, `ledger repair`, `rehearsal`, `probe`, `halt`, `resume`, `monitor devices`, `monitor front-door`, `mcp settings`, `usage check`, `tracker`, `desk`, `help` | the rest: `factory help` |
+| `mail sweep`, `mail sweep --old-names` | file finished letters; deliver those left under an old name |
 | `table make`, `table install`, `table check` | a marked spec table as a generated file |
 
 Each prints what it will do first, and refuses inside a Claude Code session.
