@@ -1577,6 +1577,7 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS):
     of = {"commit": commit and commit[:12], "exit": None, "tests": {}, "said": ""}
     if versions.unwritten(s):
         return dict(of, empty=True)
+    same = lambda said: re.sub(r"[^\s'\"]*/copy-\d+-kit-\w+", "<the run's folder>", said)          # noqa: E731  each run has another: what is the same is not sorted twice
     c = {"space": name, "name": "take-in", "slot": 0}                 # its own ports, names and scratch folder, as in an order's copy
     with copies.scratch_folder("copy", c) as folder:
         out, log, at = os.path.join(folder, "outcomes"), os.path.join(folder, "log"), os.path.join(folder, "before", os.path.basename(s["dir"]))
@@ -1587,17 +1588,20 @@ def run_suite(config, name, s, seconds=SUITE_SECONDS):
                 got = copies.tests(config, c, at, s["test"], dict(merging._surroundings(config, name), KIT_OUTCOMES=out), h, of=name,
                                    wait=lambda p: _waited(p, seconds, config, "the suite of %s" % name))
         except (copies.Refused, merging.Waits) as problem:
-            return dict(of, held=str(problem))
+            return dict(of, held=same(str(problem)))
         code = None if got.code == 124 else got.code
         tests, left, ended = _outcomes(folder, at)
         with open(log, "rb") as h:
             text = h.read().decode("utf-8", "replace").partition("\n")[2]          # past the line that says the command
         of.update(exit=code, tests=tests, left=left, ended=code is not None and ended, said=" / ".join(text[-4000:].strip().splitlines()[-3:])[:300])
-        if got.full:
-            return dict(of, tests={}, held="this machine's disk was full as its suite ran")
+        try:
+            if got.full:
+                versions.filled_up(log)
+        except versions.Waits as problem:
+            return dict(of, tests={}, held=str(problem))
         if got.why and tests:                      # as no merge would count it
-            return dict(of, tests={}, **{} if code is None else {"held": "its run does not count: " + got.why})
-        return dict(of, blind=True) if not (tests or left or got.seen) else of
+            return dict(of, tests={}, **{} if code is None else {"held": same("its run does not count: " + got.why)})
+        return of if code is None or any(n.startswith("outcomes.") for n in os.listdir(folder)) else dict(of, blind=True)
 
 
 def _outcomes(folder, here):
@@ -1646,7 +1650,7 @@ def suites(config, now=None, run=run_suite):
         return ["nothing was taken in"]
     ran = done.setdefault("suites", {})
     for name, s in sorted(config.spaces.items()):
-        if name in ran and told(ran[name]):              # one that was not is run each time the step is asked for
+        if name in ran and told(ran[name]) and (not ran[name].get("empty") or versions.unwritten(s)):              # one that was not is run each time the step is asked for
             continue
         why = restarts.no_start(config)          # a halt, or the owner's down
         if why:
@@ -1718,8 +1722,8 @@ def judge(config, done):
         elif got.get("held"):
             why = "its suite proves nothing here: %s" % got["held"]
         elif got.get("blind"):
-            why = "its command ends with exit %s, and the kit saw no Python of it, so no test could be told apart. One that sets PYTHONPATH keeps what is " \
-                "there, PYTHONPATH=<folder>:$PYTHONPATH (spaces.%s.test): %s" % (got["exit"], name, got["said"])
+            why = "its command ends with exit %s, and the kit saw no pytest of it, so no test could be told apart (one that sets PYTHONPATH keeps what is " \
+                "there, PYTHONPATH=<folder>:$PYTHONPATH, in spaces.%s.test or what it calls): %s" % (got["exit"], name, got["said"])
         elif got["exit"] is None:
             why = "its suite was stopped at its time limit, %d tests done: %s" % (len(got["tests"]), got["said"])
         elif not got["tests"]:
@@ -1880,7 +1884,7 @@ def suite_lines(done):
     for name, got in sorted(done["suites"].items()):
         n = [t["how"] for t in got["tests"].values()]
         out.append("%s: %s" % (name, "nothing in it yet but its page" if got.get("empty") else "no test command" if got.get("none") else "nothing is proven, as %s; mended, `factory step suites` runs it" % got["held"] if got.get(
-            "held") else "it did not run" if not n else "%d passed, %d failed, %d skipped or pending" % (
+            "held") else "no test of it could be told apart" if got.get("blind") else "it did not run" if not n else "%d passed, %d failed, %d skipped or pending" % (
             n.count("passed"), n.count("failed"), len(n) - n.count("passed") - n.count("failed"))) + (
                 "; not run again, as %s" % got["again"] if got.get("again") else ""))
     states = [r["state"] for r in done["requirements"].values()]

@@ -40,6 +40,34 @@ class TheFolders(S.SuiteBase):
         git(at, "commit", "-qam", "x")
         self.assertIn("not from the copy", self.run_it(config)["held"])
 
+    def test_a_pytest_begun_with_a_path_of_its_own_runs_as_at_a_merge(self):
+        """The kit's plugin is not found there, and is not asked for: green, with no test told apart."""
+        for command, run in (("%s run.py" % sys.executable, "import os, subprocess, sys\nsys.exit(subprocess.run([sys.executable, '-m', 'pytest', '-q'], env=dict(os.environ, PYTHONPATH='src')).returncode)\n"),
+                             ("%s -c 1 && PYTHONPATH=src %s -m pytest -q" % (sys.executable, sys.executable), "")):
+            with self.subTest(command=command):
+                shutil.rmtree(os.path.join(self.root, "shop"), ignore_errors=True)
+                config, _ = self.space({"test_x.py": "def test_a(): pass\n", "run.py": run}, test=command, more="source = []\n")
+                got = self.run_it(config)
+                self.assertEqual((got["exit"], got.get("blind")), (0, True), got)
+                done = {"requirements": {}, "pile": [], "vault": [], "suites": {"store": got}}
+                takein.judge(config, done)
+                self.assertIn("PYTHONPATH=<folder>:$PYTHONPATH", done["pile"][0]["why"])
+
+    def test_a_reason_is_the_same_each_time(self):
+        config, at = self.space({"store.py": "", "test_x.py": "import os, sys\nhere = os.environ['TMPDIR']\nopen(here + '/store.py', 'w').close()\nsys.path.insert(0, here)\nimport store\ndef test_a(): pass\n"})
+        first = self.run_it(config)["held"]
+        self.assertIn("not from the copy", first)
+        self.assertEqual(first, self.run_it(config)["held"])
+
+    def test_little_room_on_the_disk_and_a_test_that_fails(self):
+        import versions
+        config, at = self.space({"test_x.py": "def test_a(): assert 0\ndef test_b(): pass\n"})
+        with mock.patch.object(versions, "is_full", lambda *where: True):
+            self.assertEqual(sorted(t["how"] for t in self.run_it(config)["tests"].values()), ["failed", "passed"])
+            put(at, "test_x.py", "def test_a(): raise OSError(28, 'No space left on device')\n")
+            git(at, "commit", "-qam", "x")
+            self.assertEqual(self.run_it(config)["held"], versions.FULL)
+
     def test_what_stands_in_its_folder_is_neither_run_nor_changed(self):
         """It runs the branch as committed, and what it writes over is a copy's: a merge refuses a folder with changes in no commit."""
         import merging
@@ -76,6 +104,13 @@ class TheFolders(S.SuiteBase):
                 self.assertEqual([x["requirements"] for x in got["pile"]], [["clock-store-r1"], ["clock-store-r2"]], "no suite stands for them")
                 self.assertIn("store: nothing in it yet but its page", said)
                 self.assertEqual(startcheck._red(got), [])
+                if test:                          # its code came since
+                    put(config.spaces["store"]["dir"], "test_x.py", "import pytest\n@pytest.mark.req('clock-t2-r1')\ndef test_a(): pass\n")
+                    git(config.spaces["store"]["dir"], "add", "test_x.py")
+                    git(config.spaces["store"]["dir"], "commit", "-qm", "x")
+                    config.spaces["store"]["test"] = self.PYTEST
+                    takein.suites(config)
+                    self.assertEqual(takein.read(config.vault_dir)["requirements"]["clock-store-r1"]["state"], "proven")
 
     def test_a_space_that_cannot_be_copied_and_a_submodule(self):
         config, at = self.space({"test_x.py": "import lib.conf\ndef test_a(): pass\n"})

@@ -17,11 +17,8 @@ def _start():
         open(told, "a").close()                      # that it was here at all
     except Exception:
         pass
-    if os.environ.get("KIT_OUTCOMES"):               # a run whose tests are written down one by one: whatever plugins its command names
-        plugins = [p for p in os.environ.get("PYTEST_PLUGINS", "").split(",") if p]
-        if "factory_outcomes" not in plugins:
-            os.environ["PYTEST_PLUGINS"] = ",".join(["factory_outcomes"] + plugins)
-    if not names:
+    outcomes = bool(os.environ.get("KIT_OUTCOMES"))          # a run whose tests are written down one by one (testing/factory_outcomes.py)
+    if not names and not outcomes:
         return
     said = set()
 
@@ -42,9 +39,18 @@ def _start():
             return [spec.origin]
         return list(spec.submodule_search_locations or ())
 
+    def one_by_one():
+        """Pytest itself is loaded here: the kit's plugin beside whatever plugins the command names. It takes its name away again as it is
+        loaded, as a pytest begun from here with a path of its own would not find it."""
+        plugins = [p for p in os.environ.get("PYTEST_PLUGINS", "").split(",") if p]
+        if "factory_outcomes" not in plugins:
+            os.environ["PYTEST_PLUGINS"] = ",".join(["factory_outcomes"] + plugins)
+
     class Witness:
         @staticmethod
         def find_spec(name, path=None, target=None):
+            if outcomes and name == "_pytest" and path is None and os.environ.get("KIT_OUTCOMES"):
+                one_by_one()
             if name in names and path is None:
                 for finder in list(sys.meta_path):
                     look = getattr(finder, "find_spec", None)

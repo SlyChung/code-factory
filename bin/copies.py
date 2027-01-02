@@ -590,9 +590,8 @@ def has_python(folder):
 class Run:
     """What one run of a space's tests said: its exit code, and whether it counts (why: None) as one on the copy."""
 
-    def __init__(self, code, why, unset=False, full=False, seen=True):
+    def __init__(self, code, why, unset=False, full=False):
         self.code, self.why, self.full = code, why, full         # full: the disk was, as it failed
-        self.seen = seen                         # a Python of the run had the kit's path
         self.unset = unset or NONE_LOADED in (why or "")         # the owner's setting is wanted, which no room can write
 
     @property
@@ -716,7 +715,7 @@ def _tests(c, scratch, folder, test, base, out, minutes, args, trees, wait=None)
         full = bool(code) and versions.is_full(scratch, folder)          # before the scratch folder goes, and the room it took is there again
         mine = trees[0]
         lost = not mine[2] and bool(mine[3]) and has_python(folder)
-        return Run(code, judged(told, [(mine[0], mine[1], None if lost else mine[2], mine[3])] + trees[1:]), unset=lost, full=full, seen=os.path.exists(told))
+        return Run(code, judged(told, [(mine[0], mine[1], None if lost else mine[2], mine[3])] + trees[1:]), unset=lost, full=full)
     finally:
         held.close()
 
