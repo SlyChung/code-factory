@@ -39,7 +39,7 @@ import agentup  # noqa: E402
 import halt  # noqa: E402
 import repair  # noqa: E402
 
-KINDS = ("repairs", "restarts", "reports")
+KINDS = ("repairs", "restarts", "reports", "together")
 SERVICES = ("monitor", "watcher", "factory")
 EVERYONE = "+all"              # factory-up's name for a bare `factory down`
 COMES_UP = 180                 # seconds a watcher or a monitor started again has to show a sign of life
@@ -65,7 +65,7 @@ ENV_KEPT = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMUX_TMPDIR", "CLAUDE_CONFIG_
     "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO")
 
 
-PATHS = ("layout", "agents", "spaces", "ops", "versions", "fence", "gate", "file_roots")      # tables of factory.toml whose texts are paths
+PATHS = ("layout", "agents", "spaces", "ops", "versions", "fence", "gate", "file_roots", "reach")      # tables of factory.toml whose texts are paths
 
 
 def env_kept(config):
@@ -79,6 +79,11 @@ def env_kept(config):
             return [name for one in value for name in begun(one, paths)]
         return re.findall(r"^\$(?:\{(\w+)\}|(\w+))%s" % ("(?:/|$)" if paths else "/"), value) if isinstance(value, str) else []
     return ENV_KEPT + tuple(sorted({a or b for a, b in begun(config.raw)}))
+
+
+def env_now(config):
+    """Those of them this process has, to be kept in a file: no proxy with a password in its address."""
+    return {k: os.environ[k] for k in env_kept(config) if os.environ.get(k) and not (k.upper().endswith("_PROXY") and "@" in os.environ[k])}
 
 
 def at(config, *names):
@@ -211,6 +216,16 @@ def asked(config):
     return "\n".join("%s\t%s" % (n, _mark(config, n, ".owner")) for n in list(config.agents) + [EVERYONE])
 
 
+def undo_down_of_all(config, marks):
+    """factory-up's undo_down of a bare `factory down` that is among marks (`asked`), never of a newer one."""
+    mark = _mark(config, EVERYONE, ".owner")
+    if mark and not down_since(config, marks, EVERYONE):
+        path = os.path.join(config.at_root(config.layout["tools_dir"]), "launch", EVERYONE + ".undone")
+        with open(path + ".new", "w", encoding="utf-8") as h:
+            h.write(mark + "\n")
+        os.replace(path + ".new", path)
+
+
 def boot_id():
     try:
         with open("/proc/sys/kernel/random/boot_id", encoding="utf-8") as h:
@@ -239,8 +254,7 @@ def note_running(config, now, sessions=None, loop=True):
     before = was_running(config) or {}
     want = {s for s in config.agents if config.session(s) in sessions} | set(before.get("agents") or [])
     want = sorted(s for s in want if s in config.agents and s not in config.for_one_job() and not stopped(config, s))
-    now_env = {k: os.environ[k] for k in env_kept(config) if os.environ.get(k) and not (k.upper().endswith("_PROXY") and "@" in os.environ[k])}      # a password: a file holds these
-    new = {"agents": want, "boot": boot_id(), "env": now_env, "pid": os.getpid()}
+    new = {"agents": want, "boot": boot_id(), "env": env_now(config), "pid": os.getpid()}
     if loop and {k: before.get(k) for k in new} != new:
         repair.write_json(running_path(config), dict(new, since=now))
     return want
@@ -402,6 +416,10 @@ def judge(config, r, now):
         raise repair.Refused("%r is neither an agent of factory.toml nor monitor, watcher or factory" % target)
     if target in config.for_one_job():
         raise repair.Refused("%s has no session of its own to start: the kit starts it for each job" % target)
+    import together
+    if (together.going(config) or together.read_state(config) is not None and watcher_on(config)) and was_running(config) is None and target not in ("monitor", repair.millwright(config)):
+        raise repair.Refused("this factory was never started since it was put together (factory step says how far that is): only the owner starts %s, with factory up" % (
+            "it" if target == "factory" else target))
     why = no_start(config, target if target in config.agents else None) or repair.installing(config, now)
     if why:
         raise repair.Refused(why)
@@ -506,14 +524,15 @@ def ended_in(command, env, seconds):
         return code, err.read() + "\n" + out.read()
 
 
-def factory_up(config, args, env=None):
-    """The kit's own factory-up. -> (exit code, its last words)."""
+def factory_up(config, args, env=None, seconds=None):
+    """The kit's own factory-up, within `seconds` (one agent's start). -> (exit code, its last words)."""
+    seconds = seconds or UP_SECONDS
     drop = ("CLAUDE_ARGS", "FACTORY_START_MODEL", "FACTORY_ASKED", "TMUX", "TMUX_PANE")
     base = {k: v for k, v in os.environ.items() if k not in drop}
     base.update(env or {}, FACTORY_TOML=config.path)
-    code, said = ended_in([os.path.join(BIN, "factory-up")] + list(args), base, UP_SECONDS)
+    code, said = ended_in([os.path.join(BIN, "factory-up")] + list(args), base, seconds)
     if code is None:
-        return 124, "factory-up %s did not end within %d minutes" % (" ".join(args), UP_SECONDS // 60)
+        return 124, "factory-up %s did not end within %d minutes" % (" ".join(args), seconds // 60)
     lines = [ln.strip() for ln in said.splitlines() if ln.strip()]
     return code, " / ".join(lines[:3])[:400]
 
@@ -524,7 +543,12 @@ def go_on_prompt(config, stem):
     try:
         import board
         import fleetwatch
-        if fleetwatch.gate_is_shut(config, time.time()) or not board.exists(config.vault_dir):
+        import together
+        if stem == repair.millwright(config) and together.going(config) and not together.held_by_usage(config, time.time()):
+            return together.JOB                   # v2.0.0 (part 6, K2): the list it is at
+        if fleetwatch.gate_is_shut(config, time.time()):
+            return None
+        if not board.exists(config.vault_dir):
             return None
         rec = board.load(config.vault_dir)
     except Exception:                             # the loop tells it later, as it tells any session it finds at rest
@@ -1152,6 +1176,9 @@ def pending(config, now=None):
     if not halted and not installing and (quiet(config) or any(
             r["state"] == "doing" or r["state"] == "asked" and (r.get("next") or 0) <= now for r in requests(config))):
         out.append("restarts")
+    import together
+    if not halted and not installing and together.waiting(config):
+        out.append("together")
     try:
         import tracker
         if tracker and kitreport.due(config, now):
@@ -1287,6 +1314,9 @@ def work(config, kind):
                         out += unable(config, r, "%s: %s" % (type(problem).__name__, problem))
         elif kind == "reports":
             out += kitreport.send(config)
+        elif kind == "together" and not repair.installing(config):
+            import together
+            out += together.work(config)
         return out
 
 

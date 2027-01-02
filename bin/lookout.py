@@ -26,6 +26,7 @@ if __name__ == "__main__":
 
 import repair  # noqa: E402
 import restarts  # noqa: E402
+import together  # noqa: E402
 
 HOUR = 3600
 STARTS_AN_HOUR = 3
@@ -50,7 +51,8 @@ def take_env(path):
     if "$" in tools:                              # what was running is written down there, the variable too
         raise ValueError("layout.tools_dir is %s, and that variable is not set in the timer's shell: write the path out in factory.toml" % tools)
     kept = restarts.env_kept(there)
-    for k, v in ((restarts.was_running(there) or {}).get("env") or {}).items():
+    ran = restarts.was_running(there) or together.read_state(there) or {}          # before its first start: the owner's command's
+    for k, v in (ran.get("env") or {}).items():
         if k in kept and isinstance(v, str):
             os.environ[k] = v
 
@@ -74,6 +76,17 @@ def look(config, now=None, spawn=None, start=None, sessions=None):
     return out
 
 
+def going_on(config, now, up, ours=False):
+    """The millwright's list, where it lies still. `ours`: only the kit's own reminder, where a watcher tells of every other letter."""
+    if ours and "-go-on-" not in os.path.basename(together.owed(config) or "-go-on-"):
+        together.owe(config, None)                # an older one: the watcher tells of it
+    if config.session(repair.millwright(config)) in up:
+        together.go_on(config, now)
+    else:
+        together.woken(config, now)
+    together.tell_again(config, now)
+
+
 def looked(config, now, later, start, sessions):
     """later: a list the kinds of work to begin are put in, each with its line or None."""
     import fleetagent
@@ -89,13 +102,28 @@ def looked(config, now, later, start, sessions):
     down = restarts.watcher_down(config, now, sessions) if restarts.watcher_on(config) else None
     window = fleetkit.open_window(config)
     half = os.path.lexists(repair.applying_path(config)) and not repair.not_whole(config)
-    if not restarts.watcher_on(config):           # nobody else begins the kit's work here
+    if ran is None or not restarts.watcher_on(config):
+        out += repair.send_unsent(config)         # the watcher's to do, once there is one
+    building = together.going(config) and not restarts.no_start(config)         # being put together: no watcher yet, or never one
+    if building and (ran is None and not (half and down is not None) or not restarts.watcher_on(config)):
+        import halt
+        if not halt.door(config) and not repair.installing(config, now) and not together.held_by_usage(config, now):
+            up = fleetagent.agents_up(sessions)
+            out += restarts.keep_millwright(config, now, [repair.millwright(config)], up)       # nobody else goes on with it
+            going_on(config, now, up)
+        later += [(kind, None) for kind in restarts.pending(config, now)]
+    elif not restarts.watcher_on(config):         # nobody else begins the kit's work here
         if not restarts.no_start(config) or half:
             later += [(kind, None) for kind in restarts.pending(config, now)]
+        if together.alone(config) and not restarts.no_start(config):
+            together.tell_again(config, now)
     elif half and down is not None:               # first of all: nothing is started on a kit half written
         later.append(("repairs", "a repair the machine stopped half way is put back"))
     elif ran is None or down is None or restarts.no_start(config) or (window is not None and window[3] > now):
         st.pop("stuck", None)
+        if ran is None and together.read_state(config) is not None and not restarts.no_start(config):      # put together, not started yet:
+            later += [(kind, None) for kind in restarts.pending(config, now)]                      # what the millwright asks for is done all the same
+            together.tell_again(config, now)
         if down is None and st.get("told") and now - max(st.get("starts") or [0]) > HOUR:
             st.pop("told")
     elif restarts.quiet(config):
@@ -121,6 +149,10 @@ def looked(config, now, later, start, sessions):
                 wrong = start()
                 out.append("the watcher was down (%s): %s" % (down, "not started: %s" % wrong if wrong else "started again"))
         later += [(kind, None) for kind in restarts.pending(config, now) if (kind, None) not in later]
+    if building and ran is not None and restarts.watcher_on(config) and not half and not (window is not None and window[3] > now):
+        import halt                               # the owner started the factory before its list was done
+        if not halt.door(config) and not repair.installing(config, now) and not together.held_by_usage(config, now):
+            going_on(config, now, fleetagent.agents_up(sessions), ours=True)
     repair.write_json(state_path(config), st)
     return out
 

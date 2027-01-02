@@ -49,7 +49,7 @@ NO_EXEMPTION_RE = re.compile(r"\b(?:eval|source|hash|enable|alias)\b"
                              r"|[^\s(){};&|<>$\"']+\s*\(\s*\)", re.M)
 
 # The kit's pin for bash_scan.py; fence.bash_scan_sha256_prefix overrides it.
-BASH_SCAN_PIN = "db83cfca2e42272e"
+BASH_SCAN_PIN = "e556410301f8cc32"
 
 # The rule ids. Every refusal's first line carries one of these in square brackets.
 # the review of #43 (item 1, and the second review's findings 3 and 7): a `factory` command reads CLAUDECODE to tell an
@@ -97,6 +97,7 @@ RULES = {
     "FENCE_FILES": "no agent writes a settings.json / settings.local.json, a subagent definition (.claude/agents/), a skill (.claude/skills/, v17.6), the hook directory, factory.toml or the update window (the millwright excepted for what an open update window lists; v17.5: the orchestrator has no exception)",
     "SUBAGENT_WRITES": "the read-only subagents (the scout, the vault's reader, the millwright's repair-reader, which files its one answer by `factory repair read`, and the planner's six: spec-reader, second-reader, diff-reader, task-drafter, code-scout, order-writer) write nothing: no Write or Edit, and no Bash command that writes; the hook input's agent_type names the subagent (v17.6; v19.3)",
     "OWN_ROOT": "the planner never writes its own root, its own .claude/ or its own root page",
+    "REACH": "no agent reads, writes, searches or runs anything in a path [reach] closed names, or in another factory of this machine: its folder, its mail, its sessions, the ports of its monitor and its MCP server; held by the path as written and as its links lead, before anything else and in an update window too; what a program works out as it runs is past what the fence reads (`factory check reach` looks on the disk) (v2.0.0)",
     "OUT_OF_LANE": "an agent writes only its own repo, its own mailbox, letters into inboxes, broadcasts and working files",
     "MAILBOX_LETTER_ONLY": "in another agent's mailbox a file may only be CREATED, directly at <mail folder>/<agent>/<name>.md",
     "MAILBOX_HANDLED": "nothing is written below another agent's handled/",
@@ -126,7 +127,7 @@ RULES = {
     "BOARD": "in a vault with a board record (Board/record/), the record and the goal and task notes it renders are the kit's: no agent writes, edits, moves or deletes them by any tool; every change is a `factory board` command, run by the agent type [board.may] names, and reading (jobs, show, v19.3's unplanned and v22.2's brief) is anyone's; READY and TASK_NOTE judge a vault not converted yet (v19.1)",
     "STATUS_LETTER": "no letter carries a status: a new letter written with the Write tool that carries an order's typed lines (Order, Stage, Commit, Verdict) or asks for a work package or an inspection is refused, naming the board command to use instead; a question or a blocked report written as a plain letter is the charter's rule, not this hook's (v19.2)",
     "TASK_NOTE": "the kit writes an existing task note's `state`, `orders`, `holds` and log as the work moves; the vault's write to the note leaves those four as they are, except `planned` to `open`, which stays the vault's where the kit cannot read it, and a `component: vault` chore, the vault's own; a note whose front matter the fence cannot read is refused (v18.2)",
-    "OWNER_ONLY": "the rehearsal (`factory rehearsal`, or its file rehearsal.py), the way back (way-back/back.py) and three of the repair's commands (`factory repair undo`, `scout`, `again`: v20.5, v2.0.0) are the owner's alone (the owner's rulings of 2026-12-05 on #48), and so is `factory versions`, which moves every room's libraries back (v2.0.0, part 2), and `factory push` with its helper `fleet-push-*` (part 3): a command that runs one, as its command word or by an interpreter (python, sh, bash, env and the like), is refused for every agent type; reading their text is not; each refuses a Claude Code caller itself too",
+    "OWNER_ONLY": "the rehearsal (`factory rehearsal`, or its file rehearsal.py), putting a factory together (`factory put-together`, or its file together.py: v2.0.0), the way back (way-back/back.py) and three of the repair's commands (`factory repair undo`, `scout`, `again`: v20.5, v2.0.0) are the owner's alone (the owner's rulings of 2026-12-05 on #48), and so is `factory versions`, which moves every room's libraries back (v2.0.0, part 2), and `factory push` with its helper `fleet-push-*` (part 3): a command that runs one, as its command word or by an interpreter (python, sh, bash, env and the like), is refused for every agent type; reading their text is not; each refuses a Claude Code caller itself too",
     "NO_TAG": "no agent makes, moves or deletes a git tag, in any repository: a version's tags are the kit's, made on the owner's signed close (v2.0.0, part 1, K7); listing them passes",
     "OWNER_SHELL": "an agent's command never drops or empties its own environment's CLAUDECODE, by which a `factory` command tells an agent from the owner: read with quotes, backslashes and line continuations inside words removed, a command text that names it anywhere but as the pattern of grep, rg or git grep (the third review of #43), or lists it by a prefix expansion (${!CLAUDE@}), or runs env -S, or runs a `factory` command beside one that drops the environment (env -i, -, --ignore-env*, -u, by any path; exec -c; unset or export -n of a name built at run time; sudo, su), is refused for every agent type; a program that clears its own environment is past what the fence reads, and the command itself refuses a caller with Claude Code among its parents (the review of #43 and its second review)",
     "COPIES": "where a space's orders each work in a copy of their own (board.own_copies), no agent writes the space's own folder: the kit brings each order's work into it once it is confirmed; a copy is written by the agent whose order it is, while the order is picked, and by a subagent only in the first one it wrote to; `git push`, `git worktree` and what else reaches past the copy into the space's repository is the kit's (v2.0.0, part 3, K1)",
@@ -134,6 +135,7 @@ RULES = {
     "OUTSIDE_SESSION": "an agent starts no process outside its own session, whose parents would not be the agent's: tmux but its reads (ls, list-*, has-session, show-*, capture-pane, display without #()) and a send-keys with no target, to its own pane (the third review of #43); at, batch, systemd-run, crontab (but -l), screen (the second review of #43)",
     "KIT": "the installed kit (the checkout this fence came from, or --kit) is written by no agent, by any tool, in an update window or out of one: a repair the millwright files goes in by the kit's own process, once a second reader has passed it (v2.0.0); a program that writes the kit is past what the fence reads, and the charter carries that rule (v20.5)",
     "REPAIR": "`factory repair file`, `report`, `tell` and `restart` are the millwright's: every other agent is refused them; `read`, a second reader's answer on a repair, is run by the millwright's subagent repair-reader alone, named in the hook input's agent_type, and its agent_id, never by the session that filed it or a session started as it (`claude --agent`); `undo`, `scout` and `again` are the owner's alone, refused to every agent (OWNER_ONLY), and the command refuses a Claude Code caller itself; `show` and `status` only read (v20.5; v2.0.0)",
+    "STEP": "`factory step`, the list by which a new factory is put together, is the millwright's: every other agent is refused it (v2.0.0)",
     "WINDOW_CHECK": "`factory window check`, the read-back of an open update window, is the millwright's: every other agent is refused it; `factory verify` stays the owner's (v18.1)",
     "RULES_UPKEEP": "the millwright writes a crew repository's CLAUDE.md below its first import line, with the Write and Edit tools, and adds no import line; the import line stays the update window's: an open window that lists the file lets the millwright change it whole, with the Write or Edit tool, never by a shell write (v18.1), and no other agent changes it at all",
     "OWNER_MAIL": "the vault writes the owner one letter a day, by the Write tool, in its own name and dated today; a second only when it asks `an emergency` or replies to a letter of theirs still in its mailbox",
@@ -1369,6 +1371,9 @@ class Fence:
             if c.name == "factory" and c.args[:1] == ["rehearsal"]:
                 raise Refusal("OWNER_ONLY", "`factory rehearsal` is the owner's alone: it makes a rehearsal factory that "
                               "spends the account's usage; lane missed: none")
+            if c.name == "factory" and c.args[:1] == ["put-together"]:
+                raise Refusal("OWNER_ONLY", "`factory put-together` is the owner's alone: it makes a factory, with what needs root "
+                              "and keys; lane missed: the millwright goes on with one by `factory step next`")
             if c.name == "factory" and c.args[:1] == ["repair"] and len(c.args) > 1 and c.args[1] in REPAIR_OWNER:
                 raise Refusal("OWNER_ONLY", "`factory repair %s` is the owner's alone: no agent takes a repair "
                               "out, has a fault tried again, or files its own scout order; lane missed: none; a repair that "
@@ -1378,11 +1383,14 @@ class Fence:
                 if not w or w.startswith("-"):
                     continue
                 path = os.path.normpath(os.path.join(c.cwd or self.cwd, w))
-                if os.path.basename(path) == "rehearsal.py" or os.path.basename(path) in ("merging.py", "pushing.py") and os.path.isfile(
+                kits = os.path.basename(path) == "together.py" and os.path.isfile(          # a kit's own, not a project's of that name
+                    os.path.join(os.path.dirname(os.path.realpath(path)), "fleetkit.py"))
+                if os.path.basename(path) == "rehearsal.py" or kits or os.path.basename(path) in ("merging.py", "pushing.py") and os.path.isfile(
                         os.path.join(os.path.dirname(path), "theloop.py")) or (
                         os.path.basename(path) == "back.py" and os.path.basename(os.path.dirname(path)) == "way-back"):
                     raise Refusal("OWNER_ONLY", "%s is the owner's alone (%s); lane missed: none" % (
                         path, "the merge, which the kit makes itself" if path.endswith("merging.py") else "the push, which the kit makes itself" if path.endswith("pushing.py") else "the rehearsal" if path.endswith("rehearsal.py") else
+                        "what puts a factory together" if path.endswith("together.py") else
                         "the way back from an install, which takes letters and pages with it"))
 
     def judge_halt_text(self, command, scan=None):
@@ -1720,6 +1728,9 @@ class Fence:
                 ["repair", "read"] == c.args[n:n + 2] for c in scan.commands for n in range(len(c.args))):
             raise Refusal("REPAIR", "`factory repair read` is a second reader's answer: the subagent repair-reader's alone, never "
                           "the session's that filed it; lane missed: send repair-reader with the repair's number")
+        if getattr(self, "kind", None) not in (None, "millwright") and any(       # v2.0.0 (part 6, K2)
+                c.name == "factory" and c.args[:1] == ["step"] for c in scan.commands):
+            raise Refusal("STEP", "`factory step` goes on with putting the factory together: the millwright's; lane missed: none")
         if getattr(self, "kind", None) not in (None, "millwright") and any(       # v18.1 (K4): the millwright's read-back
                 c.name == "factory" and c.args and c.args[0] == "window" for c in scan.commands):
             raise Refusal("WINDOW_CHECK", "`factory window check` is the millwright's read-back of an update window; "
@@ -2533,6 +2544,28 @@ def settings_command(config, hook_path, agent=None, home=None):
             % (int(config.fence["timeout_seconds"]), path, who, banner(config)))
 
 
+def judge_reach(config, payload, cwd, home, kit, tmp):
+    """REACH (v2.0.0, part 6, K2): hooks/reach.py's answer, asked of every call before anything else is."""
+    import reach
+    scan = expand = None
+    inp = payload.get("tool_input")
+    if payload.get("tool_name") == "Bash" and isinstance(inp, dict) and isinstance(inp.get("command"), str):
+        bs = sys.modules["bash_scan"]
+        expand = bs.brace_expand
+
+        def scan(text):
+            for said in (text, inp["command"]):
+                try:
+                    return bs.scan_command(said, cwd, home, tmp)
+                except bs.Unparsable:               # judged by its words alone; the fence refuses it itself below
+                    pass
+            return None
+    why = reach.refusal(config, payload, cwd, home, kit, scan, expand)
+    if why:
+        raise Refusal("REACH", "%s; lane missed: none, it is out of every agent's reach. If the work needs it, say so in a letter "
+                      "written with the Write tool" % why)
+
+
 def run(argv, stdin_text, environment):
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     parser.add_argument("--agent")
@@ -2569,6 +2602,7 @@ def run(argv, stdin_text, environment):
     if payload.get("tool_name") == "Bash":
         load_bash_scan(HERE, config)
     try:
+        judge_reach(config, payload, cwd, home, args.kit or os.path.dirname(os.path.dirname(os.path.realpath(HERE))), fence.tmp)
         fence.judge_payload(payload)
     except Refusal as r:
         who = (args.agent or "none") + (" (a crew; it inherits its room's lanes)" if payload.get("agent_id") else "")

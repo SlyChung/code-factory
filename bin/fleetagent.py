@@ -317,17 +317,56 @@ def agents_up(sessions=None):
 
 def conda_envs():
     """Names of existing conda environments; empty when conda is not installed."""
+    return set(conda_folders())
+
+
+def conda_folders():
+    """{an environment's name: its folder}, as conda itself says, wherever it keeps them; empty when conda is not installed."""
     if not shutil.which("conda"):
-        return set()
+        return {}
     r = subprocess.run(["conda", "env", "list", "--json"], capture_output=True, text=True)
     try:
-        return {os.path.basename(p) for p in json.loads(r.stdout).get("envs", [])}
+        envs = json.loads(r.stdout).get("envs", [])
     except ValueError:
-        return set()
+        return {}
+    if len({os.path.basename(p) for p in envs}) < len(envs):         # two of one name: conda goes by its own folders of environments, in turn
+        r = subprocess.run(["conda", "config", "--show", "envs_dirs", "--json"], capture_output=True, text=True)
+        try:
+            dirs = [os.path.normpath(d) for d in json.loads(r.stdout).get("envs_dirs", [])]
+        except (ValueError, AttributeError, TypeError):
+            dirs = []
+        envs = sorted(envs, key=lambda p: -dirs.index(os.path.dirname(p)) if os.path.dirname(p) in dirs else -len(dirs) - 1)
+    return {os.path.basename(p): p for p in envs}
 
 
 def overlaps(a, b):
     return a == b or a.startswith(b + os.sep) or b.startswith(a + os.sep)
+
+
+def name_refusal(config, stem):
+    """Why an agent cannot have this name, or None: a mailbox or a session of the factory's own has it."""
+    if stem in (config.layout["broadcast"], config.owner_mailbox, config.layout["frozen"], config.layout["runs"]):
+        return "%s is a reserved mailbox name" % stem
+    own = {config.launcher["session_prefix"] + "watch": "the watcher", config.launcher["session_prefix"] + "fresh": "the watcher",
+           config.launcher["session_prefix"] + "usage-check": "the usage check", config.mcp["tmux_session"]: "the MCP server",
+           config.monitor["tmux_session"]: "the monitor"}
+    return "%s's session would be %s, the name of %s's" % (stem, config.session(stem), own[config.session(stem)]) \
+        if config.session(stem) in own else None
+
+
+def lane_refusal(config, directory, others):
+    """Why a folder cannot be an agent's beside those of `others`, or None."""
+    if not (directory + os.sep).startswith(config.root + os.sep) or directory == config.root:
+        return "%s is not inside the project root %s" % (directory, config.root)
+    for other in others:
+        entry = config.agents[other]
+        for lane in [entry["dir"]] + entry["also_dirs"]:
+            if overlaps(directory, config.at_root(lane)):
+                return "%s overlaps %s's lane %s" % (directory, other, config.at_root(lane))
+    for protected in (config.vault_dir, config.correspondence, config.at_root(config.data_dir), config.at_root(config.layout["tools_dir"]), KIT):
+        if overlaps(directory, os.path.realpath(protected)):
+            return "%s overlaps %s" % (directory, protected)
+    return None
 
 
 def check_free(config, stem, directory):
@@ -342,22 +381,17 @@ def check_free(config, stem, directory):
     for box in (os.path.join(config.correspondence, stem), os.path.join(config.correspondence, config.layout["frozen"], stem)):
         if os.path.lexists(box):
             refuse("the mailbox name %s is taken (%s)" % (stem, box))
-    if stem in (config.layout["broadcast"], config.owner_mailbox, config.layout["frozen"], config.layout["runs"]):
-        refuse("%s is a reserved mailbox name" % stem)
+    why = name_refusal(config, stem)
+    if why:
+        refuse(why)
     if config.session(stem) in tmux_sessions():
         refuse("a tmux session named %s is running" % config.session(stem))
     env = config.naming["env_prefix"] + stem
     if env in conda_envs():
         refuse("a conda environment named %s exists" % env)
-    if not (directory + os.sep).startswith(config.root + os.sep) or directory == config.root:
-        refuse("%s is not inside the project root %s" % (directory, config.root))
-    for other, entry in config.agents.items():
-        for lane in [entry["dir"]] + entry["also_dirs"]:
-            if overlaps(directory, config.at_root(lane)):
-                refuse("%s overlaps %s's lane %s" % (directory, other, config.at_root(lane)))
-    for protected in (config.vault_dir, config.correspondence, config.at_root(config.data_dir), KIT):
-        if overlaps(directory, os.path.realpath(protected)):
-            refuse("%s overlaps %s" % (directory, protected))
+    why = lane_refusal(config, directory, config.agents)
+    if why:
+        refuse(why)
 
 
 # ---------------------------------------------------------------- factory.toml
@@ -525,6 +559,13 @@ def spaces_here(config, stem, directory, which=None):
         branch = r.stdout.strip() if r.returncode == 0 and not has_main else "main"
         out[name] = (repo, None if branch == "main" else branch)
     return out
+
+
+def import_line(config, stem):
+    """The one line of an agent's CLAUDE.md that loads its rules."""
+    a = config.agents[stem]
+    values = values_for(config, stem, a["type"], config.at_root(a["dir"]), a["model"], a["context"])
+    return fill_text(template(a["type"], "CLAUDE.md").split("\n", 1)[0], dict(values, roots=config.roots))
 
 
 def plan_new(config, kind, stem, directory, adopt, model, context, which=None):
@@ -809,8 +850,16 @@ The vault keeps it.
 """
 
 
-def plan_init(config):
-    """Every file a factory's agents need, for each one that is missing. -> (steps, kept): steps as plan_new's; kept lists
+def definitions(config, stem):
+    """[(path, text)] of an agent's subagents (v17.6: every type's named ones) and its type's skills, as the kit writes them."""
+    kind, folder = config.agents[stem]["type"], os.path.join(config.at_root(config.agents[stem]["dir"]), ".claude")
+    return [(os.path.join(folder, "agents", name + ".md"), _definition(config, kind, name, template(*_fc().subagent_source(kind, name).split("/"))))
+            for name in _fc().subagents_of(kind)] + [
+                (os.path.join(folder, "skills", name, "SKILL.md"), template(kind, "skills", name, "SKILL.md")) for name in _fc().skills_of(kind)]
+
+
+def plan_init(config, stems=None):
+    """stems: only these agents (none: []), beside what is the factory's; left out, all of them. Every file a factory's agents need, for each one that is missing. -> (steps, kept): steps as plan_new's; kept lists
     what exists and is left alone. Nothing is ever overwritten."""
     steps, kept = [], []
 
@@ -889,6 +938,8 @@ def plan_init(config):
                 os.path.join(config.correspondence, config.layout["runs"], "withdrawn"))
     folder_step("the folder of the orders' own copies, %s" % order_copies.top(config), order_copies.top(config))      # v2.0.0 (part 3)
     for stem, entry in config.agents.items():
+        if stems is not None and stem not in stems:
+            continue
         kind = entry["type"]
         directory = config.at_root(entry["dir"])
         values = values_for(config, stem, kind, directory, entry["model"], entry["context"])
@@ -904,12 +955,8 @@ def plan_init(config):
                 write(p, t)
                 fleetsettings.write_record(config, s, json.loads(t))
             steps.append(("%s: .claude/settings.json" % stem, write_settings, lambda p=settings_file: exists(p)))
-        for name in _fc().subagents_of(kind):    # v17.6: every type's named subagents
-            file_step("%s: .claude/agents/%s.md" % (stem, name), os.path.join(directory, ".claude", "agents", name + ".md"),
-                      _definition(config, kind, name, template(*_fc().subagent_source(kind, name).split("/"))))
-        for name in _fc().skills_of(kind):        # v17.6 (K3): the type's skills
-            file_step("%s: .claude/skills/%s/SKILL.md" % (stem, name),
-                      os.path.join(directory, ".claude", "skills", name, "SKILL.md"), template(kind, "skills", name, "SKILL.md"))
+        for path, text in definitions(config, stem):
+            file_step("%s: %s" % (stem, os.path.relpath(path, directory)), path, text)
         if kind != "desk":                        # v2.0.0: nobody writes to the desk
             folder_step("%s: mailbox %s with %s/" % (stem, config.mailbox(stem), config.layout["handled"]),
                         os.path.join(config.correspondence, config.mailbox(stem), config.layout["handled"]))

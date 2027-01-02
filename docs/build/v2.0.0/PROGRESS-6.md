@@ -145,6 +145,138 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   Four reviews after it: 7 more, all fixed, each test failing first. A report is refused for any joined word that holds a phase or an identity
   and a word beside it (`names.labelled`), and every start of a tmux session of the kit's is asked for up to three times.
   The last of them is clear but for a nit, taken as a limit (OPEN Q45).
+- 2026-12-29 part 6, K2, putting a factory together: `factory put-together <plan.toml>` (`bin/together.py`) judges the whole plan before it
+  writes, does what needs root, a key or the owner's shell, sets the crontab line of the watcher's lookout, starts the millwright and
+  ends; run again, it goes on where it stopped. The millwright asks for each step (`factory step next`) and the kit does it by the
+  timer and reads it back: ten steps, none skipped. Out of every agent's reach, by path and by where links lead: `[reach] closed`
+  and each other factory of the machine (`hooks/reach.py`, the fence's `REACH`); `factory check reach` reads the disk for what leads
+  there and lists what it cannot prove. Tested whole beside an older factory with fakes for sudo, tmux, conda and crontab (6 tests in
+  3 files), 14 in `test_v2_0_0_together`, 116 more checks of the fence. Changed on the way: `fleetkit.install_release` takes `--first`,
+  `fleetagent.plan_init` one agent alone.
+- 2026-12-29 part 6, K2, review 1: 16 findings, all fixed, each test failing first (34 checks of the fence, 5 tests and 1 longer). The rule on
+  closed paths judges every word, wildcard, glued option, argument with a space, short tmux flag and spelling of this machine's address;
+  a plan's folders, rooms, ports and clone sources are judged before anything is written; `from` may be mended later; a half built
+  environment is built again; and the timer starts a millwright that is down while the list goes on.
+- 2026-12-29 part 6, K2, review 2: 11 findings, all fixed, each test failing first (18 checks of the fence, 4 tests and 2 longer). A folder that
+  holds a closed path is refused to what goes down into it; `-C` and `pushd` are followed; a room's `also_dirs`, the vault, the mail
+  and the tools folder are judged as its folder is; a plan's `[take_in]` is refused until K3; `factory check reach` follows relative
+  paths; and no repair or install changes the kit in the middle of a step.
+- 2026-12-29 part 6, K2, review 3: 12 findings, all fixed, each test failing first (14 checks of the fence, 5 tests and 4 longer). The rule on
+  closed paths no longer meets a comment's `/**`, prose, or the middle of a longer path, and follows a variable the command sets; a
+  room's own `CLAUDE.md` gets its import; what the owner staged is left to them; the kept files of a repair wait for a step.
+- 2026-12-29 part 6, K2, review 4: 10 findings, all fixed, each test failing first (11 checks of the fence, 4 tests). The owner's command makes the
+  MCP server's secret, and a plan whose Python lacks `mcp` is refused; loops, arrays and variables with several values are followed;
+  another factory's data folder, sessions of its own naming and only the ports it serves are closed; a room named as the watcher, a
+  tools folder in a room, a space behind a link and a `[tracker]` this kit cannot serve are refused.
+- 2026-12-30 part 6, K2, review 5: 13 findings, all fixed, each test failing first (20 checks of the fence, 6 tests and 1 longer). In a command,
+  what only the shell can tell counts as any name, and what is too wide to judge is refused, so the rule no longer waits for the next
+  spelling. The timer starts a dead millwright also before there is a usage meter; a long step ends with a letter to him; the
+  vault, the mail, the tools and the data folder are apart; a folder two factories share is closed to neither.
+- 2026-12-30 part 6, K2, review 6: 7 findings, all fixed, each test failing first (6 checks of the fence, 5 tests). What is closed inside a
+  room is not opened by `factory check reach`; a folder given by a variable is judged like one written out, and so is git's own
+  search; a heredoc's own text sets no variable; a factory keeps its own folders where another names one above them; the kit must
+  be at the plan's release, and the owner's shell must find this kit's `factory`, before anything is made. Fence suite 3,441.
+- 2026-12-30 part 6, K2, review 7: 8 findings, all fixed, each test failing first (12 checks of the fence, 2 tests). Six were one: a closed
+  path put together out of variables and `$(...)`. Decided: a command that names a folder holding something closed, and with it
+  what only the shell can tell, is refused, and so is `..` after a part only the shell can tell. A plan is refused for a Python
+  too old and for another machine-wide fence before anything is made; `put-together` run again installs a changed hook again.
+- 2026-12-30 part 6, K2, review 8: 11 findings, all fixed, each test failing first (18 checks of the fence, 5 tests). Addresses, a script written by
+  a heredoc and a project's own `together.py` are no longer refused; a part of `$PWD`, what xargs fills in and a range of ports are
+  judged. The millwright is started also where the watcher is off; the way back waits for a step; an environment is where conda says.
+  Decided and said in `hooks/reach.py`: the text rule stops a mistake, not somebody set on getting round it; the charters carry the rule.
+- 2026-12-30 part 6, K2, review 9: 6 findings, all fixed, each test failing first (6 checks of the fence, 3 tests). `cd ..` is no longer read as two
+  folders up; a `~` in a variable, a bare `cd` and a `pushd` are followed. `put-together` undoes the owner's whole `factory down`, and no
+  repair starts another agent while the list goes on. `factory check reach` follows a `..` inside a longer path.
+- 2026-12-30 part 6, K2, review 10: 7 findings, all fixed, each test failing first (9 checks of the fence, 1 test and 1 longer). The way back from a
+  first install goes to its end, and leaves the rooms and what is in them; `//` and a PATH are no longer refused, a loop over the whole
+  disk is; a repair an install wrote over leaves the record; no repair may change what asks `together`, `reachcheck` or `reach`.
+- 2026-12-30 part 6, K2: K1 with part 1 whole, and part 2's K1, taken in; nine files conflicted. Review 11: 8 findings, all fixed, each test failing
+  first (25 checks of the fence, 2 tests). What a $(...) runs is judged for a port and a session, and so is what frees a port; a database's
+  address with `?mode=ro` is a path. A commit's message, a pattern and a printed word open nothing and are no longer refused. A link to a folder
+  above a closed one fails `factory check reach`. The way back never takes a vault commit that is gone for an empty one.
+- 2026-12-30 part 6, K2, review 12: 10 findings, all fixed, each test failing first (22 checks of the fence, 3 tests). `${X:-word}` is read as its word; a
+  program written and run in one command is judged; a search that follows links is refused where a link below leads out. Copying into a folder that
+  holds a closed path, looking for a port's number and a `*.md` there are no longer refused. A plan's closed paths are read from the plan's own folder,
+  and one that is not there is said. No request starts another agent before the owner's first `factory up`, also once the list has ended.
+  `factory check reach` names each folder outside a room that something in it leads to.
+- 2026-12-30 part 6, K2, review 13: 13 findings, all fixed, each test failing first (36 checks of the fence, 2 tests). Eleven were in how
+  `hooks/reach.py` reads a command, so that was rebuilt around one function, `quiet`: messages, patterns, printed words and texts for a file nothing
+  runs are left out first, and paths, ports and sessions are all judged on what is left. The scanner reads that text too. A word is read from the
+  folders a command goes to, no longer from each it names. A line the millwright's session did not take is typed again each minute; a plan
+  whose folder lies in another factory's data is refused.
+- 2026-12-30 part 6, K2, review 14: 11 findings, all fixed, each test failing first (22 checks of the fence, 1 test). `quiet` now respects quotes and
+  comments, and knows each search's own options, instead of patterns over the raw text. New: `bin/tests/test_v2_0_0_reach.py` puts 65 common commands
+  and 7 calls to a port into 24 common settings, each out of reach (refused) and in the room (let through).
+- 2026-12-30 part 6, K2, review 15: 11 findings, all in `hooks/reach.py`, all fixed, each test failing first (32 checks of the fence, 1 test). `$(dirname a/b)` and
+  `$(realpath a)` are read as the path they are; a list of paths handed on, a test runner after a file written, what xargs fills in and a range of
+  ports in a loop are judged. What an agent tells the board opens nothing. In a room with a closed folder in it, a day's work passes: 97 such commands are a test now.
+- 2026-12-30 part 6, K2, review 16: 15 findings, all fixed, each test failing first (33 commands, 4 tests). $(...) with brackets or quotes in it is found
+  whole; an awk or sed program that names a file is judged; `git rm`, `clean` and `stash` go only where they say. `[reach]` takes no other key than
+  `closed`, and `[closed]` in factory.toml is refused. `factory check reach` finds the address of another factory's monitor in a room's files. The
+  scanner no longer takes grep's -E, -w and the like for options with a word (its pin moved). What the millwright asks for between the list's end and
+  the first start is done. The reviews' commands moved into `bin/tests/test_v2_0_0_reach.py`, which asks the rule itself: 4 s for 1,900.
+- 2026-12-30 part 6, K2, review 17: 7 findings, all fixed, each test failing first (16 commands, 2 tests). The way back leaves in the vault what was there
+  before the first install, committed since or not. `factory check reach` reads a space's test command as the fence does. A script handed on through
+  `cat | bash`, more test runners and a `seq` of ports are judged; a chmod or a grep that goes down nowhere is let through.
+- 2026-12-30 part 6, K2, review 18: 13 findings, all fixed, each test failing first (38 commands, 3 tests). A program that globs where it runs no longer
+  crashes the rule; what `$(echo ...)` hands on, a search that follows links with no folder named, and a server on another factory's port are judged. A
+  command in a container or on another machine is not this machine's. `put-together` run again with the millwright busy has it told later; a monitor port
+  out of range is said. Decided: the rule on commands is held to the list in `bin/tests/test_v2_0_0_reach.py` (OPEN Q45).
+- 2026-12-30 part 6, K2, review 19: 4 findings, all fixed, each test failing first. The way back of a first install that stopped before the vault's first
+  commit no longer fails; three searches that took time by the square of a long line's length (two in the fence's rule, one in `factory check reach`)
+  take it by the length: 60 KB in quotes is answered in a fifth of a second, it was 15; the refusal of an install beside a step is tested with a real release.
+- 2026-12-30 part 6, K2, review 20: 4 findings, all fixed, each test failing first. A test command only the shell can place is listed as not proved, and
+  does not stop the list (with nothing closed it is not looked at); a long text in quotes with paths and stars no longer crashes the fence's rule; the kit's
+  letter about a step is signed `factory`; a clone is in its room whole or not at all, on another disk too.
+- 2026-12-30 part 6, K2, review 21: 2 findings, both fixed, each test failing first. A test command the rule cannot judge is not proved to lead out, though
+  its line names what is closed; a plan whose settings carry `project.kit_release` is refused before anything is made.
+- 2026-12-30 part 6, K2, review 22: 6 findings, all fixed, each test failing first. Each room's environment has its own half hour, and its time-out is said;
+  a room with a `.claude/settings.json` of its own, and a value that is not words, are refused before anything is made; the owner's git settings
+  (a template with hooks, another name for `origin`) change nothing in a space made here; a newer release installed during the list stays.
+- 2026-12-30 part 6, K2, review 23: 1 finding, fixed, its test failing first: the plan given again with a space's `from` mended is checked against the
+  release that is installed, where a newer one than the plan's is.
+- 2026-12-30 part 6, K2, review 24: 2 findings, both fixed, each test failing first. A loop over hundreds of files is judged in under a second (only the
+  lines a value changes are looked at again; the fence has 5 seconds); the timer keeps off while `put-together` starts the millwright.
+- 2026-12-30 part 6, K2, review 25: 5 findings, all fixed, each test failing first. One value of a variable stands at every place of a word at once; a string
+  put together in a dozen steps is judged; 200 lines with a `cd` each are judged in a second (what is on the disk is looked at once); the machine-wide
+  settings no longer name `put-together`, so an older factory's `factory verify` still passes beside a new one; conda's `base` is refused for a room.
+- 2026-12-30 part 6, K2, review 26: 3 findings, all fixed, each test failing first. A count to millions is refused as too large before the list of its
+  numbers is made; an MCP server that answers nothing is started again by its step, not taken as up; a clone borrows no objects from where it came from.
+- 2026-12-30 part 6, K2, review 27: 4 findings, all fixed, each test failing first. While no watcher runs, the millwright is told of a letter about a repair
+  or a restart too; `factory step next` after the owner's `factory down` says what goes on with the list; `method/how-the-factory-works.md` carries the rule on
+  closed paths; the way back of a first install takes nothing out of a room. K1's and K2's CHANGELOG entries written.
+- 2026-12-30 part 6, K2, review 28: 2 findings, both fixed, each test failing first. Nothing is typed into the millwright's session while the usage gate is
+  shut; in a factory with no watcher the timer goes on telling it of a letter after the list has ended.
+- 2026-12-30 part 6, K2, review 29: 3 findings, all fixed, each test failing first. A room's `CLAUDE.md` that is a link stays one (one that leads out of the
+  room stops the step); a repository with commits is left as it is, whatever branch it is on; `factory check reach` follows a short path in git's alternates.
+- 2026-12-30 part 6, K2, review 30: 2 findings, both fixed, each test failing first. A plan whose folder is another registered factory's own is refused before
+  anything is written; a first install is put on the record once, when it is read back.
+- 2026-12-30 part 6, K2, review 31: 2 findings, both fixed, each test failing first. Folders that `find` prints for `xargs` are judged in a room with nothing
+  closed in it too (the whole list of refused commands is now run in both kinds of room); a slice, `s[0:9471]`, is no call to a port in `factory check reach`.
+- 2026-12-30 part 6, K2, review 32: 1 finding, fixed, its test failing first (6 commands). What a command in a container or on another machine names is not
+  this machine's; what is mounted or copied into it is.
+- 2026-12-30 part 6, K2, review 33: 1 finding, fixed, its test failing first. A step that passed is not asked for again while one before it fails.
+- 2026-12-30 part 6, K2, review 34: 2 findings, both fixed, each test failing first. `factory check reach` reads each submodule's own settings and alternates;
+  why a room's environment was not made is kept in the step's line.
+- 2026-12-30 part 6, K2, review 35: 2 findings, both fixed, each test failing first. A file where one of the plan's folders must go is refused before anything
+  is written; a letter that could not be written is written by the timer while no watcher runs.
+- 2026-12-30 part 6, K2, review 36: 3 findings, all fixed, each test failing first. The letter that a step has ended is kept when it cannot be written;
+  `factory check reach` follows each `@path` a room's pages load; a `deny` rule that names a closed path is no way into it.
+- 2026-12-30 part 6, K2, review 37: 2 findings, both fixed, each test failing first. A name that is partly a variable is judged by how it begins, so
+  `~/part-$i.csv` beside another factory passes and `~/$X.csv` does not; a script of 200 lines with a variable each is judged in two seconds.
+- 2026-12-30 part 6, K2, review 38: 2 findings, both fixed, each test failing first. A room whose folder brings a subagent or a skill of one of the kit's names, or
+  a `settings.local.json`, is refused before anything is written, and stops the step `agents` when it came with a clone.
+- 2026-12-30 part 6, K2, review 39: 2 findings, both fixed, the test failing first. A space's `from` changed after its repository was made is refused, not
+  passed over, and the branch asked for on a run again is the one in `factory.toml`. Every suite was run once on db3a060b: 3 old tests failed, all on the wording of
+  a page (the charter's line, one page's word count, `step` in the README's table), mended.
+- 2026-12-30 part 6, K2, review 40: 2 findings, both fixed, each test failing first. The millwright's own `settings.local.json` (an owner's "don't ask again") no
+  longer stops the step `agents`, and a list that lies still while its session is up is gone on with by the timer (`together.go_on`).
+- 2026-12-30 part 6, K2, review 41: 2 findings, both fixed, each test failing first. A list that lies still is gone on with after an early `factory up` too, and the
+  scanner knows which options of `rg`, `ag`, `ack` and `fd` take a word, also in letters that stand together (`rg -nA 3 x`), so it finds the folder searched.
+- 2026-12-30 part 6, K2, review 42: 3 findings, all fixed, each test failing first. A type written on to its option (`rg -tvue x`) is no pattern option, and how long
+  the list lies still is counted from the millwright's last start, whoever started it.
+- 2026-12-30 part 6, K2, review 43: 2 findings, both fixed, each test failing first. The owner hears of a list that lies still also where the millwright's session
+  takes no line, and whether the MCP server's Python has its package is asked away from the folder the owner is in.
 - 2026-12-31 part 6, K1: `v2-dev` taken in with parts 1 (whole), 2 (spaces, versions) and 5's K1 (the tracker). The watcher's tracker pass stands in the turn a restart waits for.
   `bin/versions.py` and `bin/trackermcp.py` are on the list no repair may touch, in the place of the promote command, which is gone. A report to kit development now meets
   the real scan of what leaves the factory: as code, where a slice is no address and arguments no rows of data; and the tracker reads it as the report's own reading does, so that
@@ -290,3 +422,60 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   `places.most = 0` a subagent that has ended is not set to work again meanwhile either. The count's 85 tests pass.
 - 2027-01-01 part 6, K1: the nineteenth review of the merge with part 4 came back clear. The full run on that commit: 12,753 run, 12,747 passed, 1 failed, 5 skipped: three waits of the eighteen rounds (a room's ten minutes, its last tool, a repair's second reader) went by the
   wall clock; they leave a halt out now, as every wait of the kit's does.
+- 2026-12-31 part 6, K2: K1 as it now stands taken in, with parts 1 (whole), 2 (spaces, versions) and 5; sixteen files conflicted. A room's environment is made by `factory-up envs
+  --create` alone, which builds a half made one again, and read back by `versions.py built`; one the owner names needs a Python in it, no longer a mark. `together`, `reach` and `reachcheck`
+  are among the modules no repair may call. A first install's restore point is made under the versions' lock. The example plan names `[tracker]` again. Fence suite 4,143.
+- 2026-12-31 part 6, K2: `method/how-the-factory-works.md` was 55 words over its limit with every part in it: the rule on closed paths is shorter, and four lines beside it. 1,994 words.
+- 2026-12-31 part 6, K2: the merge's first review, 5 findings where the parts meet, all fixed, each test failing first: the desk is asked its own command by the step `fences`, as it may open
+  no file; the timer is given the variables that a plan's paths begin with; an environment a room names is read back where conda has it; the first room asked for has the time of all that
+  lack an environment, as they are built together; a tools folder behind a variable is refused.
+- 2026-12-31 part 6, K2: the merge's second review, 5 findings, all fixed, each test failing first: a closed path, or a neighbouring factory's folder, behind a variable that is not
+  set here is an error and no folder of that name, and a plan is refused beside such a neighbour; an environment another factory built is known by its number too; one that a room names is
+  asked for as a start asks for it; the timer keeps the variables of `[reach]`.
+- 2026-12-31 part 6, K2: the merge's third review, 2 findings and a limit. A plan writes out every folder of its own, since no neighbour's fence could tell where one behind a variable is; a room's
+  environment has the time `bin/versions.py` gives it. The limit, now said in OPEN Q45: of a neighbour whose `factory.toml` does not parse only the folder is closed.
+- 2026-12-31 part 6, K2: the merge's fourth review, 5 findings. A repair asks whether a step is at work before its suites, not only after; a report is held against the names of the machine's
+  other factories; a room whose environment a later room's ask built is asked once more before the step fails; the MCP server serves nothing that `[reach] closed` holds, in a file root or the
+  vault, and a root inside one is refused; a closed path with a wildcard is refused, unless a folder has that very name.
+- 2026-12-31 part 6, K2: the merge's fifth review, 9 findings. The MCP server asks `hooks/reach.py` at each call what is closed to the project it is asked about, other factories included, and serves
+  no file while that cannot be told; nothing in the mail folder can be closed; `*` and `?` are refused in a closed path, brackets are letters. A report is held against every text of a neighbour's
+  settings, and waits while they cannot be read. `$'...'` is read as the path in it. Of two environments of one name the one conda would take is looked at. A plan is asked what the installer refuses
+  in the settings (`fleetkit.settings_refusals`, `same_seal`).
+- 2026-12-31 part 6, K2: the merge's sixth review, 8 findings. A closed folder with a blank, a bracket or a brace in its name is looked for as that name, wherever a variable or a loop gives it
+  (`reach.odd_name`); `$'...'` in the middle of a word is read too; the Glob tool's pattern is followed through a link before its `**`; a pattern in `[reach] closed` that matches something on the
+  disk is refused, and one that names a folder not there is a name; a neighbour whose settings file is gone holds no report up; a room the kit made an environment for is looked at in that folder.
+- 2026-12-31 part 6, K2: the merge's seventh review, 5 findings. One rule in place of the sixth's for odd names: a text is judged once more with each closed folder's odd name written as one plain word
+  (`reach.Plainly`), in the fence and in `factory check reach`, and a test holds every such name to the answer a plain name gets. A folder with brackets that a search starts from is no pattern; a
+  range, `{1..3}`, in `[reach] closed` that matches something is refused as a pattern is.
+- 2026-12-31 part 6, K2: the merge's eighth review, 3 findings. While a text with odd names in it is judged, the disk is asked by the real ones (`reach.Disk`), so a search down, a link and a
+  wildcard there are seen as beside a plain name; a folder with brackets that a command runs in is no pattern (`reach.pattern_from`); the owner's cron lines are read by the same rule.
+- 2026-12-31 part 6, K2: the merge's ninth review, 5 findings. The text is judged by plain words too where only the home folder or the one it runs in has an odd name; a cron line that names a room is
+  judged as a command run there, ports and relative paths included; `$(HOME)` of a Makefile and a `%20` in an address are read.
+- 2026-12-31 part 6, K2: the merge's tenth review, 5 findings. A cron line is read from the home folder, where cron starts it, and names a room by a link or a relative path too; the plain words take in
+  the names of the home folder and of where a command runs; a `file://` address of a plan is read as git reads it; git's name and its address are each filled in where the owner has none.
+- 2026-12-31 part 6, K2: the merge's eleventh review, 1 finding. A cron line that begins with a `cd` is judged from the folder it goes to alone (`reachcheck.started_in`), not from the home folder too.
+- 2027-01-02 part 6, K2: K1 as merged and parts 3 and 4 taken in from `v2-dev`. The folder of the orders' own copies is one of the factory's own parts: no closed path and no other factory's folder may
+  hold it. A plan's space may say all a space in `factory.toml` may (`own_copies`, `source`, `relies_on`, `scan_allows`, `remote`), and a test holds the two lists together (3 tests shown failing first).
+  The fence's suite: 4,275 checks.
+- 2027-01-02 part 6, K2: the first review of that merge, 7 findings, all where K2 meets parts 3 and 4. A page the list writes in a space is committed there, that page alone; a clone brings its
+  submodules (`together.submodules`), and nothing of them leads back to a closed path; a repository whose folder is not on its branch, or holds changes nobody committed, is refused in the plan and in
+  the step `spaces` (`merging.not_as_committed`); the owner's command sets up the push of a space with a `remote` and asks for its key, and the list reads it back; a remote in a closed path or in
+  another factory is refused and reported, and two hosts are; `factory check reach` reads the orders' copies, and the test command from one; no proxy with a password is kept (`restarts.env_now`).
+  14 tests, each shown failing first (11 failures and 5 errors, subtests counted).
+- 2027-01-02 part 6, K2: the merge's second review, 4 findings, all in the fixes of the first. A `CLAUDE.md` of the owner's that nobody committed is never committed by the kit: the plan names it, and is
+  refused; a source that is itself a clone has its submodules looked for where it came from, and a submodule nobody can be given is named with the command that mends it; the owner's own name for a
+  remote is set aside; a proxy left out for its password is said, by the command and by the step `environments` that fails without it. 3 tests and a longer one, each shown failing first.
+- 2027-01-02 part 6, K2: the merge's third review, 3 findings. No password or token in an address is kept where an agent reads it: a `from` with one is refused, and a submodule's address is written
+  without (`together.bare`); an existing repository whose submodules are not checked out is refused in the plan and in the step `spaces`, where its orders have copies; so is one with a `remote` that
+  no push takes, its history cut short or its files in Git LFS (`pushing.not_carried`, the push's own rule). 3 tests, each shown failing first.
+- 2027-01-02 part 6, K2: the merge's fourth review, 7 findings, about repositories the owner has already. A submodule in a folder of this machine that only the repository's own `.gitmodules` names is not
+  taken; the settings of a repository that is there, and of its submodules, are read for a closed path and for a password in an address before anything is written (`together.settings_refusals`); what in
+  a clone names a closed path is said as it is cloned; a branch with no commit beside others that have some is refused (`together.unborn`), and the kit's page is never a first commit; a link that is
+  the page is asked about too; a space without copies is cloned without the submodules nobody can be given; the command that mends one works with `update = none`. 5 tests and two longer ones.
+- 2027-01-02 part 6, K2: the merge's fifth review, 2 findings. The command a refusal names for a submodule is the one that works (a folder of this machine, a bare source), and a test runs it as the owner
+  would; a space without copies gets every submodule that can be had, and each that cannot is named.
+- 2027-01-02 part 6, K2: the merge's sixth review, 1 finding. The command for a missing submodule works for a repository cloned from a `file://` address too (1 test, shown failing first).
+- 2027-01-02 part 6, K2: the merge's seventh review is clear: 24 findings over the six before it. The full run on `d8b85dd1`: 13,188 run, 13,182 passed, 1 failed (`README.md` was over its 1,200 words), 5
+  skipped. `README.md` is cut, and the choices of these reviews are in OPEN Q45. The next full run's counts are in the pull request.
+- 2027-01-02 part 6, K2: GitHub's check, on Python 3.12, failed one test of the closed paths that passes on 3.13. The fault was the test's: it held the kit's answer to what Python says of a path that goes on past a link to itself,
+  which 3.11 and 3.12 name in another way than 3.13, and which nothing can open. Such paths are left out of it; it failed on 3.11 and 3.12 before, and passes on all three.

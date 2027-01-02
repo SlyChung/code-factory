@@ -251,6 +251,12 @@ folder (and, for a pinned fence, the kit checkout's `hooks/` it came from). Sinc
 orchestrator has no exception: it writes no agent's settings, page or rules, its own included. The policy file is gone: the lanes are `[agents.*]`. While an
 update window is open, the millwright may write exactly the files it lists (docs/upgrade-toml.md).
 
+## `[reach]`
+
+| Key | Default | Used by |
+| --- | --- | --- |
+| `closed` | `[]` | v2.0.0 (part 6, K2): paths no agent reads, writes, searches or runs anything in, held by the write fence as they are written and as links lead there (`hooks/reach.py`). None may hold the factory's own folder, vault, mail or an agent's folder. Every other factory in the machine's registry is closed the same way without being listed. `factory check reach` says whether anything on the disk leads there |
+
 ## `[gate]` (usage gate)
 
 | Key | Default | ELIOT |

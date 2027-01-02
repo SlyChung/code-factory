@@ -14,6 +14,7 @@ orchestrator is retired; a table that still names one is read into `retired`, ne
 Where the file is: $FACTORY_TOML if set, else `factory.toml` beside the kit (the kit is this file's
 parent's parent). Paths inside it are relative to `project.root` unless absolute; `~` expands.
 """
+import glob
 import os
 import json
 import re
@@ -119,6 +120,7 @@ DEFAULTS = {
         "header_lines": 10,
         "timeout_seconds": 20,
     },
+    "reach": {"closed": []},             # v2.0.0 (part 6, K2): paths no agent reads, writes or runs in (hooks/reach.py)
     "caps": {
         "session_start": 1500,
         "combined": 4000,
@@ -630,6 +632,17 @@ def subagent_source(kind, name):
     return "%s/%s.md" % (kind if os.path.isfile(own) else "room", name)
 
 
+def braces(text):
+    """Each path a shell would read in one with {a,b} in it, a thousand at most; one with none is itself. Of a {1..3} the pattern it is in."""
+    out = [re.sub(r"\{[^{},]*\.\.[^{},]*\}", "*", text)]
+    for _ in range(9):
+        now = [t[:m.start()] + one + t[m.end():] for t in out for m in [re.search(r"\{([^{}]*,[^{}]*)\}", t)] if m for one in m.group(1).split(",")]
+        if not now:
+            break
+        out = now[:1000]
+    return out
+
+
 def _gate_number(value):
     return not isinstance(value, bool) and isinstance(value, (int, float)) and value == value and 0 <= value < float("inf")
 
@@ -815,6 +828,8 @@ class Config:
                 r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+", host)):
             raise ConfigError("%s: monitor.public_host %r is a host name, like monitor.example-tailnet.invalid: no scheme, "
                               "port or path" % (self.path, host))
+        if type(self.monitor["port"]) is not int or not 1 <= self.monitor["port"] <= 65535:
+            raise ConfigError("%s: monitor.port is a whole number from 1 to 65535" % self.path)
         pport = self.monitor["public_port"]
         if not (type(pport) is int and 1 <= pport <= 65535):
             raise ConfigError("%s: monitor.public_port %r is a whole number from 1 to 65535: the HTTPS port Tailscale "
@@ -959,6 +974,9 @@ class Config:
                                      model=entry.get("model", model), context=context,
                                      env=env, poke=bool(entry.get("poke", True)))
         self.spaces = self.spaces_table(data.get("spaces", {}), data)
+        if "closed" in data or set(self.section(data, "reach")) - {"closed"}:       # a plan says [closed] paths: here that would close nothing
+            raise ConfigError('%s: what is closed to every agent is [reach] closed = ["~/old-store"], and nothing else is read' % self.path)
+        self.closed = self.closed_paths(self.section(data, "reach"))
         self.vault_stem, self.planner, self.inspector = (
             next(s for s, a in self.agents.items() if a["type"] == kind) for kind in CORE)
         # v19.3 (K10): the gate's letter goes to the owner unless the file names an agent (it went to the orchestrator)
@@ -1382,6 +1400,43 @@ class Config:
         if not isinstance(strict, list) or [p for p in strict if not isinstance(p, str) or not p.strip().strip("/")
                                             or p.strip().startswith("/") or ".." in p.split("/")]:
             raise ConfigError('%s: %s is a list of paths inside that repository, like ["store/", "*.sql"], not %r' % (self.path, key, strict))
+
+    def closed_paths(self, table):
+        """v2.0.0 (part 6, K2): [reach] closed, as absolute paths. None of them holds this factory, or a part it works in."""
+        closed = table["closed"]
+        if not isinstance(closed, list) or not all(isinstance(p, str) and p.strip() for p in closed):
+            raise ConfigError('%s: reach.closed is a list of paths, like ["~/old-store", "/srv/other"], not %r' % (self.path, closed))
+        out = [self.at_root(p) for p in closed]
+        unset = [p for p, at in zip(closed, out) if "$" in at]
+        if unset:                                 # it would close a folder of that very name, and nothing else
+            raise ConfigError("%s: reach.closed names %s, and that variable is not set here: write the path out" % (self.path, ", ".join(unset)))
+        wild = [p for p, at in zip(closed, out) if re.search(r"[*?]", p) or not os.path.lexists(at) and any(
+            glob.glob(one) for one in braces(at) if one != at or "[" in at)]
+        if wild:                                  # a path is compared letter by letter; [2019] may well be in the name of a folder, here or not
+            raise ConfigError("%s: reach.closed names %s: a closed path has no wildcard, so name each folder, or the one that holds them" % (
+                self.path, ", ".join(wild)))
+        for name, folder in self.mcp["file_roots"].items():
+            at = self.at_root(folder)
+            for p in out:
+                if any(b == a or b.startswith(a.rstrip(os.sep) + os.sep) for a, b in ((p, os.path.normpath(at)), (os.path.realpath(p), os.path.realpath(at)))):
+                    raise ConfigError("%s: mcp.file_roots.%s serves %s, which reach.closed closes: take one of them out" % (self.path, name, folder))
+        mail = [p for p in out if any((b + os.sep).startswith(a.rstrip(os.sep) + os.sep) for a, b in (
+            (os.path.normpath(self.correspondence), p), (os.path.realpath(self.correspondence), os.path.realpath(p))))]
+        if mail:
+            raise ConfigError("%s: reach.closed names %s, in the mail folder, which every agent works in: nothing there can be closed" % (
+                self.path, ", ".join(mail)))
+        own = {"the factory's folder": self.root, "the vault": self.vault_dir, "the mail folder": self.correspondence,
+               "factory.toml": self.path, "the tools folder": self.at_root(self.layout["tools_dir"]),
+               "the folder of the orders' own copies": self.at_root(self.layout["copies_dir"])}
+        own = list(own.items()) + [("the data folder", self.at_root(self.data_dir))] + [
+            ("a folder of %s" % s, self.at_root(d)) for s, a in self.agents.items() for d in [a["dir"]] + a["also_dirs"]] + [
+                ("the space %s" % n, s["dir"]) for n, s in self.spaces.items()]
+        for p in out:
+            for what, path in own:
+                for a, b in ((p, os.path.normpath(path)), (os.path.realpath(p), os.path.realpath(path))):
+                    if a == b or b.startswith(a.rstrip(os.sep) + os.sep):
+                        raise ConfigError("%s: reach.closed names %s, which holds %s: nothing could work" % (self.path, p, what))
+        return out
 
     def spaces_table(self, table, data):
         """v2.0.0 (part 2, K1): [spaces.<name>], one for each repository, each in the folder of one room. -> {name: its settings,

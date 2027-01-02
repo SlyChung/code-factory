@@ -67,6 +67,8 @@ NEVER = (
     ("bin/repair.py", "the code that holds a repair to its limits"),
     ("bin/restarts.py", "the code that carries out the millwright's requests"),
     ("bin/lookout.py", "what starts the watcher again"),
+    ("bin/together.py", "what puts a factory together"),
+    ("bin/reachcheck.py", "the check of what is closed to every agent"),
     ("bin/kitreport.py", "what a report to kit development may hold"),
     ("bin/vaultnotes.py", "what the write fence reads a note with"),
     ("bin/runnumbers.py", "what the write fence reads a run request with"),
@@ -141,7 +143,7 @@ NEVER = (
 )
 # The modules above whose code acts for the owner or holds a limit: no other file is made to call one. Those of NEVER that are left out are
 # read all over the kit, or start nothing by being asked, and what matters in them is named by its function below (the test of the list says which).
-_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "roomwatch", "supply", "projectversion", "versions", "merging", "pushing", "inspections", "testtags", "housekeep", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
+_MODULES = "|".join(("halt", "repair", "restarts", "lookout", "roomwatch", "supply", "projectversion", "together", "reachcheck", "reach", "versions", "merging", "pushing", "inspections", "testtags", "housekeep", "tracker", "trackermcp", "desk", "owneranswers", "rulings", "letterfile",
                      "outgoing", "spacecode", "kitreport", "presence", "standing", "fleetruns", "fleetconsole", "monitordevices", "factorycli", "fleetkit", "wayback",
                      "typist", "usagecheck", "own_factory", "factory_up_settings", "fleetsettings", "fleetmodels", "kitskills", "devices", "mail_source", "collector"))
 # ... and, in any other file, the code that asks one of these: a changed line that names one, or a line inside a function
@@ -159,7 +161,7 @@ SENSITIVE = re.compile(r"\b(?:gate_is_shut|gate_shut|usage_gate|starts_held|pace
                        r"\bfrom\s+(?:" + _MODULES + r")\s+import\b|"
                        r"\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*(?:" + _MODULES + r")\b|"
                        r"\b(?:import_module|__import__)\s*\(\s*[\"'](?:" + _MODULES + r")\b|"
-                       r"\b(?:halt|repair|restarts|lookout|projectversion)\.\w|(?<![\w.])(?!collector\.|standing\.(?!approve|offer|save|fill|add_value|set_suspended|remove|unasked|standing_run))(?:" + _MODULES + r")\.(?!py\b)\w")
+                       r"\b(?:halt|repair|restarts|lookout|projectversion|together|reachcheck|reach)\.\w|(?<![\w.])(?!collector\.|standing\.(?!approve|offer|save|fill|add_value|set_suspended|remove|unasked|standing_run))(?:" + _MODULES + r")\.(?!py\b)\w")
 
 
 NEW_FILES = (".py", ".js", ".css", ".html", ".md", ".json")
@@ -1105,8 +1107,10 @@ def send_unsent(config):
         if not isinstance(what, list) or len(what) != 5:
             continue
         try:
-            fleetagent.file_letter(config, *what, next_free=True, sender="factory")
+            path = fleetagent.file_letter(config, *what, next_free=True, sender="factory")
             os.remove(os.path.join(d, n))
+            if what[0] == millwright(config):
+                told_later(config, path)
         except Exception as problem:
             return out + ["a letter still cannot be written: %s: %s" % (type(problem).__name__, problem)]
         out.append("a letter that could not be written is there now: %s" % what[2])
@@ -1126,7 +1130,18 @@ def millwright(config):
 def tell_millwright(config, slug, subject, text, asking="a reply: your report, by its command"):
     """One letter in `issues`, which is an order on the millwright's list at once. -> its path, or None with none."""
     stem = millwright(config)
-    return None if stem is None else letter(config, stem, slug, subject, asking, text)
+    path = None if stem is None else letter(config, stem, slug, subject, asking, text)
+    if path:
+        told_later(config, path)
+    return path
+
+
+def told_later(config, path):
+    """v2.0.0 (part 6, K2): where no watcher runs yet, the line that a letter lies in `issues`."""
+    import together
+    if together.alone(config):
+        together.owe(config, path)
+        together.tell_again(config)
 
 
 # ---------------------------------------------------------------- repairs filed
@@ -1302,6 +1317,26 @@ def keep(config, pid, files, kit=KIT):
     return entries
 
 
+STEP_SECONDS = 120               # how long the kept files wait for a step of the list (together.py) that runs on the kit
+AT_A_STEP = "the kit is at a step of putting the factory together"
+_STILL = []                      # no_step's, for what is called inside it
+
+
+@contextlib.contextmanager
+def no_step(config, wait):
+    """No step of putting the factory together (v2.0.0, part 6, K2) begins while this holds, and none goes on. -> whether so."""
+    import restarts
+    if _STILL:
+        yield True
+        return
+    with restarts.worker(config, "together", wait=wait) as got:
+        _STILL.extend([1] if got else [])
+        try:
+            yield got
+        finally:
+            _STILL.clear()
+
+
 def put_back(config, pid, kit=KIT):
     """The kept files back where they were. -> the paths put back."""
     d = kept_dir(config, pid)
@@ -1313,17 +1348,18 @@ def put_back(config, pid, kit=KIT):
             raise Refused("what %s kept of %s is not whole: nothing was put back; the release's own files are in the kit's git"
                           % (pid, e["rel"]))
     out = []
-    for e in entries:
-        dst = os.path.join(kit, e["rel"])
-        if e.get("copy") is None:
-            if os.path.lexists(dst):
-                os.remove(dst)
-        else:
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            tmp = dst + ".kept"
-            shutil.copy2(os.path.join(d, "files", e["copy"]), tmp)
-            os.replace(tmp, dst)                  # whole, for whoever reads it meanwhile
-        out.append(e["rel"])
+    with no_step(config, STEP_SECONDS):           # past that it goes on all the same: a kit half changed is worse for the step too
+        for e in entries:
+            dst = os.path.join(kit, e["rel"])
+            if e.get("copy") is None:
+                if os.path.lexists(dst):
+                    os.remove(dst)
+            else:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                tmp = dst + ".kept"
+                shutil.copy2(os.path.join(d, "files", e["copy"]), tmp)
+                os.replace(tmp, dst)              # whole, for whoever reads it meanwhile
+            out.append(e["rel"])
     return out
 
 
@@ -1473,6 +1509,9 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
     if p.get("state") != "read" or (p.get("read") or {}).get("digest") != p["digest"] or p["read"].get("wrong"):
         raise Refused("%s is %s: only a repair a second reader found nothing wrong with is applied" % (pid, p.get("state")))
     why = held(config, clock())
+    if not why:
+        with no_step(config, 0) as still:         # asked before the suites, not only after: a step can take hours, and each look would run them
+            why = None if still else AT_A_STEP
     if why:
         return ["%s waits: %s" % (pid, why)]
     own = tempfile.NamedTemporaryFile("wb", prefix="repair-", suffix=".diff")      # the text that was read and is tested, not the
@@ -1502,11 +1541,11 @@ def carry(config, pid, now=None, kit=KIT, suites=None, after=None):
         return refused(config, p, "the diff does not apply to the installed kit any more", clock())
     expect = expected(p["files"], diff_file, kit)
     import restarts
-    with restarts.worker(config, "restarts", wait=30) as alone:         # nothing is started on files that are not tested yet
-        if not alone:
+    with restarts.worker(config, "restarts", wait=30) as alone, no_step(config, 30) as still:
+        if not (alone and still):                 # nothing is started on files that are not tested yet, nor changed under a step
             p["begun"] -= 1
             save(config, p)
-            return ["%s waits: the kit is starting something" % pid]
+            return ["%s waits: the kit is %s" % (pid, AT_A_STEP[len("the kit is "):] if alone else "starting something")]
         failed = put_in(config, p, diff_file, expect, kit, clock)
         if failed:
             taken_back(config, p, failed, kit, clock())

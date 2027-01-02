@@ -303,9 +303,10 @@ def take_away(point, path):
         os.remove(path)
 
 
-def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed=()):
+def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed=(), first=False):
     """Write the restore point unless one for this release is kept already (a run stopped part way, run again, keeps the
-    first). Refused when one from another install is kept. -> (folder, made now)."""
+    first). Refused when one from another install is kept. first: a factory being put together, whose agents' folders are made
+    after the install and not by it: going back leaves them, and what is worked on in them. -> (folder, made now)."""
     folder = point_dir(config)
     old = read_point(folder)
     if old is not None:
@@ -317,14 +318,14 @@ def make_point(config, release, kit, repos, root_files, root_dirs, hooks_path_of
     with _no_change({"versions_lock": versions_lock(config)}) as mine:       # else the record is of before a change, and the board of after it
         if not mine:
             raise RuntimeError("a change of version is being made in the background: try again once it has ended (`factory versions` says)")
-        return _write_point(config, folder, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed)
+        return _write_point(config, folder, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed, first)
 
 
 def versions_lock(config):
     return os.path.join(config.at_root(config.layout["tools_dir"]), "versions", "lock")
 
 
-def _write_point(config, folder, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed):
+def _write_point(config, folder, release, kit, repos, root_files, root_dirs, hooks_path_of, kit_changed, first=False):
     tmp = folder + ".tmp"
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(os.path.join(tmp, "files"))
@@ -364,10 +365,11 @@ def _write_point(config, folder, release, kit, repos, root_files, root_dirs, hoo
     for stem, a in sorted(config.agents.items()):
         d = config.at_root(a["dir"])
         if not os.path.isdir(d):
-            absent.append(d)
+            absent += [] if first else [d]
             continue
-        keep(os.path.join(d, "CLAUDE.md"), False)
-        keep(os.path.join(d, ".claude"), True)
+        for name, tree in (("CLAUDE.md", False), (".claude", True)):
+            if not first or os.path.lexists(os.path.join(d, name)):        # a room is not the first install's: nothing in it is taken away
+                keep(os.path.join(d, name), tree)
     vault = config.vault_dir
     head = _git(vault, "rev-parse", "HEAD") if os.path.isdir(os.path.join(vault, ".git")) else None
     if head is None or head.returncode != 0:
@@ -742,7 +744,7 @@ def sudo(argv, stdin=None):
         raise RuntimeError("sudo %s failed (exit %d)" % (" ".join(argv), r.returncode))
 
 
-WORK = ("repairs", "restarts", "lookout", "watch")
+WORK = ("repairs", "restarts", "lookout", "watch", "together")
 
 
 def as_released(point, folder, out=print):
@@ -863,14 +865,19 @@ def restore(point, folder, out=print, lost=()):
             out("taken away: %s" % p)
     if point.get("vault_head"):
         vault, head = point["vault"], point["vault_head"]
-        added = _git(vault, "diff", "--name-only", "--diff-filter=A", head, "HEAD").stdout.split("\n")
+        added = _git(vault, "diff", "--name-only", "-z", "--diff-filter=A", head, "HEAD").stdout.split("\0")
+        tree = _git(vault, "ls-tree", head)
+        nothing = tree.returncode == 0 and not tree.stdout.strip()        # the vault's first commit: nothing to put back
         r = _git(vault, "checkout", head, "--", ".")
-        if r.returncode != 0:
+        if r.returncode != 0 and not nothing:
             raise RuntimeError("the vault's files at %s: %s" % (head[:12], r.stderr.strip()))
-        added = [a for a in added if a]
+        had = set(point.get("vault_untracked") or [])
+        kept = [a for a in added if a in had]          # there before the install, and put under git since: the owner's, and it stays
+        if kept:
+            _git(vault, "rm", "-q", "--cached", "--", *kept)
+        added = [a for a in added if a and a not in had]
         if added:
             _git(vault, "rm", "-q", "-r", "--", *added)
-        had = set(point.get("vault_untracked") or [])
         for rel in _untracked(vault):             # a page the install wrote and did not commit
             if rel not in had:
                 os.remove(os.path.join(vault, rel))
@@ -1065,7 +1072,7 @@ def _go(point, folder, apply, accepted):
     try:
         with kits_work_held(point) as got:
             if not got:
-                print("way back: refused: the kit is at work on a repair or a restart (factory repair status), or its watcher runs (factory down): nothing was "
+                print("way back: refused: the kit is at work on a repair, a restart (factory repair status) or a step of the list (factory step), or its watcher runs (factory down): nothing was "
                       "changed; run this again in a few minutes", file=sys.stderr)
                 return 2
             restore(point, folder, lost=lost)

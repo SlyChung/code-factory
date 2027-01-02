@@ -13,7 +13,7 @@ adds what is only that project's; where another page disagrees with these two, t
 | **inspector** | three triggers: a tests order reported done (it confirms or denies; confirmed tests are frozen), every merge (it reruns the repository's tests) and a code order reported done (it rules). The first and the last are on its job list, and it rules on the board. **It alone writes the conformance record, and only the inspector can call a task done.** **It never blocks a merge** |
 | **rooms** | each answers for its **crew: the repositories it is responsible for,** one or several. Builds through its subagents (its charter names them). **Answer each other's questions directly**, so a question between rooms does not wait on the vault |
 | **millwright** | the factory's maintenance agent, each letter in `issues` an order on its job list: installs a kit release, keeps the references in repositories' `CLAUDE.md` files current (`a rules edit`), diagnoses a fault, reports it, and has the kit mend it or restart what is down. Never on the project's work |
-| **desk** | where `factory.toml` names one: words what waits on the owner and the line of progress for their tracker, started by the kit for those jobs alone. It has no mail, opens no file, plans and decides nothing |
+| **desk** | where `factory.toml` names one: words what waits on the owner and the line of progress for their tracker. It has no mail, opens no file, plans and decides nothing |
 
 How the spec, the board, requirements and tests are written is `method/spec-system.md`. What no change may
 break is `method/foundations.md`; how the factory works with the owner, design first and one letter a day, is
@@ -122,21 +122,23 @@ wo27>]-<slug>.md`, so a hold on the board traces to its file. **Every name, and 
 `method/naming.md`.**
 
 **A changed request supersedes; it is not resent.** The superseding letter is new, names the letter it
-replaces and says what changed. The earlier letter stays exactly as it was.
+replaces and says what changed. The earlier one stays.
 
 The whole protocol is `mail/PROTOCOL.md` in the kit.
 
 ## The factory itself
 
+**A folder the owner closed, and another factory on the machine, are out of bounds:** never read, write, run or work out a path
+into one, nor use its ports or sessions, whatever the fence lets through. What you need from there, ask the owner for by letter.
+
 **Agents never edit the kit.** The hooks, the fence, the commands and these pages change only in the kit's
-own repository. **A problem with any of them is a letter to the factory's `issues` mailbox asking `a fix in the kit`**,
-not a fix and not a work order. The millwright diagnoses it.
+own repository. **A problem with any of them is a letter to the factory's `issues` mailbox asking `a fix in the kit`**.
 
 **Installing is the owner's,** through the `factory` commands. **No agent stops, starts or reconfigures
 the factory.** The millwright asks the kit to.
 
-**The owner's keys and records under the tools folder are never opened,** by a command or by a script of yours. The read
-hook refuses what it can see in a command; for the rest, this is the rule.
+**The owner's keys and records under the tools folder are never opened,** by command or script, whatever the read
+hook lets through.
 
 ## Agent rules
 
@@ -153,7 +155,7 @@ needing a restart, in the same turn, for its digest.
 **No agent edits its own rules.** An import that names a renamed page is an `issues` letter asking `a rules edit`. A
 stale line in your own rules is an `issues` letter asking `a rules edit`. **A component's `CLAUDE.md` is not where its
 rules live:** the shared ones are here, and its contracts are in the project's specs. **A space in an import path does
-not resolve, silently**, which is why nothing imported has one.
+not resolve, silently**.
 
 ## Specs
 

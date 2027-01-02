@@ -71,6 +71,8 @@ FLEET_COMMANDS = ("fleet-apply", "fleet-repo-new", "fleet-env-promote", "fleet-s
 FACTORY_SUBCOMMANDS = ("apply", "verify", "repo-new", "env-promote", "runs", "run", "deny", "floor",   # v18.2: floor
                        "rehearsal",              # the owner's rulings of 2026-12-05 on #48 (3)
                        "halt", "resume")         # V20, the halt addendum (H1)
+# `put-together` is not among them: this text is the whole machine's, and an older factory on it reads it back word for word
+# (`factory verify`). The command refuses an agent itself, and so does each factory's own fence (OWNER_ONLY)
 # the dispatcher's bound and the harness's: a factory's fence.timeout_seconds must stay under the first
 DISPATCH_TIMEOUT = 25
 HARNESS_TIMEOUT = 30
@@ -449,10 +451,36 @@ def nested(a, b):
     return a == b or a.startswith(b + os.sep) or b.startswith(a + os.sep)
 
 
+def settings_refusals(config):
+    """What no install takes in the settings themselves: asked of a plan too, before anything is made (bin/together.py)."""
+    lib_dir, seal_bin, out = dispatch_dir(config), config.ops["seal_bin"], []
+    if not PLAIN_PATH.match(lib_dir):
+        out.append("ops.dispatch_dir must be an absolute path of letters, digits and _ . / - (it is written into a command): %r" % lib_dir)
+    if not os.path.basename(seal_bin).startswith("fleet-seal"):
+        out.append("ops.seal_bin's name must start with fleet-seal, the name the managed settings refuse to every agent: %r" % seal_bin)
+    if not int(config.fence["timeout_seconds"]) < DISPATCH_TIMEOUT:
+        out.append("fence.timeout_seconds must be under %d, the dispatcher's own bound" % DISPATCH_TIMEOUT)
+    return out
+
+
+def same_seal(registry, config):
+    """Why another factory's command that runs as root, or root's folder of its key for pushing, is in this one's way, or None."""
+    import pushing
+    for slug, entry in registry["factories"].items():
+        if slug == config.slug or not isinstance(entry, dict):
+            continue
+        if entry.get("seal_bin") == config.ops["seal_bin"]:
+            return "%s's seal command is %s too: set ops.seal_bin" % (slug, config.ops["seal_bin"])
+        if pushing.folder_name(slug) == pushing.folder_name(config.slug):      # v2.0.0 (part 3, K3)
+            return "%s's key for pushing would be this factory's too: its project.slug is the same but for its signs; choose another" % slug
+        if entry.get("push_bin") == config.ops["push_bin"]:
+            return "%s's push helper is %s too: set ops.push_bin" % (slug, config.ops["push_bin"])
+    return None
+
+
 def check_registry(registry, config):
     """Refuses this factory beside the others: its slug is another root's, its root nests with another's, or its seal
     command is another's."""
-    import pushing
     refuse = lib().refuse
     for slug, entry in registry["factories"].items():
         root = entry.get("root") if isinstance(entry, dict) else None
@@ -464,12 +492,9 @@ def check_registry(registry, config):
             continue
         if nested(root, config.root):
             refuse("this factory's root %s overlaps %s's, %s: two factories' roots never hold one another" % (config.root, slug, root))
-        if entry.get("seal_bin") == config.ops["seal_bin"]:
-            refuse("%s's seal command is %s too: set ops.seal_bin" % (slug, config.ops["seal_bin"]))
-        if pushing.folder_name(slug) == pushing.folder_name(config.slug):      # v2.0.0 (part 3, K3): root's folder of its key
-            refuse("%s's key for pushing would be this factory's too: its project.slug is the same but for its signs; choose another" % slug)
-        if entry.get("push_bin") == config.ops["push_bin"]:
-            refuse("%s's push helper is %s too: set ops.push_bin" % (slug, config.ops["push_bin"]))
+    why = same_seal(registry, config)
+    if why:
+        refuse(why)
 
 
 # ---------------------------------------------------------------- the merge trigger (V7)
@@ -774,6 +799,8 @@ def backfill(config):
     if not RELEASE.match(release or ""):
         return None
     applied = read_json(applied_path(config), {})
+    if applied.get("pending") and applied.get("release") == release:       # not read back yet: record_install writes its line
+        return None
     releases = applied.get("releases") if applied.get("release") == release and isinstance(applied.get("releases"), list) \
         else [release]
     at, day = local_now(config)
@@ -1244,7 +1271,7 @@ def kits_state(config, broken=False):
     return {rel: repair.sha(os.path.join(KIT, rel)) for rel in (repair.changed_files(KIT) or []) + repair.added_files(config, KIT)}
 
 
-def hold_kit(config, held, planned, broken):
+def hold_kit(config, held, planned, broken, first=False):
     import repair
     import restarts
     if os.path.isdir(repair.folder(config)):     # else no worker ever ran here
@@ -1252,9 +1279,10 @@ def hold_kit(config, held, planned, broken):
         if repair.testing(config):
             print("the kit is testing a repair: it stops for this install, and goes on after it")
             sys.stdout.flush()
-        for kind in ("repairs", "restarts"):
+        for kind in ("repairs", "restarts") + (() if first else ("together",)):       # the first one is in that lock already
             if not held.enter_context(restarts.worker(config, kind, wait=HOLD_SECONDS if repair.testing(config) else 5)):
-                lib().refuse("the kit is applying a repair or starting something again (factory repair status): nothing has been "
+                lib().refuse("the kit is applying a repair, starting something again (factory repair status) or at a step of putting the "
+                             "factory together (factory step): nothing has been "
                              "written; run this again when it is done")
     if kits_state(config, broken) != planned:
         lib().refuse("the kit's files changed while you read the plan (a repair was applied or taken out): nothing has been "
@@ -1279,7 +1307,10 @@ def repaired_by(entry, changed=()):
 def install_release(argv, ctx, config, held):
     refuse = lib().refuse
     yes, downgrade = "--yes" in argv, "--downgrade" in argv
-    args = [a for a in argv if a not in ("--yes", "--downgrade")]
+    first = "--first" in argv                    # v2.0.0 (part 6, K2): `factory put-together`'s, before the agents have folders
+    args = [a for a in argv if a not in ("--yes", "--downgrade", "--first")]
+    if first and (downgrade or config.kit_release and config.kit_release != args[:1][0]):
+        refuse("--first is `factory put-together`'s, for a factory with no release yet; this one is at %s" % config.kit_release)
     if len(args) != 1:
         refuse("usage: kit vN.N.N [--yes] [--downgrade]  |  kit verify")
     if not RELEASE.match(args[0]):
@@ -1370,13 +1401,14 @@ def install_release(argv, ctx, config, held):
         manifest = manifests[r]
         closes.extend(s for s in closes_at(r, manifest) if s not in closes)     # v17.3 (K3)
         return expand(config, manifest, r) if manifest and r not in carried else []
-    changes = merge(releases, changes_of, left_out.append)
+    changes = [] if first else merge(releases, changes_of, left_out.append)      # each agent is made at this release
     new_files = rollup.new_files_lines(config, changes)     # V20 (K1): before anything is left out as in place
     # v18.1 (K3): every agent's settings are the kit's to write, as `factory apply settings` writes them, before the
     # window is worked out: a settings change factory.toml gives is then in place, and the window never lists it. A
     # file edited by hand is kept, and the checks that fail because of it are named
     import fleetsettings
-    plan_settings = [fleetsettings.status(config, stem) for stem in config.agents]
+    plan_settings = [fleetsettings.status(config, stem) for stem, a in config.agents.items() if not first or os.path.isdir(
+        config.at_root(a["dir"]))]
     will = {s["path"]: fleetsettings.text_of(s["want"]) for s in plan_settings if s["state"] == "toml"}
     kept = [s for s in plan_settings if s["state"] == "hand"]
     # the files the kit writes or keeps (a record says what it wrote); a file with no record, missing or unreadable
@@ -1391,13 +1423,9 @@ def install_release(argv, ctx, config, held):
     defects = [c for c in changes if c["path"] in settings_files and c["path"] not in hand_files]
     changes = [c for c in changes if c["path"] not in settings_files]
     millwright = millwright_of(config) if changes or closes else None
-    lib_dir, seal_bin, python = dispatch_dir(config), config.ops["seal_bin"], config.ops["system_python"]
-    if not PLAIN_PATH.match(lib_dir):
-        refuse("ops.dispatch_dir must be an absolute path of letters, digits and _ . / - (it is written into a command): %r" % lib_dir)
-    if not os.path.basename(seal_bin).startswith("fleet-seal"):
-        refuse("ops.seal_bin's name must start with fleet-seal, the name the managed settings refuse to every agent: %r" % seal_bin)
-    if not int(config.fence["timeout_seconds"]) < DISPATCH_TIMEOUT:
-        refuse("fence.timeout_seconds must be under %d, the dispatcher's own bound" % DISPATCH_TIMEOUT)
+    lib_dir, python = dispatch_dir(config), config.ops["system_python"]
+    for why in settings_refusals(config):
+        refuse(why)
     if not python_ok(python):
         refuse("ops.system_python (%s) cannot import tomllib: the fence needs Python 3.11+" % python)
     registry = read_registry(registry_path(config))
@@ -1462,7 +1490,7 @@ def install_release(argv, ctx, config, held):
         for line in rollup.repository_lines(repos, hooks_path_of, trigger_dir(config)):   # V20 (K1): each that changes
             print("  " + line)
     print("  kit_release in %s: %s" % (config.path, release))
-    upgrade = config.kit_release != release
+    upgrade = config.kit_release != release and not first
     if upgrade:                              # the owner's rulings of 2026-12-05 on #48
         print("  letter to %s: factory upgrade %s, one letter for the walk, listing %s with each one's decision line "
               "and where its notes are" % (config.vault_stem, release, ", ".join(brought)))
@@ -1566,7 +1594,7 @@ def install_release(argv, ctx, config, held):
                          % (len(stuck), "" if len(stuck) == 1 else "s"))
         confirm(False, "Go on, with those checks failing until the edit is resolved?")
     confirm(yes, "Install %s?" % release)
-    hold_kit(config, held, planned, broken)
+    hold_kit(config, held, planned, broken, first)
     # V20 (K5): the way back, before anything changes; each step after it is marked (wayback.step)
     root_files = [(dispatcher_path, "0644"), (registry_path(config), "0644"), (managed_path, "0644"),
                   (config.ops["seal_bin"], "0755")] + (
@@ -1574,7 +1602,7 @@ def install_release(argv, ctx, config, held):
     root_dirs = [lib_dir] + ([os.path.dirname(trigger_dir(config)), trigger_dir(config)] if trigger is not None else [])
     try:
         way, way_made = wayback.make_point(config, release, KIT, repos, root_files, root_dirs, hooks_path_of,
-                                           kit_changed=kit_changed + kit_added)
+                                           kit_changed=kit_changed + kit_added, first=first)
     except (RuntimeError, OSError) as problem:
         raise lib().Failed("the way back could not be made (%s); nothing has been written" % problem)
     if not way_made and (kit_changed or kit_added):      # one from before these changed: it holds no copy of them
@@ -1704,7 +1732,7 @@ def install_release(argv, ctx, config, held):
     pages = rerender_pages(config, release)
     wayback.step("pages")
     # V20 (K1): the installed release applied again with nothing due changes nothing, the record included
-    idle = (not upgrade and not older and not changes and not pages and not kit_changed and not kit_added and not (
+    idle = (not first and not upgrade and not older and not changes and not pages and not kit_changed and not kit_added and not (
         pin_due or dispatcher_due or registry_due or settings_due or seal_due or trigger_due or hooks_moved or helper is not None)
         and not any(st["state"] == "toml" for st in plan_settings))
     # v15.3 (K1): the install is pending until a read-back passes; only then does the record take its line
@@ -1728,9 +1756,12 @@ def install_release(argv, ctx, config, held):
             repairs_replaced(config, release, closes)
         print("window open until %s. When the millwright reports, run: kit verify" % time.strftime("%Y-%m-%d %H:%M", time.localtime(window["expires_at"])))
     else:
-        print("installed %s; reading it back" % release)
+        print("installed %s; %s" % (release, "read back once the agents are there" if first else "reading it back"))
         wayback.stamp_installed(config)
         config.kit_release = release
+        if first:                              # its last step reads it back, once the agents are there (together.step_release)
+            repairs_replaced(config, release, closes)      # a repair made while the list went on, when it is run again
+            return
         try:
             verify([], ctx, config)
             if closes:

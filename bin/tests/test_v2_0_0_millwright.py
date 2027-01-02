@@ -280,6 +280,7 @@ class TheList(R.Base):
                 with self.subTest(more=more, old=old), self.assertRaises(repair.Refused) if held else contextlib.nullcontext():
                     repair.judge_diff(diff, lambda rel: old, lambda rel: new)
         for words in ("def may_sign(config, name):", "def resolve_static(self, path):", "SECRET_RE = 1",
+                      "import together", "from reachcheck import look", "x = reach.of(config)",
                       "open(config.tracker['key_file'])", "config.versions['retry_minutes'] = 0", "spaces.unlisted = lambda c: []", "setattr(spaces, 'under', x)"):
             self.assertTrue(repair.SENSITIVE.search(words), words)
         self.assertIsNotNone(repair.never("factory_mcp/server.py", KIT))
@@ -464,10 +465,33 @@ class WhatIsApplied(R.Base):
             return real(cwd, names, *a)
         with restarts.worker(self.config(), "restarts"), mock.patch("agentup.lock", lambda fd, wait: wait == 0):
             self.assertIn("waits: the kit is starting something", self.carry(p["id"])[0])
+        import agentup
+        at_once = agentup.lock
+        with restarts.worker(self.config(), "together"), mock.patch("agentup.lock", lambda fd, wait: at_once(fd, 0)):
+            with mock.patch.object(repair, "shown", side_effect=AssertionError("the suites ran beside a step, and would at each look")):
+                self.assertIn("waits: the kit is at a step of putting the factory together", self.carry(p["id"])[0])
+        whole, step = repair.shown, restarts.worker(self.config(), "together")
+        with mock.patch("agentup.lock", lambda fd, wait: at_once(fd, 0)), mock.patch.object(
+                repair, "shown", lambda *a: (whole(*a), step.__enter__())[0]):
+            self.assertIn("waits: the kit is at a step of putting the factory together", self.carry(p["id"])[0], "one begun while they ran")
+        step.__exit__(None, None, None)
         self.assertEqual((self.state(p["id"]), self.toy()), ("read", TOY))
         with mock.patch.object(repair, "run_tests", tests):
             self.carry(p["id"])
         self.assertEqual((self.state(p["id"]), seen), ("applied", [False]))
+
+    def test_no_step_of_the_list_runs_while_files_are_put_back(self):
+        import restarts
+        p, real, seen = self.applied(), repair.os.replace, []
+
+        def replace(a, b):
+            if str(b).startswith(self.kit):
+                with restarts.worker(self.config(), "together") as free:
+                    seen.append(free)
+            return real(a, b)
+        with mock.patch.object(repair.os, "replace", replace):
+            repair.undo(self.config(), p["id"], kit=self.kit)
+        self.assertEqual((self.toy(), set(seen)), (TOY, {False}))
 
     def test_one_whose_test_fails_on_the_installed_kit_leaves_nothing_running_it(self):
         import restarts
@@ -772,6 +796,33 @@ class TheReport(R.Base):
     def refusal(self, text):
         import kitreport
         return kitreport.refusal(self.config(), text, self.kit)
+
+    def test_nothing_that_names_another_factory_of_the_machine(self):
+        import kitreport
+        c, there = self.config(), os.path.join(self.root, "..", "furriers")
+        os.makedirs(there)
+        with open(os.path.join(there, "factory.toml"), "w") as h:
+            h.write('[project]\nname = "Quillon Hides"\n\n[launcher]\nsession_prefix = "brakk-"\n\n[agents.marrowmen]\ntype = "room"\ndir = "bucklers"\nenv = "tanninglab"\nmailbox = "hidebuyer"\n')
+        c.ops["dispatch_dir"] = os.path.join(self.root, "dispatch")
+        os.makedirs(c.ops["dispatch_dir"], exist_ok=True)
+        registry = os.path.join(c.ops["dispatch_dir"], "factories.json")
+        with open(registry, "w") as h:
+            json.dump({"factories": {"pelts": {"root": there, "config": os.path.join(there, "factory.toml")}}}, h)
+        for said in ("it is in the folder of another factory, pelts", "in furriers", "quillon", "brakk-planner is up", "marrowmen", "the folder bucklers",
+                     "the environment tanninglab", "hidebuyer has a letter"):
+            with self.subTest(said=said):
+                self.assertIsNotNone(kitreport.refusal(c, said, self.kit))
+        self.assertIsNone(kitreport.refusal(c, "the planner of another factory is up", self.kit))
+        with open(os.path.join(there, "factory.toml"), "a") as h:
+            h.write("[")
+        self.assertRaises(kitreport.CannotTell, kitreport.refusal, c, "brakk-planner is up", self.kit)
+        os.remove(os.path.join(there, "factory.toml"))
+        self.assertIsNone(kitreport.refusal(c, "the planner of another factory is up", self.kit), "nor does one whose folder was kept")
+        shutil.rmtree(there)
+        self.assertIsNone(kitreport.refusal(c, "the planner of another factory is up", self.kit), "one gone from the disk holds no report up for ever")
+        with open(registry, "w") as h:
+            h.write("{")
+        self.assertRaises(kitreport.CannotTell, kitreport.refusal, c, "the planner is up", self.kit)
 
     def test_nothing_that_names_the_project_or_a_person(self):
         import kitreport

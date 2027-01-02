@@ -175,6 +175,16 @@ def _keyed(root, remote):
     return _host(remote) in (None, (((root or {}).get("key")) or {}).get("host"))
 
 
+def hosts(config):
+    """The hosts the spaces' remotes take a key on: one may have it."""
+    return sorted({_host(s["remote"]) for s in wanted(config).values()} - {None})
+
+
+def keyless(config):
+    """Those of them that what is installed has no key for."""
+    return [h for h in hosts(config) if h != (((installed(config) or {}).get("key")) or {}).get("host")]
+
+
 def helper_text(config):
     with open(os.path.join(HERE, "fleet-push"), encoding="utf-8") as h:
         text = h.read()
@@ -303,6 +313,17 @@ def through_helper(config, name):
     return None, (said[-1] if said else "the helper ended with %d" % got.returncode).replace("fleet-push: ", "")[:400]
 
 
+def not_carried(folder, tip):
+    """Why no push takes a repository as it is, or None."""
+    if copies.git(folder, "rev-parse", "--is-shallow-repository").stdout.strip() != "false":           # what is cut off would be scanned by nobody
+        return "%s holds its history cut short, or git cannot say: `git -C %s fetch --unshallow`" % (folder, shlex.quote(folder))
+    lfs = copies.git(folder, "grep", "-qE", r"(^|\s)filter=lfs(\s|$)", tip, "--", ".gitattributes", "*/.gitattributes")
+    if lfs.returncode != 1:
+        return "it keeps files in Git LFS, which the kit's push does not carry: push it yourself, and take its remote out" if lfs.returncode == 0 else \
+            "git cannot read %s: %s" % (folder, lfs.stderr.strip()[-200:])
+    return None
+
+
 def push(config, name, tip, now):
     """Push one space, at the commit scanned here: what its branch gets meanwhile goes with the next. -> what became of it."""
     import halt
@@ -312,13 +333,10 @@ def push(config, name, tip, now):
     s = config.spaces[name]
     if tip is None:
         return _failed(config, name, tip, "its branch %s cannot be read in %s: `branch` in factory.toml is wrong, or git cannot open the folder" % (s["branch"], s["dir"]), now)
-    if copies.git(s["dir"], "rev-parse", "--is-shallow-repository").stdout.strip() != "false":           # what is cut off would be scanned by nobody
-        return _failed(config, name, tip, "%s holds its history cut short, or git cannot say: `git -C %s fetch --unshallow`" % (s["dir"], shlex.quote(s["dir"])), now)
+    why = not_carried(s["dir"], tip)
+    if why:
+        return _failed(config, name, tip, why, now)
     before, under = _since(config, name, had), _looked_for(config, name)          # as it is before the scan reads it
-    lfs = copies.git(s["dir"], "grep", "-qE", r"(^|\s)filter=lfs(\s|$)", tip, "--", ".gitattributes", "*/.gitattributes")
-    if lfs.returncode != 1:
-        return _failed(config, name, tip, "it keeps files in Git LFS, which the kit's push does not carry: push it yourself, and take its remote out" if lfs.returncode == 0 else
-                       "git cannot read %s: %s" % (s["dir"], lfs.stderr.strip()[-200:]), now)
     mine = tags(config, s["dir"], tip)                 # before the helper reads them: one made meanwhile goes with the next push
     known = dict(had.get("tags") or {}) if had.get("remote") == s["remote"] else {}
     new = dict(mine.items() - known.items())
@@ -596,12 +614,12 @@ def setup(config, key=None):
         _lib().refuse(_no_remote(config) + "; what is installed stays as it is")
     if not want:
         return _taken_away(config)
-    hosts = sorted({_host(s["remote"]) for s in want.values()} - {None})
-    if len(hosts) > 1:
-        _lib().refuse("the spaces' remotes are on %s: there is one key, and it is shown to one host only" % " and ".join(hosts))
-    if key and not hosts:
+    keyed = hosts(config)
+    if len(keyed) > 1:
+        _lib().refuse("the spaces' remotes are on %s: there is one key, and it is shown to one host only" % " and ".join(keyed))
+    if key and not keyed:
         _lib().refuse("no space's remote takes a key: each is a folder, and `factory push setup` is enough")
-    key = dict(key, host=hosts[0]) if key else None
+    key = dict(key, host=keyed[0]) if key else None
     kept = had.get("key") if (had.get("key") or {}).get("host") in {_host(s["remote"]) for s in config.spaces.values() if s["remote"]} else None
     user = getpass.getuser()
     if user == "root":

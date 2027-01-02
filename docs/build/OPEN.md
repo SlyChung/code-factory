@@ -545,6 +545,45 @@ K1, what the millwright may do:
 - **An agent whose room has no environment is not started, and its session is not ended:** its restart waits for the build, the owner is told once
   when that fails, and no try is counted.
 
+K2, putting a factory together:
+
+- **The owner's command makes more than root and keys ask for:** the vault, the mail, the millwright's folder and each space's
+  repository too, since the release's install writes into them. The millwright's list reads all of it back.
+- **The kit does the millwright's steps, by the timer,** as it does his repairs: he asks, waits, and reads what came. So no agent
+  gets a right it lacks once the factory runs.
+- **Every other factory on the machine is closed,** unlisted: its folder, mail, ports and sessions. One whose settings cannot be
+  read refuses a new factory beside it, and, once there, closes its folder whole. Only its folder: what it has outside, its
+  ports and its sessions are not known until the file can be read again.
+- **A step that does not pass twice is one letter to the owner.** The list waits; `factory step` shows it.
+- **A list that lies still 15 minutes is a letter to the millwright,** its line typed again each hour, eight times in all, so one that ran into
+  a usage limit goes on after it. The second time the owner is told too.
+- **A clone of a closed path keeps no way back to it:** its `origin` is taken out.
+- **The owner's command sets up the push of a space with a `remote`** and asks for its key; the plan is refused where two hosts would need one.
+- **A repository no order could be merged in, or copied from, is refused in the plan:** one not on its branch, with changes or a `CLAUDE.md` nobody committed, with a
+  submodule not checked out. So is an address with a password in it, in a `from` or in a repository's own settings: the room's agent could read it.
+- **A page the list writes in a space is committed there, unasked, that page alone:** no order's copy would have it otherwise.
+- **A proxy with a password in it is written down nowhere.** The command says so, and a step that needs the network is then run from the owner's own terminal.
+- **The plan is fixed once its command has begun,** except where a space is cloned from; `factory.toml` is what is edited then.
+- **The first install opens no update window** (`factory apply kit <release> --first`): there is nothing yet to change over.
+- **A desk is made only where the plan has a tracker.**
+- **The rule for closed paths reads a command's text.** It stops a mistake, not a program that works a path out as it runs; the charters carry
+  the rule for the rest, and `factory check reach` reads what is on the disk.
+- **The fence refuses a command that names a folder above something closed, and a variable or `$(...)` with it.** It cannot tell where the
+  two lead together. An agent writes the path out, or starts from a folder with nothing closed in it.
+- **A closed path may hold no folder an agent works in,** the orders' own copies (`layout.copies_dir`) among them. The folders only the kit's own hand uses (the push helper's,
+  its key's and the sudoers folder) are not looked at: no agent's command goes there, and a closed path above one stops nothing the kit does.
+- **A closed path is written out, with no variable an agent's session may lack.** So is a neighbouring factory's folder: a new factory is not put beside one whose
+  `factory.toml` names a folder by a variable, and the fence lets nothing through where it meets one.
+- **A folder two factories both name in their settings is closed to neither.** Listing it in `[reach] closed` closes it.
+- **The MCP server's secret is made by the owner's command,** in a file only they read (`[mcp] secret_file`), where there is none.
+- **A `CLAUDE.md` that came with a room's folder is kept,** with the line that loads the agent's rules put on top, unasked: without it the
+  agent would work with no rules. The step says so.
+- **What the fence's rule on a command is held to:** the commands in `bin/tests/test_v2_0_0_reach.py`, some 2,000 of them (common commands in common
+  settings, and each one a review found). One it does not know may be judged wrongly either way: a refused one says why and how to write it, and one let
+  through is the charter's rule to stop. A wrong one goes on that list with its fix, rather than the rule growing by guesses.
+- **Limits:** the fence reads command text, and `factory check reach` reads files: a path a program works out as it runs, or a variable set
+  elsewhere holds, is seen by neither, and compiled files are counted, not read. The check says so in its list.
+
 Until decided: as built.
 
 ### Q46 · Choices made building v2.0.0's part 3 (2026-12-30, for the owner to check)

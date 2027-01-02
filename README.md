@@ -62,19 +62,22 @@ happens on site, the [architecture](docs/architecture.md) how the parts fit.
 
 ## A factory
 
-A factory lives in your project, never in the kit. `factory init` asks seven questions and writes
-`factory/factory.toml`, the whole configuration, and the core agents; `factory new room` adds the rest. The settings reference is [docs/build/factory.toml.md](docs/build/factory.toml.md).
+A factory lives in your project, never in the kit. `factory put-together <plan.toml>` makes a whole one from a plan
+(`--example` prints one): it does what needs root, the millwright the rest. By hand, `factory init`
+asks seven questions and writes `factory/factory.toml` and the core agents. Settings:
+[docs/build/factory.toml.md](docs/build/factory.toml.md).
 
 | `factory ...` | What it does |
 | --- | --- |
-| `init` | the questions, `factory.toml`, the core agents |
+| `put-together <plan.toml>`, `step` | a whole factory from one plan |
+| `init` | set one up by hand |
 | `new room` | add a room for the folder you're in |
 | `retire <name>` | retire one, deleting nothing |
 | `up`, `down`, `restart`, `status`, `envs`, `attach <agent>` | the agents' tmux sessions |
 | `apply kit vN`, `verify`, `window check` | install a kit release and the fence; read it back |
 | `repair` | millwright fixes, restarts |
-| `runs`, `run <id>`, `deny <id> "<reason>"` | commands agents asked you to run: read one as it will run, then run it or say no |
-| `run <number> --chain`, `run --batch <name>` | a request and what follows it, or a batch, in one go |
+| `runs`, `run <id>`, `deny <id> "<reason>"` | what agents asked you to run: read, run or deny |
+| `run <number> --chain`, `run --batch <name>` | several in one go |
 | `watch`, `fresh` | the loop `factory up` starts: the floor, each agent's list, mail |
 | `board <command>` | the board: read it; each change is one command |
 | `check vault` | check the spec and the board; read-only |
@@ -98,7 +101,7 @@ unless a setting says otherwise, with no default password: the
 | `mail/` | the mail protocol and letter templates |
 | `hooks/` | the write fence, the read hook, the usage gate, the inbox drain, the page-size check |
 | `bin/` | `factory` and the scripts behind it |
-| `testing/` | the pytest plugin that ties each test to the requirement it proves |
+| `testing/` | the pytest plugin tying tests to requirements |
 | `upgrades/` | changes to agents' files, a release each, after v2.0.0 |
 | `docs/` | the field guide, the architecture; `docs/build/`, the build record |
 

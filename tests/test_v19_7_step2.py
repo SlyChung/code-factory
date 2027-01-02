@@ -313,6 +313,7 @@ LATER_WORDS["agents/millwright/charter.md"].append(("v2.0.0", 5))
 LATER_WORDS.setdefault("method/foundations.md", []).append(("v2.0.0", 21))
 LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 16))
 LATER_WORDS["method/planning.md"].append(("v2.0.0", 152))
+LATER_WORDS["method/how-the-factory-works.md"].append(("v2.0.0", 0))      # K2: closed paths and other factories; other lines cut for them
 # v2.0.0 (part 1, K4 and K5): a task lists the spec's requirements by their IDs, and the tests carry them
 for _f, _n in {
     "agents/planner/charter.md": 30,
