@@ -686,3 +686,6 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   which 3.11 and 3.12 name in another way than 3.13, and which nothing can open. Such paths are left out of it; it failed on 3.11 and 3.12 before, and passes on all three.
 - 2027-01-02 part 6, K3 and K4: GitHub's check once failed the time limit of a long command in `test_v2_0_0_reach.py`, on a machine twice as slow as usual (6.4 s by the clock, 4 allowed). The test now counts the processor's time,
   which stayed at 1.8 to 2.0 s with eight of them at once on 4 cores, where the clock said up to 3.9.
+- 2027-01-02 part 6, K3 and K4: the same test failed again on a GitHub machine three times as slow (6.2 s of the processor's time), so the check itself is faster: a line of a long script is judged once for each value
+  its variables take, not once for each loop that gives them (200 loops: 1.9 s before, 0.4 now). The test's limits are the fence's own 5 seconds, and it counts the calls. One other test failed there once with a vault that
+  had no record: a folder's kept copy (`bin/tests/shapes.py`) lands inside the folder where a process of the test before made it again meanwhile, which gives that very error. It is copied into it now.

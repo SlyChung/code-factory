@@ -62,10 +62,11 @@ def _plain(value):
 
 
 def _copy(src, dest):
-    # cp -a keeps times, modes and links; nothing in a shape is owned by anyone else
+    # cp -a keeps times, modes and links; nothing in a shape is owned by anyone else. What is in it is copied, not the folder: where a
+    # process the test before left behind made the folder again meanwhile, cp would put the folder inside it
     for last in (False, True):
         try:
-            return subprocess.run(["cp", "-a", src, dest], check=True, stdin=subprocess.DEVNULL)
+            return subprocess.run(["cp", "-a", src + "/.", dest], check=True, stdin=subprocess.DEVNULL)
         except subprocess.CalledProcessError:
             if last:
                 raise
