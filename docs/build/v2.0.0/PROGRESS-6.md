@@ -682,3 +682,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   The witness adds the kit's plugin to those pytest has by itself, in the one process: no variable names it, so no pytest that is begun from there asks for it.
 - 2027-01-02 part 6, K3 and K4, sixth review since K2 was taken in: 1 finding, fixed, its test failing on the code before. The check before the start says of a suite whose tests could not be told apart what the planner's item says.
 - 2027-01-02 part 6, K3 and K4: the seventh review since K2 was taken in is clear (13 findings in the six before it, all fixed). The full run on the commit to merge is told in the pull request.
+- 2027-01-02 part 6, K2: GitHub's check, on Python 3.12, failed one test of the closed paths that passes on 3.13. The fault was the test's: it held the kit's answer to what Python says of a path that goes on past a link to itself,
+  which 3.11 and 3.12 name in another way than 3.13, and which nothing can open. Such paths are left out of it; it failed on 3.11 and 3.12 before, and passes on all three.
