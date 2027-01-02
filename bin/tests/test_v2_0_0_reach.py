@@ -415,7 +415,7 @@ class EachCommandInEachSetting(unittest.TestCase):
         for to, name in (("../a", "a/up"), (os.path.join(there, "a", "b"), "a/b/me"), ("nowhere", "a/dead"), ("loop", "a/loop"), ("../../z", "a/b/Z")):
             os.symlink(to, os.path.join(there, name))
         places, names = reach.Places(self.reach), ("a", "b", "up", "me", "dead", "loop", "Z", "..", ".", "", "q")
-        for word in ("/".join(w) for n in (1, 2, 3) for w in itertools.product(names, repeat=n)):
+        for word in ("/".join(w) for n in (1, 2, 3) for w in itertools.product(names, repeat=n) if "loop" not in w[:-1]):          # past a loop nothing opens, and Python 3.13 names another place than 3.12
             for folder in (there, os.path.join(there, "a", "up"), os.path.join(there, "none")):
                 self.assertEqual(places.real(folder, word), os.path.realpath(os.path.join(folder, word)), (folder, word))
 
