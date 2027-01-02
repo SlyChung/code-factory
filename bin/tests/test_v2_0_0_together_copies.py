@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -135,6 +136,10 @@ class Repositories(Base):
                 self.assertRaisesRegex(together.Wrong, "has changes nobody committed"):
             together.step_spaces(config)
 
+    def as_printed(self, said):
+        """The command a refusal names, run as the owner would: with none of these tests' own settings."""
+        subprocess.run(shlex.split(re.search("`(git .*?)`", said).group(1)), check=True, capture_output=True)
+
     def submodules(self, closed):
         """A source with a library in it, whose address is written from the source's own, and one in that."""
         there = self.closed if closed else os.path.join(self.tmp, "there")
@@ -194,7 +199,7 @@ class Repositories(Base):
         shutil.rmtree(os.path.join(self.root, "_copies"))
         os.rename(os.path.join(os.path.dirname(host), "lib 1"), os.path.join(self.tmp, "gone"))
         config = self.plan(store='from = "%s"\n' % mine).config
-        with self.assertRaisesRegex(together.Wrong, "its submodule lib cannot be had .* `git -C %s submodule update" % mine):
+        with self.assertRaisesRegex(together.Wrong, "its submodule lib cannot be had .* `git .*-C %s submodule update" % mine):
             together.make_spaces(config, {"store": mine})
 
     def test_no_token_of_the_owner_s_is_kept(self):
@@ -228,8 +233,7 @@ class Repositories(Base):
             if ready:
                 git(self.store, "config", "submodule.lib.update", "none")
                 git(os.path.join(self.store, "lib"), "config", "submodule.deep.update", "none")
-                said = re.search("`(git -C .*?)`", self.refusals()).group(1).split()
-                git(self.store, *said[3:])
+                self.as_printed(self.refusals())
                 self.assertNotIn("the space store", self.refusals())
             else:
                 self.assertIn("its submodule %s/lib is not checked out" % self.store, self.refusals())
@@ -255,13 +259,32 @@ class Repositories(Base):
                 together.submodules(part, None, reach.of(self.plan().config))
             self.assertFalse(os.path.exists(os.path.join(part, "lib", "s.txt")))
             self.assertNotIn("submodule.lib.url", git(part, "config", "--list", "--local"))
+        git(app, "submodule", "deinit", "-q", "-f", "lib")
+        shutil.rmtree(os.path.join(app, ".git", "modules"))
+        config = self.plan(store='from = "%s"\n' % app).config
+        with self.assertRaisesRegex(together.Wrong, "which only you may name") as stopped:
+            together.make_spaces(config, {"store": app})
+        self.as_printed(str(stopped.exception))
+        together.make_spaces(config, {"store": app})
+        self.assertTrue(os.path.exists(os.path.join(self.store, "lib", "s.txt")))
+        shutil.rmtree(self.store)
+        nowhere = os.path.join(self.tmp, "app.git")
+        git(self.tmp, "clone", "-q", "--bare", app, nowhere)
+        with self.assertRaisesRegex(together.Wrong, "clone it yourself with its submodules .`git -c protocol"):
+            together.make_spaces(config, {"store": nowhere})
 
     def test_a_space_without_copies_goes_on(self):
         app = self.submodules(False)
         os.rename(os.path.join(os.path.dirname(app), "lib 1"), os.path.join(self.tmp, "gone"))
+        other = os.path.join(os.path.dirname(app), "other")
+        repository(other, {"o.py": "O = 1\n"})
+        git(app, "submodule", "-q", "add", "../other", "other")
+        git(app, "commit", "-qam", "two")
         shutil.rmtree(os.path.join(app, "lib"))
         config = self.plan(store='own_copies = false\nfrom = "%s"\n' % app).config
-        self.assertIn("it goes on without", " ".join(together.make_spaces(config, {"store": app})))
+        said = [x for x in together.make_spaces(config, {"store": app}) if "it goes on without" in x]
+        self.assertEqual([re.search("its submodule (\\S+)", x).group(1) for x in said], ["lib"])
+        self.assertTrue(os.path.exists(os.path.join(self.store, "other", "o.py")), "the rest is taken")
         self.assertTrue(os.path.exists(os.path.join(self.store, "a.py")))
 
     def test_a_branch_with_no_commit(self):

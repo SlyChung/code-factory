@@ -472,3 +472,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
   taken; the settings of a repository that is there, and of its submodules, are read for a closed path and for a password in an address before anything is written (`together.settings_refusals`); what in
   a clone names a closed path is said as it is cloned; a branch with no commit beside others that have some is refused (`together.unborn`), and the kit's page is never a first commit; a link that is
   the page is asked about too; a space without copies is cloned without the submodules nobody can be given; the command that mends one works with `update = none`. 5 tests and two longer ones.
+- 2027-01-02 part 6, K2: the merge's fifth review, 2 findings. The command a refusal names for a submodule is the one that works (a folder of this machine, a bare source), and a test runs it as the owner
+  would; a space without copies gets every submodule that can be had, and each that cannot is named.

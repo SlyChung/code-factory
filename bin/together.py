@@ -645,17 +645,17 @@ def no_submodule(at):
     import copies
 
     def lacks(top):
-        for path, _, asked in copies._submodules_of(top):
+        for path, key, asked in copies._submodules_of(top):
             lib = os.path.join(top, path)
             if not os.path.exists(os.path.join(lib, ".git")) or copies.commit(lib, asked) is None:
-                return lib
+                said = [copies.git(top, "config", *at_).stdout.strip() for at_ in (("--file", os.path.join(top, ".gitmodules"), key + "url"), ("remote.origin.url",))]
+                return lib, said[0].startswith(("/", "file:")) or said[0].startswith(".") and not re.match(r"(?!file:)[\w+.-]+://|[^/]+:", said[1])
             deeper = lacks(lib)
             if deeper:
                 return deeper
         return None
-    lib = lacks(at)
-    return lib and "its submodule %s is not checked out as it is committed, and an order's copy takes it from there: `git -C %s submodule " \
-        "update --init --recursive --checkout`" % (lib, shlex.quote(at))
+    lib, local = lacks(at) or (None, False)
+    return lib and "its submodule %s is not checked out as it is committed, and an order's copy takes it from there: `%s`" % (lib, checks_out(at, local))
 
 
 def git_settings(top):
@@ -795,16 +795,27 @@ def vault_repository(config):
         empty_commit(config, vault, "the vault, begun by `factory put-together`")
 
 
-def submodules(at, source, closed):
+def checks_out(top, local=True):
+    """The owner's own command that has a repository's submodules checked out in it. local: one may be in a folder of this machine, which git takes
+    only when told to."""
+    return "git %s-C %s submodule update --init --recursive --checkout" % ("-c protocol.file.allow=always " if local else "", shlex.quote(top))
+
+
+def submodules(at, source, closed, missed=None):
     """The submodules of a clone, and theirs, in the owner's terminal: an order's copy takes them from here, and asks no network. source: the
     folder the owner said it is cloned from, or None, for an address. One is taken from the source's own checkout where it has one, and from no
     other folder of this machine that only the repository names: that would bring in what its author has no right to. Nothing of them leads back to
-    a closed path either, and no password is kept."""
+    a closed path either, and no password is kept. missed: a list for what cannot be had, where the rest is taken all the same."""
     import copies
     from urllib.parse import quote, unquote
 
     def git(folder_, *args):
         return subprocess.run(["git", "-C", folder_, *args], capture_output=True, text=True).stdout.strip()
+    if source and git(source, "rev-parse", "--is-bare-repository") != "true":
+        mend = ": `%s` checks it out there, and it is taken from there then" % checks_out(source)
+    else:
+        mend = ": clone it yourself with its submodules (`git %sclone --recurse-submodules`), and give that folder as the space's `from`" % (
+            "-c protocol.file.allow=always " if source else "")
     for path, key, asked in copies._submodules_of(at):
         lib, have = os.path.join(at, path), os.path.join(source, path) if source else None
         have = have if have and os.path.exists(os.path.join(have, ".git")) and copies.commit(have, asked) else None
@@ -828,23 +839,24 @@ def submodules(at, source, closed):
                     finally:
                         run(["git", "-C", at, "remote", "set-url", "origin", was])
             if there and not have and not (source and git(at, "config", "--file", os.path.join(at, ".gitmodules"), key + "url").startswith(("./", "../"))):
-                raise Wrong("its submodule %s is, by its .gitmodules, in a folder of this machine, which only you may name: %s" % (path, (
-                    "`git -C %s submodule update --init --recursive --checkout` checks it out there, and it is taken from there then" % shlex.quote(source))
-                    if source else "clone it yourself with its submodules, and give that folder as the space's `from`"))
+                raise Wrong("its submodule %s is, by its .gitmodules, in a folder of this machine, which only you may name%s" % (
+                    path, mend if source else mend.replace("git clone", "git -c protocol.file.allow=always clone")))
             url = have or there
             try:
                 run(["git", "-C", at] + (["-c", "protocol.file.allow=always"] if url else []) + [
                      "-c", "clone.defaultRemoteName=origin", "-c", "%surl=%s" % (key, "file://" + quote(url) if url else said),          # file://: no file is shared
                      "submodule", "update", "-q", "--checkout", "--", path], env=dict(os.environ, GIT_TEMPLATE_DIR=""), quiet=False)
             except Wrong:
-                raise Wrong("its submodule %s cannot be had from where .gitmodules says%s" % (path, (
-                    ": `git -C %s submodule update --init --recursive --checkout` checks it out there, and it is taken from there then" % shlex.quote(source))
-                    if source else ": clone it yourself with its submodules, and give that folder as the space's `from`")) from None
+                raise Wrong("its submodule %s cannot be had from where .gitmodules says%s" % (path, mend)) from None
             if copies.commit(lib) != asked:
                 raise Wrong("git submodule update left %s at another commit than %s" % (path, asked))
             run(["git", "-C", lib, "remote", "set-url", "origin", said])          # its own are written from there
-            submodules(lib, have or there, closed)
+            submodules(lib, have or there, closed, missed)
             whole = True
+        except Wrong as problem:
+            if missed is None:
+                raise
+            missed.append(str(problem))
         finally:                                     # whatever became of it
             shut = there and (closed.holding(os.path.normpath(there)) or closed.holding(os.path.realpath(there)))
             if shut or not whole:
@@ -877,13 +889,13 @@ def make_spaces(config, sources, kit=KIT):
             shutil.rmtree(part, ignore_errors=True)
             run(["git", "clone", "-q", "--template=", "--origin", "origin", "--no-hardlinks", "--dissociate", "-b", s["branch"], "--", source, part], quiet=False)
             closed = reach.of(config, kit)
+            missed = None if copies.on(config, name) else []
             try:
-                submodules(part, source if os.path.isabs(source) else None, closed)        # before its origin goes: an address may be written from there
+                submodules(part, source if os.path.isabs(source) else None, closed, missed)        # before its origin goes: an address may be written from there
             except Wrong as problem:
-                if copies.on(config, name):
-                    shutil.rmtree(part, ignore_errors=True)
-                    raise Wrong("the space %s: %s" % (name, problem)) from None
-                out.append("the space %s: %s. Its orders work in its own folder, so it goes on without" % (name, problem))
+                shutil.rmtree(part, ignore_errors=True)
+                raise Wrong("the space %s: %s" % (name, problem)) from None
+            out += ["the space %s: %s. Its orders work in its own folder, so it goes on without" % (name, w) for w in missed or []]
             if os.path.isabs(source) and any(closed.holding(p) for p in (source, os.path.realpath(source))):
                 run(["git", "-C", part, "remote", "remove", "origin"])        # nothing leads back to a closed path
             if os.path.isdir(path):
