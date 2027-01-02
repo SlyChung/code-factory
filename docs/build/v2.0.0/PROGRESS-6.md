@@ -468,3 +468,7 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-02 part 6, K2: the merge's third review, 3 findings. No password or token in an address is kept where an agent reads it: a `from` with one is refused, and a submodule's address is written
   without (`together.bare`); an existing repository whose submodules are not checked out is refused in the plan and in the step `spaces`, where its orders have copies; so is one with a `remote` that
   no push takes, its history cut short or its files in Git LFS (`pushing.not_carried`, the push's own rule). 3 tests, each shown failing first.
+- 2027-01-02 part 6, K2: the merge's fourth review, 7 findings, about repositories the owner has already. A submodule in a folder of this machine that only the repository's own `.gitmodules` names is not
+  taken; the settings of a repository that is there, and of its submodules, are read for a closed path and for a password in an address before anything is written (`together.settings_refusals`); what in
+  a clone names a closed path is said as it is cloned; a branch with no commit beside others that have some is refused (`together.unborn`), and the kit's page is never a first commit; a link that is
+  the page is asked about too; a space without copies is cloned without the submodules nobody can be given; the command that mends one works with `update = none`. 5 tests and two longer ones.

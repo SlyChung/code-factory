@@ -308,7 +308,7 @@ class Plan:
 
 def bare(address):
     """An address with no password in it, nor a token in its name's place: an agent reads what a repository keeps of it."""
-    return re.sub(r"^(https?://)[^/@]*@", r"\1", re.sub(r"^([A-Za-z][\w+.-]*://[^/@:]*):[^/@]*@", r"\1@", address))
+    return re.sub(r"^(https?://)[^/@]{20,}@", r"\1", re.sub(r"^([A-Za-z][\w+.-]*://[^/@:]*):[^/@]*@", r"\1@", address))
 
 
 # ---------------------------------------------------------------- the record
@@ -469,6 +469,8 @@ def refusals(plan, sessions=None, free=None, envs=None, kit=KIT):
         if any("$" in p for p in reach.table(config.raw, "reach").get("closed", [])):
             out.append("a closed path begins with a variable, which an agent's session does not know: write it out, or name it in the plan's [closed] paths")
         closed = reach.of(config, kit, planned=True)
+        for n, s in config.spaces.items():
+            out += settings_refusals(n, s["dir"], closed)
         for what, path in [("the folder", plan.root), ("the kit", kit), ("the vault", config.vault_dir), ("the mail", config.correspondence),
                            ("factory.toml", plan.toml), ("the tools folder", config.at_root(config.layout["tools_dir"])),
                            ("the data folder", config.at_root(config.data_dir)),
@@ -629,6 +631,15 @@ def source_refusals(plan, config=None, was=None):
     return out
 
 
+def unborn(s):
+    """Why a space's branch is no beginning for an order, or None: it has no commit, and what the repository holds is somewhere else."""
+    import copies
+    if copies.commit(s["dir"], "refs/heads/" + s["branch"]) is None and copies.git(s["dir"], "rev-list", "-n", "1", "--all").stdout.strip():
+        return "the repository at %s has commits, and none of them on its branch %s: name the branch that has them, or `git -C %s branch %s <that one>`" % (
+            s["dir"], s["branch"], shlex.quote(s["dir"]), s["branch"])
+    return None
+
+
 def no_submodule(at):
     """The submodule no order's copy could be given, and what mends it, or None: each is checked out, at a commit it holds."""
     import copies
@@ -644,7 +655,34 @@ def no_submodule(at):
         return None
     lib = lacks(at)
     return lib and "its submodule %s is not checked out as it is committed, and an order's copy takes it from there: `git -C %s submodule " \
-        "update --init --recursive`" % (lib, shlex.quote(at))
+        "update --init --recursive --checkout`" % (lib, shlex.quote(at))
+
+
+def git_settings(top):
+    """A repository's own settings files, each of its submodules' and theirs, and what .gitmodules says."""
+    out = [os.path.join(top, ".gitmodules"), os.path.join(top, ".git", "config")]
+    for d, dirs, files in os.walk(os.path.join(top, ".git", "modules")):
+        dirs[:] = [n for n in dirs if n not in ("objects", "refs", "logs", "hooks")]
+        out += [os.path.join(d, n) for n in files if n == "config"]
+    return [p for p in out if os.path.isfile(p)]
+
+
+def settings_refusals(name, top, closed):
+    """What in a repository that is there already leads its agents to a closed path, or has a password in it."""
+    import reachcheck
+    seen, out = reachcheck.Seen(closed, os.path.expanduser("~")), []
+    for path in git_settings(top):
+        seen.text("the space %s" % name, path, top)
+        if path.endswith("config"):
+            seen.borrows("the space %s" % name, os.path.join(os.path.dirname(path), "objects", "info", "alternates"))
+        said = subprocess.run(["git", "config", "--file", path, "--null", "--list"], capture_output=True, text=True, errors="replace").stdout
+        for one in said.split("\0"):
+            key, _, value = one.partition("\n")
+            held = re.match(r"(?i)url\.(.*)\.(?:push)?insteadof$", key)           # an address in a key's own name
+            if held and bare(held.group(1)) != held.group(1) or bare(value) != value:
+                out.append("the space %s: an address in %s (%s) has a password in it, which its agent could read: take it out, and git asks you for it" % (
+                    name, path, "url.<it>.insteadOf" if held else key))
+    return [w + ": take that out first (`git remote` shows a repository's addresses)" for w in seen.leads] + out
 
 
 def not_pushed(config, name, folder):
@@ -673,14 +711,17 @@ def space_refusals(name, s, source, own_copies=True):
         return ["the space %s: a repository is at %s already: take its `from` out to use that one" % (name, path)]
     if not spaces.has_branch(path, s["branch"]):
         return ["the space %s: the repository at %s has no branch %s" % (name, path, s["branch"])]
+    why = unborn(s)
+    if why:
+        return ["the space %s: %s" % (name, why)]
     why = own_copies and merging.not_as_committed(s)
     if why:                                       # no order would ever be merged there
         return ["the space %s: %s" % (name, why)]
-    page = os.path.relpath(os.path.realpath(os.path.join(path, "CLAUDE.md")), path)
-    if own_copies and not page.startswith("..") and subprocess.run(
-            ["git", "-C", path, "ls-files", "--others", "--exclude-standard", "--", page], capture_output=True, text=True).stdout.strip():
+    pages = [p for p in ("CLAUDE.md", os.path.relpath(os.path.realpath(os.path.join(path, "CLAUDE.md")), path)) if not p.startswith("..")]       # a link, and what it leads to
+    left = subprocess.run(["git", "-C", path, "ls-files", "--others", "--exclude-standard", "--", *pages], capture_output=True, text=True).stdout.splitlines()
+    if own_copies and left:
         return ["the space %s: %s is there and nobody committed it, so no order's copy would have it: commit it, have git ignore it, or move it away" % (
-            name, os.path.join(path, page))]
+            name, os.path.join(path, left[0]))]
     why = own_copies and no_submodule(path)
     if why:
         return ["the space %s: %s" % (name, why)]
@@ -755,53 +796,70 @@ def vault_repository(config):
 
 
 def submodules(at, source, closed):
-    """The submodules of a clone, and theirs, in the owner's terminal: an order's copy takes them from here, and asks no network. From the
-    source's own checkout where it has one; and nothing of them leads back to a closed path either."""
+    """The submodules of a clone, and theirs, in the owner's terminal: an order's copy takes them from here, and asks no network. source: the
+    folder the owner said it is cloned from, or None, for an address. One is taken from the source's own checkout where it has one, and from no
+    other folder of this machine that only the repository names: that would bring in what its author has no right to. Nothing of them leads back to
+    a closed path either, and no password is kept."""
     import copies
     from urllib.parse import quote, unquote
+
+    def git(folder_, *args):
+        return subprocess.run(["git", "-C", folder_, *args], capture_output=True, text=True).stdout.strip()
     for path, key, asked in copies._submodules_of(at):
         lib, have = os.path.join(at, path), os.path.join(source, path) if source else None
         have = have if have and os.path.exists(os.path.join(have, ".git")) and copies.commit(have, asked) else None
 
         def address():
             """Where its own line says it is, written from its parent's origin. -> (the address, the folder that is, or None)"""
-            subprocess.run(["git", "-C", at, "config", "--unset-all", key + "url"], capture_output=True)
+            git(at, "config", "--unset-all", key + "url")
             run(["git", "-C", at, "submodule", "-q", "init", "--", path])
-            said = subprocess.run(["git", "-C", at, "config", key + "url"], capture_output=True, text=True).stdout.strip()
+            said = git(at, "config", key + "url")
             return said, unquote(said[len("file://"):]) if said.startswith("file:///") else said if os.path.isabs(said) else None
-        said, there = address()
-        if there and source and not os.path.exists(there):           # the source is itself a clone: written from where that came from
-            was, theirs = (subprocess.run(["git", "-C", d, "config", "remote.origin.url"], capture_output=True, text=True).stdout.strip() for d in (at, source))
-            if was and theirs:
-                theirs = theirs if "://" in theirs or not os.path.exists(os.path.join(source, theirs)) else os.path.normpath(os.path.join(source, theirs))
-                run(["git", "-C", at, "remote", "set-url", "origin", theirs])
-                try:
-                    said, there = address()
-                finally:
-                    run(["git", "-C", at, "remote", "set-url", "origin", was])
-        url = have or there
+        said, there, whole = None, None, False
         try:
-            run(["git", "-C", at, "-c", "protocol.file.allow=always", "-c", "clone.defaultRemoteName=origin",
-                 "-c", "%surl=%s" % (key, "file://" + quote(url) if url else said),                # file://: no file is shared
-                 "submodule", "update", "-q", "--checkout", "--", path], env=dict(os.environ, GIT_TEMPLATE_DIR=""), quiet=False)
-        except Wrong:
-            raise Wrong("its submodule %s cannot be had from where .gitmodules says%s" % (path, (
-                ": `git -C %s submodule update --init --recursive` checks it out there, and it is taken from there then" % shlex.quote(source)) if source else "")) from None
-        if copies.commit(lib) != asked:
-            raise Wrong("git submodule update left %s at another commit than %s" % (path, asked))
-        run(["git", "-C", lib, "remote", "set-url", "origin", said])              # its own are written from there
-        submodules(lib, have or there, closed)
-        run(["git", "-C", at, "config", key + "url", bare(said)])
-        if there and (closed.holding(os.path.normpath(there)) or closed.holding(os.path.realpath(there))):
-            run(["git", "-C", lib, "remote", "remove", "origin"])
-            run(["git", "-C", at, "config", "--unset-all", key + "url"])
-        else:
-            run(["git", "-C", lib, "remote", "set-url", "origin", bare(said)])
+            said, there = address()
+            if there and source and not os.path.exists(there):           # the source is itself a clone: written from where that came from
+                was, theirs = (git(d, "config", "remote.origin.url") for d in (at, source))
+                if was and theirs:
+                    theirs = theirs if "://" in theirs or not os.path.exists(os.path.join(source, theirs)) else os.path.normpath(os.path.join(source, theirs))
+                    run(["git", "-C", at, "remote", "set-url", "origin", theirs])
+                    try:
+                        said, there = address()
+                    finally:
+                        run(["git", "-C", at, "remote", "set-url", "origin", was])
+            if there and not have and not (source and git(at, "config", "--file", os.path.join(at, ".gitmodules"), key + "url").startswith(("./", "../"))):
+                raise Wrong("its submodule %s is, by its .gitmodules, in a folder of this machine, which only you may name: %s" % (path, (
+                    "`git -C %s submodule update --init --recursive --checkout` checks it out there, and it is taken from there then" % shlex.quote(source))
+                    if source else "clone it yourself with its submodules, and give that folder as the space's `from`"))
+            url = have or there
+            try:
+                run(["git", "-C", at] + (["-c", "protocol.file.allow=always"] if url else []) + [
+                     "-c", "clone.defaultRemoteName=origin", "-c", "%surl=%s" % (key, "file://" + quote(url) if url else said),          # file://: no file is shared
+                     "submodule", "update", "-q", "--checkout", "--", path], env=dict(os.environ, GIT_TEMPLATE_DIR=""), quiet=False)
+            except Wrong:
+                raise Wrong("its submodule %s cannot be had from where .gitmodules says%s" % (path, (
+                    ": `git -C %s submodule update --init --recursive --checkout` checks it out there, and it is taken from there then" % shlex.quote(source))
+                    if source else ": clone it yourself with its submodules, and give that folder as the space's `from`")) from None
+            if copies.commit(lib) != asked:
+                raise Wrong("git submodule update left %s at another commit than %s" % (path, asked))
+            run(["git", "-C", lib, "remote", "set-url", "origin", said])          # its own are written from there
+            submodules(lib, have or there, closed)
+            whole = True
+        finally:                                     # whatever became of it
+            shut = there and (closed.holding(os.path.normpath(there)) or closed.holding(os.path.realpath(there)))
+            if shut or not whole:
+                git(at, "config", "--unset-all", key + "url")
+            else:
+                git(at, "config", key + "url", bare(said))
+            if os.path.exists(os.path.join(lib, ".git")):
+                git(lib, *(["remote", "remove", "origin"] if shut else ["remote", "set-url", "origin", bare(said)]))
 
 
 def make_spaces(config, sources, kit=KIT):
     """Each space's repository: the one there, a clone, or a new one. -> lines."""
+    import copies
     import reach
+    import reachcheck
     import spaces
     out = []
     for name, s in config.spaces.items():
@@ -821,9 +879,11 @@ def make_spaces(config, sources, kit=KIT):
             closed = reach.of(config, kit)
             try:
                 submodules(part, source if os.path.isabs(source) else None, closed)        # before its origin goes: an address may be written from there
-            except Wrong:
-                shutil.rmtree(part, ignore_errors=True)
-                raise
+            except Wrong as problem:
+                if copies.on(config, name):
+                    shutil.rmtree(part, ignore_errors=True)
+                    raise Wrong("the space %s: %s" % (name, problem)) from None
+                out.append("the space %s: %s. Its orders work in its own folder, so it goes on without" % (name, problem))
             if os.path.isabs(source) and any(closed.holding(p) for p in (source, os.path.realpath(source))):
                 run(["git", "-C", part, "remote", "remove", "origin"])        # nothing leads back to a closed path
             if os.path.isdir(path):
@@ -834,6 +894,9 @@ def make_spaces(config, sources, kit=KIT):
             finally:
                 shutil.rmtree(beside, ignore_errors=True)
             out.append("the space %s: cloned into %s" % (name, path))
+            led = reachcheck.Seen(closed, os.path.expanduser("~"))
+            led.folder("it", path, reachcheck.runs)
+            out += ["the space %s: %s. The list does not end before that is mended and committed there" % (name, w) for w in led.leads]
         else:
             os.makedirs(path, exist_ok=True)
             run(["git", "init", "-q", "--template=", "-b", s["branch"], path])        # no hooks of the owner's template: a space has the merge trigger
@@ -1113,7 +1176,7 @@ def commit_page(config, page):
 
         def git(*args):
             return subprocess.run(["git", "-C", top, *args], capture_output=True, text=True).stdout.strip()
-        if git("rev-parse", "--show-toplevel") != top or git("symbolic-ref", "--quiet", "HEAD") != "refs/heads/" + s["branch"] or git("check-ignore", "--", name) or not git(
+        if git("rev-parse", "--show-toplevel") != top or not git("rev-parse", "--verify", "--quiet", "HEAD") or git("symbolic-ref", "--quiet", "HEAD") != "refs/heads/" + s["branch"] or git("check-ignore", "--", name) or not git(
                 "status", "--porcelain", "--untracked-files=all", "--", name):
             continue
         git_as(config, top, "add", "--", name)
@@ -1255,6 +1318,9 @@ def step_spaces(config):
             raise Wrong(why)
         if not spaces.has_branch(s["dir"], s["branch"]):
             raise Wrong("the space %s has no branch %s" % (name, s["branch"]))
+        why = unborn(s)
+        if why:
+            raise Wrong("the space %s: %s" % (name, why))
         if fleetkit.hooks_path_of(s["dir"]) != fleetkit.trigger_dir(config):
             raise Wrong("the merge trigger is not on the space %s: the owner runs `factory apply kit %s`" % (name, config.kit_release))
         why = copies.on(config, name) and (merging.not_as_committed(s) or no_submodule(s["dir"]))

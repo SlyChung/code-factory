@@ -1,6 +1,7 @@
 """v2.0.0 (part 6, K2): a factory put together from a plan, where its orders work in copies of their own and what is merged is pushed."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -100,6 +101,11 @@ class Pages(Base):
         with open(page, "w") as h:
             h.write("my private notes\n")
         self.assertIn("%s is there and nobody committed it" % page, self.refusals())
+        os.rename(page, os.path.join(self.store, "AGENTS.md"))
+        git(self.store, "add", "AGENTS.md")
+        git(self.store, "commit", "-qm", "the page")
+        os.symlink("AGENTS.md", page)
+        self.assertIn("%s is there and nobody committed it" % page, self.refusals(), "the link itself")
         with open(os.path.join(self.store, ".git", "info", "exclude"), "a") as h:
             h.write("CLAUDE.md\n")
         self.assertNotIn("the space store", self.refusals(), "kept aside on purpose")
@@ -109,7 +115,7 @@ class Pages(Base):
         config = self.plan(store=off).config
         together.step_folders(config)
         together.step_agents(config)
-        self.assertEqual(git(self.store, "rev-list", "--count", "main"), "1", "it stays theirs")
+        self.assertEqual(git(self.store, "rev-list", "--count", "main"), "2", "it stays theirs")
 
 
 class Repositories(Base):
@@ -198,9 +204,9 @@ class Repositories(Base):
         git(app, "remote", "add", "origin", "https://me:" + "word@b.invalid/o/app.git")
         shutil.rmtree(os.path.join(os.path.dirname(app), "lib 1"))
         together.make_spaces(self.plan(store='from = "%s"\n' % app).config, {"store": app})
-        self.assertEqual(git(os.path.join(self.store, "lib"), "remote", "get-url", "origin"), "https://b.invalid/o/lib 1")
+        self.assertEqual(git(os.path.join(self.store, "lib"), "remote", "get-url", "origin"), "https://me@b.invalid/o/lib 1")
         self.assertEqual(subprocess.run(["grep", "-rlF", "me:word", self.store], capture_output=True, text=True).stdout, "")
-        for given, kept in (("https://me:" + "x@h/a", "https://h/a"), ("https://tok@h/a@b", "https://h/a@b"), ("ssh://git@h/a", "ssh://git@h/a"),
+        for given, kept in (("https://me:" + "x@h/a", "https://me@h/a"), ("https://" + "t" * 40 + "@h/a@b", "https://h/a@b"), ("https://me@h/a", "https://me@h/a"), ("ssh://git@h/a", "ssh://git@h/a"),
                             ("ssh://me:" + "x@h:22/a", "ssh://me@h:22/a"), ("git@h:a/b", "git@h:a/b"), ("/srv/a@b", "/srv/a@b")):
             self.assertEqual(together.bare(given), kept)
         path = os.path.join(self.root, "plan.toml")
@@ -220,7 +226,10 @@ class Repositories(Base):
         config = self.plan().config
         for ready in (False, True):
             if ready:
-                git(self.store, "submodule", "update", "-q", "--init", "--recursive")
+                git(self.store, "config", "submodule.lib.update", "none")
+                git(os.path.join(self.store, "lib"), "config", "submodule.deep.update", "none")
+                said = re.search("`(git -C .*?)`", self.refusals()).group(1).split()
+                git(self.store, *said[3:])
                 self.assertNotIn("the space store", self.refusals())
             else:
                 self.assertIn("its submodule %s/lib is not checked out" % self.store, self.refusals())
@@ -230,6 +239,69 @@ class Repositories(Base):
                         self.assertRaisesRegex(together.Wrong, "its submodule .*deep is not checked out"):
                     together.step_spaces(config)
         self.assertNotIn("the space store", self.refusals(store="own_copies = false\n"))
+
+    def test_a_folder_only_the_repository_names(self):
+        """A hosted repository's author writes its .gitmodules: a folder of this machine in there is no address of the owner's."""
+        import reach
+        secret, app, part = (os.path.join(self.tmp, n) for n in ("secret", "app", "part"))
+        repository(secret, {"s.txt": "s\n"})
+        repository(app, {"a.py": "A = 1\n"}, ["submodule", "-q", "add", secret, "lib"])
+        for address in (secret, "file://" + secret):
+            git(app, "config", "--file", ".gitmodules", "submodule.lib.url", address)
+            git(app, "commit", "-qam", "z", "--allow-empty")
+            shutil.rmtree(part, ignore_errors=True)
+            git(self.tmp, "clone", "-q", app, part)
+            with self.assertRaisesRegex(together.Wrong, "a folder of this machine, which only you may name"):
+                together.submodules(part, None, reach.of(self.plan().config))
+            self.assertFalse(os.path.exists(os.path.join(part, "lib", "s.txt")))
+            self.assertNotIn("submodule.lib.url", git(part, "config", "--list", "--local"))
+
+    def test_a_space_without_copies_goes_on(self):
+        app = self.submodules(False)
+        os.rename(os.path.join(os.path.dirname(app), "lib 1"), os.path.join(self.tmp, "gone"))
+        shutil.rmtree(os.path.join(app, "lib"))
+        config = self.plan(store='own_copies = false\nfrom = "%s"\n' % app).config
+        self.assertIn("it goes on without", " ".join(together.make_spaces(config, {"store": app})))
+        self.assertTrue(os.path.exists(os.path.join(self.store, "a.py")))
+
+    def test_a_branch_with_no_commit(self):
+        import fleetkit
+        repository(self.store, {"goods.txt": "3\n"})
+        git(self.store, "branch", "-m", "main", "work")
+        git(self.store, "symbolic-ref", "HEAD", "refs/heads/main")
+        self.assertIn("has commits, and none of them on its branch main", self.refusals())
+        config = self.plan().config
+        together.step_folders(config)
+        together.step_agents(config)
+        self.assertEqual(git(self.store, "for-each-ref", "--format=%(refname)"), "refs/heads/work")
+        with mock.patch.object(fleetkit, "hooks_path_of", lambda d: fleetkit.trigger_dir(config)), \
+                self.assertRaisesRegex(together.Wrong, "none of them on its branch"):
+            together.step_spaces(config)
+        shutil.rmtree(self.store)
+        git(self.root, "init", "-q", "-b", "main", self.store)
+        self.assertNotIn("the space store", self.refusals(), "a new one")
+
+    def test_settings_that_lead_back_or_hold_a_password(self):
+        old = os.path.join(self.closed, "app")
+        repository(old, {"goods.txt": "3\n"})
+        os.makedirs(os.path.dirname(self.store))
+        git(self.tmp, "clone", "-q", old, self.store)
+        self.assertRegex(self.refusals(), r"the space store: .*/\.git/config:\d+ names .*old, closed")
+        git(self.store, "remote", "set-url", "origin", "https://me:" + "word@b.invalid/x.git")
+        said = self.refusals()
+        self.assertIn(".git/config (remote.origin.url) has a password in it", said)
+        self.assertNotIn("word", said.replace("password", ""))
+        git(self.store, "remote", "set-url", "origin", "https://me@b.invalid/x.git")
+        self.assertNotIn("the space store", self.refusals())
+        git(self.store, "config", "url.https://me:" + "word@b.invalid/.insteadOf", "b:")
+        self.assertIn("insteadOf) has a password in it", self.refusals())
+
+    def test_a_clone_that_names_the_closed_path(self):
+        """Said at once: the step `reach`, much later, does not pass with it."""
+        old = os.path.join(self.closed, "app")
+        repository(old, {"run.sh": "cat %s/goods.txt\n" % self.closed})
+        said = " ".join(together.make_spaces(self.plan(store='from = "%s"\n' % old).config, {"store": old}))
+        self.assertRegex(said, r"the space store: .*run\.sh:1 names .*old.* The list does not end before")
 
     def test_an_owner_whose_remotes_have_another_name(self):
         home = os.path.join(self.tmp, "gitconfig")
