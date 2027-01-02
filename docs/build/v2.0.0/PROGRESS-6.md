@@ -684,3 +684,5 @@ One line per finished step, newest last, as in [the shared file](../PROGRESS.md)
 - 2027-01-02 part 6, K3 and K4: the seventh review since K2 was taken in is clear (13 findings in the six before it, all fixed). The full run on the commit to merge is told in the pull request.
 - 2027-01-02 part 6, K2: GitHub's check, on Python 3.12, failed one test of the closed paths that passes on 3.13. The fault was the test's: it held the kit's answer to what Python says of a path that goes on past a link to itself,
   which 3.11 and 3.12 name in another way than 3.13, and which nothing can open. Such paths are left out of it; it failed on 3.11 and 3.12 before, and passes on all three.
+- 2027-01-02 part 6, K3 and K4: GitHub's check once failed the time limit of a long command in `test_v2_0_0_reach.py`, on a machine twice as slow as usual (6.4 s by the clock, 4 allowed). The test now counts the processor's time,
+  which stayed at 1.8 to 2.0 s with eight of them at once on 4 cores, where the clock said up to 3.9.
